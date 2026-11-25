@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Les textes qui citent l'association (app_name, app_label, offline_message) sont générés à la construction à partir
+     du sigle ORG_SHORT_NAME : voir app/build.gradle.kts (resValue). -->
+<resources>
+    <string name="offline_title">Connexion impossible</string>
+    <string name="offline_retry">Réessayer</string>
+    <string name="download_started">Téléchargement lancé…</string>
+    <string name="download_saved">Fichier enregistré dans Téléchargements : %1$s</string>
+    <string name="download_failed">Impossible d\'enregistrer le fichier.</string>
+    <string name="no_app_found">Aucune application disponible pour ouvrir ce lien.</string>
+    <string name="notification_channel_name">Rappels de l\'association</string>
+    <string name="notification_channel_description">Tâches attribuées ou à faire, sondages et messages du bureau</string>
+    <string name="notification_snooze">Me le rappeler demain</string>
+    <string name="notification_dismiss">Ne plus me le rappeler</string>
+    <string name="photo_source_title">Ajouter une photo</string>
+    <string name="photo_source_camera">Prendre une photo</string>
+    <string name="photo_source_gallery">Choisir dans la galerie ou les fichiers</string>
+</resources>

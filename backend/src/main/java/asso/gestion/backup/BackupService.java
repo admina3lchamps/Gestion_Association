@@ -1,0 +1,436 @@
+package asso.gestion.backup;
+
+import asso.gestion.config.Organization;
+import asso.gestion.config.OrganizationLogo;
+import asso.gestion.config.OrganizationStore;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import asso.gestion.admin.AdminCategoryService;
+import asso.gestion.crypto.PasswordCipher;
+import asso.gestion.history.ChangeLogService;
+import asso.gestion.note.NoteHtmlSanitizer;
+import asso.gestion.security.CurrentUserService;
+import asso.gestion.settings.SettingsService;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.sql.ResultSetMetaData;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * Sauvegarde complète des données (administrateurs) : un fichier JSON contenant toutes les tables métier
+ * (saisons, événements, tâches et commentaires, membres, adhérents, présences, Administratif avec mots de passe,
+ * messages et leur lecture, comptes rendus, À faire, Notes (sections, pages et sous-pages), Stocks, Sondages (propositions
+ * et votes), Gym (participants, paiements, séances, compte), comptes Microsoft 365 (nom d'affichage, image, adresse e-mail personnelle, préférences d'e-mail, thèmes
+ * Ordinateur / Smartphone), liens « Je suis : … » des comptes, paramètres de l'application, identité de l'association
+ * réglée par les administrateurs : textes et logo).
+ * <p>
+ * L'import remplace toutes ces données par celles du fichier, dans une seule transaction (rien n'est modifié en
+ * cas d'erreur), et est enregistré dans l'Historique : il peut donc être annulé. Les mots de passe « Administratif »,
+ * chiffrés en base, figurent en clair dans le fichier (sauvegarde portable) et sont chiffrés de nouveau à l'import.
+ * L'historique lui-même, le journal des ouvertures (rapport hebdomadaire), les verrous d'édition, le lien SharePoint
+ * (configuration), l'état de la sauvegarde quotidienne dans SharePoint et le marqueur « base déjà mise en service »
+ * ne font pas partie de la sauvegarde.
+ * <p>
+ * Une nouvelle table métier doit être ajoutée à {@link #TABLES} (et à {@link #OPTIONAL_TABLES} pour pouvoir encore
+ * importer les anciens fichiers). Le fichier contient des mots de passe en clair : il doit être conservé en lieu sûr.
+ */
+@Service
+public class BackupService {
+
+    /** Identifiant du format (champ « format » du fichier), vérifié à l'import. */
+    static final String FORMAT = "gestion-association-backup";
+    /** Version du format : un fichier d'une version plus récente est refusé. */
+    static final int VERSION = 1;
+
+    /** Ordre des clés étrangères : parents d'abord (insertion), enfants d'abord (suppression). */
+    static final List<String> TABLES = List.of(
+            "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
+            "member_attendances", "user_messages", "user_message_dismissals", "cr_links", "todo_items", "comments",
+            "note_sections", "note_pages", "stock_items", "polls", "poll_options", "poll_votes",
+            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "photos", "photo_comments", "photo_reactions", "photo_favorites",
+            "app_users", "user_member_links", "app_settings", "org_logo");
+
+    /** Tables apparues après les premières versions : absentes d'un ancien fichier = vides. */
+    private static final Set<String> OPTIONAL_TABLES = Set.of("user_messages", "user_message_dismissals", "cr_links",
+            "todo_items", "comments", "note_sections", "note_pages", "stock_items", "polls", "poll_options", "poll_votes",
+            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "photos", "photo_comments", "photo_reactions", "photo_favorites",
+            "user_member_links", "adherents", "app_users", "admin_categories", "org_logo");
+
+    /** Tables avec un identifiant auto-incrémenté, à recaler après l'import. */
+    private static final List<String> IDENTITY_TABLES = List.of(
+            "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
+            "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
+            "stock_items", "polls", "poll_options", "poll_votes",
+            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries", "photos", "photo_comments");
+
+    /**
+     * Galerie photos : les fichiers sont dans SharePoint et ces tables ne sont pas suivies par l'Historique (l'annulation
+     * d'un import ne les restaure pas). Une sauvegarde antérieure à la galerie ne les vide donc pas : l'index, les
+     * commentaires, les réactions et les favoris actuels sont conservés.
+     */
+    private static final Set<String> GALLERY_TABLES = Set.of("photos", "photo_comments", "photo_reactions", "photo_favorites");
+
+    /**
+     * Logo de l'association choisi par les administrateurs : table non suivie par l'Historique. Une sauvegarde
+     * antérieure à ce réglage (sans la table) laisse le logo en place ; une table présente mais vide rétablit le logo
+     * d'origine. Les textes de l'identité (nom, sigle…) sont des paramètres ({@code app_settings}, clés {@code org_…}).
+     */
+    private static final String LOGO_TABLE = "org_logo";
+
+    /**
+     * Paramètres qui ne viennent pas du fichier : ancien lien SharePoint (désormais dans la configuration), état de la
+     * sauvegarde quotidienne dans SharePoint (dernière réussite, dernière erreur) et marqueur « base déjà mise en
+     * service » ({@link SettingsService#FIRST_START}), propres à chaque serveur. Ils ne sont pas exportés, et un import
+     * ne les remplace pas.
+     */
+    private static final Set<String> IGNORED_SETTINGS = Stream.concat(Stream.of("sharepoint_url", SettingsService.FIRST_START),
+            SettingsService.BACKUP_STATE_KEYS.stream()).collect(Collectors.toUnmodifiableSet());
+
+    /** Nombre de lignes importées par table. */
+    public record ImportSummary(Map<String, Integer> rows) {}
+
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper json;
+    private final ChangeLogService changeLog;
+    private final CurrentUserService currentUser;
+    private final PasswordCipher cipher;
+    private final Organization organization;
+    private final OrganizationStore organizationStore;
+    private final OrganizationLogo organizationLogo;
+
+    public BackupService(JdbcTemplate jdbc, ObjectMapper json, ChangeLogService changeLog, CurrentUserService currentUser,
+                         PasswordCipher cipher, Organization organization, OrganizationStore organizationStore,
+                         OrganizationLogo organizationLogo) {
+        this.organization = organization;
+        this.organizationStore = organizationStore;
+        this.organizationLogo = organizationLogo;
+        this.cipher = cipher;
+        this.jdbc = jdbc;
+        this.json = json;
+        this.changeLog = changeLog;
+        this.currentUser = currentUser;
+    }
+
+    /** Toutes les tables de {@link #TABLES} (mots de passe déchiffrés), avec la date et l'auteur de l'export. */
+    public ObjectNode export() {
+        return export(currentUser.current().displayName());
+    }
+
+    /** @param exportedBy auteur inscrit dans le fichier (la sauvegarde planifiée n'a pas d'utilisateur connecté) */
+    public ObjectNode export(String exportedBy) {
+        ObjectNode root = json.createObjectNode();
+        root.put("format", FORMAT);
+        root.put("version", VERSION);
+        root.put("exportedAt", LocalDateTime.now(ZoneId.of("Europe/Paris")).withNano(0).toString());
+        root.put("exportedBy", exportedBy);
+        ObjectNode tables = root.putObject("tables");
+        for (String table : TABLES) {
+            ArrayNode rows = tables.putArray(table);
+            for (Map<String, Object> raw : jdbc.queryForList("SELECT * FROM " + table + orderBy(table))) {
+                Map<String, Object> values = new TreeMap<>(lowerKeys(raw));
+                if (table.equals("app_settings") && IGNORED_SETTINGS.contains(String.valueOf(values.get("setting_key")))) {
+                    continue;
+                }
+                if (isPasswordTable(table) && values.get("password") instanceof String encrypted) {
+                    values.put("password", cipher.decrypt(encrypted));
+                }
+                ObjectNode row = rows.addObject();
+                values.forEach((k, v) -> row.set(k, json.valueToTree(exportValue(v))));
+            }
+        }
+        return root;
+    }
+
+    /**
+     * Remplace toutes les données par celles du fichier (une seule transaction, enregistrée dans l'historique).
+     * Un fichier sans la table
+     * {@code photos} laisse la galerie telle qu'elle est ({@link #GALLERY_TABLES}), un fichier sans la table du logo
+     * laisse le logo en place. L'identité de l'association (textes et logo du fichier) s'applique aussitôt.
+     */
+    public ImportSummary importAll(JsonNode file) {
+        Map<String, List<JsonNode>> data = validate(file);
+        JsonNode photos = file.path("tables").get("photos");
+        if (photos == null || photos.isNull()) {
+            data.keySet().removeAll(GALLERY_TABLES);
+        }
+        JsonNode logo = file.path("tables").get(LOGO_TABLE);
+        if (logo == null || logo.isNull()) {
+            data.remove(LOGO_TABLE);
+        }
+        String label = "Import des données (sauvegarde du "
+                + Optional.ofNullable(file.get("exportedAt")).map(JsonNode::asText).map(s -> s.replace('T', ' ')).orElse("?")
+                + ")";
+        Map<String, Long> previousMaxIds = maxIds();
+        ImportSummary summary;
+        try {
+            summary = changeLog.record(label, () -> replaceAll(data));
+        } finally {
+            // Identité de l'association : relue tout de suite, que l'import ait abouti ou non
+            organizationLogo.forget();
+            organization.refresh();
+        }
+        resetIdentities(previousMaxIds);
+        return summary;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+
+    /** Vérifie le format et renvoie les lignes de chaque table (table optionnelle absente = liste vide). */
+    private Map<String, List<JsonNode>> validate(JsonNode file) {
+        if (file == null || !FORMAT.equals(file.path("format").asText()) || !file.path("tables").isObject()) {
+            throw new IllegalArgumentException("Ce fichier n'est pas une sauvegarde " + organization.appName());
+        }
+        if (file.path("version").asInt() > VERSION) {
+            throw new IllegalArgumentException("Sauvegarde produite par une version plus récente de l'application");
+        }
+        Map<String, List<JsonNode>> data = new LinkedHashMap<>();
+        for (String table : TABLES) {
+            JsonNode rows = file.path("tables").get(table);
+            if (rows == null || rows.isNull()) {
+                if (!OPTIONAL_TABLES.contains(table)) {
+                    throw new IllegalArgumentException("Sauvegarde incomplète : table « " + table + " » absente");
+                }
+                data.put(table, List.of());
+                continue;
+            }
+            if (!rows.isArray()) {
+                throw new IllegalArgumentException("Sauvegarde invalide : « " + table + " » doit être une liste");
+            }
+            List<JsonNode> list = new ArrayList<>();
+            rows.forEach(list::add);
+            data.put(table, list);
+        }
+        if (data.get("seasons").isEmpty()) {
+            throw new IllegalArgumentException("Sauvegarde invalide : aucune saison");
+        }
+        return data;
+    }
+
+    /**
+     * Vide les tables puis insère les lignes du fichier. Une erreur SQL devient un message affichable ; la transaction
+     * ouverte par {@code changeLog.record} est alors annulée (rien n'est modifié).
+     */
+    private ImportSummary replaceAll(Map<String, List<JsonNode>> data) {
+        try {
+            // Galerie conservée : supprimer les activités détache ses photos (clé étrangère « SET NULL ») ; le lien est
+            // rétabli pour les activités que le fichier ramène
+            List<Map<String, Object>> photoEvents = data.containsKey("photos") ? List.of()
+                    : jdbc.queryForList("SELECT id, event_id FROM photos WHERE event_id IS NOT NULL");
+            deleteAll(data.keySet());
+            ImportSummary summary = new ImportSummary(insertAll(data));
+            for (Map<String, Object> photo : photoEvents) {
+                jdbc.update("UPDATE photos SET event_id = ? WHERE id = ? AND EXISTS (SELECT 1 FROM association_events e WHERE e.id = ?)",
+                        photo.get("event_id"), photo.get("id"), photo.get("event_id"));
+            }
+            return summary;
+        } catch (DataAccessException e) {
+            Throwable root = e.getMostSpecificCause();
+            throw new IllegalArgumentException("Import impossible, aucune donnée n'a été modifiée : "
+                    + (root.getMessage() == null ? e.getMessage() : root.getMessage().lines().findFirst().orElse("")), e);
+        }
+    }
+
+    /**
+     * Les tables de la sauvegarde dans l'ordre où elles se vident sans heurter une clé étrangère : enfants d'abord.
+     * Sert à l'import et au démarrage sur une base vide ({@code setup.FirstStart}).
+     */
+    public static List<String> tablesChildrenFirst() {
+        List<String> reversed = new ArrayList<>(TABLES);
+        Collections.reverse(reversed);
+        return reversed;
+    }
+
+    /** Vide les tables à remplacer, enfants d'abord ; les paramètres ignorés ({@link #IGNORED_SETTINGS}) sont conservés. */
+    private void deleteAll(Set<String> replaced) {
+        for (String table : tablesChildrenFirst()) {
+            if (!replaced.contains(table)) {
+                continue;
+            }
+            if (table.equals("app_settings")) {
+                jdbc.update("DELETE FROM app_settings WHERE setting_key NOT IN ("
+                        + IGNORED_SETTINGS.stream().map(k -> "'" + k + "'").collect(Collectors.joining(", ")) + ")");
+            } else {
+                jdbc.update("DELETE FROM " + table);
+            }
+        }
+    }
+
+    /** Insère les lignes du fichier, parents d'abord ; renvoie le nombre de lignes insérées par table. */
+    private Map<String, Integer> insertAll(Map<String, List<JsonNode>> data) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (String table : TABLES) {
+            if (!data.containsKey(table)) {
+                continue;
+            }
+            Map<String, Integer> types = columnTypes(table);
+            int count = 0;
+            for (JsonNode row : data.get(table)) {
+                if (table.equals("app_settings") && IGNORED_SETTINGS.contains(row.path("setting_key").asText())) {
+                    continue;
+                }
+                if (table.equals(LOGO_TABLE)) {
+                    insertLogo(row);
+                } else {
+                    insert(table, row, types);
+                }
+                count++;
+            }
+            // Ancienne sauvegarde sans catégories « Administratif » : catégories par défaut (entrées → « Administratif »)
+            if (table.equals("admin_categories") && count == 0) {
+                AdminCategoryService.insertDefaults(jdbc);
+            }
+            counts.put(table, count);
+        }
+        return counts;
+    }
+
+    /**
+     * Logo de l'association : le fichier peut avoir été modifié à la main, l'image est donc validée et ré-encodée comme
+     * à son envoi (PNG ou JPEG reconnus par leur signature) ; une image invalide fait refuser tout l'import.
+     */
+    private void insertLogo(JsonNode row) {
+        long version = row.path("version").asLong(0);
+        if (!row.isObject() || version <= 0 || !row.path("content").isTextual()) {
+            throw new IllegalArgumentException("Sauvegarde invalide : Logo de l'association incorrect");
+        }
+        LocalDateTime updatedAt;
+        try {
+            updatedAt = LocalDateTime.parse(row.path("updated_at").asText());
+        } catch (RuntimeException e) {
+            updatedAt = LocalDateTime.now();
+        }
+        String updatedBy = row.path("updated_by").isTextual() ? row.path("updated_by").asText() : null;
+        organizationStore.restoreLogo(version, OrganizationLogo.normalizeBase64(row.path("content").asText()), updatedAt,
+                updatedBy == null || updatedBy.length() <= 255 ? updatedBy : updatedBy.substring(0, 255));
+    }
+
+    /** Insère une ligne ; les mots de passe en clair sont chiffrés au passage. */
+    private void insert(String table, JsonNode row, Map<String, Integer> types) {
+        if (!row.isObject()) {
+            throw new IllegalArgumentException("Sauvegarde invalide : ligne de « " + table + " » incorrecte");
+        }
+        List<String> columns = new ArrayList<>();
+        List<Object> values = new ArrayList<>();
+        row.fields().forEachRemaining(f -> {
+            String column = f.getKey().toLowerCase(Locale.ROOT);
+            Integer type = types.get(column);
+            // Colonnes inconnues (fichier d'une autre version) ignorées ; noms vérifiés contre le schéma
+            if (type != null) {
+                columns.add(column);
+                Object value = toSqlValue(f.getValue(), type, table + "." + column);
+                // Le fichier peut avoir été modifié à la main : le HTML des notes est assaini comme à la saisie
+                if (table.equals("note_pages") && column.equals("body") && value instanceof String html) {
+                    value = NoteHtmlSanitizer.sanitize(html);
+                }
+                values.add(isPasswordTable(table) && column.equals("password") && value instanceof String plain
+                        ? cipher.encryptIfNeeded(plain) : value);
+            }
+        });
+        if (columns.isEmpty()) {
+            throw new IllegalArgumentException("Sauvegarde invalide : ligne vide dans « " + table + " »");
+        }
+        jdbc.update("INSERT INTO " + table + " (" + String.join(", ", columns) + ") VALUES ("
+                + columns.stream().map(c -> "?").collect(Collectors.joining(", ")) + ")", values.toArray());
+    }
+
+    /** Table dont la colonne « password » est chiffrée en base (voir PasswordCipher). */
+    private static boolean isPasswordTable(String table) {
+        return table.equals("admin_accounts");
+    }
+
+    /** Colonnes de la table (minuscules) → type JDBC, lus dans le schéma réel. */
+    private Map<String, Integer> columnTypes(String table) {
+        return jdbc.query("SELECT * FROM " + table + " WHERE 1 = 0", rs -> {
+            ResultSetMetaData md = rs.getMetaData();
+            Map<String, Integer> types = new HashMap<>();
+            for (int i = 1; i <= md.getColumnCount(); i++) {
+                types.put(md.getColumnLabel(i).toLowerCase(Locale.ROOT), md.getColumnType(i));
+            }
+            return types;
+        });
+    }
+
+    /** Valeur JSON convertie selon le type JDBC de la colonne ; IllegalArgumentException si elle est invalide. */
+    private static Object toSqlValue(JsonNode v, int type, String column) {
+        if (v == null || v.isNull()) {
+            return null;
+        }
+        try {
+            return switch (type) {
+                case Types.BIGINT, Types.INTEGER, Types.SMALLINT, Types.TINYINT -> v.asLong();
+                case Types.BOOLEAN, Types.BIT -> v.isBoolean() ? v.asBoolean() : Boolean.parseBoolean(v.asText());
+                case Types.DATE -> java.sql.Date.valueOf(LocalDate.parse(v.asText()));
+                case Types.TIMESTAMP, Types.TIMESTAMP_WITH_TIMEZONE -> Timestamp.valueOf(LocalDateTime.parse(v.asText()));
+                case Types.DECIMAL, Types.NUMERIC, Types.DOUBLE, Types.FLOAT, Types.REAL -> new BigDecimal(v.asText());
+                default -> v.isTextual() ? v.asText() : v.toString();
+            };
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("Valeur invalide pour " + column + " : " + v);
+        }
+    }
+
+    /** Valeur JDBC convertie en valeur JSON simple (dates au format ISO). */
+    private static Object exportValue(Object v) {
+        if (v == null) return null;
+        if (v instanceof java.sql.Date d) return d.toLocalDate().toString();
+        if (v instanceof Timestamp t) return t.toLocalDateTime().toString();
+        if (v instanceof LocalDate || v instanceof LocalDateTime) return v.toString();
+        if (v instanceof OffsetDateTime o) return o.toLocalDateTime().toString();
+        if (v instanceof Number || v instanceof Boolean || v instanceof String) return v;
+        return v.toString();
+    }
+
+    private static Map<String, Object> lowerKeys(Map<String, Object> raw) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        raw.forEach((k, v) -> row.put(k.toLowerCase(Locale.ROOT), v));
+        return row;
+    }
+
+    /** Ordre stable des lignes exportées (fichiers comparables d'un export à l'autre). */
+    private static String orderBy(String table) {
+        return switch (table) {
+            case "user_message_dismissals" -> " ORDER BY message_id, username, kind";
+            case "user_member_links", "app_users" -> " ORDER BY username";
+            case "app_settings" -> " ORDER BY setting_key";
+            case "photo_reactions", "photo_favorites" -> " ORDER BY photo_id, username";
+            default -> " ORDER BY id";
+        };
+    }
+
+    /** Plus grand identifiant de chaque table auto-incrémentée (0 si vide). */
+    private Map<String, Long> maxIds() {
+        Map<String, Long> max = new HashMap<>();
+        for (String table : IDENTITY_TABLES) {
+            Long value = jdbc.queryForObject("SELECT MAX(id) FROM " + table, Long.class);
+            max.put(table, value == null ? 0L : value);
+        }
+        return max;
+    }
+
+    /**
+     * Les identifiants importés sont conservés : les compteurs sont recalés au-delà du plus grand identifiant importé
+     * et de ceux d'avant l'import (qu'une annulation de l'import réinsère).
+     */
+    private void resetIdentities(Map<String, Long> previousMaxIds) {
+        Map<String, Long> now = maxIds();
+        for (String table : IDENTITY_TABLES) {
+            long next = Math.max(now.get(table), previousMaxIds.getOrDefault(table, 0L)) + 1;
+            jdbc.execute("ALTER TABLE " + table + " ALTER COLUMN id RESTART WITH " + next);
+        }
+    }
+}

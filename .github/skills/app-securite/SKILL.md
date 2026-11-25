@@ -1,0 +1,151 @@
+---
+name: app-securite
+description: Revue de sécurité propre à Gestion Association - escalade de privilèges (rôles membre / bureau / administrateur, « Vue comme », changement de compte), cloisonnement des données privées, HTML et liens saisis, chiffrement, CSP, notifications. À utiliser pour une analyse de sécurité de ce dépôt, ou pour relire une fonctionnalité qui ajoute une route d'API, un droit, un contenu saisi ou une donnée confidentielle.
+---
+
+# Sécurité de Gestion Association : points à contrôler
+
+Modèle : connexion Microsoft 365 (Entra ID, OIDC), rôles **cumulatifs** issus des groupes Entra — membre (`MEMBRE`),
+bureau (`BUREAU`), administrateur (`ADMIN`). Le navigateur n'est jamais digne de confiance : chaque droit se prouve par
+un test MockMvc qui montre le **refus**. Le dépôt est **public** : ni secret, ni donnée personnelle, ni identifiant
+d'une association réelle (tenant, domaine, adresses) dans le code, les tests, les données de démonstration ou la
+documentation — les exemples emploient `association.example`.
+
+## 1. Chaque route d'API
+
+Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/java`) :
+
+- quelle règle de `security/SecurityConfig` s'applique ? La première qui correspond gagne ; par défaut une écriture
+  exige le bureau. Une règle large placée avant une règle précise l'annule.
+- les droits plus fins (auteur, participant, propriétaire de l'entrée) sont-ils vérifiés **dans le service**, sur
+  l'identifiant reçu, et pas seulement sur la liste affichée ? Essayer avec l'identifiant d'une ressource d'autrui (IDOR).
+- la réponse d'une ressource d'autrui est-elle 404 (ne pas révéler son existence) ?
+- les champs renvoyés aux simples membres ne contiennent-ils pas de données personnelles (adhérents : masquées par
+  `AdherentController`) ni de mots de passe (Administratif : lus et modifiés par le bureau et les administrateurs
+  seulement, chiffrés en base) ?
+
+## 2. Identité et « Vue comme »
+
+- `CurrentUserService.current()` rend le profil **affiché**. Un administrateur en « Vue : Membre » garde
+  `adminAccount() == true` ; en « Vue comme une personne », `viewAs()` est non nul et `current().username()` est celui de
+  la personne regardée. Toute donnée privée (messagerie, préférences, appareils) doit utiliser
+  `authenticatedUsername()` et refuser quand `viewAs() != null` — y compris en lecture (`GET`), que
+  `ViewAsReadOnlyFilter` ne bloque pas.
+- Changement de compte (`AccountSwitchService`, cookie `ORG_ACCOUNTS`, sans attribut `Domain`) : la liste des comptes de l'appareil ne donne aucun
+  droit ; on ne bascule que vers un compte authentifié auprès de Microsoft **dans la session HTTP en cours**, avec ses
+  rôles relus. Ne jamais reconstruire une authentification à partir de rôles enregistrés.
+- `/dev-login` n'existe que dans les sources de test (`DevUiApplication`) : vérifier qu'il n'entre jamais dans l'image.
+  Le serveur local (`scripts/dev/run-local.sh`) est joignable depuis le réseau de l'ordinateur, pour l'essai sur
+  téléphone : avec des données réelles importées, ne le lancer que sur un réseau de confiance.
+- Les rôles ne sont lus qu'à la connexion : `SessionMaxAgeFilter` ferme toute session de plus de
+  `asso.security.session-max-hours` (24 h), ce qui force leur relecture. Ne pas le contourner ni l'exempter pour une route.
+- Identité de l'association (`config/Organization` : `ORG_NAME`, `ORG_SHORT_NAME`…) : texte de configuration placé
+  dans des e-mails HTML, des pages servies sans Angular et le manifeste JSON. Toujours échappé selon le contexte
+  (`HtmlUtils.htmlEscape`, chaîne JSON) ; test `config/OrganizationEscapingTests`. Ces textes sont aussi **saisis
+  par les administrateurs** (`/api/settings/organization`, administrateurs seulement, lecture du formulaire
+  comprise ; refusé en « Vue comme ») : une ligne, longueur bornée, jamais interprétés. Logo envoyé : PNG ou JPEG
+  reconnus par leur signature, 1 Mo, toujours décodé puis ré-encodé en PNG (les octets reçus ne sont jamais
+  resservis), relu de la même façon à l'import d'une sauvegarde ; test `config/OrganizationIdentityTests`.
+- Jeton d'appareil (`/api/device/**`) : refusé si le compte est retiré (`app_users.hidden`) ou si l'appareil n'a pas été
+  enregistré de nouveau par une session connectée depuis 180 jours ; seule `registerDevice` prolonge `last_seen_at`.
+  Un appareil reçoit les notifications de **ses comptes** : celui qui l'a enregistré et ceux mémorisés sous le même
+  cookie `ORG_ACCOUNTS` (`user_devices.switcher_hash`, retenu seulement si le compte qui enregistre figure lui-même
+  sous ce cookie), sans les comptes retirés. Toute lecture ou action (`feed`, `dismiss`, `snooze`) passe par
+  `DeviceNotificationService.device(token)` : ne jamais agir sur une notification d'un compte hors de cette liste.
+
+## 3. Contenus saisis
+
+- HTML riche (Notes, e-mail groupé) : uniquement après `NoteHtmlSanitizer` (liste blanche de balises et d'attributs,
+  images `data:image/…;base64` seulement). Tester les contournements : `<a/href=…>`, attributs `on*`, `javascript:`,
+  `<svg>`, entités, balises non fermées.
+- Angular : jamais d'`innerHTML` ni de `bypassSecurityTrust…` sur une donnée saisie ; les liens passent par `[href]`
+  (assaini par Angular) avec `target="_blank" rel="noopener noreferrer"`.
+- Liens enregistrés : `https://` uniquement, validés côté serveur (URI complète, hôte présent, longueur bornée).
+- Fichiers et images reçus : type vérifié par la signature du contenu, type MIME renvoyé choisi dans une liste fixe
+  (jamais `image/svg+xml` ni un type fourni par le client), taille bornée.
+- Image décodée par le serveur (logo de l'association, `config/OrganizationLogo`) : dimensions lues **avant** le
+  décodage, côtés et nombre de pixels bornés (`MAX_SOURCE_PIXELS` : un JPEG progressif de 400 Ko en 8192 × 8192 fait
+  réserver plus de 200 Mo hors du tas), image ré-encodée — jamais les octets reçus ; test `OrganizationLogoLimitsTests`.
+- SQL : paramètres `?` ; toute concaténation doit porter sur une constante ou un nombre.
+- Longueurs maximales vérifiées côté serveur pour chaque champ texte.
+
+## 4. Confidentialité
+
+- Chiffrement au repos : `PasswordCipher` (AES-256-GCM). Vérifier en test que la colonne commence par `enc:v1:` et ne
+  contient pas le texte clair ; refuser l'écriture si la clé est absente quand le clair est inacceptable.
+- Ce qui est confidentiel ne doit apparaître ni dans l'Historique (`change_log`), ni dans la sauvegarde
+  (`BackupService.TABLES`), ni dans `user_notifications` (titre et texte en clair), ni dans les journaux, ni dans un
+  e-mail. Le push FCM ne transporte aucun contenu.
+- Les secrets (`.env.azure`, clé de signature Android, `google-services.json`) ne se lisent pas et ne se commitent pas.
+
+## 4 bis. Galerie photos
+
+- Fichiers dans SharePoint au nom du membre : ses droits SharePoint s'ajoutent à ceux de l'application. Vérifier qu'une
+  route ne reçoit jamais un identifiant SharePoint du navigateur (seulement l'identifiant d'une ligne de `photos`) et que
+  rien n'est lu hors du dossier des photos (`SharePointPhotoStore.under`). Ce dossier est un réglage administrateur :
+  chemin relatif validé par `SettingsService.photosFolderPath` (ni « .. », ni barre initiale, 4 niveaux au plus).
+- Droits : déposant ou bureau pour modifier la fiche et retoucher (`PhotoService.requireEditable`) ; bureau seulement
+  pour supprimer une photo (`PhotoService.delete`, pas le déposant) ; auteur ou bureau pour supprimer un commentaire ;
+  relecture réservée aux administrateurs, aperçu compris (`/api/photos/rescan`).
+- Contenu : type par signature (pas de SVG ; vidéos MP4, MOV, WebM), 25 Mo par photo et 100 Mo par vidéo (la limite
+  multipart du serveur est de 110 Mo pour toute l'application : chaque autre envoi garde sa propre limite dans son
+  service) ; type MIME renvoyé choisi dans une liste ; commentaires et légendes en texte simple. Archive zip : 100
+  identifiants au plus, motif strict. Plage d'octets (`Range`) : une seule plage, bornée par la taille de l'index.
+- Favoris : personnels. Jamais ceux d'un autre compte, ni en « Vue comme » (`PhotoService.favoritesUser`). La pièce jointe `PHOTOS` de la messagerie ne contient que des identifiants (relus par un motif strict).
+- Un refus de SharePoint ne doit pas sortir en 403 (compteur de refus) ; la relecture ne retire rien quand SharePoint ne
+  montre aucun fichier. Notification au déposant : jamais le texte du commentaire.
+
+## 5. Navigateur
+
+- CSP de `SecurityConfig` : `default-src 'self'; script-src 'self'; img-src 'self' data: blob:; connect-src 'self'` — ne
+  pas l'élargir ; aucune ressource externe, aucun script en ligne dans `index.html`.
+- Une lecture qui exporte des données sensibles (sauvegarde) se fait par POST : un lien ouvert par un administrateur ne
+  doit rien télécharger.
+- CSRF : jeton en cookie lu par Angular ; seules les routes `/api/device/**` (application Android, authentifiées par le
+  jeton de l'appareil dont seule l'empreinte SHA-256 est conservée) en sont dispensées.
+- Réponses contenant des données privées servies au navigateur : `Cache-Control: private` au plus.
+- Rien de ce que le serveur garde en mémoire ne doit grossir avec ce qu'envoie un inconnu : `/icons/**`, le manifeste,
+  `/offline.html`, `/sw.js` et `/favicon.png` sont lus sans session. Les fichiers statiques (`config/SpaWebConfig`)
+  restent en `resourceChain(false)` : la mémoire des emplacements de Spring (`CachingResourceResolver`) retient une
+  entrée par adresse demandée, sans borne ; test `config/StaticFilesMemoryTests`.
+
+## 6. Modes globaux
+
+- Environnement de développement (`ORG_ENVIRONMENT=dev`) : aucun e-mail ne doit partir vers un membre, même après import
+  des données de production. Le garde-fou est `MailEnvironmentGuard`, appelé par `GraphMailSender`, seule classe qui
+  implémente `MailSender` (vérifié par `MailDigestTests`) : un envoi qui contournerait `MailSender` le contournerait.
+  Le dev partage l'identité managée et l'inscription Entra ID de la production : ce n'est pas un bac à sable de sécurité.
+
+- Lecture seule (`ReadOnlyModeFilter`) : la liste des chemins exemptés est-elle toujours justifiée ?
+- Saison terminée : les écritures sur une saison non modifiable sont-elles refusées (`SeasonReadOnlyException`) ?
+- Fonctionnalité désactivable par un administrateur : le refus est-il appliqué **par le serveur** sur toutes ses routes ?
+
+## Restituer
+
+Tableau des constats (gravité, fichier, lignes, vulnérabilité, confiance), en ne retenant que ce qui est exploitable et
+démontré par la lecture du code ou un test. Pour chaque correction : un test qui échouait avant. Un test MockMvc ne
+suffit pas toujours : il ne suit pas les transmissions vers les pages d'erreur du serveur réel (exemple corrigé : les
+écritures refusées par `SecurityConfig` répondaient 405 au lieu de 403 ; voir `AccessDeniedTests` et le skill
+`app-verification-ui`, « Codes de refus »).
+
+## 7. Abus par un compte légitime (`safety/`)
+
+- Toute action qu'un simple membre peut répéter (envoi d'e-mail, notification des autres, création de lignes, dépôt de
+  photos) a une **limite par personne, comptée en base** par `ActivityMonitor.count` / `record` (table `member_activity`),
+  jamais en mémoire ni par ressource : une limite « par sondage » se contourne en créant un autre sondage. Une limite
+  comptée sur des lignes que l'auteur peut supprimer se contourne aussi : les envois de la messagerie sont comptés dans
+  `member_activity` (`CHAT_MESSAGE`, `CHAT_PHOTO`), pas sur `chat_messages`, qu'un groupe supprimé emporte. La création
+  de groupes (`ChatService.MEMBER_GROUPS_PER_HOUR`) et les réactions aux photos sont bornées de la même façon.
+- Au dépassement : `monitor.alert(compte, Signal.…, phrase écrite par l'application)` puis `IllegalArgumentException` avec
+  un message en français. L'alerte part par e-mail aux administrateurs, au plus une par compte, par signal et par heure ;
+  son texte ne contient **jamais** de contenu saisi. Compteurs et alertes sont écrits dans leur propre transaction.
+- L'Historique ne purge jamais une modification de moins de 30 jours (`ChangeLogService.prune`) : ne pas revenir à une
+  purge au nombre, que l'auteur déclenche lui-même.
+- Refus comptés par `RefusalMonitorFilter` (403, 404 sur une écriture) et par `SecurityConfig.accessDeniedHandler` ; un
+  filtre dont le refus est attendu pour tout le monde pose l'attribut `ApiPaths.EXPECTED_REFUSAL`.
+- Une rubrique masquée **sur ordinateur et sur smartphone** (`hiddenNav` et `hiddenNavMobile`) refuse les écritures par
+  l'API si ses routes figurent dans `HiddenNavFilter.ROUTES` : y ajouter
+  les routes d'une nouvelle rubrique autonome.
+- L'identité affichée aux autres (vote, signature d'e-mail) vient du lien entre le compte et un membre
+  (`user_member_links`) : seul un administrateur le fixe (`/api/member-links`). Ne pas rouvrir de route par laquelle un
+  compte choisirait lui-même son membre (l'ancien « Je suis : … », `PUT /api/me/member`, a été retiré).

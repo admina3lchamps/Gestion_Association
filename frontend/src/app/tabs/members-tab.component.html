@@ -1,0 +1,101 @@
+<div class="panel-header">
+  <div>
+    <app-dismissible-hint key="presences" *ngIf="!state.isBureau">Vous pouvez renseigner les présences ; l'ajout et le retrait de membres sont réservés au bureau.</app-dismissible-hint>
+  </div>
+
+  <button class="btn btn-primary" *ngIf="state.canEditSeasonBureau" (click)="members.openAddMemberModal()">+ Ajouter</button>
+</div>
+
+<div class="table-scroll-container attendance-scroll">
+  <table class="data-table attendance-table">
+    <thead>
+      <tr>
+        <th>Membre</th>
+        <th *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center">
+          {{ ev.name }}
+          <div class="sub-date">{{ ev.dateJ | date:'dd/MM/yy' }}</div>
+        </th>
+        <th class="center">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <!-- Membres de l'association (lignes 4 à 19 du classeur) -->
+      <tr *ngFor="let m of state.regularMembers; trackBy: state.trackById" [class.locked-row]="state.lockedBy('member', m.id)">
+        <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><strong>{{ m.name }}</strong><span class="m-chevron">›</span>
+          <span class="lock-badge" *ngIf="state.lockedBy('member', m.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span></td>
+        <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center">
+          <select
+            class="att-select" aria-label="Présence"
+            [disabled]="!state.canEditSeason || !!state.lockedBy('member', m.id)"
+            [ngModel]="m.attendances[ev.id] || ''"
+            (ngModelChange)="members.onAttendanceChange(m, ev.id, $event)"
+            [ngClass]="{
+              'att-present': m.attendances[ev.id] === 'Présent',
+              'att-absent': m.attendances[ev.id] === 'Absent',
+              'att-maybe': m.attendances[ev.id] === 'Peut-être'
+            }">
+            <option value="">—</option>
+            <option value="Présent">Présent</option>
+            <option value="Absent">Absent</option>
+            <option value="Peut-être">Peut-être</option>
+          </select>
+        </td>
+        <td class="center">
+          <button class="btn-danger-sm" *ngIf="state.canEditSeasonBureau && !state.lockedBy('member', m.id)" (click)="members.confirmRemoveMember(m)">Retirer</button>
+        </td>
+      </tr>
+
+      <!-- Ligne Total Membres -->
+      <tr class="total-row">
+        <td title="Total des membres de l'association présents">Total</td>
+        <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center presence-total"
+            [class.presence-warn]="state.presenceLevels[ev.id] === 'warn'"
+            [class.presence-alert]="state.presenceLevels[ev.id] === 'alert'"
+            [title]="state.presenceTitle(ev.id, ev.name)">
+          <strong>{{ dashboard.memberMatrix.totalMembersPresentByEvent[ev.id] || 0 }}</strong>
+        </td>
+        <td></td>
+      </tr>
+
+      <!-- Ligne « +Autres » : total des présents, membres et participants supplémentaires -->
+      <tr class="total-row highlight-total">
+        <td title="Total des présents : membres et participants supplémentaires">+Autres</td>
+        <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center">
+          <strong>{{ dashboard.memberMatrix.totalAllPresentByEvent[ev.id] || 0 }}</strong>
+        </td>
+        <td></td>
+      </tr>
+
+      <!-- Bénévoles / Renforts (lignes 25+ du classeur) -->
+      <tr class="section-divider-row" *ngIf="state.volunteerMembers.length > 0">
+        <td [attr.colspan]="dashboard.memberMatrix.events.length + 2">
+          <span class="divider-sticky">Participants supplémentaires</span>
+        </td>
+      </tr>
+      <tr *ngFor="let m of state.volunteerMembers; trackBy: state.trackById" [class.locked-row]="state.lockedBy('member', m.id)">
+        <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre">{{ m.name }}<span class="m-chevron">›</span>
+          <span class="lock-badge" *ngIf="state.lockedBy('member', m.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span></td>
+        <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center">
+          <select
+            class="att-select" aria-label="Présence"
+            [disabled]="!state.canEditSeason || !!state.lockedBy('member', m.id)"
+            [ngModel]="m.attendances[ev.id] || ''"
+            (ngModelChange)="members.onAttendanceChange(m, ev.id, $event)"
+            [ngClass]="{
+              'att-present': m.attendances[ev.id] === 'Présent',
+              'att-absent': m.attendances[ev.id] === 'Absent',
+              'att-maybe': m.attendances[ev.id] === 'Peut-être'
+            }">
+            <option value="">—</option>
+            <option value="Présent">Présent</option>
+            <option value="Absent">Absent</option>
+            <option value="Peut-être">Peut-être</option>
+          </select>
+        </td>
+        <td class="center">
+          <button class="btn-danger-sm" *ngIf="state.canEditSeasonBureau && !state.lockedBy('member', m.id)" (click)="members.confirmRemoveMember(m)">Retirer</button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>

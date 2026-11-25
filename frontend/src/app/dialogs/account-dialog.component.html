@@ -1,0 +1,19 @@
+<div class="modal-card account-card" role="dialog" aria-modal="true">
+  <button type="button" class="modal-close" (click)="closed.emit()" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="user"></app-icon> Mon compte</h3>
+  <app-avatar-cropper *ngIf="!me.viewAsUser" [current]="state.profile?.avatar ?? null" [initials]="state.initials"
+                      (cropped)="onAvatarCropped($event)"></app-avatar-cropper>
+  <dl class="account-list">
+    <dt>Nom</dt><dd>{{ me.displayName }}</dd>
+    <dt *ngIf="state.profile?.microsoftName && state.profile?.microsoftName !== me.displayName">Nom Microsoft 365</dt>
+    <dd *ngIf="state.profile?.microsoftName && state.profile?.microsoftName !== me.displayName">{{ state.profile?.microsoftName }}</dd>
+    <dt>Rôle</dt><dd>{{ state.roleLabel() }}</dd>
+    <dt>Identifiant Microsoft</dt><dd class="wrap-any">{{ me.username }}</dd>
+    <dt>Dernière connexion</dt><dd>{{ state.profile?.previousLogin ? (state.profile?.previousLogin | date:'dd/MM/yyyy à HH:mm') : 'Première connexion' }}</dd>
+    <dt>Adresse e-mail personnelle</dt>
+    <dd>{{ state.notif?.externalEmail || 'Non renseignée (' + nav.pathLabel('settings', 'notifications') + ', par e-mail)' }}</dd>
+  </dl>
+  <div class="modal-actions">
+    <button class="btn btn-primary" (click)="closed.emit()">OK</button>
+  </div>
+</div>

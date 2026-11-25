@@ -1,0 +1,46 @@
+import { Component, EventEmitter, Output, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { PlanningApiService } from '../services/planning-api.service';
+import { AppStateService } from '../services/app-state.service';
+import { NavService } from '../services/nav.service';
+import { IconComponent } from '../components/icon.component';
+import { AvatarCropperComponent } from '../components/avatar-cropper.component';
+import { CurrentUser } from '../models/planning.models';
+
+/**
+ * Fenêtre « Mon compte » (menu du compte) : image du compte (AvatarCropperComponent, PUT/DELETE /api/me/avatar),
+ * nom, rôle, dernière connexion et adresse e-mail personnelle. Sortie : closed.
+ */
+@Component({
+  selector: 'div[app-account-dialog]',
+  standalone: true,
+  imports: [CommonModule, IconComponent, AvatarCropperComponent],
+  templateUrl: './account-dialog.component.html'
+})
+export class AccountDialogComponent {
+  protected readonly state = inject(AppStateService);
+  protected readonly nav = inject(NavService);
+
+  /** Utilisateur connecté (la fenêtre ne s'ouvre qu'une fois connu) */
+  protected get me(): CurrentUser {
+    return this.state.me!;
+  }
+
+  /** Fermeture de la fenêtre */
+  @Output() readonly closed = new EventEmitter<void>();
+
+  private readonly api = inject(PlanningApiService);
+
+  /** Image recadrée (AvatarCropperComponent) : PUT /api/me/avatar, ou DELETE si l'image est retirée (null). */
+  onAvatarCropped(image: string | null): void {
+    const request = image ? this.api.setAvatar(image) : this.api.removeAvatar();
+    request.subscribe({
+      next: (p) => {
+        this.state.profile = p;
+        this.state.showToast(image ? 'Image enregistrée' : 'Image retirée : initiales affichées');
+      },
+      error: (e: HttpErrorResponse) => this.state.showToast(e.error?.message ?? "Erreur lors de l'enregistrement de l'image")
+    });
+  }
+}

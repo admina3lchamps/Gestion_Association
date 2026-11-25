@@ -1,0 +1,446 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, DoCheck, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
+import { PlanningApiService } from '../services/planning-api.service';
+import { AppStateService } from '../services/app-state.service';
+import { AppearanceService } from '../services/appearance.service';
+import { CrService } from '../services/cr.service';
+import { NotesService } from '../services/notes.service';
+import { StocksService } from '../services/stocks.service';
+import { PollsService } from '../services/polls.service';
+import { GymService } from '../services/gym.service';
+import { AndroidNotificationsService } from '../services/android-notifications.service';
+import { MessagesService } from '../services/messages.service';
+import { IconComponent } from '../components/icon.component';
+import { NavService } from '../services/nav.service';
+import { NavEditorComponent } from './nav-editor.component';
+import { AppSettings, Season, SharePointBackupStatus } from '../models/planning.models';
+import { androidNotificationBridge } from '../utils/android';
+import { downloadBlob } from '../utils/csv';
+import { localPrefs } from '../utils/storage';
+import { OrganizationIdentityComponent } from './organization-identity.component';
+
+/**
+ * Cartes de réglages intégrées aux pages Administration et Paramètres.
+ */
+@Component({
+  selector: '[app-settings-menu]',
+  standalone: true,
+  imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent],
+  templateUrl: './settings-menu.component.html'
+})
+export class SettingsMenuComponent implements OnInit, DoCheck {
+  protected readonly state = inject(AppStateService);
+  protected readonly appearance = inject(AppearanceService);
+  protected readonly nav = inject(NavService);
+  protected readonly cr = inject(CrService);
+  protected readonly notes = inject(NotesService);
+  protected readonly stocks = inject(StocksService);
+  protected readonly polls = inject(PollsService);
+  protected readonly gym = inject(GymService);
+  protected readonly push = inject(AndroidNotificationsService);
+  protected readonly messages = inject(MessagesService);
+  private readonly api = inject(PlanningApiService);
+
+  /** Application Android : réglages des notifications lus à l'ouverture des paramètres. */
+  ngOnInit(): void {
+    this.push.loadPreferences();
+  }
+
+  /** Rubriques affichées (pages Administration et Paramètres) : appearance, notifications, push, accounts, security, order, mail, season, thresholds, backup */
+  @Input() embed: string[] = [];
+
+  /** Bouton « Relier les comptes aux membres… » */
+  @Output() readonly memberLinksOpen = new EventEmitter<void>();
+
+  /** Paramètres › Lecture seule, messagerie et e-mails : active ou désactive une option pour tous (PUT /api/settings). */
+  setFlag(flag: 'readOnlyMode' | 'mailEnabled' | 'adminReportEnabled' | 'chatEnabled' | 'chatPrivateEnabled' | 'myTasksStartup'
+    | 'backupSharepointEnabled', value: boolean): void {
+    this.state.saveSettings({ [flag]: value }).subscribe({
+      next: (settings) => {
+        this.state.applySettings(settings);
+        this.state.showToast(flag === 'readOnlyMode'
+          ? (value ? 'Mode lecture seule activé pour tous (sauf administrateurs)' : 'Mode lecture seule désactivé')
+          : flag === 'chatEnabled'
+            ? (value ? 'Messagerie activée' : 'Messagerie désactivée pour tous')
+          : flag === 'myTasksStartup'
+            ? (value ? 'Fenêtre « Mes tâches à venir » affichée à l\'ouverture' : 'Fenêtre « Mes tâches à venir » désactivée à l\'ouverture')
+          : flag === 'chatPrivateEnabled'
+            ? (value ? 'Conversations entre membres activées' : 'Messagerie réduite au fil commun « Association »')
+          : flag === 'adminReportEnabled'
+            ? (value ? 'Rapport hebdomadaire activé' : 'Rapport hebdomadaire désactivé')
+          : flag === 'backupSharepointEnabled'
+            ? (value ? 'Sauvegarde quotidienne dans SharePoint activée' : 'Sauvegarde quotidienne dans SharePoint désactivée')
+            : (value ? 'Envoi des e-mails activé' : 'Envoi des e-mails désactivé'));
+      },
+      error: (e: HttpErrorResponse) => this.state.onWriteError(e)
+    });
+  }
+
+  /** Envoie tout de suite le rapport hebdomadaire aux administrateurs (POST /api/admin/report/run). */
+  sendAdminReport(): void {
+    this.api.sendAdminReport().subscribe({
+      next: (r) => this.state.showToast(`Rapport envoyé à ${r.sentTo.join(', ')}`),
+      error: (e: HttpErrorResponse) => this.state.showToast(e.error?.message ?? "Échec de l'envoi du rapport")
+    });
+  }
+
+  /** Envoie tout de suite les e-mails récapitulatifs à tous (POST /api/admin/mail/run). */
+  runMailNow(): void {
+    this.api.runMailNow().subscribe({
+      next: (r) => this.state.showToast(`E-mails envoyés : ${r.sent} (sans envoi : ${r.skipped}, erreurs : ${r.errors})`),
+      error: (e: HttpErrorResponse) => this.state.showToast(e.error?.message ?? "Échec de l'envoi des e-mails")
+    });
+  }
+
+  /** Revient à l'apparence par défaut (choix personnel oublié). */
+  resetPersonalAppearance(): void {
+    this.appearance.forgetPersonalAppearance();
+    this.appearance.applyAppearance();
+    this.state.showToast('Apparence par défaut rétablie');
+  }
+
+  /** Administrateurs : l'apparence affichée devient celle de tous. */
+  saveAppearanceAsDefault(): void {
+    const a = this.appearance;
+    this.state.saveSettings({ uiDensity: a.uiDensity,
+      uiCloseMode: a.closeMode, uiFontScale: a.fontScale, uiDetailNav: a.detailNav, uiDetailSwipe: a.detailSwipe }).subscribe({
+      next: (settings) => {
+        this.appearance.forgetPersonalAppearance();
+        this.state.applySettings(settings);
+        this.state.showToast('Apparence définie par défaut pour tous');
+      },
+      error: (e: HttpErrorResponse) => this.state.onWriteError(e)
+    });
+  }
+
+  /** Administrateurs : autorise ou non chacun à choisir son apparence (PUT /api/settings). */
+  setUserChoice(allowed: boolean): void {
+    this.state.saveSettings({ uiUserChoice: allowed }).subscribe({
+      next: (settings) => {
+        this.state.applySettings(settings);
+        this.state.showToast(allowed ? 'Chacun peut maintenant choisir son apparence' : 'Apparence choisie par les administrateurs uniquement');
+      },
+      error: (e: HttpErrorResponse) => this.state.onWriteError(e)
+    });
+  }
+
+  /**
+   * Paramètres › Saison (administrateurs) : POST /api/seasons/next après confirmation, puis affichage de la
+   * nouvelle saison.
+   */
+  // ===== Administration › Saisons : liste et suppression =====
+
+  /**
+   * Supprime une saison après saisie de son nom. Tout ce qui lui est rattaché disparaît (activités, tâches, présences,
+   * adhérents, Gym, comptes rendus, sondages) ; l'opération figure dans l'Historique et peut être annulée.
+   */
+  deleteSeason(season: Season): void {
+    const plain = season.label.replace(/[–—]/g, '-');
+    const typed = window.prompt(
+      `Supprimer la saison ${season.label} ?\n\n` +
+      `Ses activités, tâches et commentaires, présences, membres, adhérents, données de la Gym, comptes rendus et sondages ` +
+      `seront supprimés. Notes, Administratif, Stocks et comptes ne sont pas touchés.\n\n` +
+      `Pour confirmer, saisissez le nom de la saison : ${plain}`);
+    if (typed === null) {
+      return;
+    }
+    if (typed.replace(/[\s–—-]+/g, '-').trim() !== plain) {
+      this.state.showToast('Le nom saisi ne correspond pas : la saison n\'a pas été supprimée');
+      return;
+    }
+    this.api.deleteSeason(season.id, typed).subscribe({
+      next: () => {
+        this.state.showToast(`Saison ${season.label} supprimée`);
+        if (this.state.dashboard?.season?.id === season.id || this.state.selectedSeasonId === season.id) {
+          this.state.selectedSeasonId = undefined;
+          localPrefs.remove(AppStateService.SEASON_STORAGE_KEY);
+          this.state.loadDashboard();
+        }
+        this.state.loadSeasons();
+      },
+      error: (e: HttpErrorResponse) => this.state.onWriteError(e)
+    });
+  }
+
+  createNextSeason(): void {
+    const latest = this.state.seasons.find((s) => s.latest);
+    if (!latest || !window.confirm(
+      `Préparer la saison ${this.state.nextSeasonLabel} ?\n\n` +
+      `Recopiés depuis ${latest.label} : activités et tâches (dates décalées d'un an, même jour de la semaine, statut ` +
+      `« À faire », responsables « À définir », sans commentaires), membres (présences vides), adhérents (cotisation ` +
+      `non payée), participants de la Gym (sans paiement, certificat ni bulletin ; ni séances ni compte).\n\n` +
+      `La nouvelle saison démarre sans compte rendu ni sondage. Notes, Administratif, Stocks, préférences et ` +
+      `Historique ne changent pas.\n\n` +
+      `Supprimés : les actions « À faire » déjà faites et les messages dont la date de fin est passée.\n\n` +
+      `La saison ${latest.label} reste entièrement consultable depuis le choix de la saison.`)) {
+      return;
+    }
+    this.api.createNextSeason().subscribe({
+      next: (created) => {
+        this.state.showToast(`Saison ${created.label} créée`);
+        this.state.loadSeasons();
+        this.state.selectSeason(created);
+      },
+      error: (e: HttpErrorResponse) => this.state.onWriteError(e)
+    });
+  }
+
+  /** Rubrique affichée : toutes à la suite (ordinateur), ou celle choisie (icônes). */
+  showSection(id: string): boolean {
+    if (!this.embed.includes(id)) {
+      return false;
+    }
+    const adminOnly = ['accounts', 'security', 'order', 'mail', 'season', 'seasons', 'thresholds', 'backup'];
+    if (adminOnly.includes(id)) {
+      return this.state.isAdmin && (id !== 'season' || !!this.state.nextSeasonLabel);
+    }
+    return id !== 'push' || !!androidNotificationBridge();
+  }
+
+  /** PUT /api/me/notifications (fréquence uniquement ; l'adresse e-mail n'est pas modifiable). */
+  saveNotifications(): void {
+    this.api.updateNotifications(this.state.notifDraft.frequency).subscribe({
+      next: (n) => {
+        this.state.notif = n;
+        this.state.notifDraft = { frequency: n.frequency, externalEmail: n.externalEmail ?? '' };
+        this.state.showToast('Préférences d\'e-mail enregistrées');
+      },
+      error: (e: HttpErrorResponse) => this.state.showToast(e.error?.message ?? "Erreur lors de l'enregistrement")
+    });
+  }
+
+  /** POST /api/me/notifications/test : e-mail de test à soi-même. */
+  sendTestMail(): void {
+    this.api.sendTestMail().subscribe({
+      next: (r) => this.state.showToast(`E-mail envoyé à ${r.sentTo}`),
+      error: (e: HttpErrorResponse) => this.state.showToast(e.error?.message ?? "Échec de l'envoi de l'e-mail")
+    });
+  }
+
+  /** Paramètres (administrateurs) : import en cours */
+  importInProgress = false;
+
+  /** Export en cours (bouton désactivé) */
+  exportInProgress = false;
+
+  /** « Exporter » : le fichier de sauvegarde est demandé au serveur (POST), puis enregistré par le navigateur. */
+  exportBackup(): void {
+    if (this.exportInProgress) {
+      return;
+    }
+    this.exportInProgress = true;
+    this.api.exportBackup().subscribe({
+      next: (response) => {
+        this.exportInProgress = false;
+        const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'gestion-association-sauvegarde.json';
+        if (response.body) {
+          downloadBlob(name, response.body);
+        }
+      },
+      error: (e: HttpErrorResponse) => {
+        this.exportInProgress = false;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  /** Import d'une sauvegarde : remplace toutes les données après confirmation. */
+  importBackupFile(input: HTMLInputElement): void {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      let data: { format?: string; exportedAt?: string; exportedBy?: string };
+      try {
+        data = JSON.parse(String(reader.result));
+      } catch {
+        this.state.showToast(`Fichier illisible : ce n'est pas une sauvegarde ${this.state.org.appName}`.trimEnd());
+        return;
+      }
+      if (data?.format !== 'gestion-association-backup') {
+        this.state.showToast(`Ce fichier n'est pas une sauvegarde ${this.state.org.appName}`.trimEnd());
+        return;
+      }
+      const when = (data.exportedAt ?? '?').replace('T', ' à ');
+      if (!window.confirm(`Remplacer TOUTES les données actuelles par la sauvegarde du ${when}` +
+          (data.exportedBy ? ` (${data.exportedBy})` : '') + ` ?\n\n` +
+          `Saisons, événements, tâches, À faire, membres, adhérents, présences, Administratif, messages, comptes rendus, ` +
+          `Notes, Stocks, Sondages, Gym, comptes (préférences, thèmes) et paramètres seront remplacés.\n` +
+          `L'opération est enregistrée dans l'Historique et peut être annulée.`)) {
+        return;
+      }
+      this.importInProgress = true;
+      this.api.importBackup(data).subscribe({
+        next: (summary) => {
+          this.importInProgress = false;
+          const tasks = summary.rows['planning_tasks'] ?? 0;
+          const entries = summary.rows['admin_accounts'] ?? 0;
+          this.state.showToast(`Import terminé : ${tasks} tâches, ${entries} entrées administratives`);
+          this.state.selectedSeasonId = undefined;
+          localPrefs.remove(AppStateService.SEASON_STORAGE_KEY);
+          this.state.loadSeasons();
+          this.state.loadDashboard();
+          // Paramètres communs et compte (thèmes Ordinateur / Smartphone, préférences) : remplacés eux aussi
+          this.state.loadSettings();
+          this.state.loadMe();
+          this.messages.loadActiveMessages();
+          // Les autres écrans relisent leurs données en s'ouvrant ; la Gym garde les siennes en mémoire
+          if (this.gym.loaded) this.gym.load();
+        },
+        error: (e: HttpErrorResponse) => {
+          this.importInProgress = false;
+          this.state.showToast(e.error?.message ?? 'Import impossible');
+        }
+      });
+    };
+    reader.readAsText(file);
+  }
+
+  /** Administration › Sauvegarde : état de la sauvegarde quotidienne dans SharePoint (absent tant qu'il n'est pas lu) */
+  backupStatus?: SharePointBackupStatus;
+  /** L'état n'a pas pu être lu */
+  backupStatusFailed = false;
+  /** « Sauvegarder maintenant » en cours (bouton désactivé : pas de second dépôt) */
+  sharePointBackupInProgress = false;
+  private backupStatusRequested = false;
+
+  /**
+   * L'état se lit quand le bloc s'affiche : au démarrage, l'écran est créé avant que le rôle soit connu, et la route est
+   * réservée aux administrateurs.
+   */
+  ngDoCheck(): void {
+    if (!this.backupStatusRequested && this.showSection('backup')) {
+      this.backupStatusRequested = true;
+      this.loadBackupStatus();
+    }
+  }
+
+  private loadBackupStatus(): void {
+    this.api.sharePointBackupStatus().subscribe({
+      next: (status) => {
+        this.backupStatus = status;
+        this.backupStatusFailed = false;
+      },
+      error: () => this.backupStatusFailed = true
+    });
+  }
+
+  /** La dernière erreur n'est montrée que si aucune sauvegarde n'a réussi depuis. */
+  get backupErrorShown(): boolean {
+    const s = this.backupStatus;
+    return !!s?.lastError && !!s.lastErrorAt && (!s.lastSuccessAt || s.lastErrorAt > s.lastSuccessAt);
+  }
+
+  /** « Sauvegarder maintenant » : même dépôt que la tâche de la nuit (POST /api/backup/sharepoint). */
+  backupToSharePointNow(): void {
+    if (this.sharePointBackupInProgress) {
+      return;
+    }
+    this.sharePointBackupInProgress = true;
+    this.api.backupToSharePoint().subscribe({
+      next: (status) => {
+        this.sharePointBackupInProgress = false;
+        this.backupStatus = status;
+        this.state.showToast(`Sauvegarde déposée dans SharePoint : ${status.lastFile ?? status.folder}`);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.sharePointBackupInProgress = false;
+        this.state.showToast(e.error?.message ?? 'Sauvegarde dans SharePoint impossible');
+        // L'erreur vient d'être enregistrée par le serveur : elle s'affiche dans le bloc
+        this.loadBackupStatus();
+      }
+    });
+  }
+
+  /** Copie modifiable des seuils (Administration › Saison et seuils) */
+  thresholdsDraft = { ...this.state.thresholds };
+  /** Seuils dont la copie a été tirée : tant que le formulaire n'a pas été touché, il suit les réglages relus */
+  private thresholdsBase = this.state.thresholds;
+
+  constructor() {
+    this.state.settingsApplied.pipe(takeUntilDestroyed()).subscribe(() => {
+      const b = this.thresholdsBase;
+      const d = this.thresholdsDraft;
+      const untouched = b.membersWarnPct === d.membersWarnPct && b.membersAlertPct === d.membersAlertPct
+        && b.fdfWarnPct === d.fdfWarnPct && b.fdfAlertPct === d.fdfAlertPct;
+      this.thresholdsBase = this.state.thresholds;
+      if (untouched) {
+        this.thresholdsDraft = { ...this.state.thresholds };
+      }
+    });
+  }
+
+  /** Seuils modifiés dans le formulaire (bouton « Enregistrer » actif). */
+  get thresholdsChanged(): boolean {
+    const t = this.state.thresholds;
+    const d = this.thresholdsDraft;
+    return t.membersWarnPct !== d.membersWarnPct || t.membersAlertPct !== d.membersAlertPct
+      || t.fdfWarnPct !== d.fdfWarnPct || t.fdfAlertPct !== d.fdfAlertPct;
+  }
+
+  /** Saisie en cours du dossier des photos ; null : le champ montre le réglage (même arrivé après l'ouverture de l'écran) */
+  private photosFolderEdit: string | null = null;
+
+  get photosFolderDraft(): string {
+    return this.photosFolderEdit ?? this.state.photosFolder;
+  }
+
+  set photosFolderDraft(value: string) {
+    this.photosFolderEdit = value;
+  }
+
+  /** Administration › Accès et affichage : dossier SharePoint de la galerie photos (vide : dossier par défaut). */
+  savePhotosFolder(): void {
+    this.state.saveSettings({ photosFolder: this.photosFolderDraft.trim() }).subscribe({
+      next: (settings) => {
+        this.state.applySettings(settings);
+        this.photosFolderEdit = null;
+        this.state.showToast(`Dossier des photos : « ${this.state.photosFolder} »`);
+      },
+      error: (e: HttpErrorResponse) => this.state.onWriteError(e)
+    });
+  }
+
+  /** Administration › Accès et affichage : présentation de la galerie photos, taille de ses miniatures sur smartphone. */
+  setPhotoDisplay(choice: Pick<AppSettings, 'photoLayout' | 'photoThumbsMobile'>): void {
+    this.state.saveSettings(choice).subscribe({
+      next: (settings) => {
+        this.state.applySettings(settings);
+        this.state.showToast(choice.photoLayout ? 'Présentation de la galerie enregistrée' : 'Taille des miniatures enregistrée');
+      },
+      error: (e: HttpErrorResponse) => {
+        this.state.loadSettings();
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  /** Paramètres › Seuils : vérifie les valeurs puis enregistre (PUT /api/settings). */
+  saveThresholds(): void {
+    const d = this.thresholdsDraft;
+    const values = [d.membersWarnPct, d.membersAlertPct, d.fdfWarnPct, d.fdfAlertPct];
+    if (values.some((v) => v === null || v === undefined || isNaN(v) || v < 0 || v > 100)) {
+      this.state.showToast('Les seuils doivent être compris entre 0 et 100 %');
+      return;
+    }
+    if (d.membersAlertPct > d.membersWarnPct || d.fdfAlertPct > d.fdfWarnPct) {
+      this.state.showToast('Le seuil rouge doit être inférieur ou égal au seuil orange');
+      return;
+    }
+    this.state.saveSettings({ ...d }).subscribe({
+      next: (settings) => {
+        this.state.applySettings(settings);
+        this.thresholdsBase = this.state.thresholds;
+        this.thresholdsDraft = { ...this.state.thresholds };
+        this.state.showToast('Seuils de présence enregistrés');
+      },
+      error: (e: HttpErrorResponse) => this.state.onWriteError(e)
+    });
+  }
+}

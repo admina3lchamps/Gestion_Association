@@ -1,0 +1,55 @@
+# Essai local de l'image complète avec PostgreSQL (pour développer sans Microsoft 365 : scripts/dev/run-local.sh).
+# Les variables ORG_… viennent du terminal ou d'un fichier .env posé à côté de ce fichier (jamais versionné) ; celles
+# qui sont propres à votre association n'ont pas de valeur par défaut : docker compose refuse de démarrer sans elles.
+# Base, utilisateur et mot de passe ci-dessous : valeurs d'exemple, pour un essai sur votre poste uniquement.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: gestion_association
+      POSTGRES_USER: asso
+      POSTGRES_PASSWORD: asso_mot_de_passe_local
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U asso -d gestion_association"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/gestion_association
+      SPRING_DATASOURCE_USERNAME: asso
+      SPRING_DATASOURCE_PASSWORD: asso_mot_de_passe_local
+      # Connexion Microsoft 365 : inscription d'application Entra ID (voir README), avec
+      # http://localhost:8080/login/oauth2/code/azure comme URI de redirection ; authentification par certificat
+      # (clé privée + certificat PEM encodés en Base64, générés par scripts/azure/entra-app.sh).
+      ORG_ENTRA_TENANT_ID: ${ORG_ENTRA_TENANT_ID:?Renseignez ORG_ENTRA_TENANT_ID (identifiant du tenant Microsoft 365)}
+      ORG_TENANT_DOMAIN: ${ORG_TENANT_DOMAIN:?Renseignez ORG_TENANT_DOMAIN (domaine du tenant Microsoft 365)}
+      ORG_ENTRA_CLIENT_ID: ${ORG_ENTRA_CLIENT_ID:?Renseignez ORG_ENTRA_CLIENT_ID}
+      ORG_ENTRA_CLIENT_CERTIFICATE: ${ORG_ENTRA_CLIENT_CERTIFICATE:?Renseignez ORG_ENTRA_CLIENT_CERTIFICATE}
+      # Droits d'accès et expéditeur des e-mails (exemples : membres@association.example, bureau@association.example,
+      # admin@association.example, contact@association.example)
+      ORG_MEMBERS_GROUP: ${ORG_MEMBERS_GROUP:?Renseignez ORG_MEMBERS_GROUP (groupe Microsoft 365 des membres)}
+      ORG_BUREAU_GROUP: ${ORG_BUREAU_GROUP:?Renseignez ORG_BUREAU_GROUP (groupe Microsoft 365 du bureau)}
+      ORG_ADMINS: ${ORG_ADMINS:?Renseignez ORG_ADMINS (administrateurs, séparés par des virgules)}
+      ORG_MAIL_SENDER: ${ORG_MAIL_SENDER:?Renseignez ORG_MAIL_SENDER (boîte expéditrice des e-mails)}
+      # Facultatif : documents SharePoint (vide = onglet Documents désactivé) et identité de l'association
+      ORG_SHAREPOINT_SITE: ${ORG_SHAREPOINT_SITE:-}
+      ORG_NAME: ${ORG_NAME:-}
+      ORG_SHORT_NAME: ${ORG_SHORT_NAME:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -1,0 +1,78 @@
+<!-- E-mail groupé (bureau) : à tous les membres, avec pièces jointes (appareil ou SharePoint) -->
+<ng-container *ngIf="view === 'email'">
+  <app-bureau-email *ngIf="messages.canSendBureauEmail; else emailBlocked" [sharePoint]="state.sharePointConfig"
+                    (sent)="state.showToast($event)" (cancel)="nav.go('bureau', 'overview')"></app-bureau-email>
+  <ng-template #emailBlocked><div class="empty"><div class="empty-ill"><app-icon name="lock"></app-icon></div>
+    <h3>Envoi indisponible</h3><p>L'e-mail groupé n'est pas disponible en consultation seule.</p></div></ng-template>
+</ng-container>
+
+<!-- Historique personnel : messages déjà parus, à effacer un à un ou tous -->
+<ng-container *ngIf="view === 'inbox'">
+  <div class="toolbar2" *ngIf="messages.inboxMessages.length > 0">
+    <span class="muted">{{ messages.inboxMessages.length }} message(s)</span>
+    <div class="tb-right"><button class="btn" (click)="messages.clearInbox()"><app-icon class="sm" name="trash"></app-icon>Tout effacer</button></div>
+  </div>
+  <div class="skeleton" style="height: 90px" *ngIf="messages.inboxLoading && messages.inboxMessages.length === 0"></div>
+  <div class="card empty" *ngIf="!messages.inboxLoading && messages.inboxMessages.length === 0">
+    <div class="empty-ill"><app-icon name="msg"></app-icon></div><h3>Aucun message</h3><p>Les messages du bureau apparaîtront ici.</p></div>
+  <section class="card msg-card" *ngFor="let m of messages.inboxMessages; trackBy: state.trackById" [class.expired]="!m.current">
+    <div class="mh"><app-icon class="sm" name="pin" *ngIf="m.pinned && m.current"></app-icon><b>{{ m.title }}</b>
+      <span class="badge" [ngClass]="m.current ? 'ok' : 'muted'">{{ m.current ? 'En cours' : 'Terminé' }}</span>
+      <button type="button" class="icon-btn end" *ngIf="chat.enabled" (click)="chat.openShare('MESSAGE', m.id, m.title)"
+              title="Partager dans la messagerie" aria-label="Partager dans la messagerie"><app-icon class="sm" name="chat"></app-icon></button>
+      <button type="button" class="icon-btn" [class.end]="!chat.enabled" (click)="messages.deleteInboxMessage(m)" title="Effacer ce message" aria-label="Effacer ce message">
+        <app-icon class="sm" name="trash"></app-icon></button></div>
+    <div class="meta">{{ messages.messagePeriod(m) }}</div>
+    <p *ngIf="m.body">{{ m.body }}</p>
+  </section>
+</ng-container>
+
+<!-- Bureau : gestion des messages (liste, puis formulaire de rédaction) -->
+<ng-container *ngIf="view === 'manage'">
+  <ng-container *ngIf="!messages.messageDraft">
+    <div class="hint-box"><app-icon class="sm" name="pin"></app-icon><span>Chaque message s'affiche dans une fenêtre à l'ouverture de l'application, entre ses dates
+      de début et de fin (incluses), jusqu'à ce que la personne coche « Ne plus afficher ». Le message épinglé apparaît aussi en haut de l'accueil (un seul à la fois).</span></div>
+    <div class="toolbar2"><span class="muted">{{ messages.managed.length }} message(s)</span>
+      <div class="tb-right"><button class="btn primary" *ngIf="canWrite" (click)="messages.newMessage()"><app-icon class="sm" name="plus"></app-icon>Nouveau message</button></div></div>
+    <div class="card empty" *ngIf="messages.managed.length === 0">
+      <div class="empty-ill"><app-icon name="pin"></app-icon></div><h3>Aucun message</h3><p>Rédigez un message pour informer tous les membres.</p></div>
+    <section class="card msg-card" *ngFor="let m of messages.managed; trackBy: state.trackById" [class.expired]="m.state === 'EXPIRED'">
+      <div class="mh"><app-icon class="sm" name="pin" *ngIf="m.pinned"></app-icon><b>{{ m.title }}</b>
+        <span class="badge" [ngClass]="m.state === 'ACTIVE' ? 'ok' : m.state === 'UPCOMING' ? 'warn' : 'muted'">{{ messages.messageStateLabel(m) }}</span></div>
+      <div class="meta">{{ messages.messagePeriod(m) }} · par {{ m.createdBy }}</div>
+      <p *ngIf="m.body">{{ m.body }}</p>
+      <div class="acts">
+        <button class="btn" *ngIf="canWrite" (click)="messages.togglePinMessage(m)"><app-icon class="sm" name="pin"></app-icon>{{ m.pinned ? 'Désépingler' : 'Épingler' }}</button>
+        <button class="btn" *ngIf="canWrite" (click)="messages.editMessage(m)"><app-icon class="sm" name="edit"></app-icon>Modifier</button>
+        <button class="btn" *ngIf="chat.enabled && m.id" (click)="chat.openShare('MESSAGE', m.id, m.title)"><app-icon class="sm" name="chat"></app-icon>Partager dans la messagerie</button>
+        <button class="btn danger" *ngIf="canWrite" (click)="messages.deleteMessage(m)"><app-icon class="sm" name="trash"></app-icon>Supprimer</button>
+      </div>
+    </section>
+  </ng-container>
+
+  <section class="card composer" *ngIf="messages.messageDraft as draft">
+    <div class="card-head"><h3>{{ draft.id ? 'Modifier le message' : 'Nouveau message' }}</h3></div>
+    <div class="card-body">
+      <div class="form-row">
+        <label>Titre</label>
+        <input type="text" [(ngModel)]="draft.title" maxlength="200" placeholder="Ex. : Assemblée générale le 12 décembre" />
+      </div>
+      <div class="form-row">
+        <label>Message <span class="char-count">{{ (draft.body || '').length }} / {{ messages.maxMessageBody }}</span></label>
+        <textarea appAutoGrow rows="5" [(ngModel)]="draft.body" [maxlength]="messages.maxMessageBody"></textarea>
+      </div>
+      <div class="form-grid-2 keep-2">
+        <div class="form-row"><label>Affiché à partir du</label>
+          <app-date-input ariaLabel="Date de début (JJ/MM/AAAA)" [(ngModel)]="draft.startDate"></app-date-input></div>
+        <div class="form-row"><label>Jusqu'au (inclus)</label>
+          <app-date-input ariaLabel="Date de fin (JJ/MM/AAAA)" [(ngModel)]="draft.endDate"></app-date-input></div>
+      </div>
+      <label class="check-row"><input type="checkbox" [(ngModel)]="draft.pinned" /> Épingler en haut de l'accueil (un seul message épinglé à la fois)</label>
+      <p class="hint" *ngIf="draft.id">Si le titre ou le texte change, le message est de nouveau présenté à tous, y compris à ceux qui l'avaient masqué.</p>
+      <div class="modal-actions">
+        <button class="btn" (click)="messages.messageDraft = undefined">Annuler</button>
+        <button class="btn primary" (click)="messages.saveMessage()" [disabled]="messages.messageSaving || !draft.title.trim()">Enregistrer</button>
+      </div>
+    </div>
+  </section>
+</ng-container>

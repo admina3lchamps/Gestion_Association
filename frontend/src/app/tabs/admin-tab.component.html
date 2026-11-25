@@ -1,0 +1,85 @@
+<!-- Même présentation que Stocks : actions, filtre par catégorie, recherche, puis une carte par entrée (la fiche porte le détail) -->
+<div class="panel-header stocks-header">
+  <div class="stocks-header-actions">
+    <button type="button" class="btn btn-primary" *ngIf="!state.readOnlyView && !state.readOnlyBlocked" (click)="admin.openAddAdminModal()">+ Nouvelle entrée</button>
+    <!-- Bureau : gestion des catégories (fenêtre ci-dessous) -->
+    <button type="button" class="btn btn-outline-dark" *ngIf="state.isBureau && !state.readOnlyView && !state.readOnlyBlocked" (click)="admin.showCategoriesModal = true">Catégories…</button>
+  </div>
+</div>
+<app-dismissible-hint key="administratif" *ngIf="!state.isBureau">Vous pouvez ajouter une entrée et modifier les vôtres ; la suppression et les mots de passe sont réservés au bureau.</app-dismissible-hint>
+
+<!-- Filtre sur smartphone : liste déroulante des catégories -->
+<div class="stock-filter-selects" *ngIf="appearance.isMobile && admin.categories.length">
+  <select class="stock-filter-select" [ngModel]="admin.selectedCategoryId === null ? '' : admin.selectedCategoryId"
+          (ngModelChange)="admin.selectCategory($event === '' ? null : +$event)" aria-label="Filtrer par catégorie">
+    <option value="">Toutes les entrées ({{ state.dashboard?.adminAccounts?.length ?? 0 }})</option>
+    <option *ngFor="let c of admin.categories; trackBy: state.trackById" [value]="c.id">{{ c.name }} ({{ admin.categoryCount(c.id) }})</option>
+  </select>
+</div>
+
+<!-- Filtre sur ordinateur : une puce par catégorie ; « Toutes » en premier -->
+<div class="admin-cats" *ngIf="!appearance.isMobile && admin.categories.length" role="tablist" aria-label="Catégories">
+  <button type="button" role="tab" class="admin-cat" [class.active]="admin.selectedCategoryId === null"
+          [attr.aria-selected]="admin.selectedCategoryId === null" (click)="admin.selectCategory(null)">
+    <span class="admin-cat-label">Toutes</span>
+    <span class="admin-cat-count">{{ state.dashboard?.adminAccounts?.length ?? 0 }}</span>
+  </button>
+  <button type="button" role="tab" class="admin-cat" *ngFor="let c of admin.categories; trackBy: state.trackById"
+          [class.active]="admin.selectedCategoryId === c.id" [attr.aria-selected]="admin.selectedCategoryId === c.id"
+          (click)="admin.selectCategory(c.id)">
+    <span class="admin-cat-label">{{ c.name }}</span>
+    <span class="admin-cat-count">{{ admin.categoryCount(c.id) }}</span>
+  </button>
+</div>
+
+<!-- Fenêtre « Catégories » (bureau) -->
+<div class="modal-backdrop" *ngIf="admin.showCategoriesModal" app-admin-categories-dialog></div>
+
+<div class="toolbar stocks-toolbar admin-toolbar">
+  <div class="stock-search-wrap">
+    <input type="search" class="stock-search-input" [(ngModel)]="admin.searchQuery"
+           placeholder="Rechercher un nom, un interlocuteur, un identifiant…" aria-label="Rechercher dans l'Administratif" />
+  </div>
+  <select class="stock-filter-select admin-sort-select" [(ngModel)]="admin.adminSortValue" aria-label="Trier les entrées">
+    <option value="name-asc">Nom (A → Z)</option>
+    <option value="name-desc">Nom (Z → A)</option>
+    <option value="updatedAt-desc">Mise à jour (récentes d'abord)</option>
+    <option value="updatedAt-asc">Mise à jour (anciennes d'abord)</option>
+  </select>
+</div>
+
+<p class="hint up-empty" *ngIf="admin.sortedAdminAccounts.length === 0">
+  {{ (state.dashboard?.adminAccounts?.length ?? 0) === 0 ? 'Aucune entrée enregistrée.'
+     : admin.searchQuery.trim() ? 'Aucune entrée ne correspond à cette recherche.' : 'Aucune entrée dans cette catégorie.' }}
+</p>
+
+<!-- Une carte par entrée ; un clic ouvre la fiche (modification, mot de passe, suppression). Ordinateur : nom, coordonnées
+     utiles, administrateur. Smartphone : le nom seul (et la catégorie sous « Toutes »), le reste est dans la fiche. -->
+<div class="entry-card-list stock-card-list" *ngIf="admin.sortedAdminAccounts.length > 0">
+  <div class="entry-card stock-card admin-entry tappable" *ngFor="let a of admin.sortedAdminAccounts; trackBy: state.trackById"
+       [class.locked-row]="state.lockedBy('admin', a.id)" (click)="detail.onRowClick($event, 'admin', a)"
+       [title]="a.editable ? 'Ouvrir et modifier la fiche' : 'Ouvrir la fiche'">
+    <div class="stock-card-main">
+      <div class="stock-card-title">{{ a.name }}
+        <span class="admin-entry-cat" *ngIf="admin.selectedCategoryId === null && admin.categoryName(a.categoryId) as cat">{{ cat }}</span>
+        <span class="lock-badge" *ngIf="state.lockedBy('admin', a.id) as who"><app-icon class="sm" name="lock"></app-icon>{{ who }} modifie</span>
+      </div>
+      <div class="admin-entry-meta" *ngIf="!appearance.isMobile && (a.contactPerson || a.email || a.phone || a.website || a.identifier)">
+        <span *ngIf="a.contactPerson"><app-icon class="sm" name="user"></app-icon>{{ a.contactPerson }}</span>
+        <a *ngIf="a.email" [href]="'mailto:' + a.email"><app-icon class="sm" name="mail"></app-icon>{{ a.email }}</a>
+        <span *ngIf="a.phone"><app-icon class="sm" name="phone"></app-icon>{{ a.phone }}</span>
+        <ng-container *ngIf="a.website">
+          <a *ngIf="state.formatUrl(a.website) as url; else plainSite" [href]="url" target="_blank" rel="noopener noreferrer"><app-icon class="sm" name="globe"></app-icon>{{ a.website }}</a>
+          <ng-template #plainSite><span><app-icon class="sm" name="globe"></app-icon>{{ a.website }}</span></ng-template>
+        </ng-container>
+        <span *ngIf="a.identifier"><app-icon class="sm" name="key"></app-icon>{{ a.identifier }}</span>
+      </div>
+    </div>
+    <div class="admin-entry-side" *ngIf="!appearance.isMobile && (a.administrator || a.updatedAt || a.comments?.length)">
+      <span class="admin-entry-admin" *ngIf="a.administrator" title="Administrateur">{{ a.administrator }}</span>
+      <small *ngIf="a.updatedAt">Mis à jour le {{ a.updatedAt | date:'dd/MM/yyyy' }}</small>
+      <small class="row-comments" *ngIf="a.comments?.length" [attr.title]="state.commentTip(a.comments)"><app-icon class="sm" name="comment"></app-icon>{{ a.comments?.length }}</small>
+    </div>
+    <app-icon class="sm admin-entry-chev" name="chev-right"></app-icon>
+  </div>
+</div>

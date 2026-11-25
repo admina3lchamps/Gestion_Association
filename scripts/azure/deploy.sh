@@ -1,0 +1,516 @@
+#!/usr/bin/env bash
+# Déploiement sur Azure avec Azure CLI uniquement (sans azd).
+#
+#   ./scripts/azure/deploy.sh                    production : infrastructure, construction de l'image, mise à jour
+#   ./scripts/azure/deploy.sh --infra            infrastructure seule, production ET dev (Bicep, clés, URI de redirection), images conservées
+#   ./scripts/azure/deploy.sh --infra-dev        infrastructure du dev SEULE (base et application de dev) : la production n'est pas modifiée
+#   ./scripts/azure/deploy.sh --infra-dev --what-if   aperçu de ce que --infra-dev demanderait à Azure, sans rien modifier
+#   ./scripts/azure/deploy.sh --dev              construit l'arbre de travail et met à jour UNIQUEMENT l'application de dev
+#   ./scripts/azure/deploy.sh --dev --from-prod  met dans le dev l'image qui tourne en production (sans construire)
+#   ./scripts/azure/deploy.sh --promote          met en production l'image qui tourne en dev (sans la reconstruire)
+#
+# Production (sans option) :
+#   1. inscription d'application Entra ID (si nécessaire)
+#   2. infrastructure Bicep : Container Apps, Container Registry, PostgreSQL Flexible Server + base, Log Analytics
+#      (et, si ORG_DEV_ENABLED=true, la base et l'application de développement)
+#   3. construction de l'image dans Azure Container Registry et mise à jour de la Container App
+#   4. URI de redirection Entra ID, puis attente du démarrage : Flyway crée le schéma et charge les données
+#
+# Environnement de développement (README « Environnement de développement ») : l'activer avec ORG_DEV_ENABLED=true puis
+# --infra-dev (ou --infra, qui provisionne aussi la production) ; y déployer avec --dev ; mettre en production ce qui y
+# a été essayé avec --promote. Une commande destinée au dev ne modifie jamais l'application ni la base de production.
+# Retour à la version précédente : rollback.sh.
+#
+# --infra et --infra-dev : --infra applique infra/main.bicep, qui redéclare TOUTE l'infrastructure : si un réglage du
+# conteneur de production a changé (.env.azure ou Bicep), Azure crée une nouvelle révision de la production. --infra-dev
+# applique infra/dev-only.bicep, qui ne déclare que la base et l'application de dev (le reste — identité, registre,
+# coffre de clés, serveur PostgreSQL, environnement Container Apps — y est seulement référencé, donc lu) ; il n'appelle
+# pas entra-app.sh, ne touche pas aux rôles de l'identité partagée, n'ajoute que l'URI de redirection du dev et
+# n'enregistre que les trois variables du dev dans .env.azure. La première création de l'infrastructure reste --infra.
+#
+# Réglages obligatoires de .env.azure, propres à chaque association et sans valeur par défaut : ORG_ENTRA_TENANT_ID,
+# ORG_TENANT_DOMAIN, ORG_MEMBERS_GROUP, ORG_BUREAU_GROUP, ORG_ADMINS, ORG_MAIL_SENDER (et AZURE_ENV_NAME). S'il en manque
+# un, les commandes qui provisionnent (sans option, --infra, --infra-dev) s'arrêtent avant tout appel à Azure en le nommant.
+#
+# Prérequis : az login (tenant Microsoft 365 et abonnement Azure), fichier .env.azure (cf. .env.azure.example)
+set -euo pipefail
+. "$(dirname "$0")/common.sh"
+
+usage() {
+  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+MODE=""
+FROM_PROD=0
+WHAT_IF=0
+for arg in "$@"; do
+  case "$arg" in
+    --infra|--infra-dev|--dev|--promote)
+      [ -z "$MODE" ] || { usage >&2; exit 2; }
+      MODE="${arg#--}" ;;
+    --from-prod) FROM_PROD=1 ;;
+    --what-if) WHAT_IF=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) printf 'Option inconnue : %s\n\n' "$arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
+MODE="${MODE:-prod}"
+if [ "$FROM_PROD" = "1" ] && [ "$MODE" != "dev" ]; then
+  printf -- '--from-prod ne s'"'"'utilise qu'"'"'avec --dev\n\n' >&2; usage >&2; exit 2
+fi
+if [ "$WHAT_IF" = "1" ] && [ "$MODE" != "infra-dev" ]; then
+  printf -- '--what-if ne s'"'"'utilise qu'"'"'avec --infra-dev\n\n' >&2; usage >&2; exit 2
+fi
+
+load_env_file
+
+# ------------------------------------------------------------------------------------------------
+# Fonctions communes aux modes
+# ------------------------------------------------------------------------------------------------
+
+# Avant de toucher à la production : instant à utiliser pour restaurer la base, et migrations de cette version
+annonce_production() {
+  local dir="$ORG_ROOT/backend/src/main/resources/db/migration" total
+  info "Point de restauration de la base (à noter) : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  total="$(find "$dir" -maxdepth 1 -name 'V*.sql' 2>/dev/null | wc -l | tr -d ' ')"
+  info "Migrations de la base dans l'arbre de travail : $total, les dernières :"
+  find "$dir" -maxdepth 1 -name 'V*.sql' -printf '   %f\n' 2>/dev/null | sort -V | tail -n 5
+  info "Une migration doit laisser fonctionner la version précédente (README « Revenir à la version précédente »)"
+}
+
+# Construit l'image de l'arbre de travail dans le registre ; renseigne IMAGE
+construit_image() {
+  local tag
+  tag="$(image_tag)"
+  IMAGE="$ACR_ENDPOINT/gestion-association:$tag"
+  info "Construction de l'image dans Azure Container Registry ($IMAGE)"
+  az acr build --registry "$ACR_NAME" --image "gestion-association:$tag" --build-arg APP_VERSION="$(app_version)" \
+    --file "$ORG_ROOT/Dockerfile" "$ORG_ROOT" --output none
+}
+
+# Prochaine version : 0.1.0 → 0.1.1 (à committer avec le fichier VERSION)
+incremente_version() {
+  local current next
+  current="$(app_version)"
+  next="$(echo "$current" | awk -F. '{ printf "%d.%d.%d", $1, $2, $3 + 1 }')"
+  echo "$next" > "$ORG_VERSION_FILE"
+  info "Version v$current déployée ; prochaine version : v$next (fichier VERSION)"
+}
+
+# Variables écrites par un provisionnement précédent, nécessaires aux modes qui ne provisionnent pas
+exige_dev() {
+  if [ -z "${AZURE_CONTAINER_APP_DEV_NAME:-}" ] || [ -z "${DEV_WEB_URI:-}" ] || [ -z "${AZURE_RESOURCE_GROUP:-}" ]; then
+    fail "L'environnement de développement n'existe pas encore. Pour le créer :
+   1. dans .env.azure : ORG_DEV_ENABLED=true
+   2. ./scripts/azure/deploy.sh --infra-dev (crée la base et l'application de dev, sans modifier la production ;
+      ou --infra, qui provisionne aussi la production, sans rien y déployer)
+   3. ./scripts/azure/deploy.sh --dev"
+  fi
+  exige_dev_distinct
+}
+
+# Réglages de .env.azure transmis à Bicep, vérifiés avant tout provisionnement ; renseigne DEV_ENABLED et START_EMPTY
+valide_reglages() {
+  DEV_ENABLED=false
+  case "${ORG_DEV_ENABLED:-false}" in true|TRUE|True|1|oui) DEV_ENABLED=true ;; esac
+  # Base neuve sans les données d'exemple : une faute de frappe ne doit pas les charger à la place d'une base vide
+  case "${ORG_START_EMPTY:-false}" in
+    true|TRUE|True|1|oui) START_EMPTY=true ;;
+    false|FALSE|False|0|non) START_EMPTY=false ;;
+    *) fail "ORG_START_EMPTY : valeur « $ORG_START_EMPTY » inconnue (valeurs acceptées : true, false). Rien n'a été provisionné." ;;
+  esac
+  # Adresse du code source : l'application refuse de démarrer avec autre chose qu'une adresse https:// complète
+  # (config/SourceCode). Vérifiée ici : sinon le provisionnement laisserait une révision qui ne démarre pas.
+  case "${ORG_SOURCE_URL:-}" in
+    ""|https://[!/[:space:]]*) ;;
+    *) fail_source_url ;;
+  esac
+  case "${ORG_SOURCE_URL:-}" in *[[:space:]]*) fail_source_url ;; esac
+}
+fail_source_url() {
+  fail "ORG_SOURCE_URL : adresse https:// complète attendue, sans espace (exemple : https://github.com/mon-association/planning),
+   ou vide pour l'adresse du projet Gestion Association (application non modifiée). Rien n'a été provisionné."
+}
+
+# ------------------------------------------------------------------------------------------------
+# --dev : uniquement l'application de développement
+# ------------------------------------------------------------------------------------------------
+if [ "$MODE" = "dev" ]; then
+  exige_dev
+  require_az_login
+  RG="$AZURE_RESOURCE_GROUP"
+  if [ "$FROM_PROD" = "1" ]; then
+    : "${AZURE_CONTAINER_APP_NAME:?AZURE_CONTAINER_APP_NAME manquant dans .env.azure}"
+    IMAGE="$(image_of "$AZURE_CONTAINER_APP_NAME" "$RG")"
+    image_a_garde_fous "$IMAGE" || fail "L'image de production ($IMAGE) n'a pas été construite par deploy.sh :
+   rien ne garantit qu'elle a les garde-fous du dev (elle pourrait envoyer de vrais e-mails depuis le dev). Déployez
+   d'abord l'application en production (--promote, ou un déploiement normal), puis relancez --dev --from-prod."
+    info "Image de production mise dans le dev : $IMAGE"
+  else
+    : "${AZURE_CONTAINER_REGISTRY_NAME:?AZURE_CONTAINER_REGISTRY_NAME manquant dans .env.azure : lancez deploy.sh --infra}"
+    : "${AZURE_CONTAINER_REGISTRY_ENDPOINT:?AZURE_CONTAINER_REGISTRY_ENDPOINT manquant dans .env.azure : lancez deploy.sh --infra}"
+    ACR_NAME="$AZURE_CONTAINER_REGISTRY_NAME"
+    ACR_ENDPOINT="$AZURE_CONTAINER_REGISTRY_ENDPOINT"
+    az config set extension.use_dynamic_install=yes_without_prompt >/dev/null 2>&1 || true
+    construit_image
+  fi
+  attend_operations "$RG" "$AZURE_CONTAINER_APP_DEV_NAME" || operation_bloquee "$RG" "L'application de dev n'a pas été modifiée."
+  info "Déploiement de l'image sur l'application de DÉVELOPPEMENT $AZURE_CONTAINER_APP_DEV_NAME (la production n'est pas modifiée)"
+  az containerapp update --name "$AZURE_CONTAINER_APP_DEV_NAME" --resource-group "$RG" --image "$IMAGE" --output none
+  info "Attente du démarrage (l'application de dev se met en veille quand elle n'est pas utilisée : comptez une minute)"
+  if wait_for_app "$AZURE_CONTAINER_APP_DEV_NAME" "$RG" "$DEV_WEB_URI"; then
+    info "Application de développement en ligne : $DEV_WEB_URI"
+    exit 0
+  fi
+  warn "L'application de dev ne répond pas encore. Journaux : az containerapp logs show -n $AZURE_CONTAINER_APP_DEV_NAME -g $RG --follow"
+  exit 1
+fi
+
+# ------------------------------------------------------------------------------------------------
+# --promote : l'image essayée en dev passe en production, sans reconstruction ni provisionnement
+# ------------------------------------------------------------------------------------------------
+if [ "$MODE" = "promote" ]; then
+  exige_dev
+  : "${AZURE_CONTAINER_APP_NAME:?AZURE_CONTAINER_APP_NAME manquant dans .env.azure}"
+  : "${WEB_URI:?WEB_URI manquant dans .env.azure}"
+  require_az_login
+  RG="$AZURE_RESOURCE_GROUP"
+  IMAGE="$(image_of "$AZURE_CONTAINER_APP_DEV_NAME" "$RG")"
+  image_a_garde_fous "$IMAGE" || fail "L'application de dev ne porte pas une image construite par deploy.sh --dev (image actuelle : ${IMAGE:-aucune}).
+   Déployez d'abord dans le dev : ./scripts/azure/deploy.sh --dev"
+  revision_prete "$AZURE_CONTAINER_APP_DEV_NAME" "$RG" || fail "La dernière version déployée dans le dev n'a pas démarré : elle n'y a donc pas été essayée.
+   Journaux : az containerapp logs show -n $AZURE_CONTAINER_APP_DEV_NAME -g $RG --follow"
+  [ "$IMAGE" != "$(image_of "$AZURE_CONTAINER_APP_NAME" "$RG")" ] || fail "L'image du dev ($IMAGE) est déjà en production : rien à faire"
+  case "$IMAGE" in
+    *":v$(app_version)-"*) ;;
+    *) warn "L'image du dev ($IMAGE) n'a pas été construite avec la version actuelle du fichier VERSION (v$(app_version))" ;;
+  esac
+  attend_operations "$RG" "$AZURE_CONTAINER_APP_NAME" || operation_bloquee "$RG" "La production n'a pas été modifiée."
+  annonce_production
+  info "Mise en production de l'image essayée en dev : $IMAGE"
+  az containerapp update --name "$AZURE_CONTAINER_APP_NAME" --resource-group "$RG" --image "$IMAGE" --output none
+  if wait_for_app "$AZURE_CONTAINER_APP_NAME" "$RG" "$WEB_URI"; then
+    info "Application en ligne : $WEB_URI"
+    incremente_version
+    exit 0
+  fi
+  warn "L'application ne répond pas encore. Journaux : az containerapp logs show -n $AZURE_CONTAINER_APP_NAME -g $RG --follow
+   Retour à la version précédente : ./scripts/azure/rollback.sh"
+  exit 1
+fi
+
+# ------------------------------------------------------------------------------------------------
+# --infra-dev : infrastructure de l'environnement de développement SEULE (infra/dev-only.bicep)
+# Ne déclare que la base et l'application de dev ; ce qu'elles partagent avec la production n'est que lu. Sur les
+# ressources partagées, ce mode n'écrit que : le secret admin-passwords-key-dev du coffre (s'il manque) et l'URI de
+# redirection du dev dans l'inscription Entra ID (si elle manque, ajoutée à la liste existante).
+# ------------------------------------------------------------------------------------------------
+if [ "$MODE" = "infra-dev" ]; then
+  # Tout est vérifié avant le premier appel à Azure
+  [ -n "${AZURE_ENV_NAME:-}" ] || fail "AZURE_ENV_NAME manquant dans .env.azure"
+  AZURE_LOCATION="${AZURE_LOCATION:-francecentral}"
+  valide_reglages
+  exige_reglages_installation
+  [ "$DEV_ENABLED" = "true" ] || fail "L'environnement de développement n'est pas activé : mettez ORG_DEV_ENABLED=true dans .env.azure,
+   puis relancez ./scripts/azure/deploy.sh --infra-dev. Rien n'a été provisionné."
+  # Le gabarit ne fait que référencer l'infrastructure partagée : elle doit avoir été créée par un déploiement complet
+  [ -n "${AZURE_RESOURCE_GROUP:-}" ] || fail "L'infrastructure n'a pas encore été créée (AZURE_RESOURCE_GROUP absent de .env.azure).
+   --infra-dev n'ajoute que le dev à une infrastructure en place ; la première création se fait par :
+     ./scripts/azure/deploy.sh --infra   (ou un déploiement complet, sans option)"
+  RG="rg-$AZURE_ENV_NAME"
+  [ "$AZURE_RESOURCE_GROUP" = "$RG" ] || fail "AZURE_RESOURCE_GROUP ($AZURE_RESOURCE_GROUP) n'est pas le groupe de ressources de l'environnement « $AZURE_ENV_NAME » ($RG) :
+   AZURE_ENV_NAME a changé depuis le dernier déploiement complet ? Les noms des ressources en dépendent. Rien n'a été provisionné."
+  # entra-app.sh n'est pas appelé (il ajouterait un certificat à l'inscription, partagée avec la production)
+  inscription_absente() {
+    fail "$1 manquant dans .env.azure : --infra-dev ne crée ni ne modifie l'inscription d'application Entra ID.
+   Créez-la d'abord : ./scripts/azure/entra-app.sh   (ou ./scripts/azure/deploy.sh --infra , qui l'appelle)"
+  }
+  [ -n "${ORG_ENTRA_CLIENT_ID:-}" ] || inscription_absente ORG_ENTRA_CLIENT_ID
+  [ -n "${ORG_ENTRA_CLIENT_CERTIFICATE:-}" ] || inscription_absente ORG_ENTRA_CLIENT_CERTIFICATE
+  # Changement de serveur PostgreSQL (après une restauration) : il concerne la production, et se confirme
+  if [ -n "${ORG_POSTGRES_SERVER_NAME:-}" ] && [ -n "${POSTGRES_SERVER_NAME:-}" ] && [ "$ORG_POSTGRES_SERVER_NAME" != "$POSTGRES_SERVER_NAME" ]; then
+    fail "ORG_POSTGRES_SERVER_NAME ($ORG_POSTGRES_SERVER_NAME) n'est pas le serveur PostgreSQL de la production ($POSTGRES_SERVER_NAME).
+   Le dev resterait seul sur un autre serveur : un changement de serveur se fait pour les deux applications, par
+     ./scripts/azure/deploy.sh --infra   (README « Revenir à la version précédente »). Rien n'a été provisionné."
+  fi
+
+  require_az_login
+  if [ -n "${AZURE_SUBSCRIPTION_ID:-}" ]; then
+    az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+  fi
+  info "Abonnement : $(az account show --query '[name, id]' -o tsv | tr '\t' ' ')"
+  az group show --name "$RG" >/dev/null 2>&1 || fail "Le groupe de ressources $RG n'existe pas dans cet abonnement : l'infrastructure n'a pas encore été créée
+   (ou Azure CLI n'est pas sur le bon abonnement). La première création se fait par :
+     ./scripts/azure/deploy.sh --infra   (ou un déploiement complet, sans option). Rien n'a été provisionné."
+  if [ -n "${ORG_POSTGRES_SERVER_NAME:-}" ]; then
+    az postgres flexible-server show --name "$ORG_POSTGRES_SERVER_NAME" --resource-group "$RG" --output none 2>/dev/null \
+      || fail "ORG_POSTGRES_SERVER_NAME : le serveur PostgreSQL « $ORG_POSTGRES_SERVER_NAME » n'existe pas dans $RG.
+   Corrigez le nom (ou videz la variable pour garder le serveur habituel). Rien n'a été provisionné."
+  fi
+  az config set extension.use_dynamic_install=yes_without_prompt >/dev/null 2>&1 || true
+
+  # Image en place dans le dev, conservée si elle a ses garde-fous ; sinon l'image provisoire d'Azure (dev-app.bicep)
+  CURRENT_DEV_IMAGE="$(az containerapp list -g "$RG" --query "[?tags.\"azd-service-name\"=='web-dev'].properties.template.containers[0].image | [0]" -o tsv)" \
+    || fail "Lecture de l'image du dev impossible : rien n'a été provisionné, relancez la commande"
+  image_a_garde_fous "$CURRENT_DEV_IMAGE" || CURRENT_DEV_IMAGE=""
+
+  DEPLOYMENT="gestion-association-dev-$AZURE_ENV_NAME"
+  # Mêmes valeurs que celles transmises à infra/main.bicep par le déploiement complet (plus bas), pour les seuls
+  # paramètres du dev. Mode incrémental (celui d'Azure par défaut) : ne JAMAIS ajouter « --mode Complete », qui
+  # supprimerait du groupe de ressources tout ce que le gabarit ne déclare pas, production comprise.
+  GABARIT_DEV=(--resource-group "$RG" --name "$DEPLOYMENT"
+    --template-file "$ORG_ROOT/infra/dev-only.bicep"
+    --parameters environmentName="$AZURE_ENV_NAME" location="$AZURE_LOCATION"
+                 postgresServerName="${ORG_POSTGRES_SERVER_NAME:-}"
+                 entraTenantId="$ORG_ENTRA_TENANT_ID" tenantDomain="$ORG_TENANT_DOMAIN"
+                 entraClientId="$ORG_ENTRA_CLIENT_ID" entraClientCertificate="$ORG_ENTRA_CLIENT_CERTIFICATE"
+                 admins="$ORG_ADMINS"
+                 devAdmins="${ORG_DEV_ADMINS:-}" devMailTo="${ORG_DEV_MAIL_TO:-}"
+                 mailSender="$ORG_MAIL_SENDER"
+                 sharePointSite="${ORG_SHAREPOINT_SITE:-}" sharePointLibrary="${ORG_SHAREPOINT_LIBRARY:-Documents}"
+                 devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}"
+                 devImageName="$CURRENT_DEV_IMAGE"
+                 orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}"
+                 orgSince="${ORG_SINCE:-}"
+                 orgWelcome="${ORG_WELCOME:-}" orgStartEmpty="$START_EMPTY" orgSourceUrl="${ORG_SOURCE_URL:-}")
+
+  if [ "$WHAT_IF" = "1" ]; then
+    info "Aperçu (what-if) de l'infrastructure du dev dans $RG : rien n'est modifié"
+    az deployment group what-if "${GABARIT_DEV[@]}"
+    info "À y lire : seules la base gestion_association_dev et l'application de dev (ca-asso-dev-…) peuvent être créées (+) ou
+   modifiées (~) ; aucune suppression (-) ; les autres ressources du groupe, dont l'application de production,
+   sont ignorées (*) ou absentes. Azure peut ne pas détailler l'application de dev (module dont les paramètres
+   se lisent sur les ressources existantes) : il le signale alors par un diagnostic."
+    exit 0
+  fi
+
+  # Seule l'application de dev est modifiée : une opération en cours sur la production n'est pas attendue
+  if [ -n "${AZURE_CONTAINER_APP_DEV_NAME:-}" ]; then
+    attend_operations "$RG" "$AZURE_CONTAINER_APP_DEV_NAME" || operation_bloquee "$RG" "Rien n'a été provisionné."
+  fi
+
+  info "Provisionnement de l'infrastructure du DÉVELOPPEMENT seule ($RG) : la production n'est pas modifiée"
+  az deployment group create "${GABARIT_DEV[@]}" --output none \
+    || fail "Le provisionnement du dev a échoué (message d'Azure ci-dessus). Ce déploiement ne déclare aucune ressource de
+   production ; .env.azure n'a pas été modifié. Corrigez, puis relancez ./scripts/azure/deploy.sh --infra-dev"
+
+  # Azure CLI modifie la casse des noms de sorties : recherche insensible à la casse
+  CLES_SORTIES="$(az deployment group show --resource-group "$RG" --name "$DEPLOYMENT" --query "keys(properties.outputs)" -o tsv)"
+  sortie_dev() {
+    local cle voulu
+    voulu="$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
+    cle="$(printf '%s\n' "$CLES_SORTIES" | while read -r k; do
+      [ "$(printf '%s' "$k" | tr '[:lower:]' '[:upper:]')" = "$voulu" ] && printf '%s' "$k" && break
+    done)"
+    [ -n "$cle" ] || fail "Sortie « $1 » absente du déploiement $DEPLOYMENT"
+    az deployment group show --resource-group "$RG" --name "$DEPLOYMENT" --query "properties.outputs.\"$cle\".value" -o tsv
+  }
+  # Lues toutes les trois avant d'en enregistrer une : .env.azure ne reste pas à moitié écrit
+  APP_DEV="$(sortie_dev AZURE_CONTAINER_APP_DEV_NAME)"
+  URI_DEV="$(sortie_dev DEV_WEB_URI)"
+  BASE_DEV="$(sortie_dev POSTGRES_DATABASE_DEV)"
+  COFFRE="$(sortie_dev AZURE_KEY_VAULT_NAME)"
+  [ -n "$APP_DEV" ] && [ -n "$URI_DEV" ] && [ -n "$BASE_DEV" ] && [ -n "$COFFRE" ] \
+    || fail "Sorties du déploiement $DEPLOYMENT illisibles : .env.azure n'a pas été modifié, relancez la commande"
+  persist_var AZURE_CONTAINER_APP_DEV_NAME "$APP_DEV"
+  persist_var DEV_WEB_URI "$URI_DEV"
+  persist_var POSTGRES_DATABASE_DEV "$BASE_DEV"
+
+  # Clé de chiffrement du dev : créée une seule fois si elle manque ; l'identité partagée et ses rôles ne sont pas touchés
+  "$ORG_ROOT/scripts/azure/keyvault-key.sh" "$RG" "$COFFRE" admin-passwords-key-dev
+  # URI de redirection : la seule adresse du dev, ajoutée à la liste existante
+  "$ORG_ROOT/scripts/azure/entra-redirect.sh" --ajoute-seulement "$DEV_WEB_URI"
+
+  info "Infrastructure du dev à jour : $DEV_WEB_URI (base $POSTGRES_DATABASE_DEV) ; la production n'a pas été modifiée"
+  info "Y déployer la version de travail : ./scripts/azure/deploy.sh --dev"
+  exit 0
+fi
+
+# ------------------------------------------------------------------------------------------------
+# Production (sans option) et --infra : provisionnement
+# ------------------------------------------------------------------------------------------------
+# Tout est vérifié avant le premier appel à Azure
+[ -n "${AZURE_ENV_NAME:-}" ] || fail "AZURE_ENV_NAME manquant dans .env.azure"
+AZURE_LOCATION="${AZURE_LOCATION:-francecentral}"
+valide_reglages
+exige_reglages_installation
+require_az_login
+
+"$ORG_ROOT/scripts/azure/entra-app.sh"
+load_env_file
+
+if [ -n "${AZURE_SUBSCRIPTION_ID:-}" ]; then
+  az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+fi
+info "Abonnement : $(az account show --query '[name, id]' -o tsv | tr '\t' ' ')"
+az config set extension.use_dynamic_install=yes_without_prompt >/dev/null 2>&1 || true
+
+RG="rg-$AZURE_ENV_NAME"
+
+# Serveur PostgreSQL de remplacement (après une restauration) : il doit exister — un nom mal saisi ferait créer un
+# serveur vide et y brancherait la production — et le changement est confirmé.
+if [ -n "${ORG_POSTGRES_SERVER_NAME:-}" ]; then
+  az postgres flexible-server show --name "$ORG_POSTGRES_SERVER_NAME" --resource-group "$RG" --output none 2>/dev/null \
+    || fail "ORG_POSTGRES_SERVER_NAME : le serveur PostgreSQL « $ORG_POSTGRES_SERVER_NAME » n'existe pas dans $RG.
+   Corrigez le nom (ou videz la variable pour garder le serveur habituel). Rien n'a été provisionné."
+  if [ -n "${POSTGRES_SERVER_NAME:-}" ] && [ "$ORG_POSTGRES_SERVER_NAME" != "$POSTGRES_SERVER_NAME" ]; then
+    warn "Changement de serveur PostgreSQL : $POSTGRES_SERVER_NAME → $ORG_POSTGRES_SERVER_NAME.
+   Les applications redémarrent sur ce serveur avec l'image qu'elles portent, qui y applique ses migrations.
+   Après une restauration, revenez D'ABORD à la version précédente (./scripts/azure/rollback.sh) : sinon la
+   nouvelle version rejoue sa migration sur la base restaurée."
+    confirme "Brancher les applications sur $ORG_POSTGRES_SERVER_NAME ?" || fail "Abandon : rien n'a été provisionné"
+  fi
+fi
+
+# Conserve les images actuellement déployées (production et dev) lors d'un nouveau provisionnement. Une lecture en
+# échec arrête tout : provisionner sans connaître l'image en place remettrait l'image provisoire d'Azure.
+CURRENT_IMAGE=""
+CURRENT_DEV_IMAGE=""
+if az group show --name "$RG" >/dev/null 2>&1; then
+  CURRENT_IMAGE="$(az containerapp list -g "$RG" --query "[?tags.\"azd-service-name\"=='web'].properties.template.containers[0].image | [0]" -o tsv)" \
+    || fail "Lecture de l'image de production impossible : rien n'a été provisionné, relancez la commande"
+  case "$CURRENT_IMAGE" in *containerapps-helloworld*) CURRENT_IMAGE="";; esac
+  CURRENT_DEV_IMAGE="$(az containerapp list -g "$RG" --query "[?tags.\"azd-service-name\"=='web-dev'].properties.template.containers[0].image | [0]" -o tsv)" \
+    || fail "Lecture de l'image du dev impossible : rien n'a été provisionné, relancez la commande"
+  # Le dev ne garde qu'une image qui a ses garde-fous ; sinon l'image provisoire d'Azure (infra/dev-app.bicep)
+  image_a_garde_fous "$CURRENT_DEV_IMAGE" || CURRENT_DEV_IMAGE=""
+fi
+
+# Domaines personnalisés (ex. www.association.example) : repris de l'application existante, sinon le déploiement les supprimerait.
+# ORG_CUSTOM_DOMAINS (facultatif, séparés par des virgules) : domaines à lier avec leur certificat géré déjà présent
+# dans l'environnement Container Apps (cas d'un domaine retiré par un ancien déploiement).
+CUSTOM_DOMAINS="[]"
+if [ -n "$CURRENT_IMAGE" ] || az group show --name "$RG" >/dev/null 2>&1; then
+  CUSTOM_DOMAINS="$(az containerapp list -g "$RG" --query "[?tags.\"azd-service-name\"=='web'].properties.configuration.ingress.customDomains | [0]" -o json 2>/dev/null || true)"
+  case "$CUSTOM_DOMAINS" in ""|null|"null") CUSTOM_DOMAINS="[]";; esac
+  CUSTOM_DOMAINS="$(echo "$CUSTOM_DOMAINS" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin), separators=(",", ":")))')"
+  if [ -n "${ORG_CUSTOM_DOMAINS:-}" ]; then
+    CAE_NAME="$(az containerapp env list -g "$RG" --query "[0].name" -o tsv 2>/dev/null || true)"
+    for domain in $(echo "$ORG_CUSTOM_DOMAINS" | tr ',' ' '); do
+      if ! echo "$CUSTOM_DOMAINS" | grep -qi "\"name\": *\"$domain\""; then
+        CERT_ID="$(az containerapp env certificate list -g "$RG" -n "$CAE_NAME" --managed-certificates-only \
+          --query "[?properties.subjectName=='$domain'].id | [0]" -o tsv 2>/dev/null || true)"
+        if [ -n "$CERT_ID" ]; then
+          CUSTOM_DOMAINS="$(echo "$CUSTOM_DOMAINS" | python3 -c 'import json,sys; d=json.load(sys.stdin); d.append({"name": sys.argv[1], "certificateId": sys.argv[2], "bindingType": "SniEnabled"}); print(json.dumps(d))' "$domain" "$CERT_ID")"
+        else
+          warn "Aucun certificat géré pour $domain dans $CAE_NAME : ajoutez le domaine dans le portail (Container App › Domaines personnalisés)"
+        fi
+      fi
+    done
+  fi
+fi
+[ "$CUSTOM_DOMAINS" = "[]" ] || info "Domaines personnalisés conservés : $(echo "$CUSTOM_DOMAINS" | python3 -c 'import json,sys; print(", ".join(d["name"] for d in json.load(sys.stdin)))')"
+
+if [ "$MODE" = "infra" ]; then
+  warn "Infrastructure seule : aucune image n'est construite ni déployée. Si un réglage de l'application de production
+   a changé dans le Bicep, Azure la redémarre avec son image actuelle."
+fi
+[ "$DEV_ENABLED" = "true" ] && info "Environnement de développement activé (ORG_DEV_ENABLED=true)"
+
+# Le provisionnement modifie les applications : aucune ne doit avoir d'opération en cours. Dev désactivé : seule la
+# production est modifiée, l'application de dev (si elle existe) n'est pas attendue.
+if [ "$DEV_ENABLED" = "true" ]; then
+  attend_operations "$RG" || operation_bloquee "$RG" "Rien n'a été provisionné ni déployé."
+else
+  attend_operations "$RG" "${AZURE_CONTAINER_APP_NAME:-}" || operation_bloquee "$RG" "Rien n'a été provisionné ni déployé."
+fi
+
+DEPLOYMENT="gestion-association-$AZURE_ENV_NAME"
+info "Provisionnement de l'infrastructure ($RG, $AZURE_LOCATION) : comptez 10 à 15 minutes la première fois"
+az deployment sub create --name "$DEPLOYMENT" --location "$AZURE_LOCATION" \
+  --template-file "$ORG_ROOT/infra/main.bicep" \
+  --parameters environmentName="$AZURE_ENV_NAME" location="$AZURE_LOCATION" \
+               entraTenantId="$ORG_ENTRA_TENANT_ID" tenantDomain="$ORG_TENANT_DOMAIN" \
+               entraClientId="$ORG_ENTRA_CLIENT_ID" entraClientCertificate="$ORG_ENTRA_CLIENT_CERTIFICATE" \
+               fcmServiceAccount="${ORG_FCM_SERVICE_ACCOUNT:-}" \
+               membersGroup="$ORG_MEMBERS_GROUP" bureauGroup="$ORG_BUREAU_GROUP" admins="$ORG_ADMINS" \
+               sharePointSite="${ORG_SHAREPOINT_SITE:-}" sharePointLibrary="${ORG_SHAREPOINT_LIBRARY:-Documents}" \
+               sharePointRootFolder="${ORG_SHAREPOINT_ROOT_FOLDER:-}" \
+               mailSender="$ORG_MAIL_SENDER" appUrl="${ORG_APP_URL:-}" \
+               postgresSkuName="${ORG_POSTGRES_SKU:-Standard_B1ms}" \
+               postgresDatabaseName="${ORG_POSTGRES_DATABASE:-gestion_association}" \
+               postgresServerName="${ORG_POSTGRES_SERVER_NAME:-}" \
+               webImageName="$CURRENT_IMAGE" \
+               customDomains="$CUSTOM_DOMAINS" \
+               devEnabled="$DEV_ENABLED" devImageName="$CURRENT_DEV_IMAGE" \
+               devAdmins="${ORG_DEV_ADMINS:-}" devMailTo="${ORG_DEV_MAIL_TO:-}" \
+               devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}" \
+               orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}" \
+               orgSince="${ORG_SINCE:-}" \
+               orgWelcome="${ORG_WELCOME:-}" orgStartEmpty="$START_EMPTY" orgSourceUrl="${ORG_SOURCE_URL:-}" \
+  --output none
+
+# Azure CLI modifie la casse des noms de sorties (ex. AZURE_LOCATION → azurE_LOCATION) : recherche insensible à la casse
+OUTPUT_KEYS="$(az deployment sub show --name "$DEPLOYMENT" --query "keys(properties.outputs)" -o tsv)"
+output() {
+  local key wanted
+  wanted="$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
+  key="$(printf '%s\n' "$OUTPUT_KEYS" | while read -r k; do
+    [ "$(printf '%s' "$k" | tr '[:lower:]' '[:upper:]')" = "$wanted" ] && printf '%s' "$k" && break
+  done)"
+  [ -n "$key" ] || fail "Sortie « $1 » absente du déploiement $DEPLOYMENT"
+  az deployment sub show --name "$DEPLOYMENT" --query "properties.outputs.\"$key\".value" -o tsv
+}
+ACR_NAME="$(output AZURE_CONTAINER_REGISTRY_NAME)"
+ACR_ENDPOINT="$(output AZURE_CONTAINER_REGISTRY_ENDPOINT)"
+APP_NAME="$(output AZURE_CONTAINER_APP_NAME)"
+WEB_URI="$(output WEB_URI)"
+POSTGRES_SERVER="$(output POSTGRES_SERVER)"
+POSTGRES_DATABASE="$(output POSTGRES_DATABASE)"
+# Les trois dernières sont vides tant que l'environnement de développement n'est pas activé
+for key in AZURE_RESOURCE_GROUP WEB_URI POSTGRES_SERVER POSTGRES_SERVER_NAME POSTGRES_DATABASE AZURE_CONTAINER_APP_NAME \
+           AZURE_CONTAINER_REGISTRY_NAME AZURE_CONTAINER_REGISTRY_ENDPOINT \
+           AZURE_CONTAINER_APP_DEV_NAME DEV_WEB_URI POSTGRES_DATABASE_DEV; do
+  persist_var "$key" "$(output "$key")"
+done
+
+# Clé de chiffrement des mots de passe « Administratif » : créée une seule fois dans le coffre (jamais remplacée) ;
+# l'application n'a que le droit de la lire. Le dev a sa propre clé.
+"$ORG_ROOT/scripts/azure/keyvault-key.sh" "$RG" "$(output AZURE_KEY_VAULT_NAME)"
+if [ "$DEV_ENABLED" = "true" ]; then
+  "$ORG_ROOT/scripts/azure/keyvault-key.sh" "$RG" "$(output AZURE_KEY_VAULT_NAME)" admin-passwords-key-dev
+fi
+
+# URI de redirection : adresse Azure, domaines personnalisés liés à l'application, et adresse du dev
+redirections() {
+  local custom
+  custom="$(az containerapp show -n "$APP_NAME" -g "$RG" --query "properties.configuration.ingress.customDomains[].name" -o tsv 2>/dev/null | sed 's#^#https://#' | tr '\n' ' ')"
+  # shellcheck disable=SC2086
+  "$ORG_ROOT/scripts/azure/entra-redirect.sh" "$WEB_URI" $custom ${DEV_WEB_URI:-}
+}
+
+if [ "$MODE" = "infra" ]; then
+  redirections
+  info "Infrastructure à jour : $RG"
+  if [ -n "${DEV_WEB_URI:-}" ]; then
+    info "Environnement de développement : $DEV_WEB_URI (base $POSTGRES_DATABASE_DEV)"
+    info "Y déployer la version de travail : ./scripts/azure/deploy.sh --dev"
+  fi
+  exit 0
+fi
+
+annonce_production
+info "Version déployée : v$(app_version)"
+construit_image
+
+attend_operations "$RG" "$APP_NAME" || operation_bloquee "$RG" "L'infrastructure est à jour, mais la nouvelle version n'a pas été déployée."
+info "Déploiement de l'image sur la Container App $APP_NAME"
+az containerapp update --name "$APP_NAME" --resource-group "$RG" --image "$IMAGE" --output none
+
+info "Création du schéma et chargement des données au premier lancement"
+REVISION_PRETE=1
+wait_for_revision "$APP_NAME" "$RG" || REVISION_PRETE=0
+
+redirections
+
+info "Vérification de l'application"
+# Sans révision prête, c'est l'ancienne version qui répondrait : ce n'est pas un succès
+if [ "$REVISION_PRETE" = "1" ] && wait_for_health "$WEB_URI"; then
+  info "Application en ligne : $WEB_URI"
+  info "Base de données : $POSTGRES_DATABASE sur $POSTGRES_SERVER"
+  incremente_version
+  exit 0
+fi
+warn "L'application ne répond pas encore. Journaux : az containerapp logs show -n $APP_NAME -g $RG --follow
+   Retour à la version précédente : ./scripts/azure/rollback.sh"
+exit 1

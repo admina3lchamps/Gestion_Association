@@ -1,0 +1,92 @@
+<div class="toolbar" [class.m-sticky]="appearance.isMobile">
+  <button type="button" class="filters-toggle" *ngIf="appearance.isMobile" (click)="tasks.filtersOpen = !tasks.filtersOpen"
+          [class.has-filters]="tasks.activeFilterCount > 0" [attr.aria-expanded]="tasks.filtersOpen">
+    🔍 Filtres<span *ngIf="tasks.activeFilterCount > 0">&nbsp;({{ tasks.activeFilterCount }})</span><span class="ft-caret"> {{ tasks.filtersOpen ? '▴' : '▾' }}</span>
+  </button>
+  <div class="filters" *ngIf="!appearance.isMobile || tasks.filtersOpen" app-task-filters></div>
+  <div class="toolbar-right">
+    <label class="toggle-gantt only-mine" app-only-mine></label>
+  </div>
+</div>
+
+<p class="hint up-empty" *ngIf="tasks.upcomingTasks.length === 0">
+  Aucune tâche à venir ni en retard{{ tasks.hasActiveFilters ? ' pour ces filtres' : '' }}.
+</p>
+
+<!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre la fiche -->
+<div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && tasks.upcomingTasks.length > 0">
+  <div class="my-task entry-card tappable" *ngFor="let task of tasks.upcomingTasks; trackBy: state.trackById"
+       [class.late]="state.isLate(task)" [class.day-j-card]="task.dayJTask && !state.isLate(task)"
+       [class.locked-row]="state.lockedBy('task', task.id)" [class.has-comment]="!!task.comments?.length"
+       (click)="detail.openTaskDetail(task)"
+       [attr.title]="state.commentTip(task.comments) || 'Toucher pour ouvrir la fiche de la tâche'">
+    <span class="my-task-date">
+      {{ task.taskDate | date:'EEE dd/MM/yyyy' }}
+      <span class="my-task-rel">{{ state.relativeDay(task.taskDate!) }}</span>
+    </span>
+    <span class="my-task-main">
+      <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
+      <span class="my-task-desc">{{ task.description }}</span>
+      <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(task.responsible)">{{ task.responsible }}</span>
+      <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
+    </span>
+    <span class="entry-card-side" (click)="$event.stopPropagation()">
+      <select [(ngModel)]="task.status" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)"
+              class="status-select" aria-label="Statut"
+              [ngClass]="{ 'st-done': task.status === 'Fait', 'st-prog': task.status === 'En cours', 'st-todo': task.status === 'À faire' }">
+        <option value="À faire">À faire</option>
+        <option value="En cours">En cours</option>
+        <option value="Fait">Fait</option>
+      </select>
+    </span>
+  </div>
+</div>
+
+<div class="table-wrap" *ngIf="!appearance.isMobile && tasks.upcomingTasks.length > 0">
+  <table class="data-table card-table upcoming-table">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Événement</th>
+        <th>Tâche</th>
+        <th>Statut</th>
+        <th>Responsable</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let task of tasks.upcomingTasks; trackBy: state.trackById" [class.day-j-row]="task.dayJTask" [class.late-task]="state.isLate(task)"
+          class="tappable" [class.locked-row]="state.lockedBy('task', task.id)" (click)="detail.onRowClick($event, 'task', task)"
+          title="Cliquer pour ouvrir la fiche de la tâche">
+        <!-- Date en première colonne -->
+        <td class="up-date">
+          <div class="up-date-wrap">
+            <span>
+              <strong>{{ task.taskDate | date:'EEE dd/MM/yyyy' }}</strong>
+              <span class="up-rel">{{ state.relativeDay(task.taskDate!) }}</span>
+            </span>
+          </div>
+        </td>
+        <td>
+          <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
+        </td>
+        <td class="up-desc" [class.has-comment]="!!task.comments?.length" [attr.title]="state.commentTip(task.comments)">{{ task.description }}
+          <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
+        </td>
+        <td>
+          <select [(ngModel)]="task.status" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)"
+                  class="status-select" aria-label="Statut"
+                  [ngClass]="{ 'st-done': task.status === 'Fait', 'st-prog': task.status === 'En cours', 'st-todo': task.status === 'À faire' }">
+            <option value="À faire">À faire</option>
+            <option value="En cours">En cours</option>
+            <option value="Fait">Fait</option>
+          </select>
+        </td>
+        <td [class.unassigned-cell]="state.isUnassigned(task.responsible)">
+          <select aria-label="Responsable" [(ngModel)]="task.responsible" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)" class="inline-select">
+            <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
+          </select>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>

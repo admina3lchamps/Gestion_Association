@@ -1,0 +1,80 @@
+<div class="panel-header">
+  <div class="chips" role="group" aria-label="Filtre des événements">
+    <button type="button" class="chip" [class.on]="events.onlyWithoutLead" [attr.aria-pressed]="events.onlyWithoutLead"
+            (click)="events.onlyWithoutLead = !events.onlyWithoutLead" title="Événements à venir dont le responsable global reste à définir">
+      Sans responsable global <span class="n">{{ events.withoutLead.length }}</span></button>
+    <p class="readonly-hint" *ngIf="!state.isBureau">🔒 Consultation seule : les modifications sont réservées aux membres du bureau.</p>
+  </div>
+  <button class="btn btn-primary" *ngIf="state.canEditSeasonBureau" (click)="events.openAddEventModal()">+ Ajouter un événement</button>
+</div>
+
+<p class="hint up-empty" *ngIf="events.onlyWithoutLead && events.visibleEvents.length === 0">Tous les événements à venir ont un responsable global.
+  <button type="button" class="link" (click)="events.onlyWithoutLead = false">Afficher tous les événements</button></p>
+
+<!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre la fiche -->
+<div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && events.visibleEvents.length > 0">
+  <div class="my-task entry-card tappable" *ngFor="let ev of events.visibleEvents; trackBy: state.trackById"
+       [style.borderLeftColor]="ev.dayJColor" [class.locked-row]="state.lockedBy('event', ev.id)"
+       (click)="detail.openEventDetail(ev)">
+    <span class="my-task-date">
+      {{ ev.dateJ ? (ev.dateJ | date:'EEE dd/MM/yyyy') : 'Date à définir' }}
+      <span class="my-task-rel" *ngIf="ev.periodLabel">{{ ev.periodLabel }}</span>
+    </span>
+    <span class="my-task-main">
+      <span class="ev-pill ev-pill-wrap" [style.background]="ev.taskColor">{{ ev.name }}</span>
+      <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(ev.globalResponsible)">Resp. global : {{ ev.globalResponsible }}</span>
+      <span class="lock-badge" *ngIf="state.lockedBy('event', ev.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
+    </span>
+    <span class="entry-card-side entry-chevron" aria-hidden="true">›</span>
+  </div>
+</div>
+
+<div class="table-wrap" *ngIf="!appearance.isMobile && events.visibleEvents.length > 0">
+<table class="data-table card-table events-table">
+  <thead>
+    <tr>
+      <th>Événement</th>
+      <th>Date</th>
+      <th>Période indicative</th>
+      <th>Couleurs <span class="th-sub">tâches / Jour J</span></th>
+      <th>Responsable global</th>
+      <th>Suivi présence</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr *ngFor="let ev of events.visibleEvents; trackBy: state.trackById" class="tappable" [class.locked-row]="state.lockedBy('event', ev.id)"
+        (click)="detail.onRowClick($event, 'event', ev)">
+      <td [style.borderLeftColor]="ev.dayJColor">
+        <span class="lock-badge" *ngIf="state.lockedBy('event', ev.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
+        <!-- Mêmes couleurs que dans Planning et À venir : pastille « Couleur tâches » -->
+        <input type="text" aria-label="Nom de l'événement" class="inline-input ev-pill ev-pill-input" [style.background]="ev.taskColor"
+               [size]="(ev.name.length || 8) + 2" [(ngModel)]="ev.name"
+               [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (change)="events.onEventChange(ev)" />
+      </td>
+      <td>
+        <app-date-input appearance="inline" ariaLabel="Date (JJ/MM/AAAA)" [(ngModel)]="ev.dateJ" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (dateChange)="events.onEventChange(ev)"></app-date-input>
+      </td>
+      <td>
+        <input type="text" aria-label="Période indicative" class="inline-input" [(ngModel)]="ev.periodLabel" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (change)="events.onEventChange(ev)" />
+      </td>
+      <td>
+        <!-- Couleur des tâches au choix ; couleur du Jour J calculée (plus foncée) -->
+        <app-color-picker [compact]="true" [(ngModel)]="ev.taskColor"
+                          [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (colorChange)="events.onEventChange(ev)"></app-color-picker>
+      </td>
+      <td [class.unassigned-cell]="state.isUnassigned(ev.globalResponsible)">
+        <select aria-label="Responsable global" [(ngModel)]="ev.globalResponsible" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (change)="events.onEventChange(ev)" class="inline-select">
+          <option *ngFor="let r of state.globalResponsibleOptions" [value]="r">{{ r }}</option>
+        </select>
+      </td>
+      <td class="center">
+        <input type="checkbox" aria-label="Suivi des présences" [(ngModel)]="ev.trackAttendance" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (change)="events.onEventChange(ev)" />
+      </td>
+      <td class="center nowrap">
+        <button class="btn-danger-sm" *ngIf="state.canEditSeasonBureau && !state.lockedBy('event', ev.id)" (click)="events.confirmRemoveEvent(ev)">Supprimer</button>
+      </td>
+    </tr>
+  </tbody>
+</table>
+</div>

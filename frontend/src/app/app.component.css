@@ -1,0 +1,4479 @@
+/*
+ * Styles de toute l'application (bandeau, onglets, fenêtres). AppComponent désactive l'encapsulation
+ * (ViewEncapsulation.None) : ces règles sont globales et s'appliquent aussi aux composants des dossiers tabs/, dialogs/
+ * et shell/ (les composants réutilisables de components/ gardent leurs propres styles). Les thèmes de couleurs
+ * (clair et sombre) sont dans styles.css, sous forme de variables et de règles sur <html> ; ce fichier
+ * s'occupe de la mise en page.
+ *
+ * Conventions :
+ *  - thème sombre : règles « html.dark … » (classe dark sur <html>), en général juste après le bloc concerné
+ *    ou regroupées dans le bloc « Thème sombre » ;
+ *  - densité : classes .compact / .comfort sur .app-shell (Paramètres › Thème › Affichage) ;
+ *  - smartphone : @media (max-width: 768px) ; disposition Launcher : classe .launcher-mode sur .app-shell ;
+ *  - « :not(:where(app-date-input *)) » (et autres composants de components/) : la règle ne touche pas les éléments
+ *    internes de ces composants ; :where() n'ajoute aucune spécificité.
+ *
+ * ATTENTION : ce fichier a grandi par ajouts successifs. Beaucoup de règles placées plus bas (notamment les blocs
+ * @media de la fin du fichier) remplacent volontairement des règles placées plus haut, à spécificité égale.
+ * Ne pas déplacer ni regrouper des règles sans vérifier la cascade ; ajouter les nouvelles règles à la fin du bloc
+ * concerné ou en fin de fichier. Quelques sélecteurs sont un peu plus précis que nécessaire (ex. « .app-shell.compact
+ * .toolbar », « app-icon.win-icon ») : ils gardent l'ordre de priorité qu'ils avaient avant le passage en styles
+ * globaux ; ne pas les simplifier.
+ *
+ * Grandes parties (dans l'ordre) : base et bandeau ; onglets et panneaux ; tableaux ; boutons ;
+ * Présences ; fenêtres ; Historique ; Paramètres ; Planning en cartes (smartphone) ; ajustements smartphone ;
+ * densité « Compact » ; verrous ; thème sombre ; puis blocs par fonctionnalité ajoutés au fil du temps
+ * (Administratif, Messages, fiches, CR, « Mes tâches », À faire, Comptes et membres, Launcher, menu du compte…).
+ */
+
+/* ===================== Base : élément racine (app-root) et coquille de l'application ===================== */
+app-root {
+  display: block;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background-color: var(--surface-2);
+  min-height: 100vh;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ===================== Bandeau (barre supérieure) ===================== */
+
+/* ===================== Barre d'onglets ===================== */
+
+/* ===================== Contenu principal : panneaux, barre d'outils et filtres ===================== */
+
+.panel {
+  background: var(--surface);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  padding: 1.25rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.panel-header {
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.2rem;
+}
+
+.hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  align-items: center;
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.filter-group input:not(:where(app-multi-select *)) {
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.toggle-gantt {
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* ===================== Tableaux (Planning et tableaux de données) ===================== */
+.table-scroll-container {
+  overflow-x: auto;
+  max-height: 75vh;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.83rem;
+}
+
+.data-table th,
+.data-table td {
+  border: 1px solid var(--border);
+  padding: 0.45rem 0.55rem;
+  vertical-align: middle;
+}
+
+/* Séparation nette entre les entrées de toutes les listes tabulaires */
+.data-table tbody td {
+  border-bottom: 2px solid var(--border);
+}
+
+.data-table:not(.card-table):not(.attendance-table) tbody tr:nth-child(even):not(.day-j-row):not(.locked-row):not(.total-row):not(.section-divider-row) {
+  background: var(--surface-2);
+}
+
+.data-table thead th {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 700;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* ===================== Planning : lignes d'activité, champs modifiables et statuts ===================== */
+
+.chevron {
+  display: inline-block;
+  width: 1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.ev-pill {
+  display: inline-block;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 0.78rem;
+  color: var(--text);
+}
+
+.day-j-row {
+  background: var(--warning-soft);
+  font-weight: 700;
+}
+
+/* Mise en évidence en orange des tâches "À définir" comme indiqué dans la Notice Excel */
+.app-shell .unassigned-cell {
+  background-color: var(--warning-soft) !important;
+}
+
+.unassigned-cell select {
+  color: var(--warning);
+  font-weight: 700;
+}
+
+.inline-input {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 0.25rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.83rem;
+  color: inherit;
+}
+
+.inline-input:hover,
+.inline-input:focus {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  outline: none;
+}
+
+.inline-select {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 0.2rem 0.3rem;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.inline-select:hover {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.status-select {
+  padding: 0.2rem 0.45rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.78rem;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.st-done {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.st-prog {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+
+.st-todo {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+/* ===================== Boutons ===================== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  box-sizing: border-box;
+  padding: 0.45rem 0.9rem;
+  border-radius: 7px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.btn-primary:hover {
+  background: var(--primary-hover);
+}
+
+.btn-outline {
+  background: rgba(255, 255, 255, 0.15);
+  color: inherit;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.modal-card .btn-outline {
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.btn-danger-sm {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: none;
+  padding: 0.25rem 0.55rem;
+  border-radius: 5px;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+/* ===================== Onglet Présences ===================== */
+/* Membres et présence */
+
+.sub-date {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.att-select {
+  padding: 0.2rem 0.4rem;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.att-present {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.att-absent {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.att-maybe {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: #fde047;
+}
+
+.total-row {
+  background: var(--surface-2);
+  font-weight: 700;
+}
+
+.highlight-total {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.section-divider-row td {
+  background: var(--surface-2);
+  font-weight: 700;
+  color: var(--muted);
+  padding: 0.55rem;
+}
+
+.pwd-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.btn-eye {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.15rem 0.4rem;
+  cursor: pointer;
+  text-decoration: none;
+  color: var(--primary-text);
+  font-weight: 700;
+}
+
+/* ===================== Message temporaire (toast) et fenêtres (modal) ===================== */
+.toast:not(.show) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.toast {
+  transition: opacity 0.2s ease;
+  position: fixed;
+  bottom: 1.25rem;
+  right: 1.25rem;
+  background: var(--tooltip);
+  color: #ffffff;
+  padding: 0.7rem 1.2rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  z-index: 1000;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 500;
+}
+
+.modal-card {
+  position: relative;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 1.5rem;
+  width: 100%;
+  max-width: 480px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+}
+
+.modal-card h3 {
+  margin-top: 0;
+  /* Place pour la croix de fermeture */
+  padding-right: 2rem;
+}
+
+.form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.85rem;
+}
+
+.form-row label:not(:where(app-sharepoint-browser *)) {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.form-row input:not(:where(app-date-input *, app-sharepoint-browser *)),
+.form-row select {
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.88rem;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.85rem;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+/* ===================== Utilitaires et badges de rôle ===================== */
+.center {
+  text-align: center;
+}
+
+/* Utilisateur connecté */
+
+.readonly-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.82rem;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border: 1px solid var(--warning);
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+  display: inline-block;
+}
+
+input:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+/* ===================== Onglet Historique ===================== */
+/* Historique */
+.btn-outline-dark {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.history-table td {
+  vertical-align: top;
+}
+
+.reverted-row {
+  color: var(--faint);
+}
+
+.reverted-row .change-label {
+  text-decoration: line-through;
+}
+
+.change-label {
+  font-weight: 600;
+}
+
+.badge-bureau {
+  font-size: 0.72rem;
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-radius: 4px;
+  padding: 0.05rem 0.35rem;
+  margin-left: 0.35rem;
+  text-decoration: none;
+  display: inline-block;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--primary-text);
+  font-size: 0.76rem;
+  padding: 0.2rem 0;
+  cursor: pointer;
+}
+
+.change-details {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.status-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+}
+
+.status-pill.active {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.status-pill.reverted {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.status-pill.undo {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+
+.btn-undo {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid var(--warning);
+  border-radius: 6px;
+  padding: 0.3rem 0.6rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-undo:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* ===================== Menus du bandeau : saison, paramètres, SharePoint, croix de fermeture ===================== */
+/* Choix de l'année (saison) et fenêtre des paramètres */
+.settings {
+  position: relative;
+}
+
+.settings-menu {
+  position: absolute;
+  max-height: calc(100vh - 5rem);
+  overflow-y: auto;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  z-index: 600;
+  width: 290px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
+  padding: 0.85rem;
+}
+
+.settings-menu h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+/* Lien SharePoint dans le bandeau */
+
+/* Croix de fermeture : paramètres et fiches */
+.modal-close {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.modal-close:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.settings-menu h4:first-of-type,
+.detail-card h3 {
+  padding-right: 2rem;
+}
+
+/* Profil de visualisation (administrateurs) */
+
+.unassigned-text {
+  color: var(--warning);
+  font-weight: 700;
+}
+
+/* Tableaux larges : défilement horizontal */
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Présences : nom du membre toujours visible lors du défilement horizontal ; colonne aussi étroite que possible */
+.attendance-table th:first-child,
+.attendance-table td:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  z-index: 1;
+  width: 1%;
+}
+
+.attendance-table thead th:first-child {
+  background: var(--surface-2);
+  z-index: 3;
+}
+
+/* ===================== Smartphone : Planning en cartes ===================== */
+
+/* ===================== Smartphone (≤ 768 px) : ajustements généraux ===================== */
+@media (max-width: 768px) {
+  /* Pastille du compte (.settings) sur la même ligne que le lien SharePoint */
+  .settings {
+    order: 5;
+  }
+
+  .settings-menu {
+    position: fixed;
+    top: 3.5rem;
+    left: 0.5rem;
+    right: 0.5rem;
+    width: auto;
+    /* Défilement dans la fenêtre (et non de la page derrière) jusqu'en bas */
+    max-height: calc(100dvh - 4rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Menu Paramètres ou saison ouvert : le bandeau passe au-dessus du fond qui ferme le menu
+     (sinon le menu, contenu dans le bandeau figé, restait dessous et chaque toucher le fermait) */
+
+  /* Bandeau (logo, SharePoint, thème…) toujours visible pendant le défilement */
+
+  .panel {
+    padding: 0.75rem;
+  }
+
+  .panel-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filters {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .filter-group {
+    justify-content: space-between;
+  }
+
+  .filter-group app-multi-select {
+    flex: 1;
+    max-width: 70%;
+  }
+
+  .filter-group input:not(:where(app-multi-select *)),
+.form-row input:not(:where(app-date-input *, app-sharepoint-browser *)),
+.form-row select {
+    flex: 1;
+    font-size: 16px;
+  }
+
+  .toolbar-right {
+    justify-content: flex-end;
+  }
+
+  .table-scroll-container {
+    max-height: none;
+  }
+
+  .data-table {
+    font-size: 0.8rem;
+  }
+
+  .modal-card {
+    width: 94vw;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 1rem;
+  }
+
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .toast {
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    text-align: center;
+  }
+}
+
+/* Filtres */
+.btn-link-reset {
+  background: transparent;
+  border: none;
+  color: var(--primary-text);
+  font-size: 0.82rem;
+  padding: 0.3rem 0.4rem;
+  cursor: pointer;
+}
+
+.btn-link-reset:hover {
+  text-decoration: underline;
+}
+
+/* Onglet « À venir » */
+.upcoming-table td {
+  vertical-align: middle;
+}
+
+.upcoming-table .up-desc {
+  min-width: 220px;
+}
+
+.upcoming-table .up-date {
+  white-space: nowrap;
+}
+
+.up-rel {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.up-empty {
+  padding: 1.5rem 0;
+  text-align: center;
+}
+
+/* Présences : couleur du total des membres présents selon les seuils */
+.total-row td.presence-warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.total-row td.presence-alert {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+@media (max-width: 768px) {
+  .data-table tbody td {
+    border-bottom: 2.5px solid var(--border-strong);
+  }
+}
+
+.tappable {
+  cursor: pointer;
+}
+
+td.member-name.tappable:active {
+  background: var(--info-soft);
+}
+
+.m-chevron {
+  color: var(--faint);
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-left: auto;
+  padding-left: 0.3rem;
+}
+
+.m-cell-sub {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.ev-pill-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+td.member-name {
+  white-space: nowrap;
+}
+
+/* Fiche détaillée */
+.detail-card {
+  position: relative;
+}
+
+.detail-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: -0.4rem 0 0.85rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.form-row textarea {
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.88rem;
+  resize: vertical;
+}
+
+.form-row input[type='color'] {
+  height: 2.4rem;
+  padding: 0.15rem;
+}
+
+.detail-link {
+  margin-left: 0.4rem;
+  font-weight: 600;
+  color: var(--primary-text);
+  text-decoration: underline;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Supprimer / Dupliquer à gauche, Annuler / Enregistrer à droite */
+.detail-left-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-right: auto;
+}
+
+.detail-delete {
+  padding: 0.45rem 0.8rem;
+  font-size: 0.84rem;
+}
+
+.detail-card .change-label.reverted {
+  text-decoration: line-through;
+  color: var(--faint);
+}
+
+.member-att-list {
+  display: flex;
+  flex-direction: column;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+}
+
+.member-att-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border-top: 2px solid var(--border);
+}
+
+.member-att-row:first-child {
+  border-top: none;
+}
+
+.member-att-ev {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.member-att-row .att-select {
+  min-width: 7.5rem;
+  min-height: 2.2rem;
+  font-size: 16px;
+}
+
+@media (max-width: 768px) {
+  .form-grid-2.keep-2 {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .form-row textarea {
+    font-size: 16px;
+  }
+
+  .detail-card {
+    padding-top: 1.1rem;
+  }
+}
+
+/* ===================== Densité « Compact » (classe .compact sur .app-shell, Paramètres › Thème › Affichage) ===================== */
+
+.compact .panel {
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+}
+
+.compact .panel-header {
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.compact .hint,
+.compact .readonly-hint {
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+}
+
+.compact .readonly-hint {
+  padding: 0.2rem 0.45rem;
+}
+
+.app-shell.compact .toolbar {
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.45rem;
+}
+
+.compact .filters {
+  gap: 0.4rem 0.6rem;
+}
+
+.compact .filter-group {
+  gap: 0.3rem;
+  font-size: 0.8rem;
+}
+
+.compact .filter-group input:not(:where(app-multi-select *)) {
+  padding: 0.22rem 0.45rem;
+}
+
+.compact .toolbar-right {
+  gap: 0.6rem;
+}
+
+.compact .btn {
+  padding: 0.28rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.compact .data-table th,
+.compact .data-table td {
+  padding: 0.18rem 0.35rem;
+}
+
+.compact .inline-input,
+.compact .inline-select {
+  padding: 0.1rem 0.25rem;
+}
+
+.compact .status-select,
+.compact .att-select {
+  padding: 0.08rem 0.35rem;
+}
+
+.compact .ev-pill {
+  padding: 0.08rem 0.4rem;
+}
+
+@media (max-width: 768px) {
+  .compact .panel {
+    padding: 0.45rem;
+  }
+
+  .compact .filters {
+    gap: 0.3rem;
+  }
+
+  .compact .filter-group input:not(:where(app-multi-select *)) {
+    padding: 0.2rem 0.4rem;
+  }
+}
+
+/* ===================== Verrous d'édition ===================== */
+.lock-badge {
+  display: inline-block;
+  margin: 0.1rem 0;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: normal;
+}
+
+.data-table tr.locked-row,
+.locked-row td {
+  background: var(--warning-soft);
+}
+
+.lock-banner {
+  margin: 0 2rem 0.85rem 0;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  background: var(--warning-soft);
+  border: 1px solid var(--warning);
+  color: var(--warning);
+  font-size: 0.85rem;
+}
+
+.data-table tr.tappable:hover {
+  background: var(--surface-2);
+}
+
+/* ===================== Interrupteur « Thème sombre » ===================== */
+
+/* ===================== Thème sombre ===================== */
+
+/* Champs de saisie */
+
+/* Statuts et présences : couleurs franches (vert / bleu / rouge / jaune),
+   prioritaires sur le style générique des listes déroulantes (select.xxx) */
+
+/* Boutons */
+
+/* Saison du bandeau : cliquer pour choisir l'année */
+
+/* Événements (ordinateur) : nom modifiable affiché comme la pastille de Planning / À venir */
+.inline-input.ev-pill-input,
+.inline-input.ev-pill-input:hover,
+.inline-input.ev-pill-input:focus,
+.inline-input.ev-pill-input:disabled {
+  width: auto;
+  max-width: 100%;
+  color: var(--text);
+  opacity: 1;
+}
+
+.inline-input.ev-pill-input:hover,
+.inline-input.ev-pill-input:focus {
+  border-color: #0f172a;
+}
+
+/* Tâche commentée : petit triangle rouge dans le coin supérieur droit (comme une note Excel) */
+.has-comment {
+  position: relative;
+}
+
+.has-comment::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-top: 8px solid var(--danger);
+  border-left: 8px solid transparent;
+  pointer-events: none;
+}
+
+.my-task.has-comment::after {
+  border-top-width: 11px;
+  border-left-width: 11px;
+}
+
+.my-task.has-comment {
+  overflow: hidden;
+}
+
+.char-count {
+  float: right;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* À venir : date dans la première colonne */
+.up-date-wrap {
+  display: flex;
+  align-items: center;
+}
+
+/* ===================== Administratif (comptes en ligne et contacts) ===================== */
+
+.wrap-any {
+  overflow-wrap: anywhere;
+}
+
+.pre-wrap {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.owner-cell,
+.owner-text {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* ===================== Messages aux utilisateurs ===================== */
+
+/* Message épinglé sous le bandeau */
+
+/* Fenêtre à l'ouverture */
+.message-backdrop {
+  z-index: 700;
+}
+
+.message-card {
+  max-width: 520px;
+}
+
+.message-body {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 55vh;
+  overflow-y: auto;
+  line-height: 1.45;
+}
+
+/* ===================== Fiches détaillées : smartphone ===================== */
+/* Décalage (-9..+9 compact), icône calendrier 📅 au milieu, unité à droite, sur une seule ligne à toutes les largeurs
+   (sélecteur plus précis que .form-grid-2, défini plus bas, qui remettait deux colonnes sur ordinateur) */
+.form-grid-2.grid-offset {
+  --offset-h: 38px;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: start;
+}
+
+/* Une seule hauteur pour − / +, le nombre, le calendrier et l'unité : libellés et champs de la ligne restent alignés */
+.grid-offset .offset-stepper.in-form .step-btn,
+.grid-offset .offset-stepper.in-form .offset-input,
+.grid-offset .offset-cal-btn,
+.grid-offset > .form-row > select {
+  height: var(--offset-h);
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+/* L'unité garde cette hauteur (ailleurs, un champ s'étire dans sa colonne) */
+.grid-offset > .form-row > select {
+  flex: none;
+}
+
+@media (max-width: 768px) {
+  .form-grid-2.grid-offset {
+    --offset-h: 2.15rem;
+  }
+}
+
+.offset-input {
+  width: 100%;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .modal-card {
+    padding: 0.75rem 0.85rem;
+  }
+
+  /* Fenêtres (ajout, fiches) : espacement vertical réduit */
+  .modal-card h3 {
+    margin: 0 0 0.4rem;
+    font-size: 1.05rem;
+  }
+
+  .modal-card .form-row {
+    margin-bottom: 0.35rem;
+    gap: 0.1rem;
+  }
+
+  .modal-card .form-row label:not(:where(app-sharepoint-browser *)) {
+    font-size: 0.75rem;
+  }
+
+  .modal-card .form-row input:not(:where(app-date-input *, app-sharepoint-browser *)),
+.modal-card .form-row select,
+.modal-card .form-row textarea {
+    padding: 0.25rem 0.45rem;
+  }
+
+  /* Paires de champs (empilées sur smartphone) : pas d'espace en plus de celui des champs */
+  .modal-card .form-grid-2 {
+    gap: 0 0.4rem;
+  }
+
+  .modal-card .modal-actions {
+    margin-top: 0.5rem;
+  }
+
+  /* Événement : la Date J garde sa largeur, la période indicative prend le reste */
+  .form-grid-2.keep-2.grid-date {
+    grid-template-columns: 10.5rem minmax(0, 1fr);
+  }
+
+  .detail-sub {
+    margin: -0.2rem 0 0.5rem;
+  }
+
+  /* Boutons sur deux lignes si besoin : « Supprimer » toujours entièrement visible */
+  .modal-actions {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.6rem;
+  }
+
+  .modal-actions .btn,
+.modal-actions .btn-danger-sm {
+    padding: 0.4rem 0.65rem;
+    font-size: 0.82rem;
+  }
+
+  .detail-left-actions {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  /* Choix des couleurs : rectangles plus hauts, faciles à toucher */
+  .detail-card .form-row input[type='color'],
+.modal-card .form-row input[type='color'] {
+    /* « flex: 1 » des champs (colonne flex) imposerait sinon une hauteur minimale */
+    flex: 0 0 auto;
+    height: 2.8rem;
+    padding: 0.2rem;
+  }
+
+  /* Événement : Date J entière, période indicative réduite */
+  .grid-date app-date-input {
+    width: 100%;
+  }
+
+  /* Zones de texte plus courtes (agrandissables) pour garder les boutons visibles */
+  .detail-card textarea:not(:where(app-comments *)) {
+    height: 3.6rem;
+    min-height: 2.6rem;
+  }
+
+  /* Identifiant / Rattachement : une ligne (s'agrandit à la saisie) */
+  .modal-card textarea.identifier-input {
+    height: auto;
+    min-height: 0;
+  }
+}
+
+/* ===================== Administratif : tri ===================== */
+
+.th-sub {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* ===================== Paramètres : sauvegarde ===================== */
+
+/* ===================== Onglet CR ===================== */
+.cr-form {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) auto minmax(14rem, 2fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.cr-form > input {
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.85rem;
+  min-width: 0;
+}
+
+.cr-link {
+  font-weight: 600;
+  color: var(--primary-text);
+  text-decoration: none;
+}
+
+.cr-link:hover {
+  text-decoration: underline;
+}
+
+/* ===================== Fenêtre Messages ===================== */
+
+/* Thème sombre */
+
+@media (max-width: 768px) {
+  .cr-form {
+    grid-template-columns: 1fr;
+  }
+
+  .cr-form > input {
+    font-size: 16px;
+  }
+}
+
+/* ===================== « Mes tâches » (fenêtre à l'ouverture) ===================== */
+.my-tasks-card {
+  position: relative;
+  max-width: 620px;
+  /* Une seule zone qui défile (la liste) : titre, « Je suis » et bouton OK restent visibles */
+  max-height: 90vh;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.my-tasks-card > * {
+  flex: 0 0 auto;
+}
+
+.my-tasks-card .my-task-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.my-tasks-card h3 {
+  padding-right: 2rem;
+}
+
+.my-tasks-summary {
+  margin: 0.2rem 0 0.5rem;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+.late-text {
+  color: var(--danger);
+}
+
+.my-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.my-task {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 6.6rem 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border: 1.5px solid var(--border);
+  border-left: 4px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.my-task:hover {
+  background: var(--surface-2);
+}
+
+.my-task.late {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.my-task.late .my-task-date,
+.my-task.late .my-task-desc {
+  color: var(--danger);
+}
+
+.my-task.day-j-card {
+  border-left-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.my-task.done-card {
+  border-left-color: var(--success);
+}
+
+.my-task.done-card .todo-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.my-task.paid-card {
+  border-left-color: var(--success);
+}
+
+.my-task.unpaid-card {
+  border-left-color: var(--warning);
+}
+
+.my-task.reverted-card {
+  border-left-color: var(--border-strong);
+  opacity: 0.78;
+}
+
+.my-task.undo-card {
+  border-left-color: var(--primary);
+}
+
+.my-task-date {
+  font-weight: 700;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.my-task-date.entry-title-col {
+  white-space: normal;
+  min-width: 0;
+}
+
+.entry-card-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.my-task-rel {
+  display: block;
+  font-weight: 400;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.my-task.late .my-task-rel {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.my-task-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.45rem;
+  min-width: 0;
+}
+
+.my-task-main.entry-details-stack {
+  gap: 0.2rem 0.65rem;
+}
+
+.entry-meta {
+  font-size: 0.82rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.entry-card-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.entry-card-sub.unassigned-text {
+  color: var(--warning);
+  font-weight: 700;
+}
+
+.entry-card-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: end;
+}
+
+.entry-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.entry-chevron {
+  color: var(--muted);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1;
+  padding-left: 0.2rem;
+}
+
+.my-task.cr-edit-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  cursor: default;
+}
+
+/* Tableaux sur ordinateur présentés en cartes séparées (même style que « Mes tâches à venir ») */
+.data-table.card-table {
+  border-collapse: separate;
+  border-spacing: 0 0.55rem;
+  background: transparent;
+}
+
+.data-table.card-table thead th {
+  border: none;
+  border-bottom: 1.5px solid var(--border);
+  background: var(--surface-2);
+}
+
+.data-table.card-table tbody tr {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.data-table.card-table tbody tr:hover {
+  background: var(--surface-2);
+}
+
+.data-table.card-table tbody td {
+  border-top: 1.5px solid var(--border);
+  border-bottom: 1.5px solid var(--border);
+  border-left: none;
+  border-right: none;
+  background: inherit;
+}
+
+.data-table.card-table tbody td:first-child {
+  border-left: 4px solid var(--border-strong);
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+}
+
+.data-table.card-table tbody td:last-child {
+  border-right: 1.5px solid var(--border);
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+.data-table.card-table tbody tr.late-task,
+.data-table.card-table tbody tr.todo-late {
+  background: var(--danger-soft);
+}
+
+.data-table.card-table tbody tr.late-task td:first-child,
+.data-table.card-table tbody tr.todo-late td:first-child {
+  border-left-color: var(--danger);
+}
+
+.data-table.card-table tbody tr.day-j-row:not(.late-task) {
+  background: var(--warning-soft);
+}
+
+.data-table.card-table tbody tr.day-j-row:not(.late-task) td:first-child {
+  border-left-color: var(--warning);
+}
+
+.data-table.card-table tbody tr.todo-done td:first-child,
+.data-table.card-table tbody tr.paid-row td:first-child {
+  border-left-color: var(--success);
+}
+
+.data-table.card-table tbody tr.unpaid-row td:first-child {
+  border-left-color: var(--warning);
+}
+
+.data-table.card-table tbody tr.reverted-row td:first-child {
+  border-left-color: var(--border-strong);
+}
+
+.my-task-desc {
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.my-task-status {
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .my-task {
+    grid-template-columns: 1fr auto;
+  }
+
+  .my-task-main {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+/* Présences (smartphone) : un glissement horizontal sur la colonne « Membre » change d'onglet
+   au lieu de faire défiler le tableau (le défilement vertical reste possible) */
+@media (max-width: 768px) {
+  .attendance-table td:first-child,
+.attendance-table th:first-child {
+    touch-action: pan-y;
+  }
+}
+
+/* Onglet CR : modification d'un lien (bureau) */
+.cr-edit-form {
+  grid-template-columns: minmax(10rem, 1fr) auto minmax(12rem, 2fr);
+  margin: 0;
+}
+
+.cr-actions .btn,
+.cr-edit-row .btn {
+  padding: 0.2rem 0.55rem;
+  font-size: 0.78rem;
+}
+
+.cr-actions .btn + .btn-danger-sm,
+.cr-edit-row .btn + .btn {
+  margin-left: 0.3rem;
+}
+
+@media (max-width: 768px) {
+  .cr-edit-form {
+    grid-template-columns: 1fr;
+  }
+
+  .cr-actions,
+.cr-edit-row td:last-child {
+    white-space: normal;
+  }
+
+  .cr-actions .btn + .btn-danger-sm,
+.cr-edit-row .btn + .btn {
+    margin: 0.3rem 0 0;
+  }
+}
+
+/* Planning : unité du décalage centrée */
+
+/* ===================== À faire ===================== */
+.todo-show-done {
+  margin: 0;
+}
+
+.todo-table .todo-check {
+  width: 1%;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.todo-table .todo-check .up-date-wrap {
+  gap: 0.5rem;
+}
+
+.todo-table input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+  cursor: pointer;
+}
+
+.todo-table .todo-title {
+  white-space: pre-line;
+}
+
+.todo-table tr.todo-done .todo-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.todo-table tr.todo-late .todo-due,
+.todo-table tr.todo-late .up-rel {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* Deux champs côte à côte : chaque colonne peut rétrécir, sans dépasser de la fenêtre */
+.form-grid-2 > .form-row {
+  min-width: 0;
+}
+
+.form-grid-2 > .form-row select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 768px) {
+  .form-grid-2.keep-2:not(.grid-offset):not(.grid-date) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* ===================== Commentaires (Administratif) ===================== */
+
+/* ===================== Smartphone : barre d'outils figée, filtres repliables ===================== */
+.filters-toggle {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 6px;
+  padding: 0.3rem 0.6rem;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.filters-toggle.has-filters {
+  border-color: var(--primary);
+  color: var(--primary-text);
+  background: var(--primary-soft);
+}
+
+@media (max-width: 768px) {
+  .toolbar.m-sticky {
+    position: sticky;
+    top: calc(var(--header-h, 0px) + var(--pinned-h, 0px) + var(--tabs-h, 2.3rem));
+    z-index: 15;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin: -0.45rem -0.45rem 0.5rem;
+    padding: 0.4rem 0.45rem;
+    background: var(--surface);
+    box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
+  }
+
+  .toolbar.m-sticky .filters {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .toolbar.m-sticky .toolbar-right {
+    flex: 1;
+    flex-wrap: nowrap;
+    gap: 0.3rem;
+    justify-content: flex-end;
+  }
+
+  .toolbar.m-sticky .toggle-gantt {
+    font-size: 0.74rem;
+    white-space: nowrap;
+    gap: 0.15rem;
+  }
+
+  .toolbar.m-sticky .toggle-gantt input {
+    margin: 0;
+  }
+
+  .app-shell .toolbar.m-sticky {
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding-left: 0.35rem;
+    padding-right: 0.35rem;
+  }
+
+  .app-shell .toolbar.m-sticky .toolbar-right {
+    align-items: center;
+    min-height: 1.85rem;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  /* Cases à cocher à gauche ; Replier / + Tâche à droite (sur une 2e ligne si l'écran est étroit) */
+  .toolbar.m-sticky .toolbar-right {
+    display: contents;
+  }
+
+  .toolbar.m-sticky .only-mine {
+    order: 1;
+  }
+
+  /* Retour à la ligne forcé entre les cases à cocher et les boutons */
+  .toolbar.m-sticky::after {
+    content: '';
+    order: 3;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  .toolbar.m-sticky .filters-toggle {
+    order: 4;
+  }
+
+  .toolbar.m-sticky .toolbar-btns {
+    order: 5;
+  }
+
+  .toolbar.m-sticky .filters {
+    order: 6;
+  }
+
+  .toolbar.m-sticky .filters-toggle .ft-caret {
+    display: none;
+  }
+
+  .toolbar.m-sticky .btn,
+.toolbar.m-sticky .filters-toggle {
+    padding: 0.28rem 0.4rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
+  }
+}
+
+/* ===================== Paramètres › Comptes et membres ===================== */
+.links-card {
+  position: relative;
+  max-width: 46rem;
+  width: 100%;
+}
+
+.links-list {
+  max-height: 55vh;
+  overflow-y: auto;
+  border-top: 2px solid var(--border);
+  margin-top: 0.5rem;
+}
+
+.link-row {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 0.6rem 0.15rem;
+  border-bottom: 2px solid var(--border);
+}
+
+.link-account {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.link-member {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  flex: 0 0 15rem;
+}
+
+.link-member select {
+  width: 100%;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.link-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 0.75rem;
+}
+
+.link-badge {
+  padding: 0.05rem 0.4rem;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.link-badge.ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.link-badge.guess {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.cm-link-btn {
+  border: none;
+  background: transparent;
+  color: var(--primary-text);
+  cursor: pointer;
+  font: inherit;
+  padding: 0.05rem 0.2rem;
+}
+
+.cm-link-btn.danger {
+  color: var(--danger);
+}
+
+.link-add {
+  margin-top: 0.6rem;
+  font-size: 0.88rem;
+}
+
+.link-add summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+
+.my-member-fixed {
+  margin: 0.2rem 0 0.5rem;
+}
+
+@media (max-width: 768px) {
+  .link-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .link-member {
+    flex: 1 1 auto;
+    align-items: stretch;
+  }
+
+  .link-member select {
+    font-size: 16px;
+  }
+}
+
+.link-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.5rem;
+  font-size: 0.75rem;
+  margin-top: 0.15rem;
+}
+
+.link-rename {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.link-rename input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+@media (max-width: 768px) {
+  .link-rename input {
+    font-size: 16px;
+  }
+}
+
+/* ===================== Décalage − / + (Planning) ===================== */
+.offset-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.step-btn {
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.45;
+}
+
+/* Boutons discrets, bien visibles au survol de la ligne (et toujours dans la fiche) */
+.offset-stepper.in-form .step-btn {
+  opacity: 1;
+}
+
+.step-btn:hover:not(:disabled) {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.offset-stepper.in-form {
+  gap: 0.12rem;
+}
+
+.offset-stepper.in-form .step-btn {
+  width: 1.85rem;
+  height: 2.15rem;
+  flex: 0 0 auto;
+  font-size: 1rem;
+}
+
+.offset-stepper.in-form .offset-input {
+  width: 2.05rem;
+  min-width: 0;
+  text-align: center;
+  font-weight: 600;
+}
+
+.only-mine.disabled {
+  opacity: 0.55;
+}
+
+.todo-toolbar {
+  justify-content: flex-start;
+}
+
+@media (max-width: 768px) {
+  .todo-toolbar {
+    flex-direction: row !important;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+}
+
+/* Planning : « Replier » et « + Nouvelle tâche » ensemble (passent ensemble à la ligne sur smartphone) */
+.toolbar-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .toolbar-btns {
+    gap: 0.25rem;
+  }
+}
+
+/* ===================== Paramètres › Thème (apparence) ===================== */
+
+/* ===================== Disposition « Launcher » (smartphone) ===================== */
+/* Disposition Launcher : seul le bouton thème reste dans le bandeau, à gauche de l'image du compte */
+
+/* Fond d'écran : dégradé aux couleurs du thème ; icônes carrées, 3 par ligne, la page défile s'il y en a davantage */
+
+/* Toujours 3 icônes par ligne (la dernière ligne peut en avoir moins, centrées) ; - 1px : marge contre les arrondis */
+
+/* ===================== Smartphone : retour en haut ===================== */
+
+/* Paramètres › Launcher : icônes du launcher (ordre, activation) */
+
+.tile-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0;
+  font-size: 0.85rem;
+}
+
+.tile-row + .tile-row {
+  border-top: 1px solid var(--border);
+}
+
+.tile-move {
+  width: 1.9rem;
+  height: 1.7rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.tile-move:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ===================== Smartphone : en-têtes de colonnes toujours visibles ===================== */
+@media (max-width: 768px) {
+  /* Tableaux de la page (À venir, À faire, Événements, Administratif, CR, Historique) :
+     en-têtes figés juste sous le bandeau, les onglets et, s'il y en a une, la barre d'outils */
+  .data-table:not(.attendance-table) thead th {
+    top: calc(var(--header-h, 0px) + var(--pinned-h, 0px) + var(--tabs-h, 0px) + var(--toolbar-h, 0px));
+    z-index: 5;
+  }
+
+  /* Présences : le tableau défile dans sa propre zone (horizontalement et verticalement), en-têtes et noms figés */
+  .table-scroll-container {
+    max-height: calc(100dvh - var(--header-h, 0px) - var(--pinned-h, 0px) - var(--tabs-h, 0px) - 1.5rem);
+    overscroll-behavior: contain;
+  }
+}
+
+/* « Participants supplémentaires » : libellé toujours visible en parcourant les activités */
+.attendance-table .section-divider-row td {
+  position: static;
+  width: auto;
+}
+
+.divider-sticky {
+  position: sticky;
+  left: 0.55rem;
+}
+
+/* ===================== Bandeau : menu de l'utilisateur ===================== */
+
+/* Smartphone : image du compte glissée vers le bas pour changer de compte (elle suit le doigt, anneau vert au seuil) */
+
+@keyframes avatarSwitchIn {
+  0% {
+    transform: translateY(-10px) scale(0.9);
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.warn-hint {
+  color: var(--warning) !important;
+}
+
+.account-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.35rem 0.8rem;
+  margin: 0.8rem 0 0;
+  font-size: 0.88rem;
+}
+
+.account-list dt {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.account-list dd {
+  margin: 0;
+}
+
+.about-card h4 {
+  margin: 1rem 0 0.25rem;
+}
+
+.member-rename .rename-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.member-rename .rename-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Disposition Launcher : croix translucide en bas de l'écran */
+
+/* Fenêtres : jamais plus hautes que l'écran ; fiche administrative plus large sur ordinateur (deux colonnes) */
+.modal-card {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+@media (min-width: 769px) {
+  .modal-card.admin-wide {
+    max-width: 780px;
+  }
+
+  .admin-wide .admin-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 1rem;
+  }
+
+  .admin-wide .admin-fields > .form-grid-2 {
+    grid-column: 1 / -1;
+  }
+
+  .modal-card.admin-wide .form-row {
+    margin-bottom: 0.5rem;
+  }
+}
+
+/* Fiche tâche : nombre du décalage resserré (1 chiffre : -9 à +9, sans flèches natives) */
+.offset-stepper.in-form .offset-input {
+  width: 2.05rem;
+  flex: 0 0 2.05rem;
+  padding-left: 0.08rem !important;
+  padding-right: 0.08rem !important;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.offset-stepper.in-form .offset-input::-webkit-outer-spin-button,
+.offset-stepper.in-form .offset-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  /* Ligne 1 : logo, saison, image du compte (à droite) ; ligne 2 : Messages, SharePoint, thème */
+  .settings {
+    order: 3;
+    margin-left: auto;
+  }
+}
+
+/* Affichage « Confort » sur smartphone : barre d'outils figée alignée sur les marges plus larges du panneau */
+@media (max-width: 768px) {
+  .app-shell.comfort .toolbar.m-sticky {
+    margin: -0.75rem -0.75rem 0.6rem;
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+/* Smartphone : le bandeau garde ses dimensions compactes en affichage « Confort » ; en disposition Launcher, logo, saison,
+   thème et image du compte restent toujours sur une seule ligne (la saison se raccourcit si besoin) */
+
+/* Fiche d'une tâche : date recalculée dès que le décalage ou l'unité change */
+.date-changed {
+  color: var(--primary-text);
+}
+
+.date-before {
+  color: var(--muted);
+  margin-left: 0.25rem;
+}
+
+/* Nouveau compte rendu : choix du fichier (SharePoint ou appareil) */
+.cr-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.cr-file-actions label.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.cr-file {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.cr-file small {
+  opacity: 0.7;
+  margin-left: 0.3rem;
+}
+
+.cr-file-remove {
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.cr-picker {
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  border: 1px dashed rgba(128, 128, 128, 0.5);
+  border-radius: 8px;
+}
+
+.cr-file-actions > .btn {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* ===================== Fenêtres : présentation commune ===================== */
+/* Icône (pack d'icônes choisi) devant le titre de chaque fenêtre */
+app-icon.win-icon {
+  margin-right: 0.3rem;
+  color: var(--t-accent, var(--primary));
+  vertical-align: -0.1em;
+}
+
+/* Smartphone : les fenêtres sont centrées dans la zone sous le bandeau (logo, saison…), qui reste visible ;
+   une fenêtre plus haute que cette zone défile à l'intérieur */
+@media (max-width: 768px) {
+  .modal-backdrop {
+    align-items: center;
+    padding: calc(var(--header-h, 3.5rem) + 0.4rem) 0 0.6rem;
+  }
+
+  .modal-backdrop > .modal-card {
+    max-height: calc(100dvh - var(--header-h, 3.5rem) - 1rem);
+  }
+}
+
+/* ===================== Taille du texte (Paramètres › Thème, smartphone) ===================== */
+/* La taille elle-même est appliquée sur <html> dans styles.css (--font-scale, posée par applyAppearance()) */
+
+/* ===================== Calendrier direct entre le décalage et l'unité (fiche tâche) ===================== */
+.offset-cal-col {
+  min-width: 0;
+}
+
+.offset-cal-lbl {
+  user-select: none;
+}
+
+.offset-cal-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.offset-cal-btn {
+  width: 2.15rem;
+  height: 2.15rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.offset-cal-btn:hover:not(:disabled) {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.offset-cal-btn.has-fixed-date {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.25);
+}
+
+.offset-cal-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.offset-cal-native {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+}
+
+.fixed-date-hint {
+  margin: -0.15rem 0 0.45rem;
+  font-size: 0.8rem;
+}
+
+/* ===================== Historique : animation du bouton Actualiser ===================== */
+.btn-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.refresh-spin {
+  display: inline-block;
+  line-height: 1;
+}
+
+.refresh-spin.spinning {
+  animation: org-spin 0.65s linear infinite;
+}
+
+@keyframes org-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ===================== Onglet Notes (sections + pages façon OneNote) ===================== */
+.notes-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.notes-sections-left,
+.notes-section-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.note-sec-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.note-swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.note-swatch.selected {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 2px var(--surface) inset;
+}
+
+.notes-search-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.notes-workspace {
+  display: grid;
+  grid-template-columns: minmax(230px, 290px) minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: start;
+}
+
+.notes-pages-pane {
+  min-width: 0;
+}
+
+.notes-pages-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.notes-sec-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding-left: 0.5rem;
+  border-left: 4px solid var(--primary);
+}
+
+.btn-sm {
+  padding: 0.32rem 0.65rem;
+  font-size: 0.84rem;
+}
+
+.note-page-card {
+  border-left: 4px solid var(--primary);
+}
+
+.note-page-card.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  border-left-width: 4px;
+}
+
+.notes-editor-pane {
+  min-width: 0;
+}
+
+.notes-editor-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--primary);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.notes-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.notes-title-input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid transparent;
+  border-bottom-color: var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+}
+
+.notes-title-input:focus {
+  border-color: var(--primary);
+  background: var(--surface-2);
+  outline: none;
+}
+
+.notes-move-select {
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+  background: var(--surface-2);
+  color: inherit;
+}
+
+.notes-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.note-dirty-badge {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid var(--warning);
+}
+
+.notes-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.notes-toolbar-spacer {
+  flex: 1 1 auto;
+}
+
+.notes-empty-editor {
+  padding: 1.5rem;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.notes-mobile-back {
+  margin-bottom: 0.5rem;
+}
+
+@media (max-width: 768px) {
+  .notes-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notes-editor-card {
+    padding: 0.7rem 0.75rem;
+  }
+}
+
+/* ===================== Onglet Stocks & matériel ===================== */
+.stocks-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.stocks-toolbar,
+.polls-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.stock-pills {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.stock-pill {
+  padding: 0.36rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.stock-pill:hover {
+  background: var(--surface-3);
+}
+
+.stock-pill.active {
+  background: var(--primary-hover);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.stock-subcats {
+  margin: 0 0 0.7rem;
+}
+
+.stock-custom-row {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.stock-custom-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.stock-search-wrap {
+  flex: 1 1 15rem;
+  max-width: 24rem;
+}
+
+.stock-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.42rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.stock-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.stock-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.7rem 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.stock-card:hover {
+  border-color: var(--border-strong);
+}
+
+.stock-card.stock-low-card {
+  border-left: 4px solid var(--danger);
+}
+
+.stock-card-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.stock-alert-badge {
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+}
+
+.stock-loan-badge {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary);
+  color: var(--primary-text);
+}
+
+.stock-card-title {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.stock-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.stock-step-btn {
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 150ms ease;
+}
+
+.stock-step-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.stock-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.stock-qty-box {
+  min-width: 3.8rem;
+  text-align: center;
+  padding: 0.2rem 0.35rem;
+  border-radius: 8px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.stock-qty-box.low {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.stock-qty-num {
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+.stock-qty-unit {
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 5.2rem;
+}
+
+.stock-qty-box.low .stock-qty-unit {
+  color: var(--danger);
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.stock-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.modal-actions-spacer {
+  flex: 1 1 auto;
+}
+
+/* ===================== Onglet Sondages rapides ===================== */
+.poll-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.poll-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.poll-card.poll-closed {
+  opacity: 0.92;
+  background: var(--surface-2);
+}
+
+.poll-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.poll-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.poll-type-badge {
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+
+.poll-status-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.poll-status-badge.closed {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.poll-mode-hint {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.poll-title {
+  margin: 0.15rem 0 0;
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.poll-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.poll-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.poll-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.poll-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.poll-option-row.poll-option-winner {
+  border-color: #059669;
+  background: #ecfdf5;
+}
+
+.poll-option-row.poll-option-leading {
+  border-color: var(--primary);
+}
+
+.poll-option-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.poll-option-top {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.poll-option-label {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.poll-winner-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #047857;
+  color: #ffffff;
+}
+
+.poll-leading-badge {
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+
+.poll-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+  display: flex;
+}
+
+.poll-bar-yes {
+  background: var(--success-solid);
+  height: 100%;
+  transition: width 180ms ease;
+}
+
+.poll-bar-maybe {
+  background: #d97706;
+  height: 100%;
+  transition: width 180ms ease;
+}
+
+.poll-voters-line {
+  font-size: 0.8rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.poll-count-yes {
+  font-weight: 700;
+  color: var(--success);
+}
+
+.poll-count-maybe {
+  font-weight: 600;
+  color: var(--warning);
+}
+
+.poll-vote-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.poll-vote-btn {
+  padding: 0.4rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.poll-vote-btn:hover {
+  background: var(--surface-2);
+}
+
+.poll-vote-yes.active {
+  background: var(--success-solid);
+  border-color: var(--success);
+  color: #ffffff;
+}
+
+.poll-vote-maybe.active {
+  background: #b45309;
+  border-color: #b45309;
+  color: #ffffff;
+}
+
+.poll-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border);
+}
+
+.poll-delete-btn {
+  margin-left: auto;
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.poll-type-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+}
+
+.poll-type-btn {
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.poll-type-btn.active {
+  background: var(--primary-hover);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.poll-multi-check {
+  margin: 0.4rem 0 0.65rem;
+}
+
+.poll-draft-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-bottom: 0.75rem;
+}
+
+.poll-draft-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.poll-draft-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.poll-draft-row > input {
+  flex: 1 1 auto;
+}
+
+.poll-date-inputs {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 0.4rem;
+}
+
+.btn-remove-opt {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.poll-winner-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0.5rem 0 0.85rem;
+}
+
+.poll-winner-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* Mode sombre : Stocks & Sondages */
+
+@media (max-width: 768px) {
+  .stocks-header-actions {
+    width: 100%;
+  }
+
+  .stocks-header-actions .btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+
+  /* Boutons réduits à une icône, à droite de « Ajouter un article » */
+  .stocks-header-actions .btn.stock-icon-btn {
+    position: relative;
+    flex: 0 0 auto;
+    width: 46px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 1.2rem;
+  }
+
+  .stock-icon-count {
+    position: absolute;
+    top: -0.35rem;
+    right: -0.35rem;
+    min-width: 1.15rem;
+    padding: 0 0.25rem;
+    border-radius: 999px;
+    background: var(--danger-solid);
+    color: #ffffff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.15rem;
+    text-align: center;
+  }
+
+  .stock-card {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .stock-step-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .stock-search-wrap {
+    width: 100%;
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .form-grid-2,
+.form-grid-3,
+.poll-date-inputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .poll-option-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .poll-vote-actions {
+    width: 100%;
+  }
+
+  .poll-vote-btn {
+    flex: 1 1 0;
+    min-height: 44px;
+    text-align: center;
+  }
+}
+
+.font-scale-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.3rem 0;
+}
+
+.font-scale-value {
+  min-width: 3.5rem;
+  text-align: center;
+  font-weight: 600;
+}
+
+.font-preview {
+  padding: 0.5rem 0.65rem;
+  border: 1px dashed rgba(128, 128, 128, 0.5);
+  border-radius: 8px;
+  line-height: 1.35;
+}
+
+.font-preview small {
+  display: block;
+  opacity: 0.7;
+}
+
+/* ===================== Fiche : flèches précédent / suivant ===================== */
+.detail-nav {
+  position: absolute;
+  top: 0.7rem;
+  right: 2.9rem;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.detail-nav button {
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.detail-nav button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.detail-pos {
+  min-width: 3rem;
+  text-align: center;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+/* Place pour les flèches à droite du titre */
+.detail-card:has(.detail-nav) h3 {
+  padding-right: 9.5rem;
+}
+
+@media (max-width: 768px) {
+  .detail-nav {
+    top: 0.55rem;
+    right: 2.6rem;
+  }
+
+  .detail-pos {
+    display: none;
+  }
+
+  .detail-card:has(.detail-nav) h3 {
+    padding-right: 6.5rem;
+  }
+}
+
+/* ===================== Déplacement des icônes au doigt (TileReorderDirective) ===================== */
+
+/* ===================== Onglet Adhérents ===================== */
+.adherents-header {
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.adherents-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+}
+
+.adherent-search {
+  min-width: 12rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.adherents-tools select {
+  padding: 0.35rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.fee-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+
+.fee-check input {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.fee-row {
+  align-self: end;
+  padding-bottom: 0.45rem;
+}
+
+@media (max-width: 768px) {
+  .adherent-search {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}
+
+.modal-actions .spacer {
+  flex: 1;
+}
+
+/* Fiches : disposition « côtés » des flèches précédent / suivant (Paramètres › Thème) */
+.detail-side {
+  position: fixed;
+  top: 50%;
+  z-index: 2;
+  width: 2.8rem;
+  height: 5rem;
+  margin-top: -2.5rem;
+  border: none;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.35);
+  color: #ffffff;
+  font-size: 2.4rem;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.detail-side.prev {
+  left: max(0.2rem, calc(50% - 240px - 3.4rem));
+}
+
+.detail-side.next {
+  right: max(0.2rem, calc(50% - 240px - 3.4rem));
+}
+
+.detail-side:disabled {
+  opacity: 0.15;
+  cursor: default;
+}
+
+.detail-side:not(:disabled):active {
+  background: rgba(15, 23, 42, 0.6);
+}
+
+/* La fiche admin est plus large sur ordinateur : flèches au-delà de ses bords */
+@media (min-width: 769px) {
+  .modal-backdrop:has(.admin-wide) .detail-side.prev {
+    left: max(0.2rem, calc(50% - 390px - 3.4rem));
+  }
+
+  .modal-backdrop:has(.admin-wide) .detail-side.next {
+    right: max(0.2rem, calc(50% - 390px - 3.4rem));
+  }
+}
+
+/* Smartphone : flèches posées sur les bords de la fiche, au-dessus d'elle */
+@media (max-width: 768px) {
+  .detail-side {
+    z-index: 3;
+    width: 2.4rem;
+    height: 4.5rem;
+    margin-top: -2.25rem;
+    font-size: 2.1rem;
+    background: rgba(15, 23, 42, 0.28);
+  }
+
+  .modal-card.detail-card {
+    position: relative;
+  }
+}
+
+/* ===================== Disposition Launcher : Messages et Documents affichés comme un écran du launcher ===================== */
+/* Même présentation que les onglets ouverts depuis le launcher : bandeau de l'application visible, barre titre avec ✕,
+   puis le contenu sur toute la largeur (et non une fenêtre au milieu de l'écran). */
+
+.adherents-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.adherents-actions > label.btn {
+  cursor: pointer;
+}
+
+/* Barre titre des écrans Messages / Documents : même fond que la barre des onglets du launcher */
+
+/* ===================== Smartphone : fiches avec flèches « sur les côtés » ===================== */
+/* La fiche est rétrécie à gauche et à droite : les grandes flèches restent à côté d'elle, sans la recouvrir */
+@media (max-width: 768px) {
+  .modal-backdrop:has(> .detail-side) > .modal-card.detail-card {
+    width: calc(100vw - 6rem);
+    max-width: calc(100vw - 6rem);
+  }
+
+  .modal-backdrop:has(> .detail-side) > .modal-card.detail-card .form-grid-2.keep-2 {
+    column-gap: 0.4rem;
+  }
+}
+
+/* ===================== Fenêtres superposées (classe overlay-under posée par markStackedOverlays()) ===================== */
+/* La fenêtre du dessous est floutée et figée : un geste vertical ne fait défiler que la fenêtre du dessus */
+.modal-backdrop.overlay-under > *,
+.settings-menu.overlay-under {
+  filter: blur(3px);
+  overflow: hidden !important;
+  touch-action: none;
+  pointer-events: none;
+}
+
+.modal-backdrop.overlay-under {
+  touch-action: none;
+}
+
+/* Le défilement d'une fenêtre ne se propage jamais à la fenêtre ou à la page du dessous */
+.modal-card,
+.settings-menu {
+  overscroll-behavior: contain;
+}
+
+/* « À venir » : tâche en retard (date dépassée, pas faite) : texte en rouge pour signaler le problème */
+.late-task td,
+.late-task .up-rel {
+  color: var(--danger);
+}
+
+.late-task .up-rel {
+  font-weight: 700;
+}
+
+.fee-status {
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.fee-status.paid {
+  color: var(--success);
+  font-weight: 600;
+  opacity: 1;
+}
+
+/* Paramètres ouverts en disposition Launcher (classe settings-over posée par markStackedOverlays()) :
+   l'écran du dessous (icônes ou onglet) est flouté et figé */
+
+/* Adhérents : statut à côté du nom (« Membre », « Bureau · Président·e ») */
+
+/* ===================== Administratif : catégories (sous-onglets) ===================== */
+/* Ordinateur : petits onglets arrondis « Toutes | Contacts | … » avec le nombre d'entrées */
+.admin-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.8rem;
+}
+
+.admin-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.admin-cat:hover {
+  border-color: var(--t-accent, var(--primary));
+}
+
+.admin-cat.active {
+  border-color: var(--t-accent, var(--primary));
+  background: var(--t-accent, var(--primary));
+  color: var(--on-primary);
+}
+
+.admin-cat-count {
+  min-width: 1.3rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.15);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.admin-cat.active .admin-cat-count {
+  background: rgba(15, 23, 42, 0.35);
+}
+
+/* Fenêtre « Catégories » (bureau) */
+.admin-cat-card {
+  max-width: 30rem;
+}
+
+.admin-cat-row {
+  padding: 0.2rem 0;
+}
+
+.admin-cat-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.admin-cat-add {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.admin-cat-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+/* Fiches (smartphone) : un champ non modifiable (désactivé, ex. membre sans droit de modification) laisse passer le
+   toucher à la fiche. Sans cela, Chrome sous Android ne transmet pas le geste commencé sur ce champ et le glissement
+   gauche / droite (fiche suivante / précédente) ne fonctionne pas. */
+@media (pointer: coarse) {
+  .detail-card input:disabled,
+.detail-card textarea:disabled,
+.detail-card select:disabled,
+.detail-card button:disabled:not(.detail-nav button) {
+    pointer-events: none;
+  }
+}
+
+/* ===================== Accessibilité (audit UX) ===================== */
+
+/* Mode sombre : couleurs d'alerte éclaircies pour rester lisibles sur fond sombre (contraste WCAG AA ≥ 4,5) */
+
+/* La fenêtre reçoit le focus à son ouverture (AppComponent.moveFocusToTopOverlay) : pas de cadre autour d'elle */
+.modal-card:focus,
+.settings-menu:focus {
+  outline: none;
+}
+
+/* Bandeau sur écran moyen (tablette, téléphone en paysage) : libellés masqués pour que la pastille du compte reste
+   sur la première ligne (sinon la fenêtre Paramètres, placée sous elle, sortait de l'écran) */
+
+.settings-menu {
+  max-width: calc(100vw - 1rem);
+}
+
+/* Zones tactiles (smartphone et tablette) : hauteur minimale des boutons, listes et champs.
+   Affichage compact : 32 px ; affichage confort : 44 px (recommandation Apple / Google). */
+@media (max-width: 768px) {
+  .app-shell :where(button, select, .btn, .sp-btn, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], .di-picker)):not(:where(.cp-panel *, .my-task, .status, .chip, .seg *, .bare-select, .tl *, .side *, .bnav *, .check-btn, .cat-head, .ev-toggle, .link)) {
+    min-height: 32px;
+  }
+
+  .app-shell.comfort :where(button, select, .btn, .sp-btn, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], .di-picker)):not(:where(.cp-panel *, .my-task, .status, .chip, .seg *, .bare-select, .tl *, .side *, .bnav *, .check-btn, .cat-head, .ev-toggle, .link)) {
+    min-height: 44px;
+  }
+
+  .app-shell :where(.di-btn, .modal-close, .step-btn, .tile-move, .detail-nav button) {
+    min-width: 32px;
+  }
+
+  .app-shell.comfort :where(.di-btn, .modal-close, .step-btn, .tile-move, .detail-nav button) {
+    min-width: 44px;
+  }
+
+  /* Boutons ronds (initiales du compte, retour en haut) : largeur et hauteur toujours identiques pour rester circulaires */
+
+  /* Lignes qui ouvrent une fiche */
+  .app-shell :where(tr.tappable > td, td.tappable) {
+    height: 36px;
+  }
+
+  .app-shell.comfort :where(tr.tappable > td, td.tappable) {
+    height: 44px;
+  }
+
+  .app-shell .detail-link {
+    display: inline-block;
+    padding: 0.6rem 0.25rem;
+  }
+
+  /* Cases à cocher : case plus grande, et libellé assez haut pour le doigt */
+  .app-shell input[type='checkbox'] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .app-shell label:has(> input[type='checkbox']) {
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 32px;
+  }
+
+  .app-shell label:has(> input[type='checkbox']):not(.ms-option, .check-row, .tile-check) {
+    display: inline-flex;
+  }
+
+  .app-shell.comfort label:has(> input[type='checkbox']) {
+    min-height: 44px;
+  }
+}
+
+/* Tablette ou téléphone en paysage (écran tactile large, disposition « ordinateur ») : boutons, listes et champs
+   assez hauts pour le doigt */
+@media (min-width: 769px) and (pointer: coarse) {
+  .app-shell :where(button, select, .btn, .sp-btn, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], .di-picker)):not(:where(.cp-panel *, .my-task, .status, .chip, .seg *, .bare-select, .tl *, .side *, .bnav *, .check-btn, .cat-head, .ev-toggle, .link)) {
+    min-height: 36px;
+  }
+
+  .app-shell :where(tr.tappable > td, td.tappable) {
+    height: 36px;
+  }
+
+  .app-shell input[type='checkbox'] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+/* Attente et erreur de chargement : message centré, bien visible (role="status" / "alert" dans les gabarits) */
+.loading-box {
+  margin: 2.5rem auto;
+  padding: 1.25rem;
+  max-width: 32rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+/* ===================== Éditeur de texte enrichi & sous-pages (Notes V25) ===================== */
+.note-page-card {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.note-page-card .my-task-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.note-subpage-card {
+  border-left-width: 3px;
+  opacity: 0.96;
+}
+
+.note-tree-toggle {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  cursor: pointer;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.note-tree-toggle:hover {
+  background: var(--surface-3);
+}
+
+.note-subpage-branch {
+  color: var(--muted);
+  font-size: 0.88rem;
+  flex-shrink: 0;
+}
+
+.note-add-subpage-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 6px;
+  width: 1.65rem;
+  height: 1.65rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.note-add-subpage-btn:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.note-rte-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  padding: 0.4rem 0.45rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.note-rte-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding-right: 0.35rem;
+  border-right: 1px solid var(--border);
+}
+
+.note-rte-group:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+.note-rte-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.28rem 0.45rem;
+  font: inherit;
+  font-size: 0.86rem;
+  line-height: 1.15;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.85rem;
+}
+
+.note-rte-btn:hover {
+  background: var(--surface-3);
+  border-color: var(--border);
+}
+
+.note-rte-select {
+  padding: 0.24rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  max-width: 9.5rem;
+}
+
+.note-rte-select-sm {
+  max-width: 6.5rem;
+}
+
+.note-color-dropdown {
+  position: relative;
+  display: inline-flex;
+}
+
+.note-rte-color-btn {
+  flex-direction: column;
+  gap: 1px;
+  padding: 0.18rem 0.42rem;
+}
+
+.note-color-letter {
+  font-weight: 800;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.note-color-bar {
+  width: 0.95rem;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.note-highlight-sample {
+  font-weight: 700;
+  font-size: 0.78rem;
+  padding: 0.06rem 0.26rem;
+  border-radius: 3px;
+  color: var(--text);
+}
+
+.note-color-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.15);
+  min-width: 11.5rem;
+}
+
+.note-color-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1.45rem);
+  gap: 0.35rem;
+  margin-bottom: 0.45rem;
+}
+
+.note-color-dot {
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 23, 42, 0.25);
+  cursor: pointer;
+  padding: 0;
+}
+
+.note-color-dot:hover {
+  transform: scale(1.12);
+}
+
+.note-color-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.35rem;
+}
+
+.note-custom-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  cursor: pointer;
+}
+
+.note-custom-color input[type='color'] {
+  width: 1.4rem;
+  height: 1.4rem;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.notes-rich-editor {
+  min-height: 16rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.96rem;
+  line-height: 1.58;
+  outline: none;
+  overflow-wrap: break-word;
+}
+
+.notes-rich-editor:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.notes-rich-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.notes-rich-editor h1 {
+  font-size: 1.5rem;
+  margin: 0.5rem 0 0.35rem;
+}
+
+.notes-rich-editor h2 {
+  font-size: 1.25rem;
+  margin: 0.45rem 0 0.3rem;
+}
+
+.notes-rich-editor h3 {
+  font-size: 1.08rem;
+  margin: 0.4rem 0 0.25rem;
+}
+
+.notes-rich-editor p {
+  margin: 0 0 0.45rem;
+}
+
+.notes-rich-editor blockquote {
+  margin: 0.45rem 0;
+  padding: 0.35rem 0.75rem;
+  border-left: 4px solid var(--primary);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.notes-rich-editor pre {
+  margin: 0.45rem 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-family: 'Courier New', monospace;
+  font-size: 0.88rem;
+  overflow-x: auto;
+}
+
+.notes-rich-editor ul,
+.notes-rich-editor ol {
+  margin: 0.35rem 0 0.5rem 1.35rem;
+  padding: 0;
+}
+
+.notes-rich-editor .note-check-item {
+  padding: 0.16rem 0.2rem;
+  cursor: text;
+}
+
+.notes-rich-editor .note-check-item.note-checked {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+/* Stocks : alerte sur tuile « À racheter » et compteur +/- dans la fiche */
+.admin-cat.stock-cat-alert {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.stock-modal-qty {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.stock-modal-qty input {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+}
+
+/* Sondages : mise en évidence lors de l'ouverture depuis l'e-mail */
+.poll-card.poll-highlighted {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
+}
+
+@media (max-width: 768px) {
+  .notes-rich-editor {
+    font-size: 16px;
+    min-height: 13rem;
+  }
+
+  .note-rte-toolbar {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .note-rte-group {
+    flex-shrink: 0;
+  }
+}
+
+/* ===================== Onglet Gym (participants, séances, compte) ===================== */
+.gym-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.gym-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.gym-actions label.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.gym-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.55rem;
+  margin: 0.2rem 0 0.8rem;
+}
+
+.gym-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.gym-stat.alert {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.gym-stat-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.gym-stat.alert .gym-stat-value {
+  color: var(--danger);
+}
+
+.gym-stat-label {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.gym-toolbar {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.gym-filter {
+  padding: 0.42rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  max-width: 100%;
+}
+
+.gym-pay-box {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 0.3rem 0.65rem;
+  border-radius: 8px;
+  background: var(--success-soft);
+  border: 1px solid var(--success);
+  color: var(--success);
+  text-align: right;
+}
+
+.gym-pay-box.due {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.stock-card > .stock-loan-badge {
+  flex: 0 0 auto;
+}
+
+.gym-pay-amount {
+  font-weight: 700;
+  font-size: 0.98rem;
+  white-space: nowrap;
+}
+
+.gym-pay-status {
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gym-warnings {
+  margin: 0 0 0.8rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--warning);
+  border-radius: 10px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 0.9rem;
+}
+
+.gym-warnings-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.gym-warnings ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.gym-error {
+  margin: 0.2rem 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.gym-month-title {
+  margin: 1rem 0 0.4rem;
+  font-size: 1rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.gym-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.8rem;
+  margin-bottom: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.gym-session.past {
+  background: var(--surface-2);
+}
+
+.gym-session-main {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.gym-session-date {
+  font-weight: 700;
+}
+
+.gym-session.cancelled .gym-session-date {
+  text-decoration: line-through;
+  font-weight: 600;
+}
+
+.gym-session-label,
+.gym-session-note {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.gym-session-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.gym-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.2rem;
+  margin: 0.2rem 0 0.7rem;
+}
+
+.gym-payments {
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+
+.gym-payments h4 {
+  margin: 0 0 0.4rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.gym-pay-summary {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--success);
+}
+
+.gym-pay-summary.due {
+  color: var(--danger);
+}
+
+.gym-payment {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: 0.9rem;
+}
+
+.gym-payment-date {
+  flex: 0 0 5.6rem;
+  color: var(--muted);
+}
+
+.gym-payment-amount {
+  flex: 0 0 auto;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.gym-payment-mode {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gym-payment-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 0.85rem;
+  margin-top: 0.6rem;
+}
+
+.gym-payment-add {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+@media (max-width: 640px) {
+  .gym-session-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* ===================== Glisser-déposer des listes (Notes, À faire, Stocks) ===================== */
+.reorder-host [data-tile-id] {
+  -webkit-touch-callout: none;
+}
+
+.reorder-host [data-tile-id].tile-dragging {
+  position: relative;
+  z-index: 50;
+  opacity: 0.94;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.35);
+  transition: none;
+  pointer-events: none;
+}
+
+.reorder-host [data-tile-id].tile-drop-target {
+  outline: 3px dashed var(--t-accent, var(--primary));
+  outline-offset: 2px;
+}
+
+/* Pendant un déplacement : pas de sélection de texte */
+html.reorder-dragging,
+html.reorder-dragging * {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+
+.reorder-hint {
+  margin: 0 0 0.45rem;
+  font-size: 0.8rem;
+}
+
+/* Stocks : quantité à droite du titre */
+.stock-card > .stock-qty-box {
+  flex: 0 0 auto;
+}
+
+/* Stocks (smartphone) : filtre par listes déroulantes */
+.stock-filter-selects {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0 0 0.6rem;
+}
+
+.stock-filter-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.42rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+/* ===================== Planning : catégories de tâches dépliables ===================== */
+
+/* ===================== Présences : présentation aérée en lignes-cartes ===================== */
+.table-scroll-container.attendance-scroll {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.data-table.attendance-table {
+  border-collapse: separate;
+  border-spacing: 0 0.65rem;
+  background: transparent;
+}
+
+.compact .data-table.attendance-table {
+  border-spacing: 0 0.55rem;
+}
+
+.data-table.attendance-table thead th {
+  border: 0;
+  border-bottom: 1.5px solid var(--border);
+  background: var(--surface-2);
+  padding: 0.55rem 0.7rem;
+}
+
+.data-table.attendance-table thead th:first-child {
+  background: var(--surface-2);
+  border-top-left-radius: 8px;
+}
+
+.data-table.attendance-table thead th:last-child {
+  border-top-right-radius: 8px;
+}
+
+.data-table.attendance-table tbody tr:not(.section-divider-row) {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.data-table.attendance-table tbody tr.total-row {
+  background: var(--surface-2);
+}
+
+.data-table.attendance-table tbody tr.highlight-total {
+  background: var(--info-soft);
+}
+
+.data-table.attendance-table tbody tr:not(.section-divider-row) td {
+  padding: 0.7rem 0.75rem;
+  border-top: 1.5px solid var(--border);
+  border-bottom: 1.5px solid var(--border);
+  border-left: 0;
+  border-right: 0;
+}
+
+.compact .data-table.attendance-table tbody tr:not(.section-divider-row) td {
+  padding: 0.58rem 0.65rem;
+}
+
+.data-table.attendance-table tbody tr:not(.section-divider-row) td:not(.presence-warn):not(.presence-alert) {
+  background: inherit;
+}
+
+.data-table.attendance-table tbody tr:not(.section-divider-row) td:first-child {
+  background: var(--surface);
+  border-left: 4px solid var(--border-strong);
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+  box-shadow: 2px 0 5px rgba(15, 23, 42, 0.05);
+}
+
+.data-table.attendance-table tbody tr.total-row td:first-child {
+  background: var(--surface-2);
+  border-left-color: var(--primary);
+}
+
+.data-table.attendance-table tbody tr.highlight-total td:first-child {
+  background: var(--info-soft);
+  border-left-color: var(--info);
+}
+
+.data-table.attendance-table tbody tr:not(.section-divider-row) td:last-child {
+  border-right: 1.5px solid var(--border);
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+.data-table.attendance-table tbody tr.section-divider-row td {
+  border: 0;
+  background: transparent;
+  padding: 0.65rem 0.25rem 0.15rem;
+  font-weight: 700;
+}
+
+/* ===================== Application Android en mode Confort : espacement doublé dans les listes (hors Planning) ===================== */
+html.android-app .app-shell.comfort .my-task-list,
+html.android-app .app-shell.comfort .stock-card-list {
+  gap: 1.1rem;
+}
+
+html.android-app .app-shell.comfort .poll-card-list {
+  gap: 1.7rem;
+}
+
+html.android-app .app-shell.comfort .poll-options-list {
+  gap: 0.9rem;
+}
+
+html.android-app .app-shell.comfort .gym-session {
+  margin-bottom: 0.8rem;
+}
+
+html.android-app .app-shell.comfort .data-table.card-table {
+  border-spacing: 0 1.1rem;
+}
+
+html.android-app .app-shell.comfort .data-table.attendance-table {
+  border-spacing: 0 1.3rem;
+}
+
+html.android-app .app-shell.comfort .member-att-row {
+  padding-top: 0.85rem;
+  padding-bottom: 0.85rem;
+}

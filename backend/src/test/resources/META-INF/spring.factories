@@ -1,0 +1,2 @@
+# Tests sur PostgreSQL (ORG_TEST_DB_URL) : un schéma par contexte Spring, comme H2 donne une base par contexte.
+org.springframework.test.context.ContextCustomizerFactory=asso.gestion.TestDatabaseIsolation

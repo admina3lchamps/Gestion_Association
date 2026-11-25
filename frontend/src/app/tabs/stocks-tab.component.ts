@@ -1,0 +1,34 @@
+import { TileReorderDirective } from '../components/tile-reorder.directive';
+import { Component, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { AppStateService } from '../services/app-state.service';
+import { AppearanceService } from '../services/appearance.service';
+import { StocksService } from '../services/stocks.service';
+import { IconComponent } from '../components/icon.component';
+import { DateInputComponent } from '../components/date-input.component';
+import { StockItem } from '../models/planning.models';
+
+/**
+ * Onglet « Stocks » : inventaire simple (quantités − / +, alertes « à racheter », lieu de rangement et prêts).
+ * Posé sur <section class="panel" app-stocks-tab>.
+ */
+@Component({
+  selector: 'section[app-stocks-tab]',
+  standalone: true,
+  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, TileReorderDirective],
+  templateUrl: './stocks-tab.component.html'
+})
+export class StocksTabComponent {
+  protected readonly state = inject(AppStateService);
+  protected readonly appearance = inject(AppearanceService);
+  protected readonly stocks = inject(StocksService);
+
+  get memberSuggestions(): string[] {
+    return (this.state.dashboard?.memberMatrix?.rows ?? []).map((m) => m.name);
+  }
+
+  trackById(_: number, item: StockItem): number {
+    return item.id;
+  }
+}

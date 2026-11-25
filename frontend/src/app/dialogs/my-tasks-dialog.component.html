@@ -1,0 +1,32 @@
+<div class="modal-card message-card my-tasks-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+     aria-label="Mes tâches à venir">
+  <button type="button" class="modal-close" (click)="myTasks.showMyTasks = false" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="todo"></app-icon> Mes tâches à venir</h3>
+  <!-- Le membre relié au compte est deviné d'après le nom, ou fixé par un administrateur : on ne le demande pas -->
+  <p class="my-member-fixed" *ngIf="mine.memberName"><strong>{{ mine.memberName }}</strong></p>
+  <p class="hint" *ngIf="!mine.memberName">Votre compte n'est pas relié à un membre de l'association : un administrateur peut le faire ({{ nav.pathLabel('admin', 'accounts') }}).</p>
+  <p class="hint" *ngIf="mine.memberName && mine.tasks.length === 0">Aucune tâche en cours pour {{ mine.memberName }} : bravo ! 🎉</p>
+  <p class="my-tasks-summary" *ngIf="mine.tasks.length > 0">
+    {{ mine.tasks.length }} tâche(s) non terminée(s)<span class="late-text" *ngIf="myTasks.myLateTaskCount > 0"> dont {{ myTasks.myLateTaskCount }} en retard</span>
+  </p>
+
+  <div class="my-task-list">
+    <button type="button" class="my-task" *ngFor="let t of mine.tasks; trackBy: state.trackById" [class.late]="state.isLate(t)"
+            [class.has-comment]="!!t.comments?.length" (click)="detail.openMyTask(t, true)"
+            [title]="t.comments?.length ? 'Ouvrir la fiche de la tâche (' + t.comments!.length + ' commentaire(s))' : 'Ouvrir la fiche de la tâche'">
+      <span class="my-task-date">
+        {{ t.taskDate | date:'dd/MM/yyyy' }}
+        <span class="my-task-rel">{{ state.isLate(t) ? 'En retard' : state.relativeDay(t.taskDate!) }}</span>
+      </span>
+      <span class="my-task-main">
+        <span class="ev-pill ev-pill-wrap" [style.background]="t.eventTaskColor">{{ t.eventName }}</span>
+        <span class="my-task-desc">{{ t.description }}</span>
+      </span>
+      <span class="status-select my-task-status"
+            [ngClass]="{ 'st-prog': t.status === 'En cours', 'st-todo': t.status !== 'En cours' }">{{ t.status }}</span>
+    </button>
+  </div>
+  <div class="modal-actions">
+    <button class="btn btn-primary" (click)="myTasks.showMyTasks = false">OK</button>
+  </div>
+</div>

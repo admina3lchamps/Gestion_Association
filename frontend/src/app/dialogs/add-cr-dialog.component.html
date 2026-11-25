@@ -1,0 +1,46 @@
+<div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+  <button type="button" class="modal-close" (click)="cr.showAddCrModal = false" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="cr"></app-icon> Nouveau compte rendu</h3>
+  <div class="form-row">
+    <label>Titre</label>
+    <input type="text" [(ngModel)]="cr.newCrLink.title" maxlength="255" placeholder="Ex. : CR Assemblée générale" />
+  </div>
+  <div class="form-row">
+    <label>Date de la réunion</label>
+    <app-date-input ariaLabel="Date de la réunion (JJ/MM/AAAA)" [(ngModel)]="cr.newCrLink.meetingDate"></app-date-input>
+  </div>
+  <!-- Document : fichier de la bibliothèque SharePoint, ou de l'appareil (déposé dans SharePoint › Comptes rendus) -->
+  <div class="form-row" *ngIf="state.sharePointConfig?.enabled; else crLinkInput">
+    <label>Document</label>
+    <div class="cr-file" *ngIf="cr.crFile">
+      <span>{{ cr.crFile.source === 'sharepoint' ? '📁' : '📎' }} {{ cr.crFile.name }}
+        <small *ngIf="cr.crFile.size">{{ cr.formatFileSize(cr.crFile.size) }}</small></span>
+      <button type="button" class="cr-file-remove" (click)="cr.clearCrFile()" title="Choisir un autre fichier" aria-label="Retirer">✕</button>
+    </div>
+    <div class="cr-file-actions" *ngIf="!cr.crFile">
+      <label class="btn btn-outline-dark" [class.disabled]="cr.crUploading">
+        {{ cr.crUploading ? 'Envoi vers SharePoint…' : (appearance.isMobile ? '📂 Fichiers…' : "📂 Depuis l'appareil…") }}
+        <input #crInput type="file" hidden [disabled]="cr.crUploading" [attr.accept]="appearance.isMobile ? cr.documentFileTypes : null"
+               (change)="cr.uploadCrFile(crInput)" />
+      </label>
+      <button type="button" class="btn btn-outline-dark" [disabled]="cr.crUploading" (click)="cr.crPicker = !cr.crPicker">📁 Depuis SharePoint…</button>
+    </div>
+    <p class="hint" *ngIf="!cr.crFile">Un fichier de l'appareil est déposé dans SharePoint, dossier « Comptes rendus ».</p>
+    <div class="cr-picker" *ngIf="cr.crPicker && !cr.crFile">
+      <p class="hint">Touchez un fichier pour le choisir.</p>
+      <app-sharepoint-browser [config]="state.sharePointConfig" [canWrite]="false" [pickMode]="true" (picked)="cr.pickCrFile($event)"></app-sharepoint-browser>
+    </div>
+  </div>
+  <!-- SharePoint non configuré : lien saisi à la main -->
+  <ng-template #crLinkInput>
+    <div class="form-row">
+      <label>Lien</label>
+      <input type="url" [(ngModel)]="cr.newCrLink.url" maxlength="1000" placeholder="https://… (SharePoint : Partager › Copier le lien)"
+             (keyup.enter)="cr.addCrLink()" />
+    </div>
+  </ng-template>
+  <div class="modal-actions">
+    <button class="btn btn-outline" (click)="cr.showAddCrModal = false">Annuler</button>
+    <button class="btn btn-primary" (click)="cr.addCrLink()" [disabled]="cr.crUploading || cr.crSaving || !cr.newCrLink.title.trim() || !cr.newCrLink.url.trim()">Ajouter</button>
+  </div>
+</div>

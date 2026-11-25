@@ -1,0 +1,40 @@
+/**
+ * Historique des modifications : onglet d'origine d'une modification, déduit de son libellé.
+ * Le serveur n'enregistre que le libellé (« Modification de la tâche … », « Présence de … ») ;
+ * l'onglet sert uniquement au filtre « Onglet » de l'onglet Historique.
+ */
+
+/** Onglets d'origine possibles, dans l'ordre d'affichage du filtre. */
+export const CHANGE_TABS = ['Planning', 'À faire', 'Présences', 'Adhérents', 'Événements', 'Administratif', 'Stocks', 'Sondages', 'Gym', 'CR', 'Notes', 'Messagerie', 'Messages', 'Saisons', 'Données', 'Autre'] as const;
+
+/**
+ * Onglet d'origine d'une modification d'après son libellé ; les préfixes « Annulation : » (éventuellement répétés)
+ * sont ignorés. Libellé non reconnu : « Autre ».
+ * Les libellés testés ici doivent rester cohérents avec ceux écrits par le serveur (appels à `changeLog.record(…)` dans les contrôleurs, ex. PlanningController).
+ */
+export function tabOfChangeLabel(label: string): string {
+  let l = label.trim();
+  while (l.startsWith('Annulation : ')) {
+    l = l.substring('Annulation : '.length);
+  }
+  l = l.toLowerCase();
+  if (l.startsWith('stocks :')) return 'Stocks';
+  if (l.startsWith('gym :')) return 'Gym';
+  if (l.startsWith('sondages :')) return 'Sondages';
+  if (l.startsWith('notes :')) return 'Notes';
+  if (l.startsWith('messagerie :')) return 'Messagerie';
+  if (l.startsWith('à faire')) return 'À faire';
+  if (l.startsWith('adhérents')) return 'Adhérents';
+  if (/^(ajout|modification|suppression) de la tâche/.test(l)) return 'Planning';
+  if (/^(création|modification|suppression) de l['’]événement/.test(l)) return 'Événements';
+  if (/^(ajout|modification|retrait) du membre/.test(l) || l.startsWith('présence')) return 'Présences';
+  if (/^(ajout|modification|suppression) du contact/.test(l)) return 'Administratif';
+  if (/de l['’]entrée administrative/.test(l)) return 'Administratif';
+  if (/^(ajout|modification|suppression) du compte administratif/.test(l)) return 'Administratif';
+  if (l.includes('catégorie administrative')) return 'Administratif';
+  if (/^(ajout|modification|suppression) du compte rendu/.test(l)) return 'CR';
+  if (/^(ajout|modification|suppression) du message/.test(l)) return 'Messages';
+  if (l.startsWith('import des données')) return 'Données';
+  if (l.includes('saison')) return 'Saisons';
+  return 'Autre';
+}

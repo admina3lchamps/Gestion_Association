@@ -1,0 +1,94 @@
+# Configuration des tests automatisés et du serveur local (DevUiApplication) : base H2 en mémoire (ou PostgreSQL via
+# ORG_TEST_DB_URL), fournisseur OAuth fictif (aucun appel réseau), utilisateurs simulés par spring-security-test,
+# association d'exemple sur le domaine réservé association.example.
+spring:
+  datasource:
+    url: ${ORG_TEST_DB_URL:jdbc:h2:mem:asso_${random.uuid};DB_CLOSE_DELAY=-1}
+    username: ${ORG_TEST_DB_USER:sa}
+    password: ${ORG_TEST_DB_PASSWORD:}
+  security:
+    oauth2:
+      client:
+        registration:
+          azure:
+            provider: test
+            client-id: test-client
+            client-authentication-method: private_key_jwt
+        provider:
+          test:
+            authorization-uri: https://login.example.test/authorize
+            token-uri: https://login.example.test/token
+            jwk-set-uri: https://login.example.test/keys
+            user-name-attribute: preferred_username
+
+asso:
+  # Mail récapitulatif : pas d'envoi planifié pendant les tests (envois déclenchés par les tests, faux expéditeur)
+  mail:
+    scheduler-enabled: false
+    sender: contact@association.example
+  # Sauvegarde quotidienne dans SharePoint : pas de dépôt planifié pendant les tests (ni en local)
+  backup:
+    scheduler-enabled: false
+  # Signal de réveil « push » envoyé avant la fin de l'écriture (résultats immédiatement vérifiables par les tests)
+  push:
+    async: false
+  secrets:
+    # Clé fixe réservée aux tests (chiffrement des mots de passe « Administratif »)
+    password-key: dGVzdC1rZXktZ2VzdGlvbi1hc3NvY2lhdGlvbi0zMiE=
+    key-vault-uri: ""
+  security:
+    # Association d'exemple (ces réglages n'ont pas de valeur par défaut : config/RequiredSettings)
+    tenant-id: 00000000-0000-0000-0000-000000000000
+    tenant-domain: association.example
+    members-group: membres@association.example
+    bureau-group: bureau@association.example
+    admins: admin@association.example
+    # Certificat auto-signé réservé aux tests (aucune valeur dans Entra ID)
+    client-certificate: |
+      -----BEGIN PRIVATE KEY-----
+      MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDBk7LvtuCsZjhr
+      BO8susoKWHn5ItXAlvyOgxUUdSnatN4rG2aYMM2BBJqhphmeqrR/dfxpp/HdXq+A
+      w75jTwWkk2UFhdaIQElksGLZ+hGMwCqEbDXhmxIy/XmT4yy/+eRGzRiic4akm0h9
+      imtdiwmbYSzwl0nRg53FJ0S0IhHkZ/af0t6a0B21+6xPv1TTOBUD9hb++a3AzbF3
+      XG2HHSOr5oImnthpQoCv5T6G2qc2n9oD1E1RkL8gUUTXE506L/j4x5BuWcu+jaMT
+      jLdhoIuWf6tR4kV3Pz5qKvawNd0+nmfPdNKUs+Jv6vLhSzhWNxmKglt6hzFFqgkx
+      mJXE9iV5AgMBAAECggEAGft1pohA4tL7mp24bqQJr1bN1FtRHn8FmilNAIhzXDgv
+      o9CTNjVCuCECklTllm7qODuBbDsPEzv8yYc8fD7kjoD8K8AZmgMq9rlYI1LV3TMD
+      4e9WUhhK2o48LdXtsTzc34Xy2wcvmNOA6NzV6WHaocDq08Yyscz9NbO+HIGALkxs
+      IOtyOgPUsJs897/7wWaCkdLVmmvOdaPcZTG7K2ykEpolayEoe7dgn6HfYEpYMY9Q
+      1ntkV+NukFcBzxaeq5ME6w99daudaRfCZZdbAmzhqwBI+fmYTUrw8ee1oNG9eT5b
+      vgAG1bn6J4iiw7Oyt7kb5mvQ0R/FWXStJaXzrv68qwKBgQDt+N+dumRGus7YTjSh
+      IbtPBzrY+9JOrHzWVGz4r6w8L/rst1+1sLOdgJ3Q0Yzfl4BVHOndntSZ5WKHL31H
+      QzKhO9uD3IoBQm8E1gUNYTh4bM6aUO0qdHGBSWhP8s0sOTIfe/sHXsMo1Ks0DXNb
+      TG0zcoydBwYSReiuQnEwTg7PnwKBgQDQPdgrV4k6MX86y90a/vcMYF3XBpcsDLmu
+      n2NyxVDRnvt81b5Lr7NUEqvgImrLoD5IkFu5Cvc11v4aRUCFBJMxDvbyiGFb9k0q
+      +EI4/Qxif+i9eNfSArlNSqYdiQ6ytahwEdPIkc7LhMm55jyw+rf31Kd3RK0JmiSq
+      GRosldAT5wKBgCbhxweqcL/tveYxwP+i10vuTnstigs4u5z5ZmSrr2SWIlWTEJxL
+      Js3ROffohS/zPRCrDLsdPHd4t0SHSdze6eLWOOOuoQ3boPAVV/X7sJJclNU568ZI
+      CFOrftOxRDy5i6sBQt7NaO2+8coreHGuZxlE2hy+DQvnSEFQsdXGqzzZAoGAOc3x
+      A5b48L5sotWUOrorubPGWLnrnL6rjF2SLXm4RXfsN2rduAS9ssi8DSuAmaWRpHLu
+      Ax+YH8neH0y57DKo6SVOR2S0IeLs6NChEVCs72qyIGY7AoDfDyV5lxlEizcB2poY
+      P8S5sqTZmlDe6AGwr4rIMcNOhSvUoaL2MQolCGECgYEA1E44ghng5wq5zWky3x/Q
+      1CYjTZnsKhrOASM+AZ00b7eU7p+jdLmdpTwQsimPXy7n3YLBsPpyIkzAl20mI7H2
+      NvNh36ms1juiz3vX75fA5cvQYHubJeGmJ9SL7INP6n26BzRDxUpI/QY2NpY3C75i
+      XJq6RDJDcXvSRck/KmIS1yE=
+      -----END PRIVATE KEY-----
+      -----BEGIN CERTIFICATE-----
+      MIIDCjCCAfKgAwIBAgIUL2hgAK+oTO/FuHzCX7MijnJtQ34wDQYJKoZIhvcNAQEL
+      BQAwJDEiMCAGA1UEAwwZR2VzdGlvbiBBc3NvY2lhdGlvbiB0ZXN0czAgFw0yNjEx
+      MjUwODA3NTFaGA8yMTI2MTEwMTA4MDc1MVowJDEiMCAGA1UEAwwZR2VzdGlvbiBB
+      c3NvY2lhdGlvbiB0ZXN0czCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEB
+      AMGTsu+24KxmOGsE7yy6ygpYefki1cCW/I6DFRR1Kdq03isbZpgwzYEEmqGmGZ6q
+      tH91/Gmn8d1er4DDvmNPBaSTZQWF1ohASWSwYtn6EYzAKoRsNeGbEjL9eZPjLL/5
+      5EbNGKJzhqSbSH2Ka12LCZthLPCXSdGDncUnRLQiEeRn9p/S3prQHbX7rE+/VNM4
+      FQP2Fv75rcDNsXdcbYcdI6vmgiae2GlCgK/lPobapzaf2gPUTVGQvyBRRNcTnTov
+      +PjHkG5Zy76NoxOMt2Ggi5Z/q1HiRXc/Pmoq9rA13T6eZ8900pSz4m/q8uFLOFY3
+      GYqCW3qHMUWqCTGYlcT2JXkCAwEAAaMyMDAwHQYDVR0OBBYEFFWmav1WIPzvxzNx
+      bTjmRJTW90YNMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBADcw
+      vETq0s36QeVWnBk+hXbzs1hW3o+w0XR7i8lcbEji8IL2e9As+dHw6vLj5WVzOUsZ
+      386ndPIESPqz/YZiNGvqr4J0oCZsdIDnAsPmMk+Jvk+0B7QoY5LgIhiO2Tp7tj+s
+      06E74DrVKDz5CAZEZ32QiXFw2Qx/jwTWSnlQOZpcGTR1jOWoJvlpFwyP3nrTinmL
+      o3oCD3pKlDlpOzPytBGZNrp4px8520Uy5AgPAH5vcleNBSOUIteCVXGigKvWcaw3
+      nI7vJx6PT7goOxgE8ELOHwWVsg3vXghldnYWOwmIy1P0ClOgmAaudPzgeFUVf3+m
+      8zsUDQMZGRGvp7NlCd0=
+      -----END CERTIFICATE-----

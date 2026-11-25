@@ -1,0 +1,23 @@
+import { Component, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { AppStateService } from '../services/app-state.service';
+import { AppearanceService } from '../services/appearance.service';
+import { CrService } from '../services/cr.service';
+import { DateInputComponent } from '../components/date-input.component';
+
+/**
+ * Onglet CR : liens vers les comptes rendus (CrService : GET /api/cr-links), ouverts dans un nouvel onglet ;
+ * modification et suppression par le bureau. Posé sur <section class="panel" app-cr-tab>.
+ */
+@Component({
+  selector: 'section[app-cr-tab]',
+  standalone: true,
+  imports: [CommonModule, FormsModule, DateInputComponent],
+  templateUrl: './cr-tab.component.html'
+})
+export class CrTabComponent {
+  protected readonly state = inject(AppStateService);
+  protected readonly appearance = inject(AppearanceService);
+  protected readonly cr = inject(CrService);
+}

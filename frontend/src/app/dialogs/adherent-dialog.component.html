@@ -1,0 +1,75 @@
+<ng-container *ngIf="appearance.detailNav === 'sides' && adherents.adherentIndex >= 0 && adherents.visibleAdherents.length > 1">
+  <button type="button" class="detail-side prev" [disabled]="adherents.adherentIndex === 0" (click)="adherents.openSiblingAdherent(-1)" aria-label="Adhérent précédent">‹</button>
+  <button type="button" class="detail-side next" [disabled]="adherents.adherentIndex === adherents.visibleAdherents.length - 1" (click)="adherents.openSiblingAdherent(1)" aria-label="Adhérent suivant">›</button>
+</ng-container>
+<div class="modal-card detail-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+     (touchstart)="detail.onDetailSwipeStart($event)" (touchend)="detail.onDetailSwipeEnd($event, true)">
+  <button type="button" class="modal-close" (click)="adherents.closeAdherent()" title="Fermer" aria-label="Fermer">✕</button>
+  <div class="detail-nav" *ngIf="appearance.detailNav === 'top' && adherents.adherentIndex >= 0 && adherents.visibleAdherents.length > 1">
+    <button type="button" [disabled]="adherents.adherentIndex === 0" (click)="adherents.openSiblingAdherent(-1)" title="Précédent" aria-label="Adhérent précédent">‹</button>
+    <span class="detail-pos">{{ adherents.adherentIndex + 1 }} / {{ adherents.visibleAdherents.length }}</span>
+    <button type="button" [disabled]="adherents.adherentIndex === adherents.visibleAdherents.length - 1" (click)="adherents.openSiblingAdherent(1)" title="Suivant" aria-label="Adhérent suivant">›</button>
+  </div>
+  <div class="lock-banner" *ngIf="adherents.adherentLockedBy">
+    🔒 En cours d'édition par <strong>{{ adherents.adherentLockedBy }}</strong> : consultation seule pour le moment.
+  </div>
+  <h3><app-icon class="win-icon" name="adherents"></app-icon> {{ d.id ? 'Adhérent' : 'Nouvel adhérent' }}</h3>
+  <div class="form-grid-2 keep-2">
+    <div class="form-row">
+      <label>Nom</label>
+      <input type="text" [(ngModel)]="d.lastName" maxlength="100" [disabled]="!adherents.adherentEditable" />
+    </div>
+    <div class="form-row">
+      <label>Prénom</label>
+      <input type="text" [(ngModel)]="d.firstName" maxlength="100" [disabled]="!adherents.adherentEditable" />
+    </div>
+  </div>
+  <!-- Statut (visible de tous) ; fonction au bureau : liste de propositions, saisie libre possible -->
+  <div class="form-grid-2 keep-2">
+    <div class="form-row">
+      <label>Statut</label>
+      <select [(ngModel)]="d.role" [disabled]="!adherents.adherentEditable">
+        <option *ngFor="let r of adherents.roles" [ngValue]="r.value">{{ r.label }}</option>
+      </select>
+    </div>
+    <div class="form-row" *ngIf="d.role === 'BUREAU'">
+      <label>Fonction au bureau</label>
+      <input type="text" [(ngModel)]="d.bureauFunction" maxlength="100" list="bureau-functions" placeholder="Président·e…"
+             [disabled]="!adherents.adherentEditable" />
+      <datalist id="bureau-functions">
+        <option *ngFor="let f of adherents.bureauFunctions" [value]="f"></option>
+      </datalist>
+    </div>
+  </div>
+  <ng-container *ngIf="state.isBureau">
+    <div class="form-row">
+      <label>E-mail</label>
+      <input type="email" [(ngModel)]="d.email" maxlength="320" [disabled]="!adherents.adherentEditable" inputmode="email" />
+    </div>
+    <div class="form-row">
+      <label>Téléphone</label>
+      <input type="tel" [(ngModel)]="d.phone" maxlength="40" [disabled]="!adherents.adherentEditable" inputmode="tel" />
+    </div>
+    <div class="form-grid-2 keep-2">
+      <label class="check-row fee-row">
+        <input type="checkbox" [(ngModel)]="d.feePaid" [disabled]="!adherents.adherentEditable" /> Cotisation payée
+      </label>
+      <div class="form-row">
+        <label>Montant (€)</label>
+        <input type="number" [(ngModel)]="d.feeAmount" min="0" step="0.01" [disabled]="!adherents.adherentEditable" inputmode="decimal" />
+      </div>
+    </div>
+    <p class="hint" *ngIf="d.feePaid && d.feePaidAt">Payée le {{ d.feePaidAt | date:'dd/MM/yyyy' }}</p>
+    <div class="form-row">
+      <label>Commentaire</label>
+      <textarea appAutoGrow rows="2" [(ngModel)]="d.comment" maxlength="2000" [disabled]="!adherents.adherentEditable"></textarea>
+    </div>
+    <p class="hint" *ngIf="d.updatedAt">Modifié le {{ d.updatedAt | date:'dd/MM/yyyy HH:mm' }}{{ d.updatedBy ? ' par ' + d.updatedBy : '' }}</p>
+  </ng-container>
+  <div class="modal-actions">
+    <button class="btn-danger-sm" *ngIf="d.id && adherents.adherentEditable" (click)="adherents.deleteAdherent()">Supprimer</button>
+    <span class="spacer"></span>
+    <button class="btn btn-outline" (click)="adherents.closeAdherent()">{{ adherents.adherentEditable ? 'Annuler' : 'Fermer' }}</button>
+    <button class="btn btn-primary" *ngIf="adherents.adherentEditable" [disabled]="adherents.adherentSaving || !d.lastName.trim()" (click)="adherents.saveAdherent()">Enregistrer</button>
+  </div>
+</div>

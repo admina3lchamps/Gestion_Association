@@ -1,0 +1,24 @@
+import { Component, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { AdminAccountsService } from '../services/admin-accounts.service';
+import { NavService } from '../services/nav.service';
+import { IconComponent } from '../components/icon.component';
+
+/**
+ * Fenêtre « Catégories » de l'onglet Administratif (bureau) : ajout, renommage (validé en quittant le champ ou par
+ * Entrée), ordre (▲ ▼) et suppression d'une catégorie vide. Les appels au serveur sont dans AdminAccountsService.
+ * Posé sur <div class="modal-backdrop" app-admin-categories-dialog>, dans AdminTabComponent.
+ */
+@Component({
+  selector: 'div[app-admin-categories-dialog]',
+  standalone: true,
+  imports: [CommonModule, FormsModule, IconComponent],
+  templateUrl: './admin-categories-dialog.component.html'
+})
+export class AdminCategoriesDialogComponent {
+  protected readonly admin = inject(AdminAccountsService);
+  protected readonly nav = inject(NavService);
+  /** Lignes conservées au rechargement des catégories (le champ en cours de saisie n'est pas recréé) */
+  protected readonly trackById = (_: number, c: { id: number }) => c.id;
+}

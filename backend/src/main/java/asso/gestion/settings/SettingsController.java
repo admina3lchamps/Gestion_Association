@@ -1,0 +1,121 @@
+package asso.gestion.settings;
+
+import asso.gestion.history.ChangeLogService;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * Paramètres généraux ({@link SettingsService}). Lecture : tous les membres de l'association. Modification : administrateurs
+ * (voir SecurityConfig). Les réglages des menus (libellé, ordre, onglet changé de menu) laissent une mention dans
+ * l'Historique. Le lien SharePoint n'est pas modifiable (configuration : asso.sharepoint-url) ; l'identité de
+ * l'association ne l'est pas ici mais par ses propres routes ({@link OrganizationSettingsController}) : un champ
+ * {@code organization} reçu par {@code PUT /api/settings} reste ignoré.
+ */
+@RestController
+@RequestMapping("/api/settings")
+public class SettingsController {
+
+    /** Champs absents (null) = inchangés. */
+    public record SettingsPayload(Integer membersWarnPct, Integer membersAlertPct, Integer fdfWarnPct, Integer fdfAlertPct,
+                                  Boolean uiUserChoice, Boolean readOnlyMode,
+                                  Boolean mailEnabled, String uiDensity, String uiCloseMode,
+                                  Boolean adminReportEnabled, Integer uiFontScale,
+                                  String uiDetailNav, Boolean uiDetailSwipe, List<String> navOrder,
+                                  Boolean chatEnabled, Boolean chatPrivateEnabled, List<String> hiddenNav,
+                                  Boolean myTasksStartup, List<String> navOrderMobile, List<String> hiddenNavMobile,
+                                  String photosFolder, String photoLayout, String photoThumbsMobile, NavMask navMask,
+                                  Boolean backupSharepointEnabled, NavLabel navLabel, NavMove navMove, NavReset navReset) {}
+
+    /** Un onglet masqué ou réaffiché sur un appareil (« desktop » ou « mobile »). */
+    public record NavMask(String device, String key, Boolean hidden) {}
+
+    /** Libellé d'un menu (« planning ») ou d'un onglet (« resources:stocks ») ; vide ou absent : libellé d'origine. */
+    public record NavLabel(String key, String label) {}
+
+    /**
+     * Un menu ou un onglet déplacé sur un appareil : {@code menu} = menu d'arrivée d'un onglet, {@code before} =
+     * élément devant lequel le placer (absent : à la fin).
+     */
+    public record NavMove(String device, String key, String menu, String before) {}
+
+    /** Organisation d'origine des menus d'un appareil. */
+    public record NavReset(String device) {}
+
+    private final SettingsService settings;
+    private final ChangeLogService changeLog;
+
+    public SettingsController(SettingsService settings, ChangeLogService changeLog) {
+        this.settings = settings;
+        this.changeLog = changeLog;
+    }
+
+    @GetMapping
+    public SettingsService.Settings get() {
+        return settings.get();
+    }
+
+    /** Enregistre les valeurs présentes dans la requête (chaque groupe est validé séparément). */
+    @PutMapping
+    public SettingsService.Settings update(@RequestBody SettingsPayload payload) {
+        // Réglages du smartphone d'abord : ceux de l'ordinateur, reçus dans la même demande, ne les remplacent pas
+        if (payload.navOrderMobile() != null) {
+            settings.updateNavOrderMobile(payload.navOrderMobile());
+        }
+        if (payload.hiddenNavMobile() != null) {
+            settings.updateHiddenNavMobile(payload.hiddenNavMobile());
+        }
+        if (payload.navOrder() != null) {
+            settings.updateNavOrder(payload.navOrder());
+        }
+        if (payload.hiddenNav() != null) {
+            settings.updateHiddenNav(payload.hiddenNav());
+        }
+        if (payload.navMask() != null) {
+            settings.updateNavMask(payload.navMask().device(), payload.navMask().key(), payload.navMask().hidden());
+        }
+        // Menus : un changement à la fois, appliqué à ce qui est enregistré, et mentionné dans l'Historique
+        if (payload.navReset() != null) {
+            logged(settings.resetNavLayout(payload.navReset().device()));
+        }
+        if (payload.navMove() != null) {
+            NavMove move = payload.navMove();
+            logged(settings.updateNavMove(move.device(), move.key(), move.menu(), move.before()));
+        }
+        if (payload.navLabel() != null) {
+            logged(settings.updateNavLabel(payload.navLabel().key(), payload.navLabel().label()));
+        }
+        settings.updateAppearance(payload.uiUserChoice(),
+                payload.uiDensity(), payload.uiCloseMode(), payload.uiFontScale(), payload.uiDetailNav(),
+                payload.uiDetailSwipe());
+        if (payload.chatEnabled() != null) {
+            settings.updateChatEnabled(payload.chatEnabled());
+        }
+        if (payload.photosFolder() != null) {
+            settings.updatePhotosFolder(payload.photosFolder());
+        }
+        settings.updatePhotoDisplay(payload.photoLayout(), payload.photoThumbsMobile());
+        if (payload.myTasksStartup() != null) {
+            settings.updateMyTasksStartup(payload.myTasksStartup());
+        }
+        if (payload.chatPrivateEnabled() != null) {
+            settings.updateChatPrivateEnabled(payload.chatPrivateEnabled());
+        }
+        if (payload.backupSharepointEnabled() != null) {
+            settings.updateBackupSharepointEnabled(payload.backupSharepointEnabled());
+        }
+        settings.updateFlags(payload.readOnlyMode(), payload.mailEnabled(), payload.adminReportEnabled());
+        return settings.update(payload.membersWarnPct(), payload.membersAlertPct(), payload.fdfWarnPct(), payload.fdfAlertPct());
+    }
+
+    /** Mention dans l'Historique d'un réglage des menus (les réglages ne sont pas des lignes suivies : rien à annuler). */
+    private void logged(String sentence) {
+        if (sentence != null) {
+            changeLog.note(sentence);
+        }
+    }
+}

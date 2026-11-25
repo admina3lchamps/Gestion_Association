@@ -1,0 +1,123 @@
+<!-- Message d'accueil de l'association, écrit lettre après lettre à l'ouverture de l'application (HomeWelcomeComponent) -->
+<div class="page-head">
+  <h2 class="page-title home-greeting" app-home-welcome [text]="welcome.text" [account]="state.me?.username"></h2>
+</div>
+
+<!-- Message épinglé par le bureau -->
+<section class="card pinned" *ngIf="messages.pinnedMessage as m" role="status">
+  <span class="pin-ico"><app-icon name="pin"></app-icon></span>
+  <div class="pin-text"><b>{{ m.title }}</b><p *ngIf="m.body">{{ m.body }}</p></div>
+  <button type="button" class="icon-btn" (click)="messages.closePinned()" title="Masquer ce message" aria-label="Masquer ce message"><app-icon class="sm" name="x"></app-icon></button>
+</section>
+
+<!-- Espaces réservés (bureau, administrateurs), selon le rôle : sur smartphone seulement (sur ordinateur, ils sont dans le menu latéral) -->
+<div class="home-spaces" *ngIf="appearance.isMobile && nav.staffPages.length > 0">
+  <button type="button" class="btn" *ngFor="let p of nav.staffPages" (click)="nav.go(p.id)"><app-icon class="sm" [name]="p.icon"></app-icon>{{ p.label }}</button>
+</div>
+
+<div class="kpis">
+  <button type="button" class="card kpi" (click)="openPlanning('mine')">
+    <span class="lbl"><app-icon class="sm" name="check"></app-icon>Mes tâches ouvertes</span><span class="val">{{ mine.length }}</span>
+    <span class="sub">{{ myTasks.myMemberName ? 'à votre nom' : 'compte non relié à un membre' }}</span></button>
+  <button type="button" class="card kpi" [class.alert]="lateMine > 0" (click)="openPlanning('late')">
+    <span class="lbl"><app-icon class="sm" name="alert"></app-icon>En retard</span><span class="val">{{ lateMine }}</span>
+    <span class="sub">{{ lateMine > 0 ? 'à traiter en priorité' : 'tout est à jour' }}</span></button>
+  <button type="button" class="card kpi" (click)="openPlanning('mine')">
+    <span class="lbl"><app-icon class="sm" name="clock"></app-icon>Cette semaine</span><span class="val">{{ weekMine }}</span>
+    <span class="sub">dans les 7 prochains jours</span></button>
+  <button type="button" class="card kpi" (click)="openNextEvent()">
+    <span class="lbl"><app-icon class="sm" name="calendar"></app-icon>Prochain événement</span>
+    <span class="val">{{ upcoming.length ? (upcoming[0].days === 0 ? 'Jour J' : 'Dans ' + upcoming[0].days + '\u00a0j') : '—' }}</span>
+    <span class="sub">{{ upcoming.length ? upcoming[0].event.name : 'aucun événement à venir' }}</span></button>
+</div>
+
+<div class="home-grid">
+  <div class="stack">
+  <section class="card">
+    <div class="card-head"><h3>Mes tâches</h3><button type="button" class="link" (click)="openPlanning('mine')">Tout voir <app-icon class="sm" name="arrow"></app-icon></button></div>
+    <div class="empty small" *ngIf="mine.length === 0">
+      <div class="empty-ill"><app-icon name="check"></app-icon></div><h3>Rien à faire pour le moment</h3>
+      <p>{{ myTasks.myMemberName ? 'Aucune tâche ouverte à votre nom.' : 'Votre compte n\'est pas relié à un membre de l\'association : un administrateur peut le faire.' }}</p>
+    </div>
+    <div class="row tappable my-row" *ngFor="let t of mine.slice(0, 8); trackBy: state.trackById" (click)="detail.openMyTask(t)" title="Ouvrir la fiche de la tâche">
+      <button type="button" class="check-btn" (click)="complete(t, $event)" [disabled]="!state.canEditSeason" [attr.aria-label]="'Marquer comme fait : ' + t.description"
+              title="Marquer comme fait"><app-icon class="sm" name="check"></app-icon></button>
+      <span class="row-desc">{{ t.description }}<small>{{ t.eventName }}</small></span>
+      <span class="row-rel" [class.late]="!!t.taskDate && t.taskDate < today">{{ rel(t.taskDate) }}</span>
+    </div>
+  </section>
+
+  <!-- Liste « À faire » commune à tous (Planning › À faire) : éléments non faits -->
+  <section class="card" *ngIf="showTodos">
+    <div class="card-head"><h3>À faire<span class="head-count" *ngIf="openTodos.length > 0"> · {{ openTodos.length }}</span></h3>
+      <button type="button" class="link" (click)="nav.go('planning', 'todo')">Tout voir <app-icon class="sm" name="arrow"></app-icon></button></div>
+    <div class="empty small" *ngIf="openTodos.length === 0">
+      <div class="empty-ill"><app-icon name="check"></app-icon></div><h3>Rien à faire pour le moment</h3>
+      <p>Les décisions à prendre et les choses à faire de l'association apparaissent ici, pour tous.</p>
+    </div>
+    <div class="row tappable my-row" *ngFor="let t of todoRows; trackBy: state.trackById" (click)="detail.openTodoDetail(t)" title="Ouvrir la fiche">
+      <button type="button" class="check-btn" (click)="completeTodo(t, $event)" [disabled]="!state.canEditTodos" [attr.aria-label]="'Marquer comme fait : ' + t.title"
+              title="Marquer comme fait"><app-icon class="sm" name="check"></app-icon></button>
+      <span class="row-desc">{{ t.title }}<small *ngIf="todoMeta(t) as meta">{{ meta }}</small></span>
+      <span class="row-rel" [class.late]="!!t.dueDate && t.dueDate < today">{{ rel(t.dueDate) }}</span>
+    </div>
+    <p class="card-more" *ngIf="openTodos.length > todoRows.length">et {{ openTodos.length - todoRows.length }} autre(s)</p>
+  </section>
+  </div>
+
+  <div class="stack">
+    <section class="card" *ngIf="state.isBureau">
+      <div class="card-head"><h3>Bureau · à traiter</h3><button type="button" class="link" (click)="nav.go('bureau')">{{ nav.labelOf('bureau') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
+      <div class="card-body">
+        <!-- Chaque ligne ouvre la liste correspondante, déjà filtrée -->
+        <button type="button" class="todo-item todo-link" (click)="openPlanning('unassigned')" title="Voir ces tâches dans le Planning">
+          <span class="ti tone-danger"><app-icon class="sm" name="user"></app-icon></span>
+          <span class="tx"><b>{{ tasks.unassignedCount }} tâche(s) sans responsable</b><small>toutes activités</small></span>
+          <app-icon class="sm todo-chev" name="chev-right"></app-icon></button>
+        <button type="button" class="todo-item todo-link" (click)="tasks.clearQuickFilters(); tasks.onlyLate = true; nav.goFiltered('planning', 'list')" title="Voir ces tâches dans le Planning">
+          <span class="ti tone-warning"><app-icon class="sm" name="alert"></app-icon></span>
+          <span class="tx"><b>{{ tasks.lateCount }} tâche(s) en retard</b><small>tous responsables</small></span>
+          <app-icon class="sm todo-chev" name="chev-right"></app-icon></button>
+        <button type="button" class="todo-item todo-link" *ngIf="eventsWithoutLead > 0" (click)="events.showWithoutLead()" title="Voir ces événements">
+          <span class="ti tone-info"><app-icon class="sm" name="calendar"></app-icon></span>
+          <span class="tx"><b>{{ eventsWithoutLead }} événement(s) sans responsable global</b><small>à venir</small></span>
+          <app-icon class="sm todo-chev" name="chev-right"></app-icon></button>
+      </div>
+    </section>
+
+    <!-- Événements à venir dont la personne est responsable globale -->
+    <section class="card" *ngIf="myTasks.myMemberName">
+      <div class="card-head"><h3>Mes événements</h3><span class="muted head-note">responsable global</span></div>
+      <div class="card-body">
+        <p class="muted" *ngIf="myEvents.length === 0">Vous n'êtes responsable global d'aucun événement à venir cette saison.</p>
+        <button type="button" class="next-ev" *ngFor="let u of myEvents" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" title="Voir les tâches de cet événement dans le Planning">
+          <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
+          <span class="tx"><b>{{ u.event.name }}</b><small>{{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }} tâches</small>
+            <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.background]="u.event.dayJColor"></span></span></span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>Prochains événements</h3><button type="button" class="link" (click)="nav.go('planning', 'timeline')">Chronologie <app-icon class="sm" name="arrow"></app-icon></button></div>
+      <div class="card-body">
+        <p class="muted" *ngIf="upcoming.length === 0">Aucun événement à venir cette saison.</p>
+        <button type="button" class="next-ev" *ngFor="let u of upcoming" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" title="Voir les tâches de cet événement dans le Planning">
+          <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
+          <span class="tx"><b>{{ u.event.name }}</b><small>{{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }} tâches</small>
+            <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.background]="u.event.dayJColor"></span></span></span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card" *ngIf="state.isAdmin && history.changes.length > 0">
+      <div class="card-head"><h3>Activité récente</h3><button type="button" class="link" (click)="nav.go('admin', 'history')">Historique <app-icon class="sm" name="arrow"></app-icon></button></div>
+      <div class="card-body">
+        <div class="activity" *ngFor="let c of history.changes.slice(0, 5)">
+          <app-person [name]="c.displayName" [compact]="true"></app-person>
+          <div class="tx"><b>{{ c.label }}</b><small>{{ c.displayName }} · {{ c.createdAt | date:'d MMM, HH:mm' }}</small></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>

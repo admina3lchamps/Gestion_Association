@@ -1,0 +1,109 @@
+---
+name: app-verification-ui
+description: Vérifier une modification de Gestion Association dans un vrai navigateur - serveur local sur une base temporaire, comptes simulés (/dev-login), scénario Puppeteer sur ordinateur et smartphone 360 px, accessibilité axe-core WCAG 2.1 AA, débordement horizontal, thème sombre, Firefox. À utiliser après toute modification de l'interface, ou pour reproduire un défaut signalé par un utilisateur.
+---
+
+# Vérifier l'interface de Gestion Association en local
+
+Les tests JUnit ne couvrent que le serveur. Toute modification visible se vérifie dans un navigateur piloté, avec le
+modèle de script fourni : `.github/skills/app-verification-ui/verifier.mjs`.
+
+## 1. Construire et copier le frontend
+
+```bash
+pnpm --dir frontend run build
+rm -rf backend/src/main/resources/static/* && cp -r frontend/dist/gestion-association-frontend/browser/* backend/src/main/resources/static/ && cp frontend/dist/gestion-association-frontend/3rdpartylicenses.txt backend/src/main/resources/static/
+```
+
+Serveur déjà lancé : copier aussi dans `backend/target/classes/static/` (il sert les fichiers de `target/`).
+
+## 2. Lancer un serveur local isolé
+
+Ne pas utiliser le port 8080 ni la base `backend/data/local.*` : ce sont ceux de l'utilisateur.
+
+```bash
+mkdir -p /tmp/asso-verif && rm -f /tmp/asso-verif/*
+ORG_TEST_DB_URL="jdbc:h2:file:/tmp/asso-verif/local;DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE" \
+  ./scripts/dev/run-local.sh --no-build --port 18088        # en tâche de fond ; prêt quand http://localhost:18088/ répond (401)
+```
+
+- Base neuve = données de démonstration fictives (saison en cours, événements, tâches). Certains événements à venir y ont pour responsable
+  global « À définir » : en attribuer un par l'API (`PUT /api/events/{id}`, compte bureau) si le scénario en a besoin.
+- Comptes simulés : `/dev-login?as=admin`, `bureau`, `membre` (identifiants `<rôle>@association.example`, noms
+  « Test admin »…). `as=invite` est un compte **sans aucun droit** : il n'affiche pas l'application mais la page
+  « Accès refusé » (utile seulement pour vérifier ce refus). Un compte n'existe pour les autres (listes de personnes)
+  qu'après avoir ouvert l'application.
+- Pas de SharePoint, d'e-mail ni de push en local : le dire dans la réponse, ne pas prétendre les avoir vérifiés.
+  Exception : la galerie photos (Échanges › Photos) fonctionne en local sur un stockage en mémoire
+  (`InMemoryPhotoStore`), vidé à l'arrêt du serveur ; les vraies vignettes et les droits SharePoint restent à vérifier
+  sur l'environnement de dev.
+- À la fin : arrêter le serveur (par son identifiant de processus) et supprimer `/tmp/asso-verif`.
+- **Agent en bac à sable** (commandes isolées) : chaque commande a son propre réseau et ne voit ni `~/.maven` ni
+  `/opt/google/chrome`. Lancer alors le serveur et le scénario **dans la même commande** (un script qui démarre le
+  serveur en arrière-plan, attend le 401, lance `node`, puis arrête le serveur), avec un Maven décompressé dans `/tmp`
+  (`ORG_MVN`, proxy et certificats de l'environnement) et un Chrome installé par
+  `npx @puppeteer/browsers install chrome@stable --path /tmp/…` (variable `CHROME`).
+- Smartphone : avant un vrai clic sur un élément du bas de l'écran, le faire défiler au centre
+  (`scrollIntoView({ block: 'center' })`) : sinon le clic tombe sur la barre du bas.
+
+## 3. Écrire le scénario
+
+Dépendances hors du dépôt (ne rien ajouter à `frontend/package.json`) :
+
+```bash
+mkdir -p /tmp/asso-ui-check && cd /tmp/asso-ui-check && npm init -y >/dev/null && npm install puppeteer-core axe-core
+cp <dépôt>/.github/skills/app-verification-ui/verifier.mjs ./scenario.mjs      # puis l'adapter
+node scenario.mjs
+```
+
+Le modèle fournit : `session(as, viewport)` (un contexte de navigateur par compte, fenêtres de démarrage fermées),
+`go(page, '#/rubrique/sous-rubrique')`, `clickText`, `fill` (champ Angular), `api` (appel `fetch` avec le jeton CSRF),
+`axe(page, libellé)` (WCAG 2.1 A/AA + débordement horizontal) et `check(condition, libellé)`.
+
+À vérifier systématiquement :
+
+1. le parcours demandé, **avec deux comptes** quand la fonctionnalité concerne plusieurs personnes ou des droits ;
+2. **ordinateur 1366 × 820 et smartphone 360 × 760** (`isMobile: true, hasTouch: true`) ;
+3. `axe` sur chaque écran et chaque fenêtre ouverte ; aucun débordement horizontal ;
+4. les refus du serveur, pas seulement l'absence du bouton : appeler la route interdite avec `api(…)`, vérifier le code
+   (voir « Codes de refus » ci-dessous) **et que la donnée n'a pas changé** ;
+5. une capture d'écran par écran nouveau, **regardée** (alignements, textes coupés, éléments recouverts) ;
+6. thème sombre quand des couleurs sont ajoutées : le thème d'un compte neuf est « Auto », il suffit donc de
+   `await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }])` puis de recharger ; contrôler que
+   le fond calculé de `body` est bien sombre avant de conclure (il n'existe pas de clé `localStorage` pour le thème) ;
+7. **Firefox** (`puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox' })`) dès qu'un `*ngFor` produit
+   des boutons, cases ou lignes cliquables ; utiliser alors de vrais clics (`page.click`, `elementHandle.click()`), pas
+   `element.click()` dans `evaluate`, qui ne reproduit pas la séquence mousedown / mouseup.
+
+## Codes de refus
+
+Mesurés sur le serveur lancé par `run-local.sh` :
+
+| Refus | Réponse |
+|---|---|
+| Règle de `SecurityConfig` sur `/api/**` (rôle insuffisant, jeton CSRF absent) | 403 JSON (`{"status":403,"error":"Forbidden",…}`, sans message) |
+| Refus décidé par un service (`ResponseStatusException`) | 403 / 404 (JSON, sans message) |
+| Lecture seule, « Vue comme » (filtres) | 403 `{"message": …}` |
+| `IllegalArgumentException` | 400 `{"message": …}` |
+| Sans connexion, sur `/api/**` | 401 |
+| Compte sans droit, hors API | page HTML « Accès refusé » (403) |
+
+Un test MockMvc ne suit pas les transmissions (`forward`) vers une page d'erreur : il peut voir 403 là où le serveur réel
+répond autre chose. C'est arrivé (écritures refusées en 405 au lieu de 403, corrigé dans
+`SecurityConfig.accessDeniedHandler`, test `AccessDeniedTests` avec `forwardedUrl(null)`). Pour un refus, vérifier donc
+sur le serveur réel le code **et** l'absence d'effet.
+
+## Pièges
+
+- Écritures par `curl` : le jeton CSRF manque. Passer par l'interface ou par `api(page, 'PUT', url, corps)`.
+- Un clic réel peut être intercepté par un élément superposé (message temporaire, fond de menu) : c'est aussi ce que
+  subirait l'utilisateur — corriger l'interface plutôt que contourner avec `evaluate`.
+- La relève de la messagerie est de 3 s (fil) et 6 s (liste) : attendre en conséquence avant de vérifier une réception.
+- Le navigateur sans interface déclare `hover: none` : les éléments révélés au survol sont affichés.
+- Firefox avec plusieurs comptes : un onglet d'arrière-plan est ralenti, un vrai clic peut n'être traité qu'après la
+  vérification. Appeler `page.bringToFront()` avant d'agir sur une page et attendre l'effet (`waitForSelector`,
+  `waitForFunction`) plutôt qu'un délai fixe. `axe` et `emulateMediaFeatures` (thème sombre) ne fonctionnent pas avec ce
+  pilote : les faire sous Chrome.
+- Réglage changé par un autre compte : l'application ouverte le relit au retour au premier plan (événement
+  `visibilitychange`) et en changeant d'écran après 15 s ; attendre que l'enregistrement soit fait côté serveur avant.
+- Les captures et scénarios restent hors du dépôt.

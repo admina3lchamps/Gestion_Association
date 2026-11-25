@@ -1,0 +1,80 @@
+<div class="panel-header">
+  <button class="btn btn-primary" *ngIf="state.canEditTodos" (click)="detail.openNewTodo()">+ Ajouter</button>
+</div>
+<div class="toolbar todo-toolbar">
+  <label class="toggle-gantt only-mine" app-only-mine></label>
+  <label class="check-row todo-show-done">
+    <input type="checkbox" [ngModel]="todos.showDoneTodos" (ngModelChange)="todos.toggleShowDoneTodos($event)" />
+    Afficher les tâches terminées<span *ngIf="todos.doneTodoCount > 0">&nbsp;({{ todos.doneTodoCount }})</span>
+  </label>
+</div>
+
+<div class="loading-box" *ngIf="todos.todosLoading && todos.items.length === 0">Chargement…</div>
+<p class="hint up-empty" *ngIf="!todos.todosLoading && todos.visibleTodos.length === 0">
+  {{ todos.items.length === 0 ? 'Rien à faire pour le moment.' : 'Tout est fait 🎉' }}
+</p>
+
+<!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre la fiche -->
+<p class="hint reorder-hint" *ngIf="state.canEditTodos && todos.visibleTodos.length > 1">
+  {{ appearance.isMobile ? 'Appui long sur une ligne puis glisser pour la déplacer.' : 'Glissez une ligne pour la déplacer.' }}
+</p>
+<div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && todos.visibleTodos.length > 0"
+     [appTileReorder]="todos.visibleIds" [reorderDisabled]="!state.canEditTodos" (reordered)="todos.reorderVisible($event)">
+  <div class="my-task entry-card tappable" *ngFor="let t of todos.visibleTodos; trackBy: state.trackById" [attr.data-tile-id]="t.id"
+       [class.done-card]="t.done" [class.late]="todos.isTodoLate(t)" [class.locked-row]="state.lockedBy('todo', t.id)"
+       [class.has-comment]="!!t.comments?.length" (click)="onTodoRowClick($event, t)">
+    <span class="my-task-date">
+      {{ t.dueDate ? 'Pour le ' + (t.dueDate | date:'dd/MM/yyyy') : 'Ajouté le ' + (t.todoDate | date:'dd/MM/yyyy') }}
+      <span class="my-task-rel" *ngIf="todos.isTodoLate(t)">En retard</span>
+      <span class="my-task-rel" *ngIf="!todos.isTodoLate(t) && !t.dueDate">Sans échéance</span>
+    </span>
+    <span class="my-task-main">
+      <span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.background]="t.eventColor">{{ t.eventName }}</span>
+      <span class="my-task-desc todo-title">{{ t.title }}</span>
+      <span class="entry-card-sub" *ngIf="t.responsible" [class.unassigned-text]="state.isUnassigned(t.responsible)">{{ t.responsible }}</span>
+      <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who">🔒 En cours d'édition par {{ who }}</span>
+    </span>
+    <label class="entry-card-side entry-check" (click)="$event.stopPropagation()">
+      <input type="checkbox" [checked]="!!t.done" (change)="todos.toggleTodoDone(t, $any($event.target).checked, $any($event.target))"
+             [disabled]="!state.canEditTodos || !!state.lockedBy('todo', t.id)" [attr.aria-label]="'Fait : ' + t.title" />
+      <span>Fait</span>
+    </label>
+  </div>
+</div>
+
+<div class="table-wrap" *ngIf="!appearance.isMobile && todos.visibleTodos.length > 0">
+  <table class="data-table card-table todo-table">
+    <thead>
+      <tr>
+        <th class="todo-check">Fait</th>
+        <th>Date</th>
+        <th>À faire</th>
+        <th>Événement</th>
+        <th>À faire pour</th>
+        <th>Responsable</th>
+      </tr>
+    </thead>
+    <tbody [appTileReorder]="todos.visibleIds" [reorderMouse]="true" [reorderDisabled]="!state.canEditTodos"
+           (reordered)="todos.reorderVisible($event)">
+      <tr *ngFor="let t of todos.visibleTodos; trackBy: state.trackById" [attr.data-tile-id]="t.id" class="tappable" [class.todo-done]="t.done" [class.todo-late]="todos.isTodoLate(t)"
+          [class.locked-row]="state.lockedBy('todo', t.id)" (click)="onTodoRowClick($event, t)" title="Cliquer pour ouvrir la fiche">
+        <td class="todo-check">
+          <div class="up-date-wrap">
+            <input type="checkbox" [checked]="!!t.done" (change)="todos.toggleTodoDone(t, $any($event.target).checked, $any($event.target))"
+                   [disabled]="!state.canEditTodos || !!state.lockedBy('todo', t.id)" aria-label="Fait" />
+          </div>
+        </td>
+        <td class="nowrap">{{ t.todoDate | date:'dd/MM/yyyy' }}</td>
+        <td class="todo-title" [class.has-comment]="!!t.comments?.length" [attr.title]="state.commentTip(t.comments)">{{ t.title }}
+          <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who">🔒 En cours d'édition par {{ who }}</span>
+        </td>
+        <td><span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.background]="t.eventColor">{{ t.eventName }}</span></td>
+        <td class="nowrap todo-due">
+          {{ t.dueDate | date:'dd/MM/yyyy' }}
+          <span class="up-rel" *ngIf="todos.isTodoLate(t)">En retard</span>
+        </td>
+        <td [class.unassigned-text]="state.isUnassigned(t.responsible || '')">{{ t.responsible }}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>

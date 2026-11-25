@@ -1,0 +1,23 @@
+<div class="filter-group">
+  <label>Événement :</label>
+  <app-multi-select [options]="tasks.eventFilterOptions" [selected]="tasks.filterEventIds"
+                    (selectedChange)="tasks.filterEventIds = $event" allLabel="Tous les événements" ariaLabel="Filtrer par événement">
+  </app-multi-select>
+</div>
+<div class="filter-group">
+  <label>Responsable :</label>
+  <app-multi-select [options]="tasks.responsibleFilterOptions" [selected]="tasks.filterResponsibles"
+                    (selectedChange)="tasks.filterResponsibles = $event" allLabel="Tous" ariaLabel="Filtrer par responsable">
+  </app-multi-select>
+</div>
+<div class="filter-group">
+  <label>Statut :</label>
+  <app-multi-select [options]="state.activeTab === 'upcoming' ? tasks.upcomingStatusFilterOptions : tasks.statusFilterOptions"
+                    [selected]="state.activeTab === 'upcoming' ? tasks.upcomingFilterStatuses : tasks.filterStatuses"
+                    (selectedChange)="tasks.filterStatuses = $event" allLabel="Tous les statuts" ariaLabel="Filtrer par statut">
+  </app-multi-select>
+</div>
+<div class="filter-group">
+  <input type="text" [(ngModel)]="tasks.searchQuery" placeholder="Rechercher une tâche…" />
+</div>
+<button class="btn btn-link-reset" *ngIf="tasks.hasActiveFilters" (click)="tasks.clearFilters()">✕ Effacer les filtres</button>

@@ -1,0 +1,385 @@
+<!--
+  Modèle du composant racine (logique : app.component.ts ; styles : styles.css (jetons), app.component.css, redesign.css).
+  Plan du fichier :
+    1. Barre latérale (.side) : rubriques (NavService) dépliables sur leurs onglets, groupe « Bureau » selon le profil ;
+    2. Barre supérieure (.top) : fil d'Ariane, saison, recherche (Ctrl K), notifications, menu du compte ;
+    3. Contenu (.main) : bandeaux d'information, puis la page de la rubrique (pages/ et tabs/) ;
+    4. Smartphone : barre du bas (.bnav) et bouton flottant (.fab) ;
+    5. Fenêtres : un composant de dialogs/ par fenêtre, posé sur son <div class="modal-backdrop"> (l'ordre compte : la
+       dernière ouverte dans l'ordre du fichier est « au-dessus », voir AppComponent.openOverlays).
+-->
+<div class="app-shell shell" [class.rail]="railCollapsed" [class.compact]="appearance.uiDensity === 'compact'" [class.comfort]="appearance.uiDensity === 'comfort'">
+  <!-- ==================== BARRE LATÉRALE ==================== -->
+  <aside class="side" aria-label="Navigation principale">
+    <div class="side-brand">
+      <img class="side-logo" [src]="state.logoUrl" alt="" />
+      <div class="side-brand-text"><div class="side-name" [title]="state.org.shortName">{{ state.org.shortName }}</div><div class="side-sub" [title]="state.org.name">{{ state.org.name }}</div></div>
+    </div>
+    <!-- Un menu : son bouton (ouvre le premier onglet ; sur le menu affiché, replie ou déplie ses onglets), un
+         chevron qui déplie ses onglets sans y aller, puis ses onglets — ceux que les administrateurs y ont rangés : ils
+         peuvent venir d'une autre rubrique (s.page), d'où nav.go(s.page, s.id) et nav.isCurrent(s).
+         Menu réduit aux icônes (bouton « Réduire le menu », écran étroit) : onglets absents, affichés en haut de la page. -->
+    <ng-template #sideEntry let-p>
+      <div class="side-row" [class.has-subs]="nav.visibleSubs(p.id).length > 1" [class.open]="isSideOpen(p.id)">
+        <button type="button" class="side-item" [class.active]="nav.menu === p.id" (click)="sideItemClick(p.id)"
+                [title]="p.label" [attr.aria-current]="nav.menu === p.id ? (nav.visibleSubs(p.id).length > 1 ? 'true' : 'page') : null">
+          <app-icon [name]="p.icon"></app-icon><span class="side-label">{{ p.label }}</span>
+          <span class="side-count" *ngIf="p.id === nav.menuOfKey('planning:list') && myOpenTaskCount > 0">{{ myOpenTaskCount }}<span class="visually-hidden"> tâche(s) à faire pour vous</span></span>
+          <span class="side-count" *ngIf="p.id === nav.menuOfKey('comms:chat') && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span>
+        </button>
+        <button type="button" class="side-chev" *ngIf="nav.visibleSubs(p.id).length > 1" (click)="toggleSideGroup(p.id)"
+                [attr.aria-expanded]="isSideOpen(p.id)" [attr.aria-label]="(isSideOpen(p.id) ? 'Replier ' : 'Déplier ') + p.label"
+                [title]="isSideOpen(p.id) ? 'Replier' : 'Déplier'"><app-icon class="sm" name="chev-down"></app-icon></button>
+      </div>
+      <div class="side-tabs" *ngIf="nav.visibleSubs(p.id).length > 1 && isSideOpen(p.id)" role="group" [attr.aria-label]="p.label">
+        <button type="button" class="side-tab" *ngFor="let s of nav.visibleSubs(p.id)" [class.active]="nav.isCurrent(s)"
+                [class.masked]="nav.isMasked(s)" [attr.aria-current]="nav.isCurrent(s) ? 'page' : null"
+                [attr.title]="nav.isMasked(s) ? maskedTip : null"
+                (click)="nav.go(s.page, s.id)"><span class="side-tab-label">{{ s.label }}</span>
+          <span class="side-count" *ngIf="s.key === 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> non lu(s)</span></span></button>
+      </div>
+    </ng-template>
+    <ng-container *ngFor="let p of nav.mainPages"><ng-container *ngTemplateOutlet="sideEntry; context: { $implicit: p }"></ng-container></ng-container>
+    <!-- Microsoft 365 : liens vers les applications en ligne (nouvel onglet). Menu réduit : liens dans un menu flottant. -->
+    <div class="side-ms" [class.open]="msOpen" [class.fly]="msOpen && railMode">
+      <button type="button" class="side-item side-ms-btn" (click)="toggleMicrosoft($event)" [attr.aria-expanded]="msOpen" aria-controls="side-ms-links"
+              title="Microsoft 365">
+        <app-icon name="apps"></app-icon><span class="side-label">Microsoft</span><app-icon class="sm side-ms-chev" name="chev-down"></app-icon>
+      </button>
+      <div class="menu-backdrop" *ngIf="msOpen && railMode" (click)="msOpen = false"></div>
+      <div class="side-tabs" [class.side-ms-fly]="railMode" id="side-ms-links" *ngIf="msOpen" role="group" aria-label="Microsoft 365" [style.top.px]="railMode ? msTop : null">
+        <a class="side-tab" *ngFor="let l of microsoftLinks" [href]="l.url" target="_blank" rel="noopener noreferrer" (click)="msOpen = !railMode && msOpen"
+           [title]="l.label + ' (nouvel onglet)'"><span class="side-tab-label">{{ l.label }}</span><app-icon class="sm" name="external"></app-icon></a>
+      </div>
+    </div>
+    <!-- Rubriques réservées (bureau, administrateurs) : à la suite des autres, séparées par un trait et un intitulé -->
+    <ng-container *ngIf="nav.staffPages.length">
+      <div class="side-sep" role="separator"></div>
+      <div class="side-section">Bureau</div>
+      <ng-container *ngFor="let p of nav.staffPages"><ng-container *ngTemplateOutlet="sideEntry; context: { $implicit: p }"></ng-container></ng-container>
+    </ng-container>
+    <div class="side-spacer"></div>
+    <button type="button" class="side-item side-toggle" (click)="toggleRail()" [title]="railCollapsed ? 'Déplier le menu' : 'Réduire le menu'"
+            [attr.aria-expanded]="!railCollapsed">
+      <app-icon name="sidebar"></app-icon><span class="side-label">Réduire le menu</span>
+    </button>
+  </aside>
+
+  <!-- ==================== BARRE SUPÉRIEURE ==================== -->
+  <header class="top">
+    <!-- Smartphone (pas de barre latérale) : logo avant le nom de l'écran -->
+    <img class="top-logo" [src]="state.logoUrl" alt="" />
+    <div class="crumbs">
+      <ng-container *ngIf="nav.visibleSubs().length > 1 && nav.currentSub as sub; else onlyPage">
+        <span class="crumb-section">{{ nav.currentMenu.label }}</span><span class="crumb-sep" aria-hidden="true">/</span><h1 class="crumb-page">{{ sub.label }}</h1>
+      </ng-container>
+      <ng-template #onlyPage><h1 class="crumb-page">{{ nav.currentMenu.label }}</h1></ng-template>
+    </div>
+    <div class="pop-anchor">
+      <button type="button" class="season-chip" (click)="toggleSeasonMenu()" [attr.aria-expanded]="state.showSeasonMenu" aria-haspopup="menu"
+              title="Changer d'année">{{ state.seasonLabel }} <app-icon class="sm" name="chev-down"></app-icon></button>
+      <div class="popover season-pop" *ngIf="state.showSeasonMenu" role="menu">
+        <button type="button" class="menu-item" role="menuitem" *ngFor="let s of state.seasons; trackBy: state.trackById" (click)="state.selectSeason(s)">
+          <b *ngIf="s.id === state.season?.id; else otherSeason">{{ s.label }}</b>
+          <ng-template #otherSeason>{{ s.label }}</ng-template>
+          <span class="badge ok end" *ngIf="s.current">en cours</span>
+          <span class="badge warn end" *ngIf="!s.editable">archive</span>
+        </button>
+      </div>
+    </div>
+    <button type="button" class="search-trigger" (click)="openPalette()" title="Rechercher (Ctrl K)">
+      <app-icon class="sm" name="search"></app-icon><span class="st-text">Rechercher une tâche, un membre…</span><span class="kbd" aria-hidden="true">Ctrl K</span>
+    </button>
+    <button type="button" class="icon-btn" (click)="toggleNotifications()" aria-label="Notifications" [attr.aria-expanded]="showNotifications">
+      <app-icon name="bell"></app-icon><span class="dot" *ngIf="notifications.hasUnread"><span class="visually-hidden">Nouvelles notifications</span></span>
+    </button>
+    <button type="button" class="avatar-btn" *ngIf="state.me" (click)="toggleUserMenu()" [class.avatar-switched]="avatarSwitched"
+            [appSwipeDown]="appearance.isMobile && state.otherAccounts.length > 0" (swipedDown)="onAvatarSwipe()"
+            [attr.aria-label]="'Menu de ' + state.me.displayName" aria-haspopup="dialog" [attr.aria-expanded]="state.showUserMenu">
+      <span class="avatar"><img *ngIf="state.avatarImage; else initialsTpl" [src]="state.avatarImage" alt="" />
+        <ng-template #initialsTpl>{{ state.initials }}</ng-template></span>
+    </button>
+
+    <!-- Notifications : calculées à partir des données affichées (NotificationsService) -->
+    <div class="popover notif-pop" *ngIf="showNotifications" role="dialog" aria-label="Notifications">
+      <div class="pop-head"><h2>Notifications</h2>
+        <button type="button" *ngIf="notifications.hasUnread" (click)="notifications.markAllRead()">Tout marquer comme lu</button>
+        <button type="button" *ngIf="notifications.items.length > 0" (click)="notifications.dismissAll()">Tout effacer</button></div>
+      <p class="pop-empty" *ngIf="notifications.items.length === 0">Rien à signaler.</p>
+      <div class="notif-row" *ngFor="let n of notifications.items" [class.unread]="!notifications.isRead(n)">
+        <button type="button" class="notif" (click)="openNotification(n)">
+          <span class="notif-ico" [ngClass]="'tone-' + n.tone"><app-icon class="sm" [name]="n.icon"></app-icon></span>
+          <span class="notif-text"><b>{{ n.title }}</b><small>{{ n.text }}</small></span>
+        </button>
+        <button type="button" class="icon-btn notif-x" (click)="notifications.dismiss(n)" [attr.aria-label]="'Effacer la notification : ' + n.title" title="Effacer"><app-icon class="sm" name="x"></app-icon></button>
+      </div>
+    </div>
+
+    <!-- Menu du compte : identité, comptes de l'appareil, vue (administrateurs), thème, densité, compte -->
+    <div class="popover user-pop" *ngIf="state.showUserMenu && state.me as me" role="dialog" aria-label="Menu du compte">
+      <div class="who"><span class="avatar"><img *ngIf="state.avatarImage; else whoInitials" [src]="state.avatarImage" alt="" /><ng-template #whoInitials>{{ state.initials }}</ng-template></span>
+        <div><b>{{ me.displayName }}</b><small><span class="badge" [ngClass]="me.admin ? 'admin' : me.bureau ? 'bureau' : 'member'">{{ me.viewAsUser ? 'Vue : ' + me.viewAsUser.displayName : state.profileLabel }}</span></small></div></div>
+      <button type="button" class="menu-item" *ngFor="let acc of state.otherAccounts" (click)="switchToAccount(acc.username)">
+        <span class="avatar sm"><img *ngIf="acc.avatar; else accInitials" [src]="acc.avatar" alt="" /><ng-template #accInitials>{{ state.initialsFor(acc.displayName) }}</ng-template></span>
+        <span class="grow">{{ acc.displayName }}</span><span class="badge muted">{{ acc.role }}</span>
+      </button>
+      <ng-container *ngIf="me.adminAccount">
+        <div class="menu-lbl" id="view-lbl">Vue</div>
+        <select class="input" aria-labelledby="view-lbl" [value]="state.profileValue" (change)="changeProfile($any($event.target).value)">
+          <option value="ADMIN">Admin</option><option value="BUREAU">Bureau</option><option value="MEMBRE">Membre</option>
+          <optgroup label="Une personne (consultation seule)" *ngIf="state.viewAsUsers.length > 0 || me.viewAsUser">
+            <option *ngIf="me.viewAsUser && !state.hasViewAsUser(me.viewAsUser.username)" [value]="'USER:' + me.viewAsUser.username">{{ me.viewAsUser.displayName }}</option>
+            <option *ngFor="let u of state.viewAsUsers" [value]="'USER:' + u.username">{{ u.displayName }}</option>
+          </optgroup>
+        </select>
+      </ng-container>
+      <button type="button" class="menu-item" *ngFor="let p of nav.staffPages" (click)="closeMenus(); nav.go(p.id)"><app-icon class="sm" [name]="p.icon"></app-icon>{{ p.label }}</button>
+      <div class="menu-sep"></div>
+      <div class="menu-lbl">Thème</div>
+      <div class="seg" role="group" aria-label="Thème">
+        <button type="button" [class.on]="appearance.darkMode === 'light'" [attr.aria-pressed]="appearance.darkMode === 'light'" (click)="appearance.setDarkMode('light')"><app-icon class="sm" name="sun"></app-icon>Clair</button>
+        <button type="button" [class.on]="appearance.darkMode === 'dark'" [attr.aria-pressed]="appearance.darkMode === 'dark'" (click)="appearance.setDarkMode('dark')"><app-icon class="sm" name="moon"></app-icon>Sombre</button>
+        <button type="button" [class.on]="appearance.darkMode === 'auto'" [attr.aria-pressed]="appearance.darkMode === 'auto'" (click)="appearance.setDarkMode('auto')">Auto</button>
+      </div>
+      <ng-container *ngIf="appearance.canChooseAppearance">
+        <div class="menu-lbl">Densité</div>
+        <div class="seg" role="group" aria-label="Densité">
+          <button type="button" [class.on]="appearance.uiDensity === 'comfort'" [attr.aria-pressed]="appearance.uiDensity === 'comfort'" (click)="appearance.setPersonalAppearance({ density: 'comfort' })">Confort</button>
+          <button type="button" [class.on]="appearance.uiDensity === 'compact'" [attr.aria-pressed]="appearance.uiDensity === 'compact'" (click)="appearance.setPersonalAppearance({ density: 'compact' })">Compact</button>
+        </div>
+      </ng-container>
+      <div class="menu-sep"></div>
+      <button type="button" class="menu-item" (click)="openAccount()"><app-icon class="sm" name="user"></app-icon>Mon compte</button>
+      <button type="button" class="menu-item" (click)="closeMenus(); nav.go('settings')"><app-icon class="sm" name="sliders"></app-icon>{{ nav.labelOf('settings') }}</button>
+      <button type="button" class="menu-item" (click)="openAbout()"><app-icon class="sm" name="info"></app-icon>À propos</button>
+      <button type="button" class="menu-item" *ngIf="state.canAddAccount" (click)="addAccount()"><app-icon class="sm" name="plus"></app-icon>{{ state.otherAccounts.length ? 'Ajouter un autre compte' : 'Ajouter un compte' }}</button>
+      <button type="button" class="menu-item" (click)="logout()"><app-icon class="sm" name="logout"></app-icon>Se déconnecter</button>
+    </div>
+  </header>
+  <!-- Fond transparent : un clic en dehors ferme les menus ouverts -->
+  <div class="menu-backdrop" *ngIf="state.showSeasonMenu || state.showUserMenu || showNotifications" (click)="closeMenus()"></div>
+
+  <!-- ==================== CONTENU ==================== -->
+  <main class="main" id="main" (touchstart)="onPageSwipeStart($event)" (touchend)="onPageSwipeEnd($event)">
+    <!-- Bandeaux d'information : application de développement, vue comme une autre personne, lecture seule, saison terminée -->
+    <div class="banner env-dev" role="status" *ngIf="state.environment === 'dev'">
+      <app-icon class="sm" name="alert"></app-icon><span>Environnement de développement : les données ne sont pas celles de la production</span>
+    </div>
+    <div class="banner info" role="status" *ngIf="state.me?.viewAsUser as v">
+      <app-icon class="sm" name="eye"></app-icon><span>Vous voyez l'application comme <b>{{ v.displayName }}</b> : consultation seule.</span>
+      <button type="button" class="btn sm" (click)="changeProfile('ADMIN')"><app-icon class="sm" name="undo"></app-icon>Revenir à ma vue</button>
+    </div>
+    <div class="banner info" role="status" *ngIf="state.me?.adminAccount && !state.me?.viewAsUser && state.me?.profile !== 'ADMIN'">
+      <app-icon class="sm" name="eye"></app-icon><span>Vue <b>{{ state.profileLabel }}</b> : l'application avec les droits {{ state.me?.profile === 'BUREAU' ? "d'un membre du bureau" : "d'un membre" }}.</span>
+      <button type="button" class="btn sm" (click)="changeProfile('ADMIN')"><app-icon class="sm" name="undo"></app-icon>Revenir à ma vue</button>
+    </div>
+    <div class="banner" role="status" *ngIf="state.readOnlyMode">
+      <app-icon class="sm" name="lock"></app-icon><span>{{ state.isAdmin ? 'Application en lecture seule pour tous sauf les administrateurs.' : 'Application en lecture seule : les modifications sont temporairement désactivées.' }}</span>
+      <button type="button" class="btn sm" *ngIf="state.isAdmin" (click)="nav.go('admin', 'access')">Modifier</button>
+    </div>
+    <div class="banner" role="status" *ngIf="state.dashboard && !state.dashboard.season.editable">
+      <app-icon class="sm" name="folder"></app-icon><span>Saison {{ state.seasonLabel }} terminée : elle est conservée en consultation seule.</span>
+    </div>
+
+    <ng-container *ngIf="state.dashboard && !state.loading; else loadingBox">
+      <!-- ===== Accueil ===== -->
+      <div class="page" *ngIf="nav.page === 'home'" app-home-page></div>
+
+      <!-- ===== Autres rubriques : titre, sous-rubriques, contenu ===== -->
+      <div class="page" *ngIf="nav.page !== 'home'" [attr.data-page]="nav.page + ':' + nav.sub">
+        <div class="page-head">
+          <!-- Titre : l'écran affiché (Liste, Chronologie…), pas la rubrique, déjà nommée dans le menu et la barre du haut -->
+          <div><h2 class="page-title">{{ nav.currentSub?.label ?? nav.current.label }}</h2><p *ngIf="pageSubtitle || subtitleReserved">{{ pageSubtitle || '\u00a0' }}</p></div>
+        </div>
+        <!-- Onglets du menu affiché (nav.menu), en haut de la page : smartphone, menu latéral réduit aux icônes, et rubrique absente du menu (Paramètres).
+             Sur ordinateur, menu déplié : les onglets sont dans le menu latéral (redesign.css, « Menu latéral »). -->
+        <div class="sub-bar" [class.keep]="nav.currentMenu.hidden" [class.sub-menu-bar]="subMenuMode" [class.open]="subMenuOpen" *ngIf="nav.hasTabBar">
+          <!-- Smartphone, au choix de chacun (Paramètres › Apparence) : bouton ☰ qui déroule la liste des onglets -->
+          <ng-container *ngIf="subMenuMode">
+            <button type="button" class="sub-menu-btn" (click)="toggleSubMenu()" aria-haspopup="menu" [attr.aria-expanded]="subMenuOpen"
+                    [attr.aria-label]="'Onglets de ' + nav.currentMenu.label + ' : ' + (nav.currentSub?.label ?? '')">
+              <app-icon name="menu"></app-icon>
+              <span class="sub-menu-current">{{ nav.currentSub?.label }}</span>
+              <span class="sub-count" *ngIf="nav.menu === nav.menuOfKey('comms:chat') && nav.currentSub?.key !== 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span>
+              <app-icon class="sm sub-menu-chev" name="chev-down"></app-icon>
+            </button>
+            <div class="menu-backdrop" *ngIf="subMenuOpen" (click)="closeMenus()"></div>
+            <div class="sub-pop sub-menu-list" *ngIf="subMenuOpen" role="menu" [attr.aria-label]="'Onglets de ' + nav.currentMenu.label">
+              <button type="button" role="menuitemradio" *ngFor="let s of nav.visibleSubs()" [class.on]="nav.isCurrent(s)" [attr.aria-checked]="nav.isCurrent(s)"
+                      [class.masked]="nav.isMasked(s)" [title]="nav.isMasked(s) ? maskedTip : s.label"
+                      (click)="pickSub(s)"><app-icon class="sm" [name]="s.icon"></app-icon><span class="sub-menu-label">{{ s.label }}</span>
+                <span class="sub-count" *ngIf="s.key === 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> non lu(s)</span></span>
+                <app-icon class="sm sub-menu-check" name="check" *ngIf="nav.isCurrent(s)"></app-icon></button>
+            </div>
+          </ng-container>
+          <div class="seg sub-tabs" role="tablist" *ngIf="!subMenuMode">
+            <button type="button" role="tab" *ngFor="let s of nav.visibleSubs()" [class.on]="nav.isCurrent(s)" [attr.aria-selected]="nav.isCurrent(s)"
+                    [class.masked]="nav.isMasked(s)" [title]="nav.isMasked(s) ? maskedTip : s.label"
+                    (click)="nav.go(s.page, s.id)"><app-icon class="sm" [name]="s.icon"></app-icon>{{ s.label }}
+              <span class="sub-count" *ngIf="s.key === 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> non lu(s)</span></span></button>
+          </div>
+        </div>
+
+        <!-- Un écran par identité « rubrique d'origine:sous-rubrique », quel que soit le menu où il est rangé -->
+        <ng-container [ngSwitch]="nav.page + ':' + nav.sub">
+          <!-- Planning -->
+          <section *ngSwitchCase="'planning:list'" class="panel bare" app-planning-tab></section>
+          <section *ngSwitchCase="'planning:timeline'" class="panel bare" app-planning-timeline></section>
+          <section *ngSwitchCase="'planning:board'" class="panel bare" app-planning-board></section>
+          <section *ngSwitchCase="'planning:upcoming'" class="panel" app-upcoming-tab></section>
+          <section *ngSwitchCase="'planning:todo'" class="panel" app-todo-tab></section>
+          <!-- Personnes -->
+          <section *ngSwitchCase="'bureau:adherents'" class="panel" app-adherents-tab></section>
+          <section *ngSwitchCase="'people:presences'" class="panel" app-members-tab></section>
+          <section *ngSwitchCase="'bureau:gym'" class="panel" app-gym-tab></section>
+          <!-- Ressources -->
+          <section *ngSwitchCase="'resources:stocks'" class="panel" app-stocks-tab></section>
+          <section *ngSwitchCase="'resources:docs'" class="panel" app-docs-page></section>
+          <section *ngSwitchCase="'resources:cr'" class="panel" app-cr-tab></section>
+          <section *ngSwitchCase="'resources:admin'" class="panel" app-admin-tab></section>
+          <section *ngSwitchCase="'resources:notes'" class="panel" app-notes-tab></section>
+          <!-- Échanges -->
+          <section *ngSwitchCase="'comms:chat'" class="panel bare" app-chat-page></section>
+          <section *ngSwitchCase="'comms:polls'" class="panel bare" app-polls-tab></section>
+          <section *ngSwitchCase="'comms:messages'" class="panel bare" app-messages-page view="inbox"></section>
+          <!-- Galerie photos : chargée à la demande, comme ses fenêtres (plus bas), pour ne pas alourdir le démarrage -->
+          <ng-container *ngSwitchCase="'comms:photos'">
+            @defer (on immediate) {
+              <section class="panel" app-photos-tab></section>
+            } @placeholder {
+              <section class="panel"><p class="photo-more">Chargement…</p></section>
+            } @error {
+              <section class="panel"><p class="photo-more" role="alert">La galerie n'a pas pu être chargée : rechargez la page.</p></section>
+            }
+          </ng-container>
+          <!-- Espace bureau -->
+          <section *ngSwitchCase="'bureau:overview'" class="panel bare" app-bureau-overview></section>
+          <section *ngSwitchCase="'bureau:events'" class="panel" app-events-tab></section>
+          <section *ngSwitchCase="'bureau:messages'" class="panel bare" app-messages-page view="manage"></section>
+          <section *ngSwitchCase="'bureau:email'" class="panel" app-messages-page view="email"></section>
+          <!-- Administration -->
+          <section *ngSwitchCase="'admin:overview'" class="panel bare" app-admin-overview></section>
+          <section *ngSwitchCase="'admin:accounts'" class="panel bare" app-settings-menu [embed]="['accounts']" (memberLinksOpen)="openMemberLinks()"></section>
+          <section *ngSwitchCase="'admin:bureau'" class="panel bare" app-bureau-team></section>
+          <section *ngSwitchCase="'admin:access'" class="panel bare" app-settings-menu [embed]="['security', 'order']"></section>
+          <section *ngSwitchCase="'admin:mail'" class="panel bare" app-settings-menu [embed]="['mail']"></section>
+          <section *ngSwitchCase="'admin:season'" class="panel bare" app-settings-menu [embed]="['season', 'seasons', 'thresholds']"></section>
+          <section *ngSwitchCase="'admin:backup'" class="panel bare" app-settings-menu [embed]="['backup']"></section>
+          <section *ngSwitchCase="'admin:history'" class="panel" app-history-tab></section>
+          <!-- Paramètres personnels -->
+          <section *ngSwitchCase="'settings:appearance'" class="panel bare" app-settings-menu [embed]="['appearance']"></section>
+          <section *ngSwitchCase="'settings:notifications'" class="panel bare" app-settings-menu [embed]="['notifications', 'push']"></section>
+        </ng-container>
+      </div>
+    </ng-container>
+  </main>
+  <!-- Application Android : son geste retour clique sur ce bouton (classe attendue par MainActivity) et revient ainsi à
+       l'écran précédent, au lieu de retourner à l'Accueil. Placé après <main> : les retours des écrans en profondeur
+       (page de Notes, conversation) passent avant. -->
+  <div class="notes-mobile-back nav-back-hook" *ngIf="nav.canGoBack" aria-hidden="true"><button type="button" tabindex="-1" (click)="nav.back()"></button></div>
+
+  <!-- ==================== SMARTPHONE : barre du bas et bouton flottant ==================== -->
+  <nav class="bnav" aria-label="Navigation" [style.--bnav-n]="nav.mainPages.length">
+    <button type="button" *ngFor="let p of nav.mainPages" [class.active]="nav.menu === p.id" (click)="nav.go(p.id)" [attr.aria-current]="nav.menu === p.id ? 'page' : null">
+      <span class="bnav-pill"><app-icon [name]="p.icon"></app-icon>
+        <span class="bnav-badge" *ngIf="p.id === nav.menuOfKey('comms:chat') && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span></span><span class="bnav-label">{{ p.label }}</span>
+    </button>
+  </nav>
+  <button type="button" class="fab" *ngIf="fabAction as fab" (click)="fab.run()" [attr.aria-label]="fab.label" [title]="fab.label"><app-icon name="plus"></app-icon></button>
+
+  <!-- Longue page : retour en haut -->
+  <button type="button" class="scroll-top" *ngIf="showScrollTop" (click)="scrollToTop()" title="Haut de page" aria-label="Haut de page"><app-icon name="chev-down"></app-icon></button>
+
+  <!-- Message temporaire (AppStateService.showToast) -->
+  <div class="snackbar" [class.show]="!!state.toastMessage" role="status" aria-live="polite"><span>{{ state.toastMessage }}</span></div>
+
+  <!-- Recherche globale (Ctrl K) -->
+  <div class="palette-wrap" *ngIf="showPalette" (click)="showPalette = false" app-command-palette (closed)="showPalette = false" (newTask)="tasks.showAddTaskModal = true"></div>
+
+<!-- Écran de chargement, ou erreur avec « Réessayer » -->
+  <ng-template #loadingBox>
+    <div class="page" *ngIf="state.loading" aria-busy="true" aria-label="Chargement">
+      <div class="skeleton" style="height: 32px; width: 240px; margin-bottom: 24px"></div>
+      <div class="skeleton" style="height: 38px; width: 60%; margin-bottom: 20px"></div>
+      <div class="skeleton" style="height: 56px; margin-bottom: 12px" *ngFor="let i of [1, 2, 3, 4, 5]"></div>
+    </div>
+    <div class="page" *ngIf="!state.loading && state.errorMessage">
+      <div class="card empty" role="alert"><h3>{{ state.errorMessage }}</h3>
+        <button class="btn primary" (click)="state.loadDashboard()">Réessayer</button></div>
+    </div>
+  </ng-template>
+
+  <!-- ==================== FENÊTRES (modal-backdrop) ==================== -->
+
+  <!-- ===== Fenêtre : nouvelle tâche ===== -->
+  <div class="modal-backdrop" *ngIf="tasks.showAddTaskModal" app-add-task-dialog></div>
+
+  <!-- ===== Fenêtre : nouvel événement (bureau) ===== -->
+  <div class="modal-backdrop" *ngIf="events.showAddEventModal" app-add-event-dialog></div>
+
+  <!-- ===== Fenêtre : nouvelle entrée Administratif (ouverte à tous les membres) ===== -->
+  <div class="modal-backdrop" *ngIf="admin.showAddAdminModal" app-add-admin-dialog></div>
+
+  <!-- ===== Fenêtre : fiche détaillée d'une ligne (clic ou toucher) ; modifiable selon les droits et le verrou ===== -->
+  <div class="modal-backdrop" *ngIf="detail.panel" app-detail-dialog></div>
+
+  <!-- ===== Fenêtre : message du bureau à l'ouverture de l'application ===== -->
+  <div class="modal-backdrop message-backdrop" *ngIf="messages.popupMessage" app-popup-message-dialog></div>
+
+  <!-- ===== Fenêtre : comptes Microsoft 365 ↔ membres de l'association (administrateurs) ===== -->
+  <div class="modal-backdrop" *ngIf="showMemberLinks" app-member-links-dialog [memberLinks]="memberLinks" (closed)="showMemberLinks = false"></div>
+
+  <!-- ===== Fenêtre : À propos (menu du compte) ===== -->
+  <div class="modal-backdrop" *ngIf="showAbout" app-about-dialog (closed)="showAbout = false"></div>
+
+  <!-- ===== Fenêtre : Mon compte (menu du compte) ===== -->
+  <div class="modal-backdrop" *ngIf="showAccount && state.me" app-account-dialog (closed)="showAccount = false"></div>
+
+  <!-- ===== Fenêtre : nouveau membre ou bénévole (bureau, onglet Présences) ===== -->
+  <div class="modal-backdrop" *ngIf="members.showAddMemberModal" app-add-member-dialog></div>
+
+  <!-- ===== Fenêtre : fiche d'un adhérent (onglet Adhérents ; modifiable par le bureau, avec verrou d'édition) ===== -->
+  <div class="modal-backdrop" *ngIf="adherents.adherentDraft" app-adherent-dialog></div>
+
+  <!-- ===== Fenêtre : nouveau compte rendu (bureau, onglet CR) ===== -->
+  <div class="modal-backdrop" *ngIf="cr.showAddCrModal" app-add-cr-dialog></div>
+
+  <!-- ===== Fenêtre : nouveau sondage ou modification (onglet Sondages, et « Sondage » de la messagerie) ===== -->
+  <div class="modal-backdrop" *ngIf="polls.modalOpen" app-poll-edit-dialog (click)="polls.closeModal()"></div>
+
+  <!-- ===== Fenêtre : partager un sondage ou un message du bureau dans la messagerie ===== -->
+  <!-- Galerie photos : visionneuse (plein écran) et fenêtre de dépôt -->
+  @if (photos.current) {
+    @defer (on immediate) {
+      <div class="modal-backdrop photo-viewer" app-photo-viewer (click)="photos.close()"></div>
+    }
+  }
+  <!-- Retouche : si le chargement échoue (application mise à jour pendant la visite), le dire plutôt que ne rien ouvrir -->
+  @if (photos.editing) {
+    @defer (on immediate) {
+      <div class="modal-backdrop photo-editor" app-photo-editor></div>
+    } @error {
+      <div class="modal-backdrop" (click)="photos.editing = null">
+        <div class="modal-card" role="alertdialog" aria-label="Retouche indisponible" (click)="$event.stopPropagation()">
+          <button type="button" class="modal-close" (click)="photos.editing = null" title="Fermer" aria-label="Fermer">✕</button>
+          <p>La retouche n'a pas pu être chargée : rechargez la page, puis réessayez.</p>
+        </div>
+      </div>
+    }
+  }
+  @if (photos.collage) {
+    @defer (on immediate) {
+      <div class="modal-backdrop photo-collage" app-photo-collage></div>
+    }
+  }
+  @if (photos.uploadOpen) {
+    @defer (on immediate) {
+      <div class="modal-backdrop" app-photo-upload-dialog></div>
+    }
+  }
+  <div class="modal-backdrop" *ngIf="chat.share" app-chat-share-dialog (click)="chat.share = undefined"></div>
+
+  <!-- ===== Fenêtre : « Mes tâches » (à l'ouverture de l'application, après les messages du bureau) ===== -->
+  <div class="modal-backdrop message-backdrop" *ngIf="myTasks.showMyTasks && myTasks.data" app-my-tasks-dialog></div>
+
+</div>

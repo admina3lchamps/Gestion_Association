@@ -1,0 +1,327 @@
+<!-- En-tête (ordinateur uniquement) -->
+<div class="panel-header notes-top-bar" *ngIf="!appearance.isMobile">
+  <p class="hint">Bloc-notes partagé par sections, pages et sous-pages.</p>
+</div>
+
+<!-- Smartphone : actions en haut de l'écran, comme Administratif -->
+<div class="panel-header stocks-header" *ngIf="appearance.isMobile && !notes.mobilePageOpen && notes.canEdit">
+  <div class="stocks-header-actions">
+    <button type="button" class="btn btn-primary" [disabled]="!notes.activeSection || notes.pageCreating" (click)="notes.createNewPage(null)">+ Nouvelle page</button>
+    <button type="button" class="btn btn-outline-dark" (click)="notes.showSectionsModal = true"
+            title="Ajouter, renommer, ordonner ou supprimer les sections">Sections…</button>
+  </div>
+</div>
+
+<!-- Sections, comme les catégories des Stocks : liste déroulante sur smartphone, puces sur ordinateur -->
+<div class="stock-filter-selects notes-section-select" *ngIf="appearance.isMobile && !notes.mobilePageOpen">
+  <select class="stock-filter-select" [ngModel]="notes.searchQuery.trim() ? null : notes.activeSection?.id" (ngModelChange)="selectSectionById(+$event)"
+          aria-label="Section du bloc-notes">
+    <option *ngFor="let s of notes.sections; trackBy: state.trackById" [value]="s.id">{{ s.name }} ({{ s.pages.length }})</option>
+  </select>
+</div>
+<div class="notes-sections-left" *ngIf="!appearance.isMobile">
+  <div class="admin-cats" role="tablist" aria-label="Sections du bloc-notes">
+    <button type="button" *ngFor="let s of notes.sections; trackBy: state.trackById" role="tab" class="admin-cat"
+            [class.active]="!notes.searchQuery.trim() && notes.activeSection?.id === s.id"
+            [attr.aria-selected]="!notes.searchQuery.trim() && notes.activeSection?.id === s.id"
+            (click)="notes.searchQuery = ''; notes.selectSection(s)">
+      <span class="note-sec-dot" [style.background]="s.color"></span>
+      <span class="admin-cat-label">{{ s.name }}</span>
+      <span class="admin-cat-count">{{ s.pages.length }}</span>
+    </button>
+  </div>
+  <button type="button" class="btn btn-outline-dark" *ngIf="notes.canEdit" (click)="notes.showSectionsModal = true"
+          title="Ajouter, renommer, ordonner ou supprimer les sections">Sections…</button>
+</div>
+
+<div class="toolbar stocks-toolbar notes-toolbar" *ngIf="!appearance.isMobile || !notes.mobilePageOpen">
+  <div class="stock-search-wrap">
+    <input type="search" class="stock-search-input" [(ngModel)]="notes.searchQuery"
+           placeholder="Rechercher dans les notes…" aria-label="Rechercher dans les notes" />
+  </div>
+</div>
+
+<!-- Fenêtre « Sections » : ajouter, renommer, colorer, ordonner, supprimer (comme les catégories de l'Administratif) -->
+<div class="modal-backdrop" *ngIf="notes.showSectionsModal" (click)="notes.showSectionsModal = false">
+  <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Sections">
+    <button type="button" class="modal-close" (click)="notes.showSectionsModal = false" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="notes"></app-icon> Sections</h3>
+    <p class="hint">Sections du bloc-notes, pour tous. Touchez la pastille pour changer la couleur.
+      {{ notes.canDelete ? 'Supprimer une section supprime aussi ses pages.' : 'La suppression est réservée au bureau.' }}</p>
+    <div class="tile-row admin-cat-row" *ngFor="let s of notes.sections; let i = index; let last = last; trackBy: state.trackById">
+      <button type="button" class="note-swatch" [style.background]="s.color" (click)="notes.cycleSectionColor(s)"
+              title="Changer la couleur" [attr.aria-label]="'Changer la couleur de ' + s.name"></button>
+      <input #nameInput type="text" [value]="s.name" maxlength="120" aria-label="Nom de la section"
+             (blur)="notes.renameSection(s, nameInput)" (keydown.enter)="nameInput.blur()" />
+      <span class="admin-cat-count" [title]="s.pages.length + ' page(s)'">{{ s.pages.length }}</span>
+      <button type="button" class="tile-move" [disabled]="i === 0" (click)="notes.moveSection(s, -1)" title="Monter" aria-label="Monter">▲</button>
+      <button type="button" class="tile-move" [disabled]="last" (click)="notes.moveSection(s, 1)" title="Descendre" aria-label="Descendre">▼</button>
+      <button type="button" class="tile-move" [disabled]="!notes.canDelete" (click)="notes.deleteSection(s)"
+              [title]="notes.canDelete ? 'Supprimer' : 'Suppression réservée au bureau'" aria-label="Supprimer">✕</button>
+    </div>
+    <div class="admin-cat-add">
+      <input type="text" [(ngModel)]="notes.newSectionName" maxlength="120" placeholder="Nouvelle section"
+             aria-label="Nom de la nouvelle section" (keydown.enter)="notes.addSection()" />
+      <button type="button" class="btn btn-primary" [disabled]="notes.sectionSaving || !notes.newSectionName.trim()" (click)="notes.addSection()">Ajouter</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" (click)="notes.showSectionsModal = false">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<div class="loading-box" *ngIf="notes.loading && notes.sections.length === 0">Chargement des notes…</div>
+
+<!-- Résultats de recherche transversale (titre uniquement + section) -->
+<div class="notes-search-results" *ngIf="notes.searchQuery.trim()">
+  <div class="notes-search-head">
+    <strong>{{ notes.searchHits.length }} page(s) trouvée(s)</strong>
+    <button type="button" class="btn btn-link-reset" (click)="notes.searchQuery = ''">✕ Effacer la recherche</button>
+  </div>
+  <p class="hint" *ngIf="notes.searchHits.length === 0">Aucune note ne correspond à « {{ notes.searchQuery }} ».</p>
+  <div class="my-task-list entry-card-list" *ngIf="notes.searchHits.length > 0">
+    <div class="my-task entry-card tappable note-page-card" *ngFor="let hit of notes.searchHits"
+         (click)="notes.searchQuery = ''; notes.selectPage(hit.page, hit.section.id)">
+      <span class="my-task-date">
+        <span class="ev-pill ev-pill-wrap" [style.background]="hit.section.color">{{ hit.section.name }}</span>
+      </span>
+      <span class="my-task-main">
+        <span class="my-task-desc">{{ hit.page.title }}</span>
+      </span>
+    </div>
+  </div>
+</div>
+
+<!-- Espace de travail principal (hors recherche) : liste hiérarchique des pages + éditeur enrichi -->
+<div class="notes-workspace" *ngIf="!notes.searchQuery.trim() && notes.sections.length > 0"
+     [class.mobile-list]="appearance.isMobile && !notes.mobilePageOpen"
+     [class.mobile-page]="appearance.isMobile && notes.mobilePageOpen">
+
+  <!-- Colonne gauche (ou écran 1 sur smartphone) : arborescence des pages (titre uniquement) -->
+  <aside class="notes-pages-pane" *ngIf="!appearance.isMobile || !notes.mobilePageOpen" aria-label="Pages de la section">
+    <div class="notes-pages-header" *ngIf="notes.activeSection as sec">
+      <span class="notes-sec-title" [style.borderLeftColor]="sec.color">{{ sec.name }}</span>
+      <button type="button" class="btn btn-primary btn-sm" *ngIf="notes.canEdit && !appearance.isMobile" [disabled]="notes.pageCreating" (click)="notes.createNewPage(null)">
+        + Nouvelle page
+      </button>
+    </div>
+
+    <p class="hint" *ngIf="notes.activePageTree.length === 0">
+      Aucune page dans cette section.
+    </p>
+
+    <p class="hint reorder-hint" *ngIf="notes.canEdit && notes.activePageTree.length > 1">
+      {{ appearance.isMobile ? 'Appui long sur une page puis glisser pour la déplacer.' : 'Glissez une page pour la déplacer.' }}
+    </p>
+    <div class="my-task-list entry-card-list notes-page-cards" *ngIf="notes.activePageTree.length > 0"
+         [appTileReorder]="notes.pageTreeIds" [reorderMouse]="true" [reorderDisabled]="!notes.canEdit"
+         (moved)="notes.movePage($event)">
+      <div class="my-task entry-card tappable note-page-card"
+           *ngFor="let node of notes.activePageTree; trackBy: trackByNodeId" [attr.data-tile-id]="node.page.id"
+           [class.active]="!appearance.isMobile && notes.activePageId === node.page.id"
+           [class.note-subpage-card]="node.depth > 0"
+           [style.borderLeftColor]="notes.activeSection?.color"
+           [style.marginLeft.rem]="node.depth * 0.9"
+           (click)="notes.selectPage(node.page)">
+        <button type="button" class="note-tree-toggle" *ngIf="node.hasChildren"
+                (click)="notes.toggleCollapse(node.page.id, $event)"
+                [attr.aria-expanded]="!node.collapsed"
+                [attr.aria-label]="node.collapsed ? 'Déplier les sous-pages' : 'Replier les sous-pages'">
+          {{ node.collapsed ? '▸' : '▾' }}
+        </button>
+        <span class="note-subpage-branch" *ngIf="node.depth > 0 && !node.hasChildren" aria-hidden="true">↳</span>
+        <span class="my-task-main">
+          <span class="my-task-desc">{{ node.page.title }}</span>
+        </span>
+        <button type="button" class="note-add-subpage-btn" *ngIf="notes.canEdit"
+                [disabled]="notes.pageCreating" (click)="notes.createNewPage(node.page.id, $event)"
+                title="Ajouter une sous-page" aria-label="Ajouter une sous-page">+</button>
+        <span class="entry-card-side" *ngIf="appearance.isMobile" aria-hidden="true">›</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Colonne droite (ou écran 2 sur smartphone) : contenu enrichi de la page sélectionnée -->
+  <div class="notes-editor-pane" *ngIf="!appearance.isMobile || notes.mobilePageOpen">
+    <div class="notes-mobile-back" *ngIf="appearance.isMobile">
+      <button type="button" class="btn btn-outline-dark btn-sm" (click)="notes.closeMobilePage()">
+        ← Retour aux pages ({{ notes.activeSection?.name }})
+      </button>
+    </div>
+
+    <ng-container *ngIf="notes.activePage as page; else emptyPageTpl">
+      <div class="notes-editor-card" [style.borderTopColor]="notes.activeSection?.color">
+        <div class="notes-title-row">
+          <input type="text" class="notes-title-input" [(ngModel)]="notes.pageTitleDraft"
+                 [disabled]="!notes.canEdit" maxlength="200" placeholder="Titre de la page"
+                 aria-label="Titre de la page" (keydown.control.s)="$event.preventDefault(); notes.savePage()" />
+          <select class="notes-move-select" *ngIf="notes.availableParentPages.length > 0 || notes.pageParentIdDraft !== null"
+                  [(ngModel)]="notes.pageParentIdDraft" [disabled]="!notes.canEdit"
+                  aria-label="Page parente" title="Hiérarchie de la page (page principale ou sous-page)">
+            <option [ngValue]="null">Page principale</option>
+            <option *ngFor="let parent of notes.availableParentPages; trackBy: state.trackById" [ngValue]="parent.id">
+              ↳ Sous-page de : {{ parent.title }}
+            </option>
+          </select>
+          <select class="notes-move-select" *ngIf="notes.sections.length > 1"
+                  [ngModel]="notes.pageSectionIdDraft" (ngModelChange)="notes.onSectionDraftChange($event)"
+                  [disabled]="!notes.canEdit"
+                  aria-label="Section de la page" title="Déplacer la page vers une autre section">
+            <option *ngFor="let s of notes.sections" [ngValue]="s.id">{{ s.name }}</option>
+          </select>
+        </div>
+
+        <div class="notes-meta-row">
+          <span class="hint" *ngIf="page.updatedAt">
+            Dernière mise à jour : {{ page.updatedAt | date:'dd/MM/yyyy à HH:mm' }}<ng-container *ngIf="page.updatedBy"> · {{ page.updatedBy }}</ng-container>
+          </span>
+          <span class="note-dirty-badge" *ngIf="notes.pageDirty">Modifications non enregistrées</span>
+          <span class="notes-toolbar-spacer"></span>
+          <button type="button" class="btn btn-outline btn-sm" *ngIf="notes.canEdit"
+                  [disabled]="notes.pageCreating" (click)="notes.createNewPage(page.id)">+ Sous-page</button>
+          <button type="button" class="btn-danger-sm" *ngIf="notes.canDelete" (click)="notes.deletePage(page)">Supprimer</button>
+          <button type="button" class="btn btn-primary btn-sm" *ngIf="notes.canEdit"
+                  [disabled]="notes.saving || !notes.pageDirty" (click)="notes.savePage()">
+            {{ notes.saving ? 'Enregistrement…' : 'Enregistrer' }}
+          </button>
+        </div>
+
+        <!-- Barre d'outils complète d'éditeur de texte enrichi -->
+        <!-- Repliée par défaut : « Mise en forme » la déplie (choix mémorisé sur l'appareil) ; la photo reste à portée de main -->
+        <div class="rte-collapsed" *ngIf="notes.canEdit">
+          <button type="button" class="note-rte-btn rte-toggle" (click)="toggleToolbar()" [attr.aria-expanded]="toolbarOpen" aria-controls="notes-rte-toolbar">
+            <span aria-hidden="true">Aa</span> Mise en forme <span aria-hidden="true">{{ toolbarOpen ? '▴' : '▾' }}</span></button>
+          <label class="note-rte-btn note-photo-btn" *ngIf="!toolbarOpen" title="Insérer une photo de l'appareil" (mousedown)="saveSelection()">
+            <app-icon class="sm" name="image"></app-icon> Photo
+            <input #photoQuick type="file" accept="image/*" hidden (change)="insertPhoto(photoQuick)" />
+          </label>
+        </div>
+        <div class="note-rte-toolbar" id="notes-rte-toolbar" *ngIf="notes.canEdit && toolbarOpen" role="toolbar" aria-label="Mise en forme du texte">
+          <div class="note-rte-group">
+            <button type="button" class="note-rte-btn" (mousedown)="exec('undo', undefined, $event)" title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('redo', undefined, $event)" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
+          </div>
+
+          <div class="note-rte-group">
+            <select class="note-rte-select" [(ngModel)]="selectedBlock" (focus)="saveSelection()"
+                    (ngModelChange)="applyBlockFormat($event)" aria-label="Style de paragraphe" title="Style de paragraphe">
+              <option *ngFor="let b of blockFormats" [value]="b.value">{{ b.label }}</option>
+            </select>
+            <select class="note-rte-select" [(ngModel)]="selectedFont" (focus)="saveSelection()"
+                    (ngModelChange)="applyFontFamily($event)" aria-label="Police d'écriture" title="Police d'écriture">
+              <option *ngFor="let f of fontFamilies" [value]="f.value">{{ f.label }}</option>
+            </select>
+            <select class="note-rte-select note-rte-select-sm" [(ngModel)]="selectedSize" (focus)="saveSelection()"
+                    (ngModelChange)="applyFontSize($event)" aria-label="Taille du texte" title="Taille du texte">
+              <option *ngFor="let sz of fontSizes" [value]="sz.value">{{ sz.label }}</option>
+            </select>
+          </div>
+
+          <div class="note-rte-group">
+            <button type="button" class="note-rte-btn" (mousedown)="exec('bold', undefined, $event)" title="Gras (Ctrl+B)" aria-label="G Gras"><strong>G</strong></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('italic', undefined, $event)" title="Italique (Ctrl+I)" aria-label="I Italique"><em>I</em></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('underline', undefined, $event)" title="Souligné (Ctrl+U)" aria-label="S Souligné"><u>S</u></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('strikeThrough', undefined, $event)" title="Barré" aria-label="B Barré"><s>B</s></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('subscript', undefined, $event)" title="Indice" aria-label="X2 Indice">X<sub>2</sub></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('superscript', undefined, $event)" title="Exposant" aria-label="X2 Exposant">X<sup>2</sup></button>
+          </div>
+
+          <!-- Couleur du texte & Surlignage -->
+          <div class="note-rte-group">
+            <div class="note-color-dropdown">
+              <button type="button" class="note-rte-btn note-rte-color-btn"
+                      (mousedown)="toggleColorMenu('text', $event)"
+                      title="Couleur du texte" aria-label="A Couleur du texte">
+                <span class="note-color-letter">A</span>
+                <span class="note-color-bar" [style.background]="activeTextColor" aria-hidden="true"></span>
+              </button>
+              <div class="note-color-popover" *ngIf="colorPickerOpen === 'text'">
+                <div class="note-color-grid">
+                  <button type="button" *ngFor="let c of textColors" class="note-color-dot"
+                          [style.background]="c" (mousedown)="applyTextColor(c, $event)"
+                          [attr.aria-label]="'Couleur ' + c"></button>
+                </div>
+                <div class="note-color-actions">
+                  <label class="note-custom-color">
+                    Palette :
+                    <input type="color" [value]="activeTextColor" (input)="applyTextColor($any($event.target).value)" aria-label="Couleur personnalisée" />
+                  </label>
+                  <button type="button" class="btn-link-reset" (mousedown)="applyTextColor(null, $event)">Par défaut</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="note-color-dropdown">
+              <button type="button" class="note-rte-btn note-rte-color-btn"
+                      (mousedown)="toggleColorMenu('highlight', $event)"
+                      title="Surligner le texte" aria-label="ab Surligner le texte">
+                <span class="note-highlight-sample" [style.background]="activeHighlightColor">ab</span>
+              </button>
+              <div class="note-color-popover" *ngIf="colorPickerOpen === 'highlight'">
+                <div class="note-color-grid">
+                  <button type="button" *ngFor="let c of highlightColors" class="note-color-dot"
+                          [style.background]="c" (mousedown)="applyHighlight(c, $event)"
+                          [attr.aria-label]="'Surlignage ' + c"></button>
+                </div>
+                <div class="note-color-actions">
+                  <button type="button" class="btn-link-reset" (mousedown)="applyHighlight(null, $event)">Aucun surlignage</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="note-rte-group">
+            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyLeft', undefined, $event)" title="Aligner à gauche" aria-label="Aligner à gauche"><span aria-hidden="true">☰</span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyCenter', undefined, $event)" title="Centrer" aria-label="Centrer"><span aria-hidden="true">☷</span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyRight', undefined, $event)" title="Aligner à droite" aria-label="Aligner à droite"><span aria-hidden="true">☵</span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyFull', undefined, $event)" title="Justifier" aria-label="Justifier"><span aria-hidden="true">≡</span></button>
+          </div>
+
+          <div class="note-rte-group">
+            <button type="button" class="note-rte-btn" (mousedown)="exec('insertUnorderedList', undefined, $event)" title="Liste à puces" aria-label="• Liste à puces">• Liste</button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('insertOrderedList', undefined, $event)" title="Liste numérotée" aria-label="1. Liste numérotée">1. Liste</button>
+            <button type="button" class="note-rte-btn" (mousedown)="insertChecklist($event)" title="Insérer une case à cocher" aria-label="☑ Case à cocher">☑ Case</button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('outdent', undefined, $event)" title="Diminuer le retrait" aria-label="Diminuer le retrait"><span aria-hidden="true">⇤</span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('indent', undefined, $event)" title="Augmenter le retrait" aria-label="Augmenter le retrait"><span aria-hidden="true">⇥</span></button>
+          </div>
+
+          <div class="note-rte-group">
+            <button type="button" class="note-rte-btn" (mousedown)="insertLink($event)" title="Insérer un lien" aria-label="Insérer un lien"><span aria-hidden="true">🔗</span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('unlink', undefined, $event)" title="Supprimer le lien" aria-label="Supprimer le lien"><span aria-hidden="true">⛓‍💥</span></button>
+            <label class="note-rte-btn note-photo-btn" title="Insérer une photo de l'appareil" (mousedown)="saveSelection()">
+              <app-icon class="sm" name="image"></app-icon> Photo
+              <input #photo type="file" accept="image/*" hidden (change)="insertPhoto(photo)" />
+            </label>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('insertHorizontalRule', undefined, $event)" title="Ligne de séparation" aria-label="Ligne de séparation"><span aria-hidden="true">―</span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="insertTodayDate($event)" title="Insérer la date du jour" aria-label="Date du jour"><span aria-hidden="true">📅</span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('removeFormat', undefined, $event)" title="Effacer la mise en forme" aria-label="Effacer la mise en forme"><span aria-hidden="true">⌫</span></button>
+          </div>
+        </div>
+
+        <!-- Zone d'édition enrichie WYSIWYG -->
+        <div #richEditor
+             class="notes-rich-editor"
+             [attr.contenteditable]="notes.canEdit ? 'true' : 'false'"
+             role="textbox"
+             aria-multiline="true"
+             aria-label="Contenu de la note"
+             data-placeholder="Écrivez vos notes, mettez en forme (titres, couleurs, surlignage, listes, cases à cocher)…"
+             (input)="onEditorInput()"
+             (keyup)="saveSelection()"
+             (mouseup)="saveSelection()"
+             (touchend)="saveSelection()"
+             (click)="onEditorClick($event)"
+             (keydown)="onEditorKeydown($event)"></div>
+      </div>
+    </ng-container>
+
+    <ng-template #emptyPageTpl>
+      <div class="notes-empty-editor">
+        <p class="hint">Sélectionnez une page à gauche ou créez une nouvelle page dans cette section.</p>
+        <button type="button" class="btn btn-primary" *ngIf="notes.canEdit && notes.activeSection" [disabled]="notes.pageCreating" (click)="notes.createNewPage(null)">
+          + Créer une page
+        </button>
+      </div>
+    </ng-template>
+  </div>
+</div>

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Faux « curl » pour les tests des scripts de déploiement : l'application « répond » toujours 200, sans réseau.
+case "$*" in *http_code*) printf '200' ;; esac
+exit 0

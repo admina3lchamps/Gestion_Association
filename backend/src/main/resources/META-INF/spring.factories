@@ -1,0 +1,4 @@
+# Variables d'environnement obligatoires vérifiées avant la création des composants (voir la classe)
+org.springframework.boot.env.EnvironmentPostProcessor=asso.gestion.config.RequiredSettings
+# Variable obligatoire absente : message court à la place de la trace d'exception
+org.springframework.boot.diagnostics.FailureAnalyzer=asso.gestion.config.RequiredSettings.Analyzer

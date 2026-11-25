@@ -1,0 +1,1033 @@
+# Gestion Association (Spring Boot + Angular + Azure)
+
+**Gestion Association** est une application web libre de gestion d'une association : planning des activités et de leurs tâches, événements, membres et présences, bureau, stocks, documents, sondages, messagerie interne, galerie de photos, notifications par e-mail et sur téléphone (application Android). Chaque association l'installe à son propre nom, avec son logo et ses réglages : voir [Installer l'application pour votre association](#installer-lapplication-pour-votre-association).
+
+**Logiciel libre** sous licence [GNU AGPL version 3](LICENSE) : voir [Licence](#licence).
+
+## Fonctionnalités
+
+> **Interface (refonte).** L'application s'organise en **rubriques** : **menu latéral** sur ordinateur, où chaque rubrique se
+> déplie sur ses onglets (la rubrique affichée est dépliée ; un nouveau clic sur son libellé la replie, le suivant la redéplie ; le chevron en déplie d'autres sans changer d'écran ; menu
+> réductible aux icônes, automatiquement réduit sur tablette : les onglets s'affichent alors en haut de la page),
+> **barre du bas**, onglets en haut de la page (figés pendant le défilement) et **bouton flottant « + »** sur smartphone. Sur ordinateur,
+> la Chronologie, les Présences, les Ressources (Notes comprises) et les Photos occupent toute la largeur de l'écran ; dans Planning › Liste, les
+> catégories sont en retrait de l'activité et les tâches en retrait de leur catégorie. Sur smartphone, les onglets d'une rubrique peuvent aussi
+> s'afficher dans un menu ☰ (Paramètres › Apparence) ; un trait sous l'icône de la barre du bas
+> repère la rubrique affichée, et de même l'onglet affiché est **bleuté avec un trait dessous** partout (menu latéral, onglets en haut de la page,
+> menu ☰, rubriques Participants / Séances de la Gym), sans qu'aucun onglet ne change de place. Les interrupteurs ont une piste fine et un bouton rond (bleu : activé). Notes : sections en puces sur ordinateur,
+> en liste déroulante sur smartphone, comme les catégories des Stocks et de l'Administratif. Dans la suite de ce
+> document, « onglet X » désigne la sous-rubrique correspondante :
+>
+> | Rubrique | Sous-rubriques |
+> |---|---|
+> | **Accueil** | Message d'accueil de l'association (le texte d'accueil réglé par les administrateurs, sinon « <nom de l'association>. Bienvenue ! » — soit « Mon association. Bienvenue ! » tant que rien n'est réglé) écrit **lettre après lettre** à l'ouverture de l'application (environ 2 s, curseur pendant l'écriture ; affiché entier au retour sur l'Accueil, d'un coup si l'appareil demande de réduire les animations, écrit de nouveau si le texte change), message épinglé, boutons « Espace bureau » et « Administration » (selon le rôle, sur smartphone seulement : sur ordinateur ces rubriques sont dans le menu latéral), chiffres clés (« Prochain événement » ouvre Planning › Liste sur cet événement, toutes ses tâches dépliées), mes tâches, liste « À faire » commune, mes événements et prochains événements, points à traiter (bureau), activité récente (administrateurs). La saison reste accessible dans la barre supérieure. |
+> | **Planning** | **Liste** (une carte par activité, repliable, avec « Tout déplier / Tout replier » de ses catégories ; pastille de statut cliquable), **Chronologie** (la saison mois par mois ; le libellé de chaque tâche est affiché en entier : sur un grand écran la colonne des libellés s'élargit pour que tâches et activités tiennent sur une seule ligne, sinon le libellé passe sur plusieurs lignes ; une tâche se **glisse** pour changer de date, ou flèches ← → au clavier, Maj = une semaine), **Tableau** (À faire / En cours / Fait ; une carte se glisse d'une colonne à l'autre), À venir, À faire |
+> | **Présences** | Présences (le tableau occupe la hauteur de l'écran). La barre d'onglets est affichée en haut de la page comme pour les autres rubriques, même si elle ne contient pour l'instant que « Présences » |
+> | **Ressources** | Stocks, Documents (SharePoint), Comptes rendus, Administratif, Notes |
+> | **Échanges** | **Messagerie** (messagerie instantanée interne), Sondages, Messages (historique personnel), **Photos** (galerie des photos et vidéos de l'association, rangées dans SharePoint : dépôt de plusieurs fichiers, mosaïque montrant chaque photo en entier, par activité ou en fil par jour façon Google Photos (au choix des administrateurs), taille des vignettes réglable par chacun (curseur), filtres repliables par saison, activité et déposant, photo en plein écran, favoris personnels, souvenirs « il y a X ans », frise des dates, visionneuse et diaporama, réactions et commentaires, « Pivoter » (affichage seulement, rien n'est enregistré) et « Retoucher » (pivoter ou recadrer, enregistré pour tous), collages composés à partir d'une sélection de 2 à 9 photos, téléchargement de plusieurs photos en zip, partage dans la messagerie ; suppression réservée au bureau, « Relire SharePoint » aux administrateurs) |
+> | **Espace bureau** (bureau) | Suivi (chaque point « à traiter » ouvre la liste concernée déjà filtrée : cotisations non payées, tâches sans responsable ou en retard, tâches ouvertes du prochain événement, événements sans responsable global), Événements, Adhérents, Gym (participants et séances ; la liste des participants ne montre que le nom et le paiement — la commune et le téléphone sont dans la fiche, la recherche les trouve toujours ; sur ordinateur, les mentions « Animateur » et « Bulletin manquant » suivent le nom du participant, sur la même ligne ; la rubrique « Compte » a été retirée de l'écran et de l'export Excel, ses lignes déjà saisies restent en base et dans la sauvegarde), Messages (rédaction), E-mail groupé |
+> | **Administration** (administrateurs) | Vue d'ensemble (dernière connexion de chaque compte, filtre « Jamais connecté »), Comptes, **Bureau** (composition du bureau), Accès et affichage (lecture seule, fenêtre « Mes tâches à venir », messagerie, galerie photos — dossier SharePoint, présentation, taille des miniatures sur smartphone —, ordre des menus et onglets masqués), E-mails, Saison et seuils, Sauvegarde, Historique |
+>
+> - **Barre supérieure** : fil d'Ariane, saison, **recherche globale (Ctrl K)** — tâches, événements, personnes, rubriques ; « Alt N » : nouvelle tâche —, **cloche** (mes tâches en retard ou proches, éléments « À faire » dont je suis responsable arrivés à échéance sans être faits, messages du bureau, tâches sans responsable pour le bureau ; calculée à partir des données affichées, « lu » mémorisé sur l'appareil), **menu du compte** (comptes de l'appareil, Vue, thème Clair / Sombre / Auto, densité Confort / Compact, Mon compte, Paramètres, À propos, Se déconnecter).
+> - **Paramètres** personnels (menu du compte) : Apparence (thème, densité, taille du texte, flèches et glissement des fiches) et Notifications (e-mail récapitulatif, notifications du téléphone).
+> - **Fiche détaillée** : sur ordinateur et tablette, fenêtre au centre de l'écran, plus large que haute (champs à gauche, commentaires à droite) ; sur smartphone, fenêtre presque aussi large que l'écran, centrée sous la barre supérieure (qui reste visible).
+> - **Mise en page stable (ordinateur)** : le titre de la page (le nom de l'écran affiché : « Liste », « Chronologie », « Stocks »… ; la rubrique, elle, est dans le menu et la barre du haut), les onglets et le début du contenu sont au même endroit sur tous les écrans, menu déplié ou réduit. Sous le titre, seuls Planning › Liste et Chronologie gardent une ligne d'information (saison, nombre d'activités et de tâches) : les autres écrans n'affichent que leur nom, et leur contenu commence donc une ligne plus haut. Seule la largeur du contenu varie (Chronologie, Présences, Ressources et Photos en pleine largeur).
+> - **Filtres** : rien n'est mémorisé. À chaque arrivée sur un écran (et à chaque ouverture de l'application), les filtres, recherches et tris reviennent à leur valeur par défaut ; seuls les liens qui posent un filtre (« tâches en retard », « cotisations en attente »…) arrivent filtrés.
+> - **Menu « Microsoft »** (menu latéral, ordinateur) : liens vers le SharePoint de l'association et vers Word, Excel, PowerPoint et OneNote en ligne, ouverts dans un nouvel onglet ; menu réduit aux icônes : liens dans un menu flottant.
+> - Adresse de chaque écran : `#/rubrique/sous-rubrique` (boutons précédent / suivant du navigateur) ; les liens `/?ouvrir=…` des e-mails ouvrent l'écran correspondant. Le **retour** (bouton du navigateur, geste ou bouton retour du téléphone) ferme la fenêtre ouverte, puis revient à l'**écran précédent** (ex. Espace bureau › Suivi après avoir ouvert Adhérents depuis le suivi) ; depuis le premier écran, l'application Android revient à l'Accueil puis se met en arrière-plan.
+> - **Nouvelle saison** (Administration › Saison et seuils) : recopie depuis la saison la plus récente les activités et tâches (dates décalées d'un an sur le même jour de la semaine, statut « À faire », responsables « À définir », sans commentaires), les membres (présences vides), les adhérents (cotisation non payée) et les participants de la Gym (sans paiement, certificat médical ni bulletin ; sans les séances). Les **comptes rendus et sondages sont rattachés à leur saison** : la nouvelle saison démarre sans, ceux d'avant restent visibles en choisissant l'ancienne saison. Les actions « À faire » déjà faites et les messages dont la date de fin est passée sont supprimés ; Notes, Administratif, Stocks, préférences et Historique ne sont pas touchés. La saison précédente reste entièrement consultable.
+> - **Saisons** (Administration › Saison et seuils) : liste des saisons et **suppression** d'une saison avec toutes ses données, après saisie de son nom (ex. « 2025-2026 ») ; la dernière saison ne peut pas être supprimée ; la suppression figure dans l'Historique et peut y être annulée.
+> - **Menus et onglets** (Administration › Accès et affichage, administrateurs) : **libellés modifiables** — le nom de chaque menu (rubrique) et de chaque onglet se change dans son champ (30 caractères au plus, une ligne de texte ; champ vidé ou bouton « Rétablir le libellé d'origine » : libellé d'origine, rappelé sous le champ tant qu'il diffère). Le libellé choisi vaut sur ordinateur et sur smartphone et remplace partout celui d'origine : menu latéral, barre du bas, onglets, menu ☰, barre du haut, titre de la page, infobulles, noms lus par les lecteurs d'écran, recherche, textes d'aide qui citent un écran. **Organisation par glisser-déposer** (les boutons Monter / Descendre ont disparu) : on fait glisser la poignée d'une ligne, à la souris ou au doigt (repère d'insertion, défilement de la page près des bords, Échap pour annuler), pour changer l'ordre des menus, l'ordre des onglets, ou **ranger un onglet dans un autre menu** (« Stocks » dans Planning, par exemple). Sans glisser (clavier, lecteur d'écran) : Entrée ou Espace sur la poignée saisit l'élément, ↑ ↓ le déplacent, ← → ou la liste « Déplacer vers… » le changent de menu, Entrée ou « Déposer » l'enregistre, Échap ou « Annuler » le remet en place ; la position est annoncée. Un onglet rangé ailleurs garde son adresse (`#/rubrique/sous-rubrique`), son contenu et ses droits : liens, favoris, notifications et e-mails restent valables, et un onglet réservé au bureau ou aux administrateurs le reste dans n'importe quel menu (le serveur refuse comme avant) ; un menu sans onglet à montrer à la personne n'est pas affiché, mais reste proposé dans ces réglages pour y redéposer un onglet. Ne se déplacent pas : l'Accueil (un écran à lui seul), Paramètres (ouvert depuis le menu du compte : seuls ses libellés se règlent) et « Accès et affichage », qui porte ces réglages et reste dans Administration. « Rétablir l'organisation d'origine » (par appareil, après confirmation) remet l'ordre et les menus d'origine, sans toucher aux libellés ni aux onglets masqués. Chaque changement est inscrit dans l'Historique et compris dans la sauvegarde. Deux blocs indépendants, **Ordinateur** (menu latéral) et **Smartphone** (barre du bas, onglets) — tant que le bloc Smartphone n'a pas été modifié, il garde l'ordre d'origine. Dans chacun, pour tous : ordre des menus et des onglets de chaque menu ; le premier onglet est celui qui s'ouvre par défaut. Un **interrupteur par onglet** le masque sur cet appareil pour tous sauf les administrateurs (qui le voient en italique barré), indépendamment des autres et y compris dans l'Espace bureau ; une rubrique dont tous les onglets sont masqués disparaît du menu. Seule l'Administration ne se masque pas. Un onglet masqué sur les deux appareils est aussi refusé par le serveur (voir « Sûreté ») ; masqué sur un seul, il reste utilisable sur l'autre. Un onglet réaffiché dans un bloc reste donc masqué sur l'autre appareil tant que son interrupteur n'y est pas activé aussi : sa ligne porte alors le rappel « Masqué sur smartphone : afficher » (ou « sur ordinateur »), qui l'affiche aussi sur l'autre appareil d'un clic. Le bloc de l'appareil utilisé est présenté en premier, marqué « cet appareil ». Chaque interrupteur n'enregistre que son propre changement : un écran d'administration resté ouvert ne défait pas ce qu'un autre administrateur a changé entre-temps. Ces réglages, comme les autres paramètres communs, sont relus par une application déjà ouverte à son retour au premier plan et en changeant d'écran : il n'est plus nécessaire de la relancer pour voir un onglet réapparaître.
+> - **Photos** : dans Notes, bouton « Photo » (image réduite à 1280 px et incluse dans la page) ; dans Documents (SharePoint), « + Photos / vidéos ».
+> - **E-mail groupé** : message mis en forme avec la même barre d'outils que les Notes (styles, police, taille, gras, couleurs, listes, liens…) ; le texte est nettoyé par le serveur (aucun script ni image incluse). Les réponses vont à l'**adresse personnelle** de la personne qui envoie ; si elle n'en a pas, à la boîte d'envoi de l'association (`ORG_MAIL_SENDER`).
+> - **Sondage envoyé par e-mail** : l'auteur d'un sondage ou le bureau peut l'envoyer aux adresses personnelles des membres ; un simple membre est limité à **un envoi par heure et trois par 24 heures, tous sondages confondus**, et à cinq sondages créés par 24 heures (le bureau ne l'est pas).
+> - **Listes de choix** (statut, responsable) : un même menu partout, un seul ouvert à la fois, jamais coupé par le bas de l'écran.
+> - **Smartphone** : glisser à gauche ou à droite passe à la sous-rubrique voisine (sur un tableau ou la chronologie, une fois arrivé au bord) ; la barre de mise en forme affiche toutes ses options sur plusieurs lignes ; dans l'application Android, le choix d'une photo propose « Prendre une photo » ou « Choisir dans la galerie ou les fichiers » si l'appareil photo du téléphone est compatible, sinon ouvre directement la galerie.
+> - Modifier la date d'une tâche **déjà passée** (Chronologie ou fiche) demande une confirmation.
+> - **Changement de compte et sécurité** : la liste des comptes mémorisés sur l'appareil ne donne aucun droit. Le passage est immédiat entre des comptes qui se sont authentifiés auprès de Microsoft dans la session en cours ; sinon l'application repasse par Microsoft (sans écran de choix, grâce à `login_hint`), qui revalide le compte et ses groupes : un rôle retiré ou un compte désactivé ne peut pas être repris. Un cookie de comptes que le serveur n'a pas émis est remplacé à la connexion. Une **session dure 24 heures au plus** (`asso.security.session-max-hours`, 0 = sans limite) : passé ce délai, l'application repasse par Microsoft — sans écran si la session Microsoft est encore ouverte — et relit les groupes, de sorte qu'un rôle retiré dans Microsoft 365 cesse de s'appliquer au plus tard le lendemain (une saisie en cours à cet instant peut être perdue).
+> - **Messagerie instantanée** (Échanges › Messagerie) : conversations **à deux**, **groupes** créés par les membres (la personne qui crée le groupe gère son nom et ses participants ; une personne ajoutée ne voit que les messages envoyés après son arrivée ; chacun peut quitter un groupe) et **fil commun « Association »** ouvert à tous les membres. Texte et **photos** (réduites à 1280 px), séparateurs par jour, coche « lu », suppression de ses messages (le message disparaît du fil, sans mention « Message supprimé », et son contenu est effacé de la base ; l'Historique n'en garde qu'une simple mention — auteur, date, type de conversation, jamais le contenu —, qui ne s'annule pas ; dans le fil commun, un administrateur peut aussi supprimer un message), pastille des non lus sur la rubrique Échanges. Sur smartphone, la conversation s'affiche en plein écran. Les nouveaux messages arrivent par une relève régulière (toutes les 3 secondes pour la conversation affichée) ; dans l'application Android, une notification prévient d'un nouveau message **sans en contenir le texte**.
+>   - **Trombone** (comme dans WhatsApp) : **Photo**, **Document** ou **Sondage**. Un document est partagé par un **lien vers SharePoint** : fichier choisi dans la bibliothèque, ou fichier de l'appareil d'abord déposé dans le dossier SharePoint « Messagerie » (il y est alors visible de toutes les personnes ayant accès aux documents, pas seulement des participants) ; sans SharePoint configuré, on colle un lien `https://`. Un sondage créé depuis une conversation est publié dans **Échanges › Sondages** (visible de tous les membres) et envoyé dans la conversation, où « Voir et voter » l'ouvre.
+>   - **Partager dans la messagerie** : depuis l'onglet Sondages (chaque sondage) et depuis les Messages du bureau (historique personnel et gestion), on choisit la conversation qui reçoit le sondage ou le message. Le titre et le texte sont relus par le serveur ; un message du bureau pas encore paru n'est partageable que par le bureau.
+>   - **Supprimer une conversation** (bouton en haut du fil) : une conversation à deux est retirée de **sa propre** messagerie (comme dans WhatsApp) — ses messages ne sont plus montrés à la personne et sont effacés de la base dès que l'autre personne la supprime aussi ; elle revient, sans ses anciens messages, si l'un des deux écrit de nouveau. Un groupe est supprimé pour tous par la personne qui le gère ; les autres participants peuvent le quitter. Le fil commun ne se supprime pas.
+>   - **Confidentialité** : le texte, les photos, les pièces jointes et les noms de groupe sont **chiffrés par le serveur avant d'être enregistrés** (AES-256-GCM, même clé que les mots de passe de l'Administratif : `ORG_PASSWORD_KEY` ou coffre Azure Key Vault) ; sans clé, l'envoi est refusé plutôt que d'écrire en clair. Seuls les participants d'une conversation y accèdent — ni le bureau ni les administrateurs —, la messagerie est refusée en « Vue comme une personne », et rien n'est écrit dans la sauvegarde ni dans l'Historique, hormis la mention d'un message supprimé (sans son contenu ni les participants). Aucun service extérieur n'intervient. Limite à connaître : ce n'est pas un chiffrement de bout en bout — une personne disposant à la fois de la base de données et de la clé de chiffrement du serveur pourrait lire les messages.
+>   - **Désactivation** (Administration › Accès et affichage) : « Messagerie instantanée » désactive toute la messagerie — la rubrique disparaît pour tous et le serveur refuse toute lecture et tout envoi. « Conversations entre membres » ne désactive que les conversations à deux et les groupes : il ne reste que le fil commun, sur lequel on arrive **directement** en ouvrant Messagerie (sans liste de conversations). Dans les deux cas, les conversations sont conservées et réapparaissent à la réactivation. La messagerie reste utilisable en mode « lecture seule ».
+> - **Composition du bureau** (Administration › Bureau, administrateurs) : qui fait partie du bureau de la saison et avec quelle fonction (Président·e, Trésorier·e, Secrétaire… ou texte libre) — ajout d'un adhérent, changement de fonction, retrait (la fiche adhérent est conservée, statut « Membre actif »). Ce sont les champs « statut » et « fonction » des fiches adhérents, visibles de tous et repris dans Espace bureau › Suivi ; ils ne donnent **aucun droit** dans l'application (les droits viennent des groupes Microsoft 365). Chaque changement figure dans l'Historique.
+> - **Smartphone** : logo de l'association en haut à gauche, avant le nom de l'écran (qui passe sur deux lignes s'il est long) ; la vue **Tableau** du Planning n'y est pas proposée (inutilisable sur un petit écran) ; les libellés de la barre du bas se réduisent ensemble pour tenir dans leur colonne quand le texte est agrandi (réglage de l'application ou du téléphone).
+> - **Barre de mise en forme** (Notes, e-mail groupé) : repliée par défaut, dépliée par « Aa Mise en forme » (choix mémorisé sur l'appareil).
+> - **Retirés par la refonte** : barre d'onglets et disposition Launcher, thèmes de couleurs GitHub / Azure / Lecture, packs d'icônes (un seul jeu d'icônes au trait), ancien réglage « Paramètres › Onglets » (l'ordre des menus et des onglets se règle désormais dans Administration › Accès et affichage), case « diagramme de Gantt » (remplacée par la Chronologie), décalage − / + dans la liste (il reste dans la fiche de la tâche).
+
+1. **Rubrique « Planning »** (Liste : une carte par activité ; Chronologie ; Tableau par statut, sur ordinateur seulement)
+   - Regroupement par activité (triées par **date J**) avec, dans l'en-tête de chaque activité, son **responsable global** (le même que dans l'onglet Événements, modifiable ici par le bureau). Un **clic sur l'en-tête de l'activité** replie / déplie ses tâches (boutons « Tout replier / Tout déplier »). À **chaque arrivée** sur Planning › Liste ou Chronologie, sur ordinateur comme sur smartphone, toutes les activités et catégories sont **repliées** ; seuls les liens qui visent des tâches les montrent dépliées (lien filtré de l'Accueil ou du suivi du bureau, clic sur un événement de l'Accueil). L'en-tête d'une activité affiche son nom, la date du Jour J, son responsable global, l'avancement (tâches faites / total) et le bouton « Tout déplier / Tout replier » de ses catégories.
+   - **Catégories de tâches** dans chaque activité : Finances, Achats, Communication, Préparation, Déclarations, Animation, celles créées par le bureau (fiche de la tâche › Catégorie › « ➕ Nouvelle catégorie… ») et « Autres » pour les tâches non classées. Chaque catégorie est une ligne **dépliable**, repliée par défaut, qui résume ses tâches (nombre, date de la prochaine, en rouge si elle est dépassée) ; « Tout déplier / Tout replier » agit sur les activités et leurs catégories, et une recherche ou un filtre de tâche déplie les catégories concernées. Les catégories sont classées par ordre alphabétique (« Autres » en dernier) ; le nombre affiché à côté du nom est celui des tâches **non faites**. La tâche « ★ JOUR J » n'a pas de ligne : sa date figure dans l'en-tête de l'activité, sur ordinateur comme sur smartphone (un clic ouvre sa fiche) ; elle compte comme faite une fois sa date passée pour « activités terminées ». Dans la Chronologie, un losange marque le Jour J sur la ligne de l'activité, et une activité repliée montre un point par tâche. Les tâches existantes ont été classées une fois par mots-clés (migration V32) ; les tâches des modèles d'événement sont créées avec leur catégorie.
+   - Tâches triées par **date de tâche** dans chaque catégorie : une nouvelle tâche s'insère à sa date, pas en fin de liste.
+   - Calcul automatique de la **Date tâche** à partir de la date de l'événement (« Date J ») :
+     - `mois` : `Date J + décalage en mois` (`EDATE`)
+     - `semaines` : `Date J + décalage × 7 jours`
+     - `jours` : `Date J + décalage en jours`
+   - **Décalage modifiable par − / +** de chaque côté du nombre (de −9 à +9), dans la fiche de la tâche et dans « Nouvelle tâche » (date de la tâche recalculée aussitôt). Le décalage, le calendrier et l'unité sont sur une même ligne, à la même hauteur, sur ordinateur comme sur smartphone.
+   - **Date choisie au calendrier** (bouton 📅 entre le décalage et l'unité, ou tâche glissée dans la Chronologie) : la tâche prend **exactement** cette date. Si elle correspond à un décalage (par exemple +2 semaines, +3 mois), c'est ce décalage qui est enregistré ; sinon la tâche garde une **date fixe**, le nombre affiche « — » et une phrase le rappelle. Depuis une date fixe, − / + repart du décalage voisin de cette date (le premier avant ou après), et un changement d'unité prend le décalage le plus proche dans cette unité.
+   - Case **« Mes tâches »** (Planning, À venir, À faire) : seulement les tâches dont la personne connectée est responsable (membre relié à son compte) ; décochée à chaque arrivée sur l'écran.
+   - Mise en évidence automatique des responsables laissés à **`À définir`** : « Non attribué » en rouge dans Planning › Liste (dans le Tableau : pastille « ? » en pointillés), en **orange** dans « À venir », « À faire » et Événements.
+   - **Commentaires multiples** par tâche (dans la fiche de la tâche ; voir « Commentaires » ci-dessous) : une tâche commentée porte, dans Planning › Liste, une bulle suivie du nombre de ses commentaires (dans « À venir » et « À faire » : un **petit triangle rouge** dans le coin, comme une note Excel), et ses commentaires s'affichent au survol. Les commentaires ne sont pas recopiés lors de la préparation de la saison suivante ni lors de la duplication d'une tâche.
+   - Sur smartphone, les filtres (et la recherche) sont repliés sous le bouton « 🔍 Filtres », qui indique le nombre de filtres actifs ; la nouvelle tâche se crée par le bouton flottant « + ». Même chose pour les filtres de l'onglet « À venir », dont la barre reste visible en haut pendant le défilement.
+   - **Commentaires** (tâches, « À faire », Administratif) : plusieurs commentaires par élément, du plus récent au plus ancien, avec leur **auteur**, leur **date** et, s'ils ont été modifiés, la personne et la date de la modification. Ils sont enregistrés immédiatement (sans « Enregistrer ») et inscrits dans l'Historique. Ajout par toute personne pouvant modifier l'élément ; **modification et suppression par l'auteur**, le bureau et les administrateurs. Jusqu'à 4000 caractères par commentaire ; un premier commentaire peut être saisi à la création.
+   - Mise en valeur des tâches **`★ JOUR J`** dans « À venir ».
+   - **Chronologie** (Planning › Chronologie, à la place de l'ancien diagramme de Gantt) : la saison affichée **mois par mois** (élargie aux mois des tâches et activités qui en sortent), avec un trait rouge à la date du jour ; une ligne par activité (losange au Jour J) puis, une fois l'activité dépliée, une ligne par tâche, aux couleurs de l'événement. La colonne des libellés reste figée à gauche pendant le défilement horizontal ; le bouton « i » rappelle comment déplacer une tâche.
+   - Filtres instantanés **à choix multiples** (listes à cases à cocher) par événement, responsable, statut (`À faire`, `En cours`, `Fait`) et recherche textuelle ; bouton « Effacer les filtres ». Filtres rapides « En retard », « Non attribuées » et « Terminées » (activités dont toutes les tâches sont faites). L'onglet « À venir » propose les mêmes filtres à choix multiples et la recherche, sans les filtres rapides ; comme partout, ils reviennent à leur valeur par défaut à chaque arrivée sur un écran.
+
+1 bis. **Onglet « À venir »**
+   - Sous-rubrique de Planning. Liste des tâches **non faites** (statut « À faire » ou « En cours »), y compris celles **en retard** (date dépassée, en rouge), triées par **date de tâche croissante**, avec l'événement, la tâche, la date (et « Demain », « Dans 6 j »…), le statut et le responsable (modifiables directement).
+   - Mêmes filtres multiples que le Planning (ex. : « mes tâches À faire / En cours »).
+
+1 ter. **Onglet « À faire »** (décisions à prendre, achats…)
+   - Sous-rubrique de Planning, commune à toutes les saisons. Chaque ligne : **date**, **à faire** (ex. « Achat d'un pétrin »), **événement** lié (facultatif), **à faire pour** (échéance, en rouge « En retard » si dépassée), **responsable**, case **Fait** (cochable directement dans la liste) et **commentaires** (triangle rouge comme dans « À venir »).
+   - Ordre choisi en faisant glisser une ligne (appui long sur smartphone ; enregistré pour tous), à défaut tri par échéance ; les éléments faits sont masqués par défaut (case « Afficher les tâches terminées », décochée à chaque arrivée sur l'écran).
+   - Ajout et modification par tous les membres (fiche ouverte par un clic sur la ligne, verrou « En cours d'édition ») ; suppression par le bureau et les administrateurs. Enregistré dans l'Historique.
+
+2. **Onglet « Présences »**
+   - Bureau : bouton « + Ajouter » qui demande le nom et la catégorie (membre ou bénévole).
+   - Gestion des **Membres** de l'association (17 membres dans les données de démonstration) et des **Bénévoles / Renforts** (7 bénévoles).
+   - Les listes déroulantes **Responsable** (tâches et responsable global) proposent `À définir`, `All` (tâches seulement) et **uniquement les membres** de l'association (pas les bénévoles) ; elles se mettent à jour dès qu'un membre est ajouté ou retiré.
+   - Matrice de présence par événement (`Présent`, `Absent`, `Peut-être`) avec calcul en temps réel des lignes **Total** (membres de l'association présents) et **+Autres** (membres et participants supplémentaires présents).
+   - Ligne **Total** colorée selon le % de membres présents : **orange** sous 75 %, **rouge** sous 50 % ; pour la **FDF** (événement nommé « FDF ») : orange sous 85 %, rouge sous 75 %. Ces seuils sont **paramétrables par les administrateurs** dans Administration › Saison et seuils (table `app_settings`, migration `V5`).
+
+3. **Onglet « Événements »** (Espace bureau › Événements, réservé au bureau)
+   - Gestion des activités de la saison, triées par date J (données de démonstration de la saison 2026–2027 : forum des associations, assemblée générale, loto, marché de Noël, vide-grenier, fête de fin d'année, Gym, réunions de préparation…).
+   - Modification de la **Date** (Jour J), de la période, de la couleur et du **Responsable global** avec recalcul immédiat de tout le planning.
+   - **Couleurs** : on choisit la couleur des tâches dans une large palette (90 nuances) ; la **couleur du Jour J est calculée automatiquement** (même teinte, plus foncée). Les couleurs Jour J existantes ont été recalculées selon cette règle (migration `V9`).
+
+4. **Onglet « Administratif »** (comptes en ligne et contacts)
+   - Portails et comptes administratifs (banque en ligne, assurance, fédération, mairie, préfecture, droits d'auteur, site internet, réseaux sociaux, Microsoft 365, billetterie, subventions…) et annuaire des partenaires et prestataires (animateur du loto, imprimeur, traiteur, assureur…). L'ancien onglet « Contacts » y est fusionné (migration `V7`).
+   - Chaque entrée : nom, interlocuteur, email, téléphone, site internet, identifiant, **mot de passe**, administrateur (référent), commentaires et **propriétaire**.
+   - **Tous les membres** peuvent **créer** une entrée (ils en deviennent propriétaires) et **modifier leurs entrées** ; le **bureau** et les administrateurs modifient et **suppriment** toutes les entrées ; les **administrateurs** peuvent **changer le propriétaire** d'une entrée (ou n'en mettre aucun : entrée réservée au bureau). Les entrées des données de démonstration n'ont pas de propriétaire.
+   - Les **mots de passe** ne sont visibles et modifiables que par le **bureau** et les administrateurs (jamais transmis aux autres membres, masqués dans l'Historique).
+   - **Présentation en cartes**, comme les Stocks. Sur ordinateur : nom, catégorie (sous « Toutes »), interlocuteur, e-mail, téléphone, site et identifiant, administrateur et date de mise à jour. Sur smartphone : le nom seul (et la catégorie quand « Toutes les entrées » est choisi), le reste est dans la fiche. Un clic ouvre la fiche (modification, mot de passe, commentaires, suppression). **Recherche** (nom, interlocuteur, coordonnées, site, identifiant, administrateur) et liste **de tri** : nom (A → Z, Z → A) ou date de mise à jour.
+   - Les modifications de l'ancien onglet Contacts restent visibles dans l'Historique mais ne peuvent plus être annulées.
+   - **Catégories (sous-onglets)** : « Toutes | Contacts | Administratif | IT | Gestion association », avec le nombre d'entrées de chacune (sur ordinateur : puces au-dessus de la liste ; sur smartphone : liste déroulante, comme les Stocks). Le tri et les flèches ‹ › de la fiche portent sur la catégorie affichée ; l'écran s'ouvre toujours sur « Toutes ». Une nouvelle entrée est créée dans la catégorie affichée (« Administratif » depuis « Toutes »). Le champ **Catégorie** de la fiche est modifiable par toute personne pouvant modifier l'entrée (propriétaire, bureau, administrateurs).
+   - **Bureau** : bouton **« Catégories… »** de l'onglet : ajout, renommage, ordre (▲ ▼) et suppression d'une catégorie **vide** (pour tous, enregistré dans l'Historique). Une entrée sans catégorie est rangée dans « Administratif » (à défaut, la première catégorie).
+   - Migration `V21` : table `admin_categories` et répartition automatique des entrées existantes par mots-clés sur le nom et le site internet (dans cet ordre : Gestion association — banque, assurance, MAIF, Crédit Agricole, HelloAsso, compta, UFOLEP, Affiligue, FAL… ; IT — OVH, domaine, Google, Microsoft, SharePoint, site, mail, Wix, Facebook… ; Administratif — URSSAF, impôts, préfecture, mairie, CAF, Pass, SACEM, GUSO, sites `gouv.fr`… ; Contacts — anciens contacts et entrées avec un interlocuteur ; le reste : Administratif). Le bureau corrige ensuite les erreurs.
+
+5. **Messages aux utilisateurs**
+   - **Échanges › Messages**, pour **tous** : historique des messages déjà parus (y compris terminés), que chacun peut **effacer un à un ou tous** ; un message effacé ne s'affiche plus du tout pour cette personne.
+   - **Bureau** et administrateurs (**Espace bureau › Messages**) : création, modification et suppression de messages (titre, texte, **date de début** et **date de fin** d'affichage incluses), enregistrées dans l'Historique.
+   - Entre ces dates, chaque message s'affiche dans une **fenêtre à l'ouverture de l'application**, avec une case **« Ne plus afficher ce message »** mémorisée sur le serveur pour chaque utilisateur (tous ses appareils). Sans la case, il est de nouveau présenté à la prochaine ouverture.
+   - Un message peut être **épinglé** en haut de l'Accueil (un seul à la fois) ; chaque utilisateur peut le fermer pour lui-même.
+   - Si le titre ou le texte d'un message change, il est de nouveau présenté à tous.
+   - **Mes tâches à venir** : à chaque ouverture de l'application, après les messages du bureau, une fenêtre liste les tâches **non terminées** (saison en cours) dont l'utilisateur est **responsable**, triées par date, celles **en retard** en rouge ; un clic ouvre la fiche de la tâche ; à sa fermeture (enregistrement ou annulation), la liste réapparaît, à jour : c'est l'utilisateur qui la ferme, ou elle se ferme d'elle-même quand il n'y a plus aucune tâche en cours. Le compte Microsoft 365 est relié au nom du membre (colonne « Responsable ») : lien **deviné** à partir du nom affiché ou de l'identifiant (ex. « Anne-Sophie Dupont » → « Anne-Sophie »), ou **fixé par un administrateur** (Administration › Comptes). L'application ne demande plus à la personne qui elle est : l'ancien choix « Je suis : … » est retiré (les liens déjà enregistrés restent valables). Les tâches « All » ne sont pas listées. La fenêtre ne s'affiche pas s'il n'y a aucune tâche en cours, ni si un administrateur a désactivé **Fenêtre « Mes tâches à venir »** (Administration › Accès et affichage) : les tâches restent alors sur l'accueil.
+   - **Comptes et membres** (Administration › Comptes, bouton « Gérer les comptes… » ; administrateurs) : liste des comptes Microsoft 365 (ceux qui ont ouvert l'application, ont modifié des données ou ajoutés à la main avant leur première connexion) avec le membre deviné ; l'administrateur choisit ou confirme le membre de chaque compte (ou « pas membre de l'association »). Seul un administrateur fixe ou corrige ce lien ; « Retirer » revient au membre deviné. Le **nom d'affichage** d'un compte peut être modifié (utilisé partout : menu du compte, historique, commentaires ; conservé aux connexions suivantes ; vide = nom Microsoft 365) et un compte peut être **supprimé** de la liste avec son lien (il réapparaît, sans lien, s'il ouvre de nouveau l'application) ; ses téléphones enregistrés cessent aussitôt de recevoir des notifications.
+
+6. **Année du planning (clic sur la saison dans la barre supérieure)**
+   - Le **logo** de l'association est affiché en tête du menu latéral et, sur smartphone, dans la barre supérieure. Tant qu'aucun logo n'est choisi (Paramètres › Apparence), c'est le logo neutre fourni : `frontend/public/logo.png`, favicon `favicon.png`. L'en-tête des e-mails montre le logo et le nom de l'association, écrit en texte.
+   - Sur ordinateur, le menu « Microsoft » du menu latéral contient un lien **SharePoint** (ouvert dans un nouvel onglet, à côté de Word, Excel, PowerPoint et OneNote en ligne), défini **uniquement dans la configuration** de l'application : c'est l'accueil du SharePoint qui héberge le site des documents (`ORG_SHAREPOINT_SITE` ; exemple : `https://association.sharepoint.example/`) ; la variable d'environnement `ORG_SHAREPOINT_URL` (propriété `asso.sharepoint-url`, adresse `https://` obligatoire) impose une autre adresse. Il n'est pas modifiable dans l'application.
+   - **Administration (administrateurs)** : préparation de la saison suivante et seuils de présence (Saison et seuils), **sauvegarde des données** (Sauvegarde) :
+     - **Exporter** : un fichier JSON contenant toutes les données :
+       - saisons, événements, tâches et commentaires, membres et présences, **adhérents et cotisations** ;
+       - Administratif **avec les mots de passe** (fichier à conserver en lieu sûr) ;
+       - « À faire », messages et leur lecture, comptes rendus, Notes, Stocks, Sondages et leurs votes, Gym (participants, paiements, séances et anciennes lignes de compte), galerie photos (fiches, commentaires, réactions et favoris ; les fichiers restent dans SharePoint) ;
+       - comptes Microsoft 365 (nom d'affichage, image, adresse e-mail personnelle, fréquence du récapitulatif) et leurs liens avec les membres ;
+       - tous les paramètres : apparence, libellés et organisation des menus, onglets masqués, seuils, e-mails…
+     - Ne figurent pas dans le fichier : l'historique des modifications, le journal des ouvertures (rapport hebdomadaire), les conversations de la messagerie et les téléphones enregistrés pour les notifications.
+     - **Importer** : remplace **toutes** les données actuelles par celles du fichier, en une seule opération ; rien n'est modifié si le fichier est invalide.
+     - L'import est enregistré dans l'Historique et peut être **annulé**. Seules les données suivies par l'Historique sont alors remises en arrière : la galerie photos (légendes, commentaires, réactions, favoris), les comptes Microsoft 365, leurs liens avec les membres et les paramètres restent ceux du fichier importé.
+     - **Sauvegarde quotidienne dans SharePoint** : chaque nuit vers 3 h 15, l'application dépose dans SharePoint le même fichier que « Exporter toutes les données », sous le nom `gestion-association-AAAA-MM-JJ.json`. Le dossier, `Sauvegardes_Application`, est à la **racine de la bibliothèque** de documents, hors du dossier parcouru dans Ressources › Documents ; il est créé au premier dépôt. Les **30 sauvegardes les plus récentes** sont gardées, les plus anciennes partent dans la corbeille de SharePoint ; un fichier d'un autre nom n'est jamais touché. L'écran affiche l'interrupteur (activé par défaut), le dossier, la dernière sauvegarde réussie, la dernière erreur si elle est plus récente, et le bouton **« Sauvegarder maintenant »**. Le rapport hebdomadaire des administrateurs signale l'absence de sauvegarde réussie depuis plus de 3 jours. Elle demande une permission accordée une fois dans Entra ID (voir « Sauvegarde quotidienne dans SharePoint » plus bas) ; tant qu'elle manque, l'écran affiche « Accès refusé ».
+     - **Attention** : ce fichier contient les **mots de passe de l'onglet Administratif en clair**. Dans SharePoint, le dossier `Sauvegardes_Application` doit être **réservé aux administrateurs** (cesser d'hériter des droits de la bibliothèque et ne garder que les administrateurs). L'application ne le montre jamais (liste, recherche, liens, pièces jointes), mais ne règle pas ses droits dans SharePoint.
+     - La sauvegarde automatique n'existe qu'en production. Dans l'environnement de développement, le bouton dépose un fichier d'essai `gestion-association-dev-AAAA-MM-JJ.json` dans le même dossier, sans toucher aux sauvegardes de la production.
+   - Le menu du compte propose **Se déconnecter** (les comptes mémorisés sur l'appareil sont alors oubliés) ; l'accès reste entièrement géré par les droits Microsoft 365. L'application s'ouvre sur l'**Accueil**.
+   - Une saison va du **1er août au 31 juillet**. La barre supérieure affiche la saison choisie.
+   - Toutes les années sont **conservées** en base de données et restent consultables ; une saison terminée passe en **consultation seule** : le serveur refuse toute écriture sur ses activités, tâches et commentaires, membres et présences, adhérents et cotisations, Gym, comptes rendus et sondages (votes et e-mails compris), quel que soit le rôle, administrateurs compris. Seules trois opérations d'administrateur peuvent encore la toucher : l'**annulation depuis l'Historique**, l'**import d'une sauvegarde** et la **suppression de la saison**. La saison la plus récente reste modifiable après le 31 juillet tant que la saison suivante n'a pas été préparée.
+   - Les **administrateurs** peuvent **préparer la saison suivante** : recopie des activités (dates J décalées d'un an en gardant le même jour de la semaine, responsable global « À définir »), des tâches (« À faire », responsable « À définir », les tâches collectives « All » restent « All ») et des membres, sans présences. Opération enregistrée dans l'Historique, donc annulable.
+   - L'onglet Administratif et les messages du bureau sont communs à toutes les saisons ; les comptes rendus et les sondages sont rattachés à leur saison.
+
+7. **Comptes rendus (Ressources › Comptes rendus)**
+   - Liens vers les comptes rendus de réunion de la saison affichée (titre, date de réunion, lien `https://` — par ex. « Partager › Copier le lien » dans SharePoint ou OneDrive), du plus récent au plus ancien, ouverts dans un nouvel onglet.
+   - Onglet de la rubrique **Ressources**. Consultables par tous ; **ajout (bouton « + Ajouter » qui demande titre, date et lien), modification et suppression par le bureau** et les administrateurs (enregistrés dans l'Historique, annulables).
+
+7 bis. **Onglets masqués** (administrateurs)
+   - Dans Administration › Accès et affichage › « Menus et onglets », un interrupteur par onglet le masque pour tous les utilisateurs (voir plus haut). Les administrateurs les voient toujours, en italique barré. L'ancienne carte « Rubriques affichées » a été retirée ; les onglets qu'elle masquait le restent.
+
+8. **Connexion Microsoft 365 et droits par groupe**
+   - Connexion **transparente** avec le compte Microsoft 365 de l'association (son tenant Microsoft Entra ID : `ORG_ENTRA_TENANT_ID`, `ORG_TENANT_DOMAIN`) : pas de formulaire propre à l'application ; si une session Microsoft 365 est déjà ouverte dans le navigateur, l'accès est direct.
+   - Membres du **groupe des membres** (`ORG_MEMBERS_GROUP`, par exemple `membres@association.example`) : accès à l'application, consultation des rubriques communes (Accueil, Planning, Présences, Ressources, Échanges), modification du **planning** (tâches, statuts, responsables, décalages) et des **présences**, création d'entrées dans **Administratif** et modification de leurs propres entrées.
+   - Membres du **groupe du bureau** (`ORG_BUREAU_GROUP`, par exemple `bureau@association.example`) : en plus, modification de l'onglet **Événements**, **ajout / retrait de membres**, modification et suppression de toutes les entrées **Administratif**, **mots de passe**, **messages aux utilisateurs** et **comptes rendus** (Ressources › Comptes rendus), et accès à l'**Espace bureau** (Suivi, Événements, Adhérents, Gym, Messages, E-mail groupé).
+   - **Administrateurs** (variable `ORG_ADMINS` : identifiants de connexion ou adresses de groupe, par exemple `admin@association.example`) : en plus, rubrique **Administration** (Vue d'ensemble, Comptes, Bureau, Accès et affichage, E-mails, Saison et seuils — dont la **préparation de la saison suivante** —, Sauvegarde, **Historique**). Un administrateur peut **changer de profil de visualisation** (Admin / Bureau / Membre) dans le **menu du compte › Vue** (hors vue Admin, un bandeau rappelle la vue choisie et propose « Revenir à ma vue ») : les droits sont alors réellement ceux du profil choisi, et il peut revenir à tout moment au profil Admin. Il peut aussi choisir **une personne précise** (comptes ayant ouvert l'application) : l'application s'affiche comme pour elle (ses tâches, ses entrées…), en **consultation seule** (aucune modification enregistrée en son nom ; bandeau « Vous voyez l'application comme … : consultation seule » avec le bouton « Revenir à ma vue »).
+   - Les autres comptes du tenant voient une page « Accès refusé » (avec « Choisir un autre compte Microsoft »).
+   - Échec de connexion (par ex. plusieurs comptes Microsoft ouverts dans le navigateur) : au lieu de « Invalid credentials », une page explique le problème et propose **« Choisir un autre compte »** (liste des comptes Microsoft) ou « Réessayer » ; une connexion commencée dans un autre onglet ou expirée est relancée automatiquement une fois. La cause est inscrite dans les journaux de l'application.
+   - Les droits sont vérifiés côté serveur (Spring Security) ; l'interface désactive simplement les champs non autorisés.
+   - L'appartenance aux groupes (y compris imbriqués) est lue à chaque connexion via Microsoft Graph (`/me/transitiveMemberOf`).
+
+9. **Historique (Administration › Historique) : revenir en arrière (administrateurs uniquement)**
+   - Chaque modification est enregistrée (date, auteur, détail champ par champ avant → après).
+   - Le bouton **« Annuler »** restaure l'état précédent, y compris les effets en cascade (ex. : retrait d'un membre qui remet ses tâches à « À définir », suppression d'un événement et de ses tâches, création d'une saison).
+   - Si des modifications plus récentes ont touché les mêmes données, l'application le signale et propose de forcer l'annulation.
+   - Une annulation est elle-même enregistrée et peut être annulée.
+   - Consultation et annulation réservées aux administrateurs. La suppression d'un message de la messagerie y laisse une simple **mention** (auteur, date, type de conversation : fil commun, conversation privée ou groupe ; jamais le contenu), qui ne peut pas être annulée.
+   - Sont conservées, pour chaque personne, ses **100 dernières modifications et toutes celles de moins de 30 jours** (2 000 au plus) ; le reste est supprimé au fil de l'eau et au démarrage. Une modification récente ne peut donc pas être effacée par son auteur en multipliant les écritures.
+
+10. **Smartphone**
+   - Flèche **↑** en bas à droite pour revenir en haut de la page après avoir fait défiler une longue liste.
+   - Interface adaptée aux petits écrans : planning en liste de cartes (date, tâche, statut, responsable), barre supérieure (logo, nom de l'écran, saison, recherche, cloche, menu du compte) et onglets de la rubrique toujours visibles en haut de l'écran, rubriques dans la barre du bas, onglets défilants (la barre ne bouge que pour faire apparaître un onglet partiellement caché), tableaux défilant horizontalement avec le nom du membre toujours visible, formulaires et fenêtres adaptés au tactile. Les fiches et la plupart des fenêtres ne se ferment que par leurs boutons (pas par un clic à côté, ce qui évite de les fermer en sélectionnant du texte à la souris) ; font exception les fiches des Stocks et de la Gym (participant, séance, séances hebdomadaires), les fenêtres des Sondages, la fenêtre « Sections » des Notes, les fenêtres de la messagerie (nouvelle conversation, groupe, document joint, photo agrandie, partage) et la visionneuse de photos, qu'un clic à côté ferme aussi.
+   - Planning › Liste : chaque tâche tient sur deux lignes : son libellé et sa date, puis son responsable et son statut (l'échéance relative — « Dans 5 j », « Demain », « En retard de 3 j » — n'est affichée que sur un grand écran).
+   - Changement d'onglet par glissement horizontal sur la page : onglet voisin de la même rubrique ; sur un tableau ou la Chronologie, seulement une fois arrivé au bord (le tableau défile d'abord normalement).
+
+10 ter. **Adhérents** (Espace bureau › Adhérents)
+   - Liste des adhérents de la saison, avec recherche.
+   - Le bureau ajoute, modifie et supprime les adhérents (nom, prénom, e-mail, téléphone, montant, commentaire), et coche « Cotisation payée » directement dans la liste ; la date du paiement est enregistrée automatiquement. Filtre payées / non payées.
+   - L'onglet est dans l'Espace bureau, réservé au bureau. Pour les autres membres, le serveur ne transmet que les noms, le statut et si la cotisation est payée ou non (pas les coordonnées, la date ni le montant).
+   - Noms affichés « Prénom Nom » ; la liste reste triée par nom. Une majuscule au début de chaque partie du nom et du prénom, le reste en minuscules (« Anne-Sophie Dupont ») : appliqué à la saisie, à l'import et aux adhérents déjà enregistrés (migration `V20`).
+   - **Statut** de chaque adhérent, visible de tous : Adhérent (par défaut), Membre ou Bureau avec sa fonction (Président·e, Vice-président·e, Secrétaire, Trésorier·e…, propositions ou saisie libre). Badge à côté du nom et filtre par statut. À la migration `V22`, les adhérents présents comme « Membre » dans l'onglet Présences (même nom) deviennent Membre.
+   - Préparer la saison suivante recopie les adhérents (statut compris), avec les cotisations remises à « non payée ».
+   - **Export / import CSV** (bureau) :
+     - ⬇ Exporter télécharge un fichier CSV, ouvrable dans Excel, avec les colonnes Nom, Prénom, E-mail, Téléphone, Cotisation payée (oui / non), Date de paiement (JJ/MM/AAAA), Montant, Commentaire, Statut et Fonction au bureau.
+     - ⬆ Importer lit un fichier aux mêmes colonnes ; seule « Nom » est obligatoire et l'ordre des colonnes est libre (séparateur `;`, `,` ou tabulation).
+     - Statut : « adhérent », « membre », « bureau » ou directement la fonction (« Trésorière » → Bureau, Trésorière).
+     - Les adhérents déjà présents (même nom et prénom) sont mis à jour : une colonne vide ou absente ne remplace pas la valeur existante. Cotisation : sans colonne « Cotisation payée », elle n'est pas modifiée ; « non » (ou une case vide) la remet à non payée ; « oui » sans date conserve la date de paiement déjà enregistrée. Les autres adhérents sont ajoutés.
+     - Le fichier est vérifié entièrement avant tout enregistrement : une erreur indique le numéro de ligne.
+     - L'import forme une seule modification dans l'Historique, annulable d'un coup.
+   - Migration `V19`. Modifications visibles et annulables dans l'Historique.
+
+10 quater. **Fiches et fenêtres**
+   - Flèches **‹ ›** en haut de chaque fiche (tâche, événement, entrée administrative, À faire, membre, adhérent, modification de l'historique) pour passer à l'élément précédent ou suivant de la liste affichée, filtres compris. Si la fiche a été modifiée sans être enregistrée, une confirmation est demandée.
+   - Paramètres › Apparence, « Flèches des fiches » : flèches **en haut** de la fiche, **sur les côtés** (grandes, semi-transparentes) ou **aucune flèche**. Le glissement vers la gauche ou la droite peut aussi passer à la fiche suivante ou précédente ; il remplace alors, dans les fiches, la fermeture par glissement. Le geste fonctionne sur toute la fiche, zones de texte et listes comprises : pour modifier un champ, on le touche (un champ en cours de saisie garde le geste pour déplacer le curseur). Ces réglages font partie de l'apparence définie par les administrateurs.
+   - Sur smartphone, les fenêtres sont centrées sous la barre supérieure, avec une icône devant le titre.
+   - Avec les flèches « sur les côtés », la fiche est rétrécie à gauche et à droite pour que les flèches ne la recouvrent pas.
+   - Fenêtres superposées : celle du dessous est floutée et figée, et la page derrière une fenêtre ne défile plus.
+   - Smartphone : le texte n'est sélectionnable que dans les champs de saisie. Un appui sur un libellé n'ouvre donc plus le panneau « Toucher pour rechercher » de Chrome.
+   - Espace bureau › Messages : bouton **Épingler / Désépingler** directement dans la liste.
+   - Le triangle rouge des commentaires est aussi affiché dans « À venir » et dans « Mes tâches à venir ».
+   - « À venir » affiche aussi les tâches **en retard** (date dépassée, pas faites), en premier et en rouge (« En retard de 3 j »).
+   - Message épinglé : le masquer sur l'Accueil ne vaut que pour la connexion en cours ; il réapparaît à la connexion suivante tant qu'il est épinglé et en cours.
+   - **Onglets** (Administration › Accès et affichage › « Menus et onglets », administrateurs) : libellés des menus et des onglets ; ordre des menus et des onglets et menu où chaque onglet est rangé, pour tous, séparément sur ordinateur et sur smartphone (glisser-déposer de la poignée, ou clavier) ; onglets masqués.
+   - Administrateurs : les onglets masqués pour les autres restent visibles pour eux, en italique barré, et utilisables.
+
+10 bis. **Apparence (menu du compte › Paramètres › Apparence)**
+   - **Densité** : Compact (par défaut, plus d'informations à l'écran) ou Confort (plus d'espace, plus lisible).
+   - **Fermeture des fenêtres (smartphone)** : croix en bas, glissement de droite à gauche, ou les deux.
+   - **Onglets d'une rubrique (smartphone)** : barre défilante en haut de l'écran (par défaut), ou **menu** : un bouton ☰ affiche l'onglet en cours et déroule la liste verticale des onglets de la rubrique (Planning, Échanges, Ressources, Espace bureau, Administration, Paramètres). Choix de chacun dans Paramètres › Apparence, enregistré pour son compte sur smartphone.
+   - **Taille du texte** (ordinateur et smartphone) : boutons A− / A+ (85 à 150 %) avec un aperçu, définie par défaut pour tous par les administrateurs comme le reste de l'apparence.
+   - Le thème (Clair, Sombre ou Auto) est toujours un choix personnel, enregistré pour le compte, séparément pour l'ordinateur et pour le smartphone. L'affichage, la taille du texte, les flèches des fiches et la fermeture des fenêtres sont définis **par défaut pour tous** par les administrateurs, et modifiables par chacun seulement si les administrateurs le permettent.
+
+   - **Identité de l'association** (administrateurs seulement, bloc du même nom dans Paramètres › Apparence) : **logo** (image PNG ou JPEG de 1 Mo au plus, avec aperçu et bouton « Rétablir le logo d'origine »), **nom complet**, **sigle**, **nom de l'application**, **texte d'accueil** et **année de création** (les dates de « À propos » ; un interrupteur permet de n'en afficher aucune). Les textes s'enregistrent ensemble (« Enregistrer ») et s'appliquent à tous sans redémarrage : menu, titre et icône de l'onglet, « À propos », page hors connexion, pages « Accès refusé » et « Connexion impossible », e-mails, nom et icônes de l'application installée (carrés produits par le serveur à partir du logo, sans le déformer). Un champ laissé vide reprend la valeur du fichier de configuration (`ORG_NAME`, `ORG_SHORT_NAME`, `ORG_APP_NAME`, `ORG_SINCE`, `ORG_WELCOME`), rappelée dans le champ, sinon la valeur par défaut (« Mon association », « Asso », aucune année de création). Le logo reçu est toujours décodé puis ré-enregistré en PNG par le serveur (512 px au plus) ; un fichier SVG, GIF ou WebP est refusé. L'en-tête des e-mails écrit toujours le nom de l'association en texte, à côté du logo. Chaque changement figure dans l'Historique ; textes et logo font partie de la sauvegarde. L'icône de l'application Android reste celle de l'APK.
+   - Les administrateurs **essaient** une apparence (pour eux seuls, sur l'appareil) puis la **définissent par défaut pour tous**, ou reviennent à l'apparence par défaut. La case « Permettre à chacun de choisir son apparence » (Paramètres › Apparence, administrateurs) laisse chacun régler la densité, la taille du texte, les flèches des fiches et, sur smartphone, les onglets d'une rubrique et la fermeture des fenêtres ; décochée, seul le thème Clair / Sombre / Auto reste au choix de chacun.
+
+11. **Données**
+   - Base **PostgreSQL** (Azure Database for PostgreSQL Flexible Server en production).
+   - Au premier démarrage, les migrations **Flyway** créent le schéma (`V1__schema.sql`…) et chargent des **données de démonstration fictives** (`V2__initial_data.sql` : une saison d'exemple avec ses événements, tâches, membres, présences et entrées de l'Administratif), pour découvrir l'application. `ORG_START_EMPTY=true` fait démarrer sur une application vide : voir [Installer l'application pour votre association](#installer-lapplication-pour-votre-association).
+
+12. **Événements : modèles et duplication**
+   - À la création d'un événement, un **modèle** crée les tâches automatiquement (choisi d'après le nom, modifiable) :
+     - **Réunion** : réservation de la salle (5 semaines avant), JOUR J (responsable « All »), compte rendu (1 semaine après).
+     - **Événement** : réservation de la salle, flyers (création, impression, distribution), vérification et commande de la monnaie, préparation des caisses, JOUR J (« All »), bilan financier, dépôts des espèces et des chèques à la banque.
+     - **Aucune tâche**.
+   - Bouton **⧉ Dupliquer** dans la fiche d'un événement : copie « … (copie) » avec ses tâches remises à « À faire », sans les commentaires.
+   - Planning › À faire : bouton **⧉ Dupliquer** dans la fiche de chaque entrée.
+
+13. **Menu du compte (initiales en haut à droite)**
+   - Cercle avec l'initiale du prénom (deux initiales pour un prénom composé, ex. « AS » pour Anne-Sophie). Chacun peut le remplacer par une **image** (partie choisie par déplacement et zoom ; enregistrée en 256 × 256).
+   - Le menu (titre : Prénom Nom) propose :
+     - **À propos** : version et informations sur les cookies.
+     - **Mon compte** : nom, rôle, identifiant Microsoft, dernière connexion, adresse e-mail personnelle.
+     - **Comptes connectés et changement rapide** : lorsque le premier utilisateur connecté sur l'appareil est administrateur, le menu propose « Ajouter un compte » ; une fois le second compte connecté, les comptes de l'appareil apparaissent dans le menu et, sur smartphone, **glisser l'image du compte vers le bas** passe immédiatement d'un compte à l'autre sans message ni retour sur le choix de compte Microsoft (façon Google).
+     - **Paramètres** : Apparence et Notifications (e-mail récapitulatif ; notifications du téléphone dans l'application Android). Les réglages des administrateurs sont dans la rubrique Administration, que le menu ouvre aussi (comme Espace bureau, selon le profil). Le menu propose encore le thème (Clair / Sombre / Auto), la densité, la « Vue » pour les administrateurs et « Se déconnecter ».
+   - Fermeture des fenêtres sur smartphone :
+     - Le **retour arrière** du téléphone ferme la fenêtre du dessus : fenêtres, menu du compte, notifications, recherche. Sans fenêtre ouverte, il revient à l'écran précédent.
+     - Un **glissement de droite à gauche** ferme aussi la fenêtre du dessus ; sans fenêtre ouverte, un glissement horizontal sur la page change d'onglet dans la rubrique.
+     - Une fenêtre posée sur une autre floute celle du dessous.
+     - **Accessibilité** : navigation complète au clavier (Tab, Entrée sur une ligne pour ouvrir sa fiche, Échap pour fermer la fenêtre du dessus, cadre de focus visible), champs nommés pour les lecteurs d'écran, contrastes WCAG AA en thème clair comme en thème sombre, zones tactiles de 32 px (affichage compact) ou 44 px (affichage confort), respect du réglage système « réduire les animations ».
+     - Documents SharePoint : au retour d'une période d'inactivité, une erreur réseau ou un jeton Microsoft à renouveler est automatiquement retenté une fois avant d'afficher une erreur.
+     - Le mode de fermeture se choisit dans Paramètres › Apparence, « Fermeture des fenêtres » (croix en bas, glissement de droite à gauche, ou les deux) ; il fait partie de l'apparence définie par défaut par les administrateurs.
+
+14. **Mode lecture seule** (Administration › Accès et affichage) : bloque toutes les modifications, côté serveur, sauf pour les administrateurs. Un bandeau l'indique à tous.
+
+15. **Récapitulatif par e-mail**
+   - Contenu : tâches de la personne (en retard, dans l'horizon de la fréquence, et au moins les 5 prochaines), ses éléments « À faire », nouveaux commentaires (tâches et « À faire ») depuis le dernier envoi (le mois écoulé pour le premier envoi), messages en cours (rappel : un récapitulatif n'est jamais vide s'il reste un message en cours), lien vers le dernier compte rendu.
+   - **Présences** : tableau des activités suivies (présence) de la saison en cours : toutes les activités à venir, et celles des 7 derniers jours. Colonnes : Activité (nom et date), Présents, Absents, Peut-être, Non renseigné — seuls les **membres** (catégorie MEMBRE, comme le total de l'onglet Présences) sont comptés, pas les bénévoles — et « Vous » (réponse de la personne, « à renseigner » si elle n'a pas répondu ; colonne affichée si le compte est relié à un membre). Rubrique omise s'il n'y a aucune activité suivie à venir ; comme le dernier compte rendu, elle ne déclenche pas à elle seule un envoi.
+   - **Liens directs** (si `ORG_APP_URL` est renseigné) : chaque titre de rubrique ouvre l'écran correspondant, chaque tâche (et chaque commentaire de tâche) ouvre sa fiche : `<ORG_APP_URL>/?ouvrir=a-venir`, `?ouvrir=a-faire`, `?ouvrir=presences`, `?ouvrir=messages` (Échanges › Messages), `?ouvrir=cr`, `?ouvrir=planning`, `?ouvrir=tache&id=123`. Autres valeurs acceptées : `adherents`, `evenements`, `administratif`, `historique`, `notes`, `stocks`, `gym`, `sondages`, `emails` (Paramètres › Notifications : lien « Modifiez ici » du récapitulatif), `messagerie&id=…` (conversation) et `photos&id=…` (photo de la galerie). L'application ouvre l'écran une fois les données chargées (écran masqué ou non autorisé : l'Accueil reste affiché et un message le signale ; pas de fenêtre « Mes tâches » au démarrage), puis retire le paramètre de l'adresse (« Actualiser » ne le rouvre pas) — `frontend/src/app/services/deep-link.service.ts`. Sans connexion, le lien passe par Microsoft : Spring Security mémorise la page demandée avec ses paramètres et y revient après la connexion (`/?ouvrir=…&continue`, testé par `MailDigestLinksTests`). Application installée déjà ouverte : le lien recharge la page.
+   - Envoyé depuis la boîte d'envoi de l'association (`ORG_MAIL_SENDER`, par exemple `contact@association.example` ; Microsoft Graph, `Mail.Send`) vers l'adresse **personnelle** (externe).
+   - Fréquence choisie par chacun (Paramètres › Notifications) : jamais (défaut), quotidienne, hebdomadaire ou mensuelle. Envoi à 7 h.
+   - L'adresse personnelle est reprise d'**Entra ID** (champ « Autres adresses e-mail » / `otherMails` du compte Microsoft 365) à chaque connexion. À défaut, un administrateur la saisit dans Administration › Comptes (« Gérer les comptes… », ✉️ Adresse e-mail) ; la personne ne peut pas la modifier elle-même.
+   - Les administrateurs **activent ou désactivent** l'envoi pour tous et peuvent lancer l'envoi immédiatement (Administration › E-mails, « Envoyer maintenant »). Chacun peut recevoir son récapitulatif tout de suite (Paramètres › Notifications, « Recevoir un e-mail maintenant ») : 5 par heure au plus pour un simple membre.
+
+15 ter. **Rapport hebdomadaire aux administrateurs** (Administration › E-mails, activable / désactivable)
+   - Envoyé chaque lundi à 7 h 30 à chaque administrateur (`ORG_ADMINS`), à son adresse personnelle ou, à défaut, Microsoft 365.
+   - Contenu :
+     - les personnes sans connexion depuis plus d'un mois, en signalant celles qui **reçoivent encore des e-mails** de l'application (l'appartenance au groupe Microsoft 365 n'est vérifiée qu'à la connexion : si la personne a quitté l'association, retirez son compte dans Administration › Comptes (« Gérer les comptes… »)) ;
+     - le nombre de personnes connectées et d'ouvertures de l'application par semaine (8 semaines) ;
+     - le nombre d'ouvertures par personne et par semaine (4 semaines).
+   - Une ouverture correspond à l'application ouverte ou rechargée, au plus une par demi-heure et par personne (table `app_access`, migration `V18`, données de plus d'un an supprimées).
+   - Le bouton « Recevoir maintenant » l'envoie immédiatement.
+
+15 bis. **E-mail du bureau à tous les membres** (Espace bureau › E-mail groupé)
+   - Contenu : objet, message (texte mis en forme) et jusqu'à 10 pièces jointes de l'appareil ou liens vers des documents de la bibliothèque SharePoint.
+   - Envoi : un seul e-mail depuis la boîte d'envoi de l'association, avec tous les membres ayant une adresse personnelle en copie cachée (l'expéditeur compris). Les réponses vont à la personne du bureau qui a envoyé.
+   - Exclus : les comptes retirés et ceux indiqués « pas membre de l'association ». L'écran indique combien de membres recevront l'e-mail et qui n'a pas d'adresse.
+   - Pièces jointes : 3 Mo au total, limite de Microsoft 365 pour un envoi direct. Un document de SharePoint n'est jamais joint : il est toujours ajouté sous forme de lien dans l'e-mail.
+   - L'envoi fonctionne même si les récapitulatifs sont désactivés. Il nécessite la même configuration (boîte d'envoi `ORG_MAIL_SENDER`, permission `Mail.Send`).
+
+16. **Documents de l'association (SharePoint)**
+   - Si une bibliothèque est configurée (`ORG_SHAREPOINT_SITE`), **Ressources › Documents** affiche un navigateur de documents :
+     - dossiers et fil d'Ariane ;
+     - recherche de fichiers ;
+     - dépôt de fichiers (plusieurs à la fois, jusqu'à 50 Mo) ;
+     - création de dossiers.
+   - Les fichiers s'ouvrent dans SharePoint, dans un nouvel onglet.
+   - Les droits SharePoint de chaque personne s'appliquent : l'application agit avec le compte connecté.
+   - Sans configuration, l'écran ne propose que le lien « Ouvrir SharePoint ».
+   - **Ressources › Comptes rendus** : un compte rendu enregistré avec un lien de partage SharePoint (« Partager › Copier le lien ») s'ouvre comme depuis l'écran Documents.
+     - L'application convertit le lien en adresse du document (Microsoft Graph, API `shares`, avec les droits de la personne connectée) : Word, Excel… en ligne, ou l'application installée sur le téléphone.
+     - Sur smartphone, toute la ligne est cliquable.
+   - **Ajout d'un compte rendu** (bureau) : on choisit un fichier dans la bibliothèque SharePoint, ou sur l'appareil (gestionnaire de fichiers sur Android). Un fichier de l'appareil est déposé dans le dossier SharePoint « Comptes rendus », créé au premier envoi. Le titre est proposé à partir du nom du fichier. Sans SharePoint configuré, on saisit un lien comme avant.
+
+17. **Sécurité des mots de passe (Ressources › Administratif)**
+   - Les mots de passe sont chiffrés en base (AES-256-GCM).
+   - La clé est conservée dans **Azure Key Vault** (secret `admin-passwords-key`). Elle est créée une seule fois, au déploiement, par `scripts/azure/keyvault-key.sh`, et n'est jamais remplacée. L'identité managée de l'application peut seulement la **lire** (rôle *Key Vault Secrets User*) : même une application compromise ne pourrait ni la modifier ni la supprimer.
+   - Les mots de passe existants et l'historique sont chiffrés au démarrage.
+   - La sauvegarde exporte les mots de passe en clair : le fichier doit être conservé en lieu sûr. L'export se demande par le bouton « Exporter toutes les données » (requête POST avec jeton CSRF) : un simple lien vers l'adresse d'export ne télécharge rien.
+   - Ne jamais supprimer le secret ni le coffre : sans la clé, les mots de passe sont perdus.
+   - **Où sont les mots de passe ?** Les mots de passe ne sont pas dans le coffre : ils sont dans la base PostgreSQL, chiffrés (`enc:v1:…`). Le Key Vault ne contient qu'**un seul secret**, la clé de chiffrement `admin-passwords-key`.
+   - Le coffre utilise les autorisations Azure RBAC. Pour voir ce secret dans le portail, il faut s'attribuer le rôle *Key Vault Secrets User* (lecture) ou *Key Vault Secrets Officer* sur le coffre ; être propriétaire de l'abonnement ne suffit pas.
+
+18. **Cookies et RGPD** : seuls des cookies strictement nécessaires sont utilisés (`JSESSIONID` pour la session, `XSRF-TOKEN` pour la protection CSRF), plus les préférences d'affichage dans le stockage local du navigateur. Ils sont exemptés de consentement : aucun bandeau n'est nécessaire. L'information figure dans « À propos ».
+
+18 bis. **Application installable (Android, iPhone, ordinateur)**
+   - Android (Chrome) : menu ⋮ › « Installer l'application » (ou « Ajouter à l'écran d'accueil »). L'application s'ouvre ensuite en plein écran, sans barre d'adresse, avec l'icône et le nom de l'association.
+   - iPhone (Safari) : Partager › « Sur l'écran d'accueil ».
+   - Fichiers :
+     - `frontend/public/manifest.webmanifest` : nom (« Asso » par défaut ; le serveur y écrit le nom et les icônes de l'association), couleurs, icônes ;
+     - icônes dans `frontend/public/icons/` ;
+     - `sw.js` : page « Pas de connexion » quand le réseau est indisponible (les données ne sont jamais mises en cache) ;
+     - ces fichiers sont accessibles sans connexion, car le navigateur charge le manifeste sans cookie.
+   - La barre d'état du téléphone prend la couleur de la barre supérieure (thème clair ou sombre de l'application).
+   - Les données sont rechargées au retour dans l'application après 5 minutes d'absence, sauf si une fenêtre est ouverte.
+   - Au lancement, Android affiche brièvement son propre écran de démarrage (icône et nom). Une page web ne peut pas le supprimer, mais il est écourté au maximum : le fond de l'application (clair ou sombre) s'affiche immédiatement, sans écran de chargement.
+   - Icônes : générées par `python3 scripts/icons/make-pwa-icons.py [logo]` à partir du logo fourni. Pour un autre logo par défaut, donnez-le en haute définition (≥ 1024 px, ou SVG), relancez le script puis reconstruisez le frontend.
+
+19. **Version** : affichée dans « À propos » (`GET /api/version`). Le fichier `VERSION` (départ 0.1.0) est passé à l'image ; `deploy.sh` l'incrémente (dernier chiffre) après chaque mise en production réussie. **Pensez à commiter `VERSION`**.
+
+21. **Sûreté : limites et alerte aux administrateurs**
+   - **Alerte par e-mail aux administrateurs** (adresses du rapport hebdomadaire) quand un compte a une activité inhabituelle, au plus une par compte, par signal et par heure, sans aucun contenu saisi. Signaux, pour un simple membre : 10 lignes supprimées en 10 minutes ; 150 modifications en 10 minutes ou 600 en 24 heures ; limite de sondages, d'e-mails de sondage, de pages de Notes, de dépôts, de commentaires ou de réactions aux photos, de groupes de messagerie créés, ou de mails de test du récapitulatif atteinte. Pour tout compte non administrateur : 10 demandes refusées par le serveur en 10 minutes (action réservée, rubrique masquée, donnée d'autrui ; un refus venu de SharePoint — Documents, export des stocks, pièces jointes — ne compte pas, comme ceux de la lecture seule et de « Vue comme »). Pour tout compte : messages ou photos en rafale dans la messagerie ; plus de 5 fiches tenues ouvertes en même temps. L'alerte informe et ne bloque pas le compte : l'arrêt d'urgence reste la lecture seule.
+   - **Limites** : messagerie, 30 messages par minute et 10 photos par 10 minutes par expéditeur, 10 groupes créés par heure pour un simple membre ; Notes, 20 pages créées par 24 heures pour un simple membre et volume total du bloc-notes borné (60 millions de caractères, photos comprises : au-delà, « Bloc-notes plein ») ; 5 fiches ouvertes en même temps par compte (verrous d'édition) ; Photos, 200 photos ou vidéos déposées par 24 heures, 60 commentaires et 120 réactions par heure pour un simple membre (retirer sa réaction reste toujours possible), 100 photos par archive zip ; récapitulatif par e-mail à la demande (« Recevoir un e-mail maintenant »), 5 par heure pour un simple membre.
+   - **Lien entre un compte et un membre** : fixé par les administrateurs uniquement (Administration › Comptes) ; un compte ne se relie pas lui-même à un nom, sous lequel ses votes et ses e-mails de sondage seraient signés.
+   - **Rubrique masquée** par un administrateur **sur ordinateur et sur smartphone** : pour Sondages, Stocks, Notes, Administratif, Comptes rendus, Documents, Photos, Gym et E-mail groupé, le serveur refuse aussi les écritures (sauf aux administrateurs). Les autres rubriques ne sont masquées qu'à l'affichage, leurs données servant à d'autres écrans (« À faire » sur l'accueil, présences dans les fiches) ; la messagerie a son propre réglage.
+
+22. **Galerie photos** (Échanges › Photos)
+   - **Stockage** : les fichiers sont dans SharePoint, sous `<dossier racine>/<dossier des photos>/<saison>/<activité>/` (ex. `Photos/2026-2027/Fête des fleurs/`, « Autre » sans activité ; dossiers créés au premier dépôt). Le **dossier des photos** (« Photos » par défaut) se choisit dans **Administration › Accès et affichage › Galerie photos** : un nom de dossier ou un chemin relatif (« Médias/Photos », 4 niveaux au plus). Le changer ne déplace rien : les photos déjà dans la galerie restent visibles là où elles sont, les nouveaux dépôts vont dans le nouveau dossier, et « Relire SharePoint » y ajoute ce qui s'y trouve déjà. Tout se fait **au nom du membre connecté** : le groupe des membres doit pouvoir **écrire** dans ce dossier de SharePoint. L'application ne garde que l'index (activité, saison, déposant, date, légende), les commentaires, les réactions et les favoris. Le navigateur ne charge jamais une image depuis SharePoint : vignettes et originaux passent par l'application (`/api/photos/…`).
+   - **Déposer** : plusieurs fichiers à la fois — photos JPEG, PNG, WebP (25 Mo chacune) et **vidéos** MP4, MOV, WebM (100 Mo chacune) ; appareil photo ou galerie sur téléphone —, saison et activité du planning, légende facultative. L'envoi se fait un fichier après l'autre ; les échecs se relancent, un fichier déjà présent (même contenu) n'est pas ajouté deux fois. La date de la photo est lue dans le fichier (EXIF), sinon c'est celle du fichier, sinon celle du dépôt. Le type est reconnu par le contenu du fichier, pas par son nom.
+   - **Retrouver** : fil de la plus récente à la plus ancienne, regroupé par activité (par mois pour « Autre »), en **mosaïque** : chaque vignette montre la photo **en entier** (rangées de même hauteur, largeur selon le format de la photo ; plus de vignette carrée rognée). Filtres **saison**, activité (une entrée par activité, toutes saisons confondues, ou seulement celles de la saison choisie), déposant, **Favoris**, Vidéos, Collages ; recherche (activité, légende, déposant). Le bouton **Filtres** les montre ou les cache (cachés à l'arrivée sur smartphone ; le nombre de filtres posés reste rappelé sur le bouton). La **frise des dates** (années, puis mois de l'année choisie) fait repartir le fil d'un mois donné. **Souvenirs** : en tête du fil sans filtre, les photos prises ces jours-ci (à trois jours près) les années précédentes.
+   - **Présentation** (Administration › Accès et affichage › Galerie photos, pour tous) : « Albums par activité » (inspirée d'Immich) ou « Fil par jour » (comme Google Photos : un titre par jour avec une case qui coche toute la journée, vignettes serrées, frise des dates sur le côté à l'ordinateur, souvenirs en cartes). **Miniatures sur smartphone** : petites (environ trois par rangée), grandes (environ deux, valeur par défaut) ou très grandes (une par rangée le plus souvent).
+   - **Taille des vignettes, au choix de chacun** : le curseur « Taille des vignettes » de la barre de l'écran Photos (petite image — curseur — grande image ; souris, doigt ou flèches du clavier) propose quatre tailles : très petites, petites, grandes, très grandes. Le changement est immédiat (rien n'est rechargé ; la photo du haut de l'écran, la sélection et les filtres restent en place) et vaut pour les deux présentations. Le choix est **personnel et gardé par appareil** (un pour l'ordinateur, un pour le smartphone), avec les autres préférences d'apparence du compte : on le retrouve à la visite suivante et sur un autre appareil du même type. Tant qu'on n'a rien choisi — ou si l'on remet le curseur sur la taille par défaut —, l'écran suit la taille par défaut : « grandes » sur ordinateur, le réglage **Miniatures sur smartphone** des administrateurs sur smartphone. « Rétablir » l'apparence par défaut (Paramètres › Apparence) ne touche pas à ce choix, qui reste personnel même si les administrateurs imposent la même apparence à tous.
+   - **« Recherche visuelle » au survol d'une photo** : ce bouton n'appartient pas à l'application, c'est une fonction de **Microsoft Edge** (envoi de l'image à Bing), affichée sur les images de tous les sites. Pour le retirer : dans Edge, `edge://settings/appearance/hoverMenu` (Paramètres › Apparence › Menus contextuels › Recherche visuelle) et désactiver « Afficher Recherche visuelle lors du survol d'une image » (et, si l'on veut, « … dans le menu contextuel ») ; sur un parc géré, stratégie `VisualSearchEnabled`.
+   - **Photo ouverte** : la photo avec sa fiche (informations, réactions, commentaires) ; **un clic sur la photo l'affiche en plein écran**, où précédente / suivante restent en plein écran ; un nouveau clic, Échap ou le retour du téléphone reviennent à la fiche. Précédente / suivante (flèches, balayage sur téléphone), diaporama (les vidéos sont passées), **Pivoter** (quart de tour pour l'affichage seulement, photos et vidéos : rien n'est enregistré ; aussi en plein écran), partage dans la messagerie, téléchargement de l'original, **Favori** (personnel : chacun a les siens, personne d'autre ne les voit, pas même un administrateur en « Vue comme »), réactions (👍 ❤️ 😂 😮 😢 👏, une par membre : rechoisir la sienne la retire), commentaires (1 000 caractères). Une **vidéo** se lit sur place, l'application relayant SharePoint par morceaux (on peut avancer dans le film sans tout charger). Le déposant est prévenu sur son téléphone d'un commentaire ou d'une réaction (une notification par photo, sans le texte ; type « Commentaire ou réaction sur une de mes photos » désactivable par chacun).
+   - **Droits** : tous les membres voient, déposent, commentent, réagissent ; **le déposant et le bureau** modifient la fiche (légende, saison, activité, date : le fichier change alors de dossier) et retouchent ; **seuls le bureau et les administrateurs suppriment** une photo (pas même son déposant) ; un commentaire est supprimé par son auteur ou le bureau. Le dépôt reste possible sur une saison terminée. Supprimer une saison ou une activité **ne supprime jamais ses photos** : elles gardent l'album de l'activité disparue, et la fiche permet de les ranger dans une autre activité ou dans « Autre (sans activité) ».
+   - **Retoucher** (déposant ou bureau) — pivoter et recadrer (libre, 1:1, 4:3, 16:9 ; souris, doigt ou clavier) : fait dans le navigateur, la photo est **remplacée** pour tous (enregistrée en JPEG) ; l'ancienne version reste dans l'historique des versions de SharePoint. Une photo de plus de 16 millions de pixels est enregistrée en taille réduite (l'écran le dit). Une vidéo ne se retouche pas.
+   - **Collage** : 2 à 9 photos cochées (case au survol sur ordinateur, appui long sur téléphone ; pas de vidéo), puis « Créer un collage » dans la barre de sélection. Format, disposition, marge, titre ; l'image (2 400 px) devient une photo « Collage » de la galerie.
+   - **Télécharger plusieurs photos** : « Télécharger » de la barre de sélection rend une archive zip des originaux (100 au plus) ; un fichier illisible dans SharePoint n'interrompt pas l'archive, il est cité dans « Photos non incluses.txt ».
+   - **Partage dans la messagerie** : un message de 1 à 10 photos, qui ne recopie pas les images ; un clic sur une vignette ouvre la photo par-dessus la conversation ; une photo supprimée depuis est signalée.
+   - **Supprimer** : le fichier part dans la corbeille de SharePoint. Les écritures de la galerie n'entrent pas dans l'Historique de l'application (le filet de sécurité est SharePoint : versions, corbeille) ; l'index, les commentaires, les réactions et les favoris sont dans la sauvegarde.
+   - **Relire SharePoint** (administrateurs seulement) : ajoute à la galerie les images et vidéos déposées directement dans SharePoint (sans déposant connu : seul le bureau les modifie) et retire celles dont le fichier n'existe plus, après affichage des nombres et confirmation. Le **classement suit les noms des dossiers**, où que soit l'année : `2024/Fête des fleurs`, `Fête des fleurs/2024`, `Fête des fleurs 2024`, `2022 - Marche`, `2024-2025/AG`, `AG 2024-25`. Une saison (`AAAA-AAAA`) est prise telle quelle ; une année seule donne l'année civile de la photo ; le premier dossier qui porte un nom donne l'activité (celle du planning si elle porte ce nom, sinon un album à ce nom) ; un nombre de plus de quatre chiffres ou une année impossible n'est pas une année. Quand l'année du dossier n'est pas celle de la date du fichier (photos copiées plus tard), la photo est datée de cette année, affichée comme une année seule. Sans indication : saison de la date du fichier, album « Autre ». Les photos déjà relues sont **reclassées** si leurs dossiers disent autre chose (nombre de photos à mettre à jour annoncé avant confirmation) ; une photo déposée par l'application garde le classement choisi au dépôt. Rien n'est jamais retiré automatiquement, ni quand SharePoint ne montre aucun fichier, ni pour un fichier qui existe encore ailleurs (ancien dossier des photos).
+   - **Membre sans droit sur le dossier** : les photos apparaissent « Indisponible », avec un bandeau qui invite à demander l'accès au bureau ; un dépôt est refusé avec « Accès refusé dans SharePoint ».
+   - **Local et tests** : SharePoint y est remplacé par un stockage en mémoire (`InMemoryPhotoStore`, sources de test, branché par `DevUiApplication`) ; les photos déposées en local disparaissent à l'arrêt du serveur. Sans SharePoint configuré, l'écran propose le lien vers SharePoint.
+
+20. **Environnement de développement et retour arrière** (facultatifs, voir « Déploiement sur Microsoft Azure »)
+   - Une seconde application Azure et sa base, pour essayer une version sans toucher à la production ; l'application y affiche un bandeau « Environnement de développement » et n'envoie aucun e-mail aux membres ; l'application Android de développement s'installe à côté de celle de production.
+   - `./scripts/azure/rollback.sh` remet en service la version précédente ; la base n'est pas modifiée, d'où la règle des migrations.
+
+---
+
+## Architecture Technique
+
+- **Backend** : Java 25 / Spring Boot 3.5 (`Spring Web`, `Spring Data JPA`, `Spring Security` + `OAuth2 Client` (Entra ID), `Flyway`, `PostgreSQL` (H2 pour les tests automatisés et le lancement local, `scripts/dev/run-local.sh`), `Spring Boot Actuator`).
+- **Frontend** : Angular 19 (Standalone Components, Signals/Zone, FR locale).
+- **Hébergement Azure** :
+  - `Dockerfile` multi-stage assemblant le frontend Angular et le backend Spring Boot dans un conteneur unique sur le port `8080` ; Java y est lancé avec `-XX:MaxRAMPercentage=60` (60 % de la mémoire du conteneur, 1 Gio sur Azure).
+  - Infrastructure as Code **Bicep** dans `infra/` (`main.bicep`, `resources.bicep`, `postgres-admin.bicep`, `dev-app.bicep` pour l'environnement de développement, `dev-only.bicep` pour ne provisionner que lui) déployant **Azure Container Apps**, **Azure Container Registry**, **Azure Database for PostgreSQL Flexible Server** (Burstable B1ms, PostgreSQL 16, sauvegardes 14 jours), **Azure Log Analytics** et **Azure Key Vault**.
+  - **Aucun mot de passe de base de données** : PostgreSQL n'accepte que l'authentification Microsoft Entra ID ; l'application s'y connecte avec son **identité managée** (plugin `azure-identity-extensions`), qui sert aussi à tirer l'image depuis le registre.
+  - Prêt pour déploiement en une commande avec `azd up` (`azure.yaml`).
+
+- **Sécurité** :
+  - en-tête *Content-Security-Policy* : seuls les scripts de l'application s'exécutent, aucun script n'est écrit dans la page (`frontend/public/boot.js`) et l'application ne peut pas être affichée dans un cadre ;
+  - CSRF par cookie ;
+  - déconnexion en POST ;
+  - Actuator limité à `health` et `info` ;
+  - conteneur exécuté sans droits root.
+
+---
+
+## Guide du développeur
+
+Cette partie aide à prendre en main le code.
+
+### Organisation du code
+
+| Dossier | Contenu |
+|---|---|
+| `backend/src/main/java/asso/gestion/` | Backend Spring Boot (paquet racine `asso.gestion`, classe de démarrage `GestionAssociationApplication`, propriétés `asso.*` d'`application.yml`), un paquet par fonctionnalité. La plupart des paquets ont un `package-info.java` qui explique leur rôle (sauf `gym/`, `note/`, `notification/`, `poll/` et `stock/`, décrits dans l'en-tête de leurs classes). |
+| ↳ `security/` | Connexion Microsoft 365 (Entra ID, certificat), rôles, règles d'accès (`SecurityConfig` : l'**ordre des règles compte**), mode lecture seule, « vue comme » |
+| ↳ `controller/`, `service/`, `model/`, `repository/`, `dto/` | Planning, événements, tâches, membres et présences : cœur de l'application |
+| ↳ `admin/`, `todo/`, `cr/`, `message/`, `comment/`, `lock/` | Onglets Administratif, À faire, CR ; messages ; commentaires ; verrous d'édition |
+| ↳ `adherent/`, `gym/`, `stock/`, `poll/`, `note/`, `chat/`, `mytasks/`, `notification/` | Adhérents, Gym, Stocks, Sondages, Notes, messagerie instantanée, « Mes tâches » et liens entre comptes et membres, notifications de l'application Android |
+| ↳ `history/` | Historique des modifications et annulation |
+| ↳ `safety/` | Sûreté : compteurs d'activité par compte, limites, alerte par e-mail aux administrateurs, refus des écritures d'une rubrique masquée |
+| ↳ `mail/` | E-mails : récapitulatif, e-mail du bureau, rapport hebdomadaire (Microsoft Graph) |
+| ↳ `sharepoint/` | Documents SharePoint (au nom de l'utilisateur connecté) ; `GraphFiles` : fichiers désignés par leur identifiant (galerie photos) |
+| ↳ `photo/` | Galerie photos : index, commentaires, réactions, relecture ; stockage `PhotoStore` (SharePoint, ou mémoire pour les tests et le local) |
+| ↳ `crypto/` | Chiffrement des mots de passe (AES-GCM, clé dans Key Vault) |
+| ↳ `setup/` | Premier démarrage sur une base : marqueur « déjà mise en service », retrait des données de démonstration d'une base neuve (`ORG_START_EMPTY=true`) |
+| ↳ `settings/`, `backup/`, `config/` | Paramètres généraux, sauvegarde / restauration, configuration web |
+| `backend/src/main/resources/db/migration/` | Migrations Flyway `V1`… : **ne jamais modifier une migration déjà déployée**, en ajouter une nouvelle (`V<n+1>__…sql`, `n` étant le numéro de la dernière migration du dossier) |
+| `backend/src/main/resources/static/` | Frontend **compilé** : ne pas modifier à la main, il est régénéré (voir ci-dessous) |
+| `frontend/src/app/` | Frontend Angular |
+| ↳ `app.component.ts/.html` | Coquille de l'application : barre latérale, barre supérieure, page de la rubrique affichée, barre du bas et bouton flottant sur smartphone, emplacement des fenêtres, démarrage, chargement des données de l'écran affiché, bouton « retour » et glissements sur smartphone (voir l'en-tête du fichier) |
+| ↳ `app.component.css`, `redesign.css` | Styles de **toute** l'application : composants d'origine, puis coquille et composants de la refonte (encapsulation désactivée : ils s'appliquent aussi aux composants des dossiers `tabs/`, `dialogs/`, `shell/`, `pages/`). Les couleurs (jetons, thème sombre) sont dans `frontend/src/styles.css` |
+| ↳ `tabs/` | Le contenu des sous-rubriques : Planning en liste, chronologie et tableau (`planning-tab`, `planning-timeline`, `planning-board`), `upcoming-tab`, `todo-tab`, `members-tab` (Présences), `stocks-tab`, `cr-tab`, `admin-tab`, `notes-tab`, `polls-tab`, `photos-tab`, `events-tab`, `adherents-tab`, `gym-tab`, `history-tab`, plus la barre d'outils et les filtres du Planning (`planning-toolbar`, `task-filters`) et la case « Mes tâches » (`only-mine`) |
+| ↳ `dialogs/` | Les fenêtres : fiche détaillée (`detail-dialog`), fiche d'un adhérent, nouvelle tâche / événement / entrée / membre / compte rendu, catégories de l'Administratif, « Mes tâches », message du bureau, Mon compte, À propos, comptes et membres, sondage (`poll-edit-dialog`), partage dans la messagerie (`chat-share-dialog`), galerie photos (`photo-viewer`, `photo-upload-dialog`, `photo-editor`, `photo-collage`) |
+| ↳ `shell/` | Réglages affichés dans Administration et Paramètres (`settings-menu`, rubriques choisies par `[embed]`) et recherche globale (`command-palette`) |
+| ↳ `pages/` | Accueil, Documents, Messagerie (`chat-page`), Messages, vues d'ensemble du bureau et de l'administration, équipe du bureau (`bureau-team`, Administration › Bureau) |
+| ↳ `services/` | L'état partagé et la logique, un service par sujet (voir le tableau ci-dessous) ; `planning-api.service.ts` : tous les appels au backend (`/api/...`) |
+| ↳ `components/` | Composants réutilisables : listes à choix multiple, dates, couleurs, commentaires, image du compte, documents SharePoint, e-mail du bureau, icônes |
+| ↳ `models/planning.models.ts` | Types des données échangées avec le backend |
+| ↳ `utils/` | Fonctions simples réutilisables (dates, textes, fichiers, photos, CSV, accessibilité : `a11y.ts`) |
+| `frontend/public/` | Fichiers servis tels quels : logo, icônes, manifeste de l'application installable, `sw.js`, `boot.js` |
+| `infra/`, `scripts/azure/` | Infrastructure Azure (Bicep) et scripts de déploiement |
+
+### Frontend : composants et services
+
+Les composants affichent ; l'état et les appels au serveur sont dans des services Angular (`frontend/src/app/services/`),
+injectés dans les composants sous un nom court utilisé directement dans les modèles HTML (ex. `state.isBureau`,
+`tasks.filteredEventGroups`, `detail.openTaskDetail(task)`).
+
+| Service (nom dans les modèles) | Rôle |
+|---|---|
+| `AppStateService` (`state`) | Utilisateur connecté et droits (`isAdmin`, `isBureau`, `canEditSeason`…), paramètres communs, onglet affiché, saisons, données de la saison (`dashboard`, relu par `loadDashboard()` après chaque modification), verrous d'édition (`lockedBy`), messages temporaires (`showToast`) et erreurs (`onWriteError`) |
+| `AppearanceService` (`appearance`) | Smartphone ou ordinateur (`isMobile`), thème clair / sombre / auto, densité, taille du texte |
+| `NavService` (`nav`) | Rubriques et sous-rubriques (droits, rubriques masquées), adresse `#/rubrique/sous-rubrique` ; libellés choisis par les administrateurs, menu où chaque onglet est affiché (`nav.menu`, distinct de sa rubrique d'origine `nav.page`) ; `goTab()` ouvre l'écran d'un ancien identifiant d'onglet |
+| `NotificationsService` (`notifications`) | Contenu de la cloche, calculé à partir des données chargées |
+| `TasksService` (`tasks`) | Vues du Planning et À venir : filtres, listes affichées, nouvelle tâche, modifications directes |
+| `EventsService`, `AdminAccountsService`, `MembersService`, `TodosService`, `AdherentsService`, `CrService`, `NotesService`, `StocksService`, `PollsService`, `GymService`, `PhotosService`, `ChangeHistoryService` | Un service par écran : Événements, Administratif, Présences, À faire, Adhérents, CR, Notes, Stocks, Sondages, Gym, Photos, Historique |
+| `AndroidNotificationsService`, `DeepLinkService` | Notifications de l'application Android (Paramètres › Notifications) ; liens directs `/?ouvrir=…` des e-mails et des notifications |
+| ↳ `AdminAccountsService` (`admin`) : catégories | Sous-onglets de l'Administratif (`categories`, `selectedCategoryId` ; `sortedAdminAccounts` est déjà filtré par la catégorie affichée, flèches de la fiche comprises) et fenêtre « Catégories » du bureau (`AdminCategoriesDialogComponent`, posée dans l'onglet). API : `GET /api/admin-categories` (membres), `POST`, `PUT /{id}` (`name`, `displayOrder` = nouvelle position), `DELETE /{id}` (catégorie vide) : bureau ; côté serveur `admin/AdminCategoryService` |
+| `ChatService` (`chat`) | Messagerie instantanée : conversations, fil affiché, envoi, non lus, relève régulière (page `pages/chat-page.component`) |
+| `MessagesService` (`messages`), `MyTasksService` (`myTasks`) | Messages du bureau (fenêtre à l'ouverture, message épinglé de l'Accueil, page Messages : `pages/messages-page`) ; « Mes tâches » |
+| `WelcomeService` (`welcome`) | Message d'accueil de l'Accueil : texte (`state.org.welcome`) et mémoire de l'écriture lettre après lettre (une fois par ouverture ; titre `pages/home-welcome.component`, place du texte réservée, texte complet pour les lecteurs d'écran) |
+| `DetailService` (`detail`) | Fiche détaillée d'une ligne : copie modifiable, verrou d'édition, flèches ‹ › et glissement, enregistrement |
+
+Les composants des onglets et des fenêtres sont posés **sur l'élément d'origine** grâce à un sélecteur d'attribut
+(ex. `<section class="panel" app-planning-tab>`, `<div class="modal-backdrop" app-detail-dialog>`) : la structure HTML
+reste la même, ce qui compte pour les styles et pour le bouton « retour » du téléphone (qui ferme le dernier
+`.modal-backdrop` ouvert). Quelques événements des services (`dashboardApplied`, `seasonSelected`, `locksReleased`…)
+évitent les dépendances circulaires : voir l'en-tête de `app-state.service.ts`.
+
+### Ajouter une fonctionnalité (exemple : un nouveau champ sur une tâche)
+
+1. **Base de données** : ajoutez une migration `backend/src/main/resources/db/migration/V<n+1>__ma_modif.sql` (numéro qui suit celui de la dernière migration du dossier).
+2. **Backend** :
+   - le champ dans l'entité (`model/`) et le DTO (`dto/`) ;
+   - la logique dans le service ;
+   - les droits dans `SecurityConfig` si c'est un nouvel endpoint ;
+   - un test dans `backend/src/test/java/...`.
+3. **Frontend** :
+   - le champ dans `models/planning.models.ts` ;
+   - l'appel dans `planning-api.service.ts` si besoin ;
+   - l'affichage dans le modèle HTML du composant concerné (`tabs/…-tab.component.html` ou `dialogs/…-dialog.component.html`) ;
+   - le code dans le service de l'onglet (`services/…service.ts`) ou dans le composant s'il ne concerne que l'affichage.
+4. **Vérifier** :
+   - `cd backend && mvn test` (tous les tests doivent passer) ;
+   - `cd frontend && pnpm run build` ;
+   - copiez le frontend compilé dans le backend :
+     ```bash
+     rm -rf backend/src/main/resources/static/*
+     cp -r frontend/dist/gestion-association-frontend/browser/* backend/src/main/resources/static/ && cp frontend/dist/gestion-association-frontend/3rdpartylicenses.txt backend/src/main/resources/static/
+     ```
+   - essayez l'interface en local (voir « Essayer l'interface sans inscription Entra ID ») sur ordinateur et en vue smartphone (outils de développement du navigateur).
+5. **Déployer** : `./scripts/azure/deploy.sh`, puis commitez le fichier `VERSION` mis à jour. Si l'environnement de développement est activé : `./scripts/azure/deploy.sh --dev`, essai, puis `./scripts/azure/deploy.sh --promote`. Une migration doit laisser fonctionner la version précédente (« Revenir à la version précédente »).
+
+### Skills pour les assistants de programmation
+
+Le dossier `.github/skills/` contient des « skills » (fichiers `SKILL.md`) lus par GitHub Copilot CLI et les assistants
+compatibles : ils résument ce qu'il faut savoir avant de modifier ce dépôt. À tenir à jour quand une convention change.
+
+| Skill | Contenu |
+|---|---|
+| `app-fonctionnalite` | Déroulé d'une demande de bout en bout et règles impératives (migrations, secrets, déploiement) |
+| `app-backend` | Migrations Flyway, règles d'accès, Historique, sauvegarde, notifications, réglages, tests |
+| `app-frontend` | Navigation, coquille, fenêtres et retour du téléphone, styles, accessibilité, pièges connus |
+| `app-verification-ui` | Serveur local isolé, scénario Puppeteer (modèle `verifier.mjs`), axe-core, codes de refus observés |
+| `app-android` | Application Android : ce qu'elle attend de la page web, construction de l'APK |
+| `app-securite` | Points à contrôler lors d'une revue de sécurité : droits, « Vue comme », contenus saisis, confidentialité, abus par un compte légitime |
+
+### Règles à respecter
+
+- **Droits** : toute route `/api/...` qui modifie des données doit être protégée dans `SecurityConfig` (ou vérifiée dans le service, comme l'Administratif pour le propriétaire d'une entrée). Le mode lecture seule (`ReadOnlyModeFilter`) bloque les modifications des non-administrateurs.
+- **Textes** : l'interface est en français. Les messages d'erreur renvoyés par le backend (`{"message": "..."}`) sont affichés tels quels.
+- **Sécurité** :
+  - jamais de `innerHTML` avec une donnée saisie par un utilisateur ;
+  - jamais de script écrit directement dans `index.html` (bloqué par la CSP) ;
+  - en SQL, toujours des paramètres `?`, jamais de concaténation de texte saisi.
+- **Smartphone** : l'interface s'adapte sous 768 px de large (`@media (max-width: 768px)`). Dans `app.component.css` puis `redesign.css` (chargé en second), l'ordre des règles compte, car la dernière règle l'emporte ; ces deux fichiers s'appliquent à toute l'application (y compris `tabs/`, `dialogs/`, `shell/`). Les nouveaux styles s'ajoutent à la fin de `redesign.css`, avec les jetons de couleur de `styles.css`.
+
+---
+
+## Démarrage en local
+
+### Avec Docker Compose (application + PostgreSQL)
+
+Nécessite l'inscription Entra ID décrite plus bas, avec l'URI de redirection `http://localhost:8080/login/oauth2/code/azure`.
+
+```bash
+# Microsoft 365 de l'association : variables obligatoires (voir « Installer l'application pour votre association »)
+export ORG_ENTRA_TENANT_ID="00000000-0000-0000-0000-000000000000" ORG_TENANT_DOMAIN="association.example"
+export ORG_MEMBERS_GROUP="membres@association.example" ORG_BUREAU_GROUP="bureau@association.example"
+export ORG_ADMINS="admin@association.example" ORG_MAIL_SENDER="contact@association.example"
+export ORG_ENTRA_CLIENT_ID="<APP_ID>"
+export ORG_ENTRA_CLIENT_CERTIFICATE="<clé privée + certificat PEM encodés en Base64>"   # cf. .env.azure
+docker compose up --build
+```
+Ouvrez **http://localhost:8080** : la connexion Microsoft 365 se fait automatiquement. Au premier démarrage, Flyway crée le schéma et charge les données de démonstration.
+
+### Tout tester en local avant de déployer (ordinateur et application Android)
+
+```bash
+./scripts/dev/run-local.sh              # construit l'interface puis démarre l'application sur http://localhost:8080
+```
+
+- Ouvrir `http://localhost:8080/dev-login?as=admin` (ou `as=bureau`, `as=membre`) : la session Microsoft 365 est simulée.
+  Arrêt : Ctrl C. Options : `--port 9000`, `--no-build` (interface non reconstruite), `--reset` (base vidée).
+- Données d'exemple dans une base H2 conservée d'un lancement à l'autre (`backend/data/local.*`, hors Git). Pas d'e-mail,
+  de SharePoint ni de notifications push en local.
+- **Données réelles en local** : dans l'application en service, Administration › Sauvegarde › « Exporter toutes les données », puis
+  `./scripts/dev/import-backup.sh <fichier.json>` (ou Administration › Sauvegarde › Importer dans l'application locale). Le fichier
+  contient des données personnelles et des mots de passe : hors du dépôt, à supprimer après usage. En local aucun e-mail ne part.
+  Le serveur local est joignable depuis le réseau de l'ordinateur (c'est ce qui permet l'essai sur téléphone) et `/dev-login`
+  n'y demande aucun mot de passe : avec des données réelles, ne le lancer que sur un réseau de confiance.
+- **Application Android**, serveur local lancé, téléphone branché en USB (débogage USB activé) :
+
+  ```bash
+  ./scripts/android/test-local.sh         # ou : test-local.sh membre
+  ```
+
+  Le script construit `android/asso-local.apk` (« Asso local », installée **à côté** de l'application de production, à ne pas
+  distribuer), relie le téléphone au serveur de l'ordinateur (`adb reverse`), l'installe et la lance, connectée avec le
+  profil de test. La page est inspectable depuis `chrome://inspect`. Sans câble :
+  `ORG_LOCAL_URL=http://<IP de l'ordinateur>:8080 ./scripts/android/test-local.sh`, puis copier l'APK sur le téléphone
+  (même Wi-Fi ; le changement de compte ne fonctionne qu'en USB).
+- Une fois satisfait : `./scripts/android/build-apk.sh https://association.example` (l'adresse de votre application) pour l'APK de production, puis le déploiement.
+
+### Essayer l'interface sans inscription Entra ID (développement uniquement)
+
+Un lanceur placé dans les **sources de test** (`DevUiApplication`, jamais inclus dans l'application livrée) simule une session Microsoft 365 déjà ouverte, sur une base H2 en mémoire :
+
+```bash
+cd frontend && pnpm install && pnpm run build && cp -r dist/gestion-association-frontend/browser/* ../backend/src/main/resources/static/ && cp dist/gestion-association-frontend/3rdpartylicenses.txt ../backend/src/main/resources/static/
+cd ../backend
+mvn spring-boot:test-run -Dspring-boot.run.main-class=asso.gestion.DevUiApplication -Dspring-boot.run.profiles=test
+```
+Puis ouvrez **http://localhost:8080/dev-login?as=admin** (ou `as=bureau`, `as=membre`, `as=invite`).
+
+### Tests automatisés
+
+```bash
+cd backend
+mvn test                       # sur H2 en mémoire
+ORG_TEST_DB_URL=jdbc:postgresql://localhost:5432/asso_test ORG_TEST_DB_USER=… ORG_TEST_DB_PASSWORD=… mvn test   # sur PostgreSQL
+```
+
+**Sur PostgreSQL** (la base de la production ; à faire avant une mise en production qui touche au SQL ou aux migrations) : la base désignée par `ORG_TEST_DB_URL` doit exister, le compte doit pouvoir y créer des schémas, et le serveur accepter une centaine de connexions (`max_connections`, 100 par défaut : jusqu'à neuf contextes de test restent ouverts en même temps, dix connexions chacun). Chaque contexte Spring de test y travaille dans **son propre schéma** `test_…`, créé vide puis supprimé à la fin (`TestDatabaseIsolation`), comme chaque contexte a sa propre base en mémoire sur H2 : le schéma `public` n'est ni lu ni modifié, et la suite se relance sans recréer la base. Créez cette base avec la collation de la production (`CREATE DATABASE asso_test TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'en_US.utf8' LC_CTYPE 'en_US.utf8';`, comme `infra/resources.bicep`) : le tri des textes accentués et `LOWER(…)` en dépendent, et diffèrent de H2. Ne désignez jamais la base d'un environnement en service. La suite doit donner le même résultat que sur H2 (aucun échec) ; elle dure environ deux fois plus longtemps.
+
+---
+
+## Application Android (en parallèle du navigateur web)
+
+Une application Android native (`android/`, paquet Kotlin `asso.gestion.app`) accompagne l'application web pour une installation directe par fichier **APK** (sans Google Play). Chaque association construit la sienne, à son nom et pour l'adresse de son serveur (exemples ci-dessous : `https://association.example`) :
+
+- **Authentification Microsoft 365 (Entra ID)** intégrée avec conservation des cookies de session entre les ouvertures.
+- **Ouverture directe des liens du mail récapitulatif** (`https://association.example/?ouvrir=presences`, `?ouvrir=a-venir`, etc.).
+- **Dépôt et téléchargement de fichiers** : ajout de photos/vidéos et documents SharePoint, import/export CSV des adhérents, sauvegarde JSON et photo de profil.
+- **Navigation adaptée au téléphone** : geste retour Android qui ferme d'abord les fenêtres modales (« Mes tâches à venir », fiches, menus) puis revient à l'écran précédent (à l'Accueil s'il n'y en a pas), sans quitter l'application, synchronisation automatique de la barre d'état avec le thème choisi (clair ou sombre) et écran hors-ligne avec bouton « Réessayer ».
+
+- **Notifications** : nouvelle tâche attribuée, désignation comme responsable global d'un événement, nouveau sondage, tâche à faire dans les 7 jours, élément « À faire » dont on est responsable arrivé à échéance sans être fait (chaque matin, et à l'ouverture de l'application), nouveau message du bureau, nouveau commentaire sur une de ses tâches, nouveau compte rendu, nouveau message dans la messagerie (sans le texte du message), commentaire ou réaction sur une de ses photos (sans le texte du commentaire). Chaque notification propose « Me le rappeler demain » et « Ne plus me le rappeler ». Réglages dans Paramètres › Notifications (visible uniquement dans l'application) : autorisation Android, activation sur le téléphone, choix des types. L'application lit ses notifications auprès du serveur (`/api/device/notifications`) avec un jeton propre à l'appareil, enregistré à la connexion ; le serveur n'en conserve que l'empreinte. Ce jeton cesse d'être accepté dès que le compte est retiré par un administrateur (Comptes et membres), ou si l'application n'a pas été ouverte par une session connectée depuis 180 jours.
+- **Tous les comptes ouverts sur le téléphone** : l'application reçoit les notifications de tous les comptes ouverts sur le téléphone (ceux du menu du compte), **quel que soit le compte affiché** : une personne qui utilise son compte personnel et un compte de l'association (administrateur, bureau…) n'a plus à revenir sur son profil pour être prévenue. La notification d'un compte qui n'est pas celui affiché se termine par « — compte de Prénom Nom » ; un même événement reçu par plusieurs comptes du téléphone (sondage, message du bureau, compte rendu) n'est affiché qu'une fois, et « Me le rappeler demain » ou « Ne plus me le rappeler » vaut alors pour ces comptes. Chaque compte garde ses propres types de notification ; « Désactiver » retire le téléphone pour tous ses comptes. « Se déconnecter » oublie les comptes du téléphone : seul le dernier compte affiché reçoit encore ses notifications. Un compte retiré par un administrateur ne reçoit plus rien ; les autres comptes du téléphone ne sont pas touchés. C'est le serveur qui relie l'appareil aux comptes mémorisés (`user_devices.switcher_hash`).
+- **Notifications « push » immédiates** : dès qu'une notification est à afficher, le serveur envoie au téléphone un **signal de réveil sans contenu** par Firebase Cloud Messaging ; l'application vient alors chercher la notification auprès du serveur de l'association, même fermée ou téléphone en veille. Aucune donnée de l'association ne passe par Google. Sans Firebase configuré (ou sans services Google Play sur le téléphone), l'application interroge le serveur environ tous les quarts d'heure, ce qu'Android retarde souvent (économie de batterie). Sur certains téléphones (Xiaomi, Huawei, Oppo…), autorisez le « démarrage automatique » de l'application, et ne la « forcez » pas à s'arrêter, sinon Android bloque aussi le push.
+
+### Activer les notifications push (une seule fois)
+
+1. Dans la [console Firebase](https://console.firebase.google.com), **Ajouter un projet** (gratuit, Google Analytics inutile).
+2. **Ajouter une application Android** avec pour nom de package l'identifiant de votre application (`ORG_ANDROID_APP_ID` ; `asso.gestion.app` sans réglage), puis télécharger **`google-services.json`** (les étapes suivantes de l'assistant Firebase sont à ignorer).
+3. ⚙ **Paramètres du projet › Comptes de service › Générer une nouvelle clé privée** : un fichier JSON **secret** est téléchargé.
+4. Enregistrer les deux fichiers, déployer, puis reconstruire l'APK :
+
+```bash
+./scripts/android/setup-push.sh ~/Téléchargements/google-services.json ~/Téléchargements/<projet>-firebase-adminsdk-xxxx.json
+./scripts/azure/deploy.sh
+./scripts/android/build-apk.sh https://association.example
+```
+
+`setup-push.sh` copie `google-services.json` hors dépôt (`~/.config/gestion-association/`, lu par `build-apk.sh`) et enregistre le compte de service dans la variable de déploiement `ORG_FCM_SERVICE_ACCOUNT` (secret de la Container App) ; supprimez ensuite le fichier de clé téléchargé. Paramètres › Notifications indique sur le téléphone si les notifications arrivent immédiatement.
+
+### Générer l'APK installable
+
+```bash
+./scripts/android/build-apk.sh https://association.example      # l'adresse de votre application : obligatoire
+```
+
+Le script produit **`android/asso.apk`** (signé avec une clé persistante créée hors du dépôt, dans `~/.config/gestion-association/`, afin que les futures mises à jour s'installent directement par-dessus la version précédente) et télécharge automatiquement un JDK 21, Gradle et le SDK Android 35 s'ils ne sont pas déjà installés sur la machine. Le dossier `android/` s'ouvre aussi directement dans **Android Studio**. `./scripts/android/build-apk.sh --dev` produit de même `android/asso-dev.apk` (« Asso dev », application de l'environnement de développement, installée à côté de celle de production). Un APK n'est jamais ajouté au dépôt (`.gitignore`).
+
+**Mise à jour sans désinstallation ni perte.** Un nouvel APK se pose par-dessus l'application installée, en gardant la session, les comptes mémorisés, les réglages et les notifications, si trois choses sont réunies :
+- le **même identifiant** d'application (`ORG_ANDROID_APP_ID` : à choisir avant la première distribution, à ne plus changer ensuite) ;
+- la **même clé de signature** : le magasin de clés créé dans `~/.config/gestion-association/` et son mot de passe sont à sauvegarder précieusement — s'ils sont perdus, le script en crée d'autres et Android refuse la mise à jour (il faudrait désinstaller) ;
+- un `versionCode` **supérieur** (`android/app/build.gradle.kts`, où se lit aussi le numéro de version ; +1 à chaque APK distribué).
+
+`build-apk.sh` le vérifie lui-même quand l'APK précédent est encore à sa place (`android/asso.apk`, `android/asso-dev.apk`) : sa dernière ligne dit si le nouvel APK s'installera par-dessus, ou pourquoi Android le refuserait. Entre deux fichiers quelconques : `./scripts/android/verifier-mise-a-jour.sh <APK déjà distribué> <nouvel APK>` (lecture seule ; test : `bash scripts/android/tests/mise-a-jour.sh`).
+
+**Ce que l'application annonce au site** : agent utilisateur `OrgAppAndroid/<version>`, pont JavaScript `OrgAndroid`, événements `org:resume` et `org:notifications`, en-tête `X-Org-Device` (jeton de l'appareil). Ces noms sont les mêmes pour toutes les associations ; l'APK et le serveur se mettent à jour séparément.
+
+**Réglages de la construction** — variables du terminal lues par `build-apk.sh` et `test-local.sh` (propriétés Gradle du même nom, `-PORG_…`, pour Android Studio) :
+
+| Variable | Sans réglage | Effet |
+|---|---|---|
+| `ORG_APP_URL` (ou l'adresse en argument) | *(obligatoire)* | Adresse du serveur ; son hôte est celui des liens que l'application propose d'ouvrir (liens des e-mails) |
+| `ORG_SHORT_NAME` | Asso | Nom affiché sous l'icône (« Asso dev », « Asso local » pour les variantes), 30 caractères au plus |
+| `ORG_ANDROID_APP_ID` | `asso.gestion.app` | Identifiant de l'application (`.dev` et `.local` ajoutés pour les variantes). **Choisissez le vôtre** avant de distribuer l'application (un nom de domaine inversé qui vous appartient, ex. `org.exemple.cne`) : deux applications de même identifiant mais de clés différentes ne peuvent pas être installées sur un même téléphone. Un autre identifiant = une **autre** application, installée à côté, sans la session ni les réglages de la première ; le projet Firebase (push) doit le déclarer |
+| `ORG_KEYSTORE_FILE`, `ORG_KEYSTORE_PASSWORD`, `ORG_KEY_ALIAS`, `ORG_KEY_PASSWORD` | clé créée dans `~/.config/gestion-association/` | Clé de signature fournie |
+| `ORG_GOOGLE_SERVICES_FILE` | `~/.config/gestion-association/google-services.json` | Projet Firebase des notifications push |
+
+Exemple : `ORG_SHORT_NAME=CNE ORG_ANDROID_APP_ID=org.exemple.cne ./scripts/android/build-apk.sh https://planning.cne.example`. Les icônes fournies sont neutres ; ce sont des fichiers à remplacer, aux mêmes noms et dimensions, dans `android/app/src/main/res/` : `mipmap-mdpi`, `-hdpi`, `-xhdpi`, `-xxhdpi`, `-xxxhdpi` / `ic_launcher.png` et `ic_launcher_round.png` (48, 72, 96, 144, 192 px, carrés), `ic_launcher_foreground.png` (108, 162, 216, 324, 432 px) ; `drawable/logo.png` (écran « Connexion impossible ») ; `./scripts/android/icones.sh <logo.png | logo.svg>` les produit tous à partir d'un logo sur fond transparent. Vérifier les réglages sans rien compiler : `bash scripts/android/tests/reglages.sh` (l'adresse obligatoire : `bash scripts/android/tests/adresse.sh`) ; tests des noms du protocole : `cd android && ./gradlew testDebugUnitTest -PORG_APP_URL=https://association.example` (toute commande Gradle demande l'adresse du serveur).
+
+---
+
+## Installer l'application pour votre association
+
+Gestion Association n'appartient à aucune association en particulier. Sans aucun réglage, elle s'appelle « Asso » (« Mon association »), porte un logo neutre et s'ouvre sur des données de démonstration fictives. Chaque association qui l'installe lui donne son nom, la relie à son Microsoft 365 et, si elle le souhaite, y met son logo. Les réglages sont des variables d'environnement `ORG_…` (dans `.env.azure` pour un déploiement sur Azure : voir [Variables d'environnement de déploiement](#variables-denvironnement-de-déploiement)).
+
+**1. Identité** :
+
+| Variable | Sans réglage | Où elle apparaît |
+|---|---|---|
+| `ORG_NAME` | Mon association | Menu latéral, « À propos », en-tête et pied des e-mails, nom de l'application installée |
+| `ORG_SHORT_NAME` | Asso | Titre de l'onglet, objet des e-mails (« [<sigle> Sondage] … »), boutons des e-mails, nom des archives de photos |
+| `ORG_APP_NAME` | le sigle | « À propos », pages « Accès refusé » et « Connexion impossible », alertes de sûreté |
+| `ORG_SINCE` | *(vide)* | Année de création dans « À propos » ; vide = non affichée |
+| `ORG_WELCOME` | « <nom complet>. Bienvenue ! » | Texte d'accueil de la page d'accueil |
+
+Ces cinq valeurs, et le logo, se règlent aussi **dans l'application**, sans redéploiement : Paramètres › Apparence, bloc « Identité de l'association » (administrateurs). Le réglage d'un administrateur passe avant la configuration ; un champ qu'il laisse vide reprend la configuration.
+
+La boîte d'envoi (`ORG_MAIL_SENDER`) et le domaine des comptes (`ORG_TENANT_DOMAIN`) sont repris dans les textes qui les citent. Pour un essai en local, sans Microsoft 365 : `ORG_NAME="Club nautique de l'Étang" ORG_SHORT_NAME=CNE ./scripts/dev/run-local.sh`.
+
+**2. Microsoft 365 : les variables obligatoires.** Elles sont propres à chaque installation et n'ont **aucune valeur par défaut** : le déploiement s'arrête, avant tout appel à Azure, en nommant celle qui manque.
+
+| Variable | Exemple | Rôle |
+|---|---|---|
+| `ORG_ENTRA_TENANT_ID` | `00000000-0000-0000-0000-000000000000` | Identifiant (GUID) du tenant Microsoft 365 de l'association |
+| `ORG_TENANT_DOMAIN` | `association.example` | Domaine des comptes (connexion directe, sans écran de choix) |
+| `ORG_MEMBERS_GROUP` | `membres@association.example` | Groupe Microsoft 365 des membres : il donne accès à l'application |
+| `ORG_BUREAU_GROUP` | `bureau@association.example` | Groupe du bureau |
+| `ORG_ADMINS` | `admin@association.example` | Administrateurs de l'application : identifiants de connexion ou adresses de groupe, séparés par des virgules |
+| `ORG_MAIL_SENDER` | `contact@association.example` | Boîte d'envoi des e-mails (une boîte partagée suffit) |
+| `ORG_SHAREPOINT_SITE` *(facultative)* | `association.sharepoint.example` | Site SharePoint des documents ; vide = pas de documents, de galerie photos ni de sauvegarde quotidienne, et pas de lien « SharePoint » dans le menu Microsoft |
+
+Pour Azure : copiez `.env.azure.example` en `.env.azure`, réglez `AZURE_ENV_NAME` et ces variables, puis `ORG_APP_URL` (adresse publique, pour les liens des e-mails) ; laissez `ORG_ENTRA_CLIENT_ID` et `ORG_ENTRA_CLIENT_CERTIFICATE` vides, `deploy.sh` les remplit. La suite est décrite dans [Déploiement sur Microsoft Azure](#déploiement-sur-microsoft-azure).
+
+**3. Logo.** Le logo fourni est neutre. Un administrateur met celui de l'association dans Paramètres › Apparence, sans rien reconstruire : il vaut alors pour le menu, l'onglet du navigateur, les e-mails et l'application installée. Pour changer les images par défaut elles-mêmes, remplacez ces fichiers, aux mêmes noms et dimensions, avant de construire l'interface (`pnpm --dir frontend run build`, puis copie dans le backend) :
+
+| Fichier (`frontend/public/`) | Usage |
+|---|---|
+| `logo.png` | Menu latéral, barre du haut sur smartphone, en-tête des e-mails |
+| `favicon.png` | Onglet du navigateur |
+| `icons/icon-192.png`, `icon-512.png`, `icon-maskable-192.png`, `icon-maskable-512.png`, `apple-touch-icon.png` (carrés de 192, 512, 192, 512 et 180 px) | Application installée, page hors connexion |
+
+`python3 scripts/icons/make-pwa-icons.py [logo]` produit les icônes à partir d'un logo en haute définition.
+
+**4. Données de départ.** Une base neuve reçoit des **données de démonstration fictives** (une saison, des activités et leurs tâches, des membres, des notes, des entrées de l'Administratif, des articles de stock), chargées par les premières migrations : elles servent à découvrir l'application et ne décrivent aucune association réelle.
+
+**Démarrer sur une application vide** : posez `ORG_START_EMPTY=true` **avant le tout premier démarrage** sur une base neuve. Au lieu des données de démonstration, l'association trouve une application vide : la saison en cours (1er août → 31 juillet), sans activité, tâche, membre, note, entrée de l'Administratif ni article de stock. Restent le paramétrage (les quatre catégories de l'onglet Administratif, les seuils de présence, le fil commun de la messagerie) et tous les réglages par défaut. Le journal de l'application le confirme en une ligne.
+
+Cette variable **ne peut pas vider une base en service**. Le retrait n'a lieu qu'une fois, et seulement si la base est exactement dans l'état où les migrations la laissent : aucun compte n'a jamais ouvert l'application, l'Historique est vide, chaque table de données de démonstration contient exactement ses lignes d'origine (nombre et contenu) et toutes les autres tables sont vides. Sinon rien n'est supprimé et le journal dit pourquoi (« `ORG_START_EMPTY=true` ignoré, aucune donnée n'a été supprimée : cette base n'est pas neuve (…) »). De plus, chaque base est marquée « déjà mise en service » à son premier démarrage, avec ou sans la variable : la poser plus tard — par erreur sur la production, par exemple — est sans effet. Si le retrait échoue en cours de route, tout est annulé et l'application refuse de démarrer plutôt que de montrer des données de démonstration ; il est retenté au démarrage suivant. Une fois l'application ouverte, la variable ne sert plus et peut être retirée. Importer une sauvegarde reste possible ensuite. Code : `backend/…/setup/` (`FirstStart`, `MigrationData`) ; une migration qui insère ou modifie des lignes se reporte dans `MigrationData` (le test `FirstStartTests` échoue sinon et affiche les valeurs attendues).
+
+**5. Rubriques.** L'application est livrée avec toutes ses rubriques, dont certaines viennent d'activités particulières : la **Gym** (participants et séances) et les seuils de présence « FDF ». Une rubrique inutile se **masque**, et chaque menu ou onglet se **renomme** ou se range ailleurs, dans Administration › Accès et affichage ; les seuils se règlent dans Administration › Saison et seuils.
+
+**6. Application Android** (facultative) : son nom, son identifiant et l'adresse du serveur se règlent à la construction (`ORG_SHORT_NAME`, `ORG_ANDROID_APP_ID`, `ORG_APP_URL`), ses icônes sont des fichiers à remplacer : voir [Générer l'APK installable](#générer-lapk-installable).
+
+**7. Version modifiée.** Qui met en service une version modifiée du code indique l'adresse de ses sources dans `ORG_SOURCE_URL` : voir [Licence](#licence).
+
+## Déploiement sur Microsoft Azure
+
+### Ce qui est créé
+
+| Ressource | Rôle |
+|---|---|
+| Groupe de ressources `rg-<AZURE_ENV_NAME>` | Regroupe toutes les ressources |
+| Azure Container Apps `ca-asso-…` (1 instance, port 8080) | Application Spring Boot + Angular (image `gestion-association`), HTTPS |
+| Azure Container Registry (Basic) | Images Docker de l'application |
+| Identité managée `id-…` | Tirage des images (AcrPull) et connexion **sans mot de passe** à PostgreSQL |
+| Azure Database for PostgreSQL Flexible Server 16 (Burstable B1ms, sauvegardes 14 jours) + base `gestion_association` | Données ; authentification **Entra ID uniquement**, l'identité managée en est administratrice |
+| Log Analytics | Journaux de l'application |
+| Azure Key Vault `kv-asso-…` | Clé de chiffrement des mots de passe de l'onglet Administratif (rôle *Key Vault Secrets User* : lecture seule pour l'identité managée) |
+
+**Création et chargement de la base** : le serveur et la base sont créés par Bicep (`infra/`). Au **premier démarrage**, l'application exécute les migrations Flyway : `V1` schéma, `V2` données de démonstration fictives (une saison d'exemple ; `ORG_START_EMPTY=true` les retire d'une base neuve), `V3` historique, `V4`–`V5` paramètres (lien SharePoint, seuils de présence), `V6` commentaires des tâches, `V7` fusion des contacts dans Administratif (propriétaire, mot de passe) et messages aux utilisateurs, `V8` comptes rendus et date de mise à jour des entrées administratives, `V9` recalcul des couleurs Jour J, `V10` lien compte Microsoft 365 ↔ membre (« Mes tâches »), `V11` onglet « À faire », `V14` nom d'affichage et retrait des comptes, `V13` liens comptes ↔ membres confirmés par un administrateur, `V12` commentaires multiples, `V15` image et dernière connexion des comptes, `V16` récapitulatif par e-mail (fréquence, adresse personnelle), `V17` mots de passe chiffrés, `V18` ouvertures de l'application (rapport hebdomadaire), `V19` adhérents et cotisations, `V20` majuscules des noms des adhérents (migration Java `db/migration/V20__Adherents_name_case.java`), `V21` catégories (sous-onglets) de l'onglet Administratif, `V22` statut des adhérents (adhérent, membre, bureau et fonction), `V23` date fixe d'une tâche et bloc-notes (Notes), `V24` stocks et sondages, `V25` sous-pages des Notes et apparence par appareil (ordinateur / smartphone) de chaque compte, `V26` sous-catégories des stocks, `V27` Gym (participants, paiements, séances ; la table du compte de la section, `gym_ledger_entries`, n'est plus utilisée par l'application mais reste en base et dans la sauvegarde), `V28` catégories de stock revues, `V29` ordre choisi par glisser-déposer (« À faire », Stocks), `V30` notifications de l'application Android, `V31` jetons des notifications push, `V32` catégories des tâches, `V33` comptes connectés sur un même appareil, `V34` type d'appareil des ouvertures de l'application (rapport hebdomadaire), `V35` photos dans les pages de Notes, `V36` comptes rendus et sondages rattachés à une saison, `V37`–`V38` messagerie instantanée et ses pièces jointes, `V39` Historique sans limite de taille par ligne, `V40` activité des comptes (sûreté), `V41` galerie photos, `V42` favoris de la galerie, `V43` notifications de tous les comptes ouverts sur un appareil, `V44` logo de l'association choisi par les administrateurs. Les démarrages suivants n'appliquent que les nouvelles migrations : les données saisies sont conservées. Une migration déjà appliquée ne doit **jamais** être modifiée (Flyway refuse alors de démarrer). L'application s'exécute à l'heure française (`Europe/Paris`, fixée dans `GestionAssociationApplication`).
+
+### Variables d'environnement de déploiement
+
+Modèle complet et commenté : [`.env.azure.example`](.env.azure.example). Les variables marquées **obligatoire** n'ont pas de valeur par défaut : `deploy.sh` s'arrête, avant tout appel à Azure, en nommant celle qui manque.
+
+| Variable | Défaut | Description |
+|---|---|---|
+| `AZURE_ENV_NAME` | *(voir `.env.azure.example`)* | Nom de l'environnement (groupe `rg-<nom>`), par exemple `asso-prod` |
+| `AZURE_LOCATION` | `francecentral` | Région Azure |
+| `AZURE_SUBSCRIPTION_ID` | abonnement courant | Abonnement Azure |
+| `ORG_NAME` | *(vide = « Mon association »)* | Nom complet de l'association (menu latéral, « À propos », pied des e-mails) |
+| `ORG_SHORT_NAME` | *(vide = « Asso »)* | Sigle (titre de l'onglet, objet des e-mails, icône de l'application installée) |
+| `ORG_APP_NAME` | *(vide = le sigle)* | Nom de l'application (« À propos », pages de connexion) |
+| `ORG_SINCE` | *(vide)* | Année de création affichée dans « À propos » ; vide = année non affichée |
+| `ORG_WELCOME` | *(vide = « <nom de l'association>. Bienvenue ! »)* | Texte d'accueil affiché à l'ouverture de l'application |
+| `ORG_SOURCE_URL` | *(vide = dépôt du projet)* | Adresse `https://` du code source, proposée à tous dans « À propos » (lien « Code source ») : à régler par qui met en service une version **modifiée** (voir [Licence](#licence)) ; une valeur invalide empêche le démarrage |
+| `ORG_START_EMPTY` | `false` | `true` : une base **neuve** démarre vide, sans les données de démonstration. N'a d'effet qu'au tout premier démarrage de l'application sur une base neuve : sans effet sur une installation en service, à régler avant le premier déploiement. Le dev suit le même réglage (après `dev-reset.sh`). Autre valeur que `true` / `false` : `deploy.sh` s'arrête sans rien provisionner |
+| `ORG_ENTRA_TENANT_ID` | **obligatoire** | GUID du tenant Microsoft 365 (exemple : `00000000-0000-0000-0000-000000000000`) |
+| `ORG_TENANT_DOMAIN` | **obligatoire** | Domaine du tenant (connexion directe ; exemple : `association.example`) |
+| `ORG_ENTRA_APP_NAME` | `Gestion Association` | Nom de l'inscription d'application créée automatiquement |
+| `ORG_ENTRA_CLIENT_ID` | *(auto)* | Application (client) ID Entra ID |
+| `ORG_ENTRA_CLIENT_CERTIFICATE` | *(auto)* | Certificat client auto-signé (clé privée + certificat PEM en Base64, secret Container Apps, 2 ans) : l'application s'authentifie auprès d'Entra ID par assertion signée (`private_key_jwt`), sans secret client |
+| `ORG_FCM_SERVICE_ACCOUNT` | *(vide)* | Compte de service Firebase (JSON en Base64, secret Container Apps) pour les notifications push de l'application Android, renseigné par `scripts/android/setup-push.sh` ; vide = pas de push |
+| `ORG_MEMBERS_GROUP` | **obligatoire** | Groupe Microsoft 365 des membres : il donne accès à l'application (exemple : `membres@association.example`) |
+| `ORG_BUREAU_GROUP` | **obligatoire** | Groupe du bureau (exemple : `bureau@association.example`) |
+| `ORG_ADMINS` | **obligatoire** | Administrateurs, séparés par des virgules (exemple : `admin@association.example`) |
+| `ORG_POSTGRES_SKU` | `Standard_B1ms` | Taille du serveur PostgreSQL |
+| `ORG_POSTGRES_DATABASE` | `gestion_association` | Nom de la base |
+| `ORG_POSTGRES_SERVER_NAME` | *(vide = serveur habituel)* | Nom du serveur PostgreSQL à utiliser après une restauration de la base (« Revenir à la version précédente ») |
+| `ORG_DEV_ENABLED` | `false` | `true` : crée l'environnement de développement (base `gestion_association_dev` et seconde application), au prochain `deploy.sh --infra-dev` (le dev seul) ou `--infra` |
+| `ORG_DEV_ADMINS` | *(= `ORG_ADMINS`)* | Seuls comptes qui ont accès au dev |
+| `ORG_DEV_MAIL_TO` | *(vide = aucun e-mail)* | Seule adresse qui reçoit les e-mails du dev |
+| `ORG_DEV_SHAREPOINT_ROOT_FOLDER` | *(vide = désactivé)* | Dossier d'essai SharePoint du dev |
+| `ORG_APP_URL` | *(vide)* | Adresse publique de l'application (liens des e-mails), ex. `https://association.example` |
+| `ORG_MAIL_SENDER` | **obligatoire** | Boîte d'envoi des e-mails (exemple : `contact@association.example`) |
+| `ORG_SHAREPOINT_SITE` | *(vide = désactivé)* | Site SharePoint des documents : `association.sharepoint.example` (site racine, bibliothèque « Documents » = `Shared Documents`) ou `hôte:/sites/xxx` |
+| `ORG_SHAREPOINT_LIBRARY` | `Documents` | Bibliothèque de documents |
+| `ORG_SHAREPOINT_ROOT_FOLDER` | *(racine)* | Dossier de départ, ex. `Planning/Partage` ; la galerie photos range ses fichiers dans un sous-dossier, `Photos` par défaut (propriété `asso.sharepoint.photos-folder`), que les administrateurs changent dans Administration › Accès et affichage |
+
+Variables transmises à l'application (Container App), sous les noms que lit `application.yml` : `ORG_ENTRA_TENANT_ID`, `ORG_ENTRA_CLIENT_ID`, `ORG_ENTRA_CLIENT_CERTIFICATE` (secret), `ORG_TENANT_DOMAIN`, `ORG_MEMBERS_GROUP`, `ORG_BUREAU_GROUP`, `ORG_ADMINS`, `SPRING_DATASOURCE_URL` (JDBC PostgreSQL avec le plugin d'authentification Entra ID de l'identité managée), `SPRING_DATASOURCE_USERNAME` (nom de l'identité managée), `SPRING_DATASOURCE_PASSWORD` (vide : aucun mot de passe), `ORG_SHAREPOINT_SITE`, `ORG_SHAREPOINT_LIBRARY`, `ORG_SHAREPOINT_ROOT_FOLDER`, `ORG_MAIL_SENDER`, `ORG_APP_URL`, `ORG_KEY_VAULT_URI` (adresse du coffre de clés), `AZURE_CLIENT_ID` (identité managée, pour lire la clé du coffre), `ORG_FCM_SERVICE_ACCOUNT` (secret, seulement s'il est renseigné) et `PORT` ; `ORG_VERSION` (numéro affiché dans « À propos ») est posée dans l'image par le `Dockerfile`. S'y ajoutent, en production comme en dev, les variables d'identité de l'association quand elles sont réglées : `ORG_NAME`, `ORG_SHORT_NAME`, `ORG_APP_NAME`, `ORG_SINCE`, `ORG_WELCOME`, `ORG_START_EMPTY`, `ORG_SOURCE_URL`. L'application de développement reçoit en plus `ORG_ENVIRONMENT=dev`, `ORG_DEV_MAIL_TO` et `ORG_PASSWORD_KEY_SECRET`. Les noms `ORG_ENTRA_*` évitent toute confusion avec les variables `AZURE_*` lues par les SDK Azure Identity. Hors Azure, l'application se configure par ces mêmes variables.
+
+Sorties du déploiement : `WEB_URI`, `AZURE_RESOURCE_GROUP`, `AZURE_CONTAINER_APP_NAME`, `AZURE_CONTAINER_REGISTRY_NAME`/`_ENDPOINT`, `AZURE_MANAGED_IDENTITY_NAME`/`_CLIENT_ID`, `POSTGRES_SERVER`, `POSTGRES_SERVER_NAME`, `POSTGRES_DATABASE`, `AZURE_KEY_VAULT_NAME`, `AZURE_LOCATION`. Avec l'environnement de développement : `DEV_WEB_URI`, `AZURE_CONTAINER_APP_DEV_NAME`, `POSTGRES_DATABASE_DEV` — les trois seules variables que `deploy.sh --infra-dev` écrit dans `.env.azure`.
+
+### Prérequis
+
+- Un **abonnement Azure** (de préférence rattaché au tenant Microsoft 365 de l'association) et [Azure CLI](https://aka.ms/installazurecli).
+- Un compte **administrateur général** du tenant Microsoft 365 pour l'inscription d'application et le consentement administrateur (Microsoft 365 Basic inclut Entra ID Free, suffisant).
+- Pas besoin de Docker en local : l'image est construite dans Azure Container Registry. Seuls les dossiers `frontend/` et `backend/` y sont envoyés (`.dockerignore`, en liste blanche) : ni `.env.azure`, ni `android/` (APK, projet Firebase), ni un fichier posé à la racine du dépôt.
+
+### Option A : Azure CLI (script complet)
+
+```bash
+az login --tenant association.example    # le domaine de votre tenant
+cp .env.azure.example .env.azure      # puis renseigner les variables obligatoires (tenant, groupes, administrateurs, boîte d'envoi)
+./scripts/azure/deploy.sh
+```
+
+Le script : crée l'inscription d'application Entra ID (permissions Graph déléguées `openid profile email offline_access User.Read GroupMember.Read.All Files.ReadWrite.All Sites.Read.All` et d'application `Mail.Send`, consentement administrateur, certificat client auto-signé généré avec `openssl` dont seule la partie publique est déclarée dans Entra ID) et l'enregistre dans `.env.azure` ; déploie l'infrastructure ; construit l'image dans ACR ; met à jour la Container App ; déclare `WEB_URI/login/oauth2/code/azure` comme URI de redirection ; attend que l'application réponde (schéma et données chargés). Relancez-le pour chaque nouvelle version : l'infrastructure est mise à jour sans perte de données.
+
+**Domaine personnalisé (ex. `association.example`)** : ajoutez-le une fois dans le portail Azure (Container App › Domaines personnalisés, certificat géré gratuit). Les déploiements suivants le **conservent** : `deploy.sh` relit les domaines liés à l'application et les transmet à Bicep (paramètre `customDomains`), et les URI de redirection Entra ID sont **ajoutées** à celles existantes (`https://<domaine>/login/oauth2/code/azure` comprise), jamais remplacées. `ORG_CUSTOM_DOMAINS` (facultatif, `.env.azure`) relie de nouveau un domaine retiré, si son certificat géré existe encore dans l'environnement.
+
+### Option B : Azure Developer CLI (`azd`)
+
+```bash
+az login --tenant association.example   # le domaine de votre tenant ; utilisé par les hooks pour l'inscription Entra ID
+azd auth login
+azd env new asso-prod
+azd env set AZURE_LOCATION francecentral
+# variables obligatoires du tableau (et, au besoin, les autres) :
+azd env set ORG_ENTRA_TENANT_ID "00000000-0000-0000-0000-000000000000"
+azd env set ORG_TENANT_DOMAIN "association.example"
+azd env set ORG_MEMBERS_GROUP "membres@association.example"
+azd env set ORG_BUREAU_GROUP "bureau@association.example"
+azd env set ORG_ADMINS "admin@association.example"
+azd env set ORG_MAIL_SENDER "contact@association.example"
+azd up
+```
+
+Les hooks d'`azure.yaml` exécutent `scripts/azure/entra-app.sh --azd` avant le provisionnement (crée l'inscription si `ORG_ENTRA_CLIENT_ID` est vide) et, après, `scripts/azure/entra-redirect.sh` (URI de redirection) puis `scripts/azure/keyvault-key.sh` (clé de chiffrement des mots de passe dans Key Vault, créée une seule fois). Les hooks sont des scripts Bash : sous Windows, utilisez WSL ou Git Bash.
+
+### Environnement de développement (facultatif)
+
+Une seconde application sur Azure, avec sa propre adresse et sa propre base, pour essayer une version — et l'application
+Android face à un vrai serveur — sans toucher à la production. Tant qu'il n'est pas activé, rien ne change.
+
+**Ce qui est créé**, dans le même groupe de ressources : la base `gestion_association_dev` sur le serveur PostgreSQL existant,
+une seconde Container App (mise en veille quand elle n'est pas utilisée : la première ouverture prend environ une
+minute, le coût au repos est négligeable) et sa propre clé de chiffrement (`admin-passwords-key-dev`).
+
+**Le mettre en place** (une fois) :
+
+```bash
+# dans .env.azure : ORG_DEV_ENABLED=true   (et, si besoin, ORG_DEV_ADMINS, ORG_DEV_MAIL_TO)
+./scripts/azure/deploy.sh --infra-dev # crée la base et l'application de dev ; la production n'est pas modifiée
+./scripts/azure/deploy.sh --dev       # y déploie la version de l'arbre de travail
+```
+
+**`--infra-dev` ou `--infra` ?** Les deux créent et règlent le dev ; seul `--infra` touche aussi à la production.
+
+- `./scripts/azure/deploy.sh --infra` applique `infra/main.bicep`, qui redéclare **toute** l'infrastructure, production
+  comprise : si un réglage du conteneur de production a changé (dans `.env.azure` ou dans le Bicep), Azure crée une
+  nouvelle révision de la production, qui redémarre avec l'image en place. Il appelle aussi `entra-app.sh` (permissions
+  de l'inscription Entra ID), vérifie la clé et les rôles du coffre et redéclare les URI de redirection de la production.
+  C'est lui qui crée l'infrastructure la première fois.
+- `./scripts/azure/deploy.sh --infra-dev` applique `infra/dev-only.bicep` au groupe de ressources, en mode incrémental
+  (jamais `--mode Complete`). Ce gabarit ne **déclare** que la base `gestion_association_dev` et l'application de dev ; ce
+  qu'elles partagent avec la production (identité managée, registre, coffre de clés, serveur PostgreSQL, environnement
+  Container Apps) y est seulement **référencé** (`existing`), donc lu : Azure n'écrit que ce qu'un gabarit déclare.
+  L'application et la base de production n'y figurent pas. En dehors du gabarit, le mode n'écrit que deux choses dans
+  ce qui est partagé : le secret `admin-passwords-key-dev` du coffre (s'il manque) et l'URI de redirection du dev dans
+  l'inscription Entra ID (si elle manque ; la liste existante est relue puis complétée, jamais remplacée — si elle ne
+  peut pas être relue, elle n'est pas modifiée et l'URI à ajouter à la main est affichée). Il n'appelle pas
+  `entra-app.sh`, ne touche pas aux rôles de l'identité, ne construit aucune image, ne change pas `VERSION` et
+  n'enregistre dans `.env.azure` que `AZURE_CONTAINER_APP_DEV_NAME`, `DEV_WEB_URI` et `POSTGRES_DATABASE_DEV`. Il
+  n'attend que la fin d'une opération en cours sur l'application de dev. Il demande que l'infrastructure existe déjà
+  (créée par `--infra` ou un déploiement complet), que `ORG_DEV_ENABLED=true` et que l'inscription Entra ID soit dans
+  `.env.azure` (`ORG_ENTRA_CLIENT_ID`, `ORG_ENTRA_CLIENT_CERTIFICATE`) ; sinon il s'arrête avant tout appel à Azure.
+- `./scripts/azure/deploy.sh --infra-dev --what-if` montre ce qu'Azure ferait (`az deployment group what-if`), sans
+  rien modifier — à lancer avant le premier `--infra-dev`. On doit y lire : au plus la base `gestion_association_dev` et
+  l'application `ca-asso-dev-…` créées (`+`) ou modifiées (`~`), aucune suppression (`-`), les autres ressources du
+  groupe — dont l'application de production `ca-asso-…` — ignorées (`*`) ou absentes. Azure peut ne pas détailler
+  l'application de dev (ses paramètres se lisent sur les ressources existantes) : il l'indique par un diagnostic.
+
+**Au quotidien** :
+
+| Commande | Effet |
+|---|---|
+| `./scripts/azure/deploy.sh --dev` | Construit l'arbre de travail et met à jour **uniquement** l'application de dev (ni provisionnement, ni `VERSION`) |
+| `./scripts/azure/deploy.sh --promote` | Met en production l'image qui tourne en dev, sans la reconstruire : ce qui a été essayé est ce qui est déployé. Refusé si cette version n'a pas démarré en dev ou est déjà en production. Incrémente `VERSION` |
+| `./scripts/azure/deploy.sh --dev --from-prod` | Met dans le dev l'image de la production (pour répéter un retour arrière, voir plus bas) |
+| `./scripts/azure/deploy.sh --infra-dev` | Applique l'infrastructure **du dev seule** (base et application de dev), image du dev conservée : à utiliser après avoir changé un réglage du dev (`ORG_DEV_ADMINS`, `ORG_DEV_MAIL_TO`…). La production n'est pas modifiée. `--what-if` en plus : aperçu sans rien modifier |
+| `./scripts/azure/deploy.sh --infra` | Applique **toute** l'infrastructure, production et dev, images conservées. Azure redémarre une application — **y compris celle de production** (nouvelle révision, avec l'image en place) — si un réglage de son conteneur a changé dans `.env.azure` ou dans le Bicep |
+| `./scripts/azure/rollback.sh --dev` | Remet la version précédente dans le dev |
+| `./scripts/azure/dev-reset.sh` | Supprime et recrée la base de dev (données d'exemple) |
+| `./scripts/android/build-apk.sh --dev` | Construit `android/asso-dev.apk`, l'application Android de l'environnement de développement |
+
+**Application occupée** : Azure refuse de modifier une application dont une opération est en cours (révision qui démarre
+après un `--dev`, déploiement précédent : erreur `ContainerAppOperationInProgress`). Les scripts attendent la fin de
+l'opération, dix minutes au plus, avant de provisionner ou de changer une image ; au-delà, ils s'arrêtent sans rien
+modifier et indiquent les commandes pour voir l'état et les journaux de l'application. Si l'application de dev reste
+bloquée et qu'une mise en production presse : `ORG_DEV_ENABLED=false` le temps du déploiement (le dev n'est alors ni
+modifié ni supprimé), puis `true` et `./scripts/azure/deploy.sh --infra-dev`.
+
+Une commande destinée au dev ne modifie jamais l'application ni la base de production (vérifié par
+`scripts/azure/tests/` : `deploy-modes.sh`, `rollback-reset.sh`, `reprises.sh`, `infra-dev.sh` — aucun appel de
+`--infra-dev` ne nomme la production —, avec un faux `az` ;
+`sharepoint-access.sh` vérifie de même `sharepoint-backup-access.sh` contre un faux Microsoft Graph local ;
+`variables.sh` vérifie qu'un réglage obligatoire absent arrête la commande avant tout appel à Azure, et que chaque
+variable de `.env.azure.example` arrive à Bicep ;
+`infra-bicep.sh` compile `infra/` avec le compilateur Bicep autonome (`ORG_BICEP=/chemin/vers/bicep`, sinon celui du
+`PATH` ou d'`az bicep install`) et vérifie que `dev-only.bicep` ne déclare que le dev, sous les mêmes noms de
+ressources et avec la même définition que `main.bicep`).
+
+**Essayer une nouvelle version sans toucher à la production** : une seule commande, `./scripts/azure/deploy.sh --dev`.
+Elle construit une image sous une étiquette neuve (date et heure à la seconde : aucune image du registre partagé n'est
+remplacée), ne met à jour que l'application de dev et n'écrit ni `.env.azure` ni `VERSION` ; l'application, la base,
+les variables et le domaine de la production ne sont jamais nommés, même si la commande est interrompue (liste
+exhaustive des appels vérifiée par `scripts/azure/tests/dev-etanche.sh`). Les scripts refusent un `.env.azure` où
+l'application ou l'adresse du dev seraient celles de la production. **Ne lancer pour un essai ni `--infra` ni le
+déploiement sans option** : tous deux appliquent de nouveau le gabarit de la production, et une variable ajoutée à son
+conteneur y crée une nouvelle révision (redémarrage). Sans `--infra-dev`, le conteneur de dev garde ses variables : un
+réglage changé dans `.env.azure` n'y arrive qu'au provisionnement suivant du dev. À vérifier ensuite dans le dev : le bandeau, la version dans « À propos »,
+Administration › Sauvegarde (« aucune sauvegarde automatique ici »). Retour à la version précédente du dev :
+`./scripts/azure/rollback.sh --dev` (la base de dev garde les migrations appliquées, l'ancienne version redémarre
+dessus).
+
+```bash
+bash scripts/azure/tests/dev-etanche.sh    # facultatif, sans aucun appel à Azure : doit finir par « TOUT EST VERT »
+grep -E '^(AZURE_CONTAINER_APP_DEV_NAME|DEV_WEB_URI)=' .env.azure   # deux lignes renseignées : le dev existe déjà
+./scripts/azure/deploy.sh --dev            # attendu : « … application de DÉVELOPPEMENT … (la production n'est pas
+                                           # modifiée) », puis « Application de développement en ligne : <adresse> »
+./scripts/azure/rollback.sh --dev          # seulement pour revenir en arrière : liste les versions, demande « oui »
+```
+
+La production se contrôle avant et après : même version dans son « À propos », et même dernière révision (lecture
+seule : `az containerapp revision list -n <AZURE_CONTAINER_APP_NAME> -g <AZURE_RESOURCE_GROUP> -o table`). Le dev,
+lui, affiche le bandeau et, dans « À propos », la version de l'arbre de travail et « Environnement : développement ».
+
+**Garde-fous du dev** :
+
+- un bandeau permanent « Environnement de développement : les données ne sont pas celles de la production », le titre
+  de l'onglet précédé de « [DEV] » et la mention dans « À propos » ;
+- **aucun e-mail ne part vers les membres**, quels que soient les réglages enregistrés : si `ORG_DEV_MAIL_TO` est
+  renseigné, chaque e-mail va à cette seule adresse (objet « [DEV] … », destinataires d'origine rappelés en tête),
+  sinon il n'est pas envoyé ;
+- pas de notifications push ; Documents SharePoint et galerie photos désactivés, sauf dossier d'essai
+  (`ORG_DEV_SHAREPOINT_ROOT_FOLDER`, dans la bibliothèque de la production : les photos vont alors dans son sous-dossier
+  `Photos`) ;
+- accès réservé aux administrateurs (`ORG_DEV_ADMINS`, par défaut ceux de la production). « Vue : Membre / Bureau »
+  permet d'y essayer les autres profils. Tout autre compte — y compris sur l'application Android de développement — voit
+  « Accès refusé : environnement de développement réservé à ses administrateurs » : pour l'autoriser, l'ajouter à
+  `ORG_DEV_ADMINS` (comptes séparés par des virgules), puis `./scripts/azure/deploy.sh --infra-dev`.
+
+**Données** : à sa création, la base de dev contient les données d'exemple d'une installation neuve. Pour y mettre les
+données réelles : Administration › Sauvegarde › « Exporter toutes les données » en production, puis « Importer » dans
+le dev. La messagerie, les notifications et l'Historique ne sont pas copiés. Le fichier contient des données
+personnelles et les mots de passe de l'onglet Administratif en clair : le supprimer après usage.
+
+**Remise à zéro** : `./scripts/azure/dev-reset.sh` n'agit que sur une base dont le nom se termine par `_dev`. Il arrête
+l'application de dev, supprime et recrée la base, puis relance l'application — y compris si une étape échoue (il
+suffit alors de le relancer). Si le
+groupe de ressources porte un verrou contre les suppressions, le script ne le lève pas (il protège aussi la
+production) : il affiche les commandes à lancer.
+
+**Application Android de développement** : `./scripts/android/build-apk.sh --dev` (adresse de l'application de dev lue dans
+`.env.azure`, ou donnée en argument). Son identifiant est celui de production suivi de `.dev` (`asso.gestion.app.dev`
+sans réglage) : elle s'installe à côté de
+l'application de production. Sans push ni interrogation du serveur en arrière-plan (ses notifications ne sont lues qu'à
+l'ouverture) ; elle ne se propose que pour les liens de l'application de dev.
+
+**Limites** : l'application de dev utilise la même identité Azure et la même inscription Microsoft que la production ;
+la séparation tient à sa configuration (adresse de la base, nom de la clé), pas à des droits distincts. Le serveur
+PostgreSQL est partagé : un essai lourd peut ralentir la production. Pour une isolation complète, déployer un second
+environnement (`AZURE_ENV_NAME` différent, dans un autre fichier désigné par `ORG_ENV_FILE`), au prix d'un coût Azure
+à peu près doublé.
+
+### Revenir à la version précédente
+
+```bash
+./scripts/azure/rollback.sh           # production ; --dev pour l'application de dev
+```
+
+Le script liste les dernières versions déployées (date et image : l'étiquette `v<version>-<date>-<heure>-<commit>` dit ce
+qu'elle contient, avec `-modif` si l'arbre de travail avait des modifications non commitées), demande confirmation,
+remet en service l'image précédente et attend qu'elle ait démarré et réponde (si elle ne démarre pas, il le dit : la
+version en place continue alors de servir). `--image <image>` choisit une autre version de la liste : la « précédente »
+est la dernière image différente de celle en service, même si son déploiement avait échoué. Le fichier `VERSION` n'est
+pas modifié.
+
+**La base n'est pas modifiée par un retour arrière.** Les migrations ne vont que vers l'avant ; l'ancienne version
+redémarre sur la base plus récente parce que Flyway ignore les migrations qu'elle ne connaît pas et que la vérification
+du schéma accepte des tables et colonnes en plus. Les données saisies avec la nouvelle version restent en place. Cela
+ne vaut que si la règle suivante est respectée.
+
+**Règle des migrations** : une migration doit laisser fonctionner la version précédente de l'application.
+
+- Sont sûrs : une nouvelle table, une nouvelle colonne qui accepte l'absence de valeur ou a une valeur par défaut, un
+  nouvel index.
+- Ne le sont pas : une suppression, un renommage, une transformation de données, une colonne ajoutée obligatoire sans
+  valeur par défaut (l'ancienne version ne pourrait plus insérer), un changement de type sur une table lue par une
+  entité JPA (l'ancienne version refuse de démarrer : `ddl-auto: validate`).
+- Ce qui n'est pas sûr se fait en deux versions : d'abord l'ajout, puis, quand le retour à l'ancienne version n'est
+  plus envisagé, le retrait.
+- Les tables et colonnes nouvelles sont ignorées par l'ancienne version ; en revanche une valeur nouvelle dans une
+  colonne existante (nouveau type de notification, nouveau statut) doit être tolérée par l'ancienne version.
+
+**Répéter le retour arrière en dev**, avant une mise en production qui comporte une migration :
+
+```bash
+./scripts/azure/deploy.sh --dev --from-prod   # le dev porte la version de production
+./scripts/azure/deploy.sh --dev               # la nouvelle version migre la base de dev
+./scripts/azure/rollback.sh --dev             # retour à la version de production : elle doit démarrer et fonctionner
+```
+
+**Dernier recours : restaurer la base** (migration destructrice déployée par erreur, données abîmées). Procédure
+manuelle, **non essayée : à répéter une fois** avant d'en avoir besoin.
+
+1. Noter l'instant affiché par `deploy.sh` avant la mise à jour (« Point de restauration de la base », heure UTC).
+   Azure conserve 14 jours de sauvegardes automatiques.
+2. Restaurer le serveur à cet instant. Azure restaure toujours vers un **nouveau** serveur :
+   ```bash
+   az postgres flexible-server restore --resource-group <AZURE_RESOURCE_GROUP> --name <nouveau-nom> \
+     --source-server <POSTGRES_SERVER_NAME> --restore-time <instant UTC>
+   ```
+3. **D'abord** revenir à l'image précédente : `./scripts/azure/rollback.sh`. L'ordre compte : branchée sur le serveur
+   restauré, la nouvelle version y rejouerait sa migration. Si la base est abîmée, le script peut annoncer que la
+   version remise ne démarre pas : c'est attendu, l'image précédente est bien celle que portera l'application à
+   l'étape suivante.
+4. **Ensuite** seulement, dans `.env.azure` : `ORG_POSTGRES_SERVER_NAME=<nouveau-nom>`, puis
+   `./scripts/azure/deploy.sh --infra`. Le script vérifie que ce serveur existe et demande confirmation du
+   changement. Le Bicep déclare l'identité de l'application administratrice de ce serveur, y pose la règle de
+   pare-feu et y branche les applications ; les déploiements suivants le conservent.
+5. Vérifier l'application (« À propos » : version précédente ; données présentes), puis supprimer l'ancien serveur
+   dans le portail Azure — pas avant : il porte les seules sauvegardes d'avant l'incident.
+
+Conséquences : tout ce qui a été saisi après l'instant choisi est perdu, et la restauration concerne tout le serveur
+(base de dev comprise).
+
+### Après le déploiement
+
+- Ouvrir `WEB_URI` : la connexion Microsoft 365 est automatique. Les groupes des membres et du bureau (`ORG_MEMBERS_GROUP`, `ORG_BUREAU_GROUP`) se gèrent dans le centre d'administration Microsoft 365 (effet à la prochaine connexion).
+- Journaux : `az containerapp logs show -n <AZURE_CONTAINER_APP_NAME> -g <AZURE_RESOURCE_GROUP> --follow`.
+- Renouveler le certificat client avant expiration (un avertissement apparaît dans les journaux 30 jours avant) : vider `ORG_ENTRA_CLIENT_CERTIFICATE` puis relancer le déploiement ; supprimer ensuite l'ancien certificat dans Entra ID (`az ad app credential list --id <ORG_ENTRA_CLIENT_ID> --cert` puis `az ad app credential delete --id <ORG_ENTRA_CLIENT_ID> --key-id <keyId> --cert`).
+- L'application est limitée à **une instance** (`maxReplicas: 1`) : la session de connexion, le verrou de l'historique et les verrous d'édition sont conservés en mémoire.
+- **Modifications simultanées** : ouvrir la fiche d'une ligne (tâche, événement, membre, entrée de l'Administratif, élément « À faire », adhérent) la verrouille au nom de la personne (« En cours d'édition par Prénom Nom »). Les autres la voient en consultation seule et le serveur refuse leurs modifications sur cette ligne. Le verrou est libéré à l'enregistrement ou à la fermeture de la fiche, et expire après 90 s sans activité (navigateur fermé). Les autres lignes restent modifiables directement dans les tableaux ; en cas de modifications rapprochées d'une même ligne sans fiche ouverte, la dernière enregistrée l'emporte (visible et annulable dans l'historique).
+- **Récapitulatif par e-mail** :
+  1. Créez la boîte d'envoi (`ORG_MAIL_SENDER`, par exemple `contact@association.example`) dans Exchange Online ; une boîte partagée, sans licence, suffit.
+  2. Relancez `./scripts/azure/entra-app.sh` en administrateur général. Il ajoute la permission d'application `Mail.Send` et les permissions déléguées `Files.ReadWrite.All` et `Sites.Read.All` (SharePoint), puis redonne le consentement.
+  3. **Sécurité, à faire une fois** : par défaut, `Mail.Send` permet à l'application d'envoyer au nom de **toutes** les boîtes du tenant. Limitez-la à la boîte d'envoi (PowerShell 7 et module `ExchangeOnlineManagement`, compte administrateur Exchange) :
+
+     ```bash
+     pwsh ./scripts/azure/exchange-restrict-mail.ps1 -AppId <ORG_ENTRA_CLIENT_ID> -Mailbox <ORG_MAIL_SENDER>
+     ```
+     Le script crée la stratégie Exchange puis vérifie que la boîte d'envoi est autorisée et qu'une autre boîte est refusée (« Denied »). La prise en compte peut demander jusqu'à une heure.
+     Il n'existe pas de version bash (ces stratégies ne se règlent que par les commandes Exchange Online), mais PowerShell 7 fonctionne sous Linux : `yay -S powershell-bin` (Arch) ou `dotnet tool install --global PowerShell`, puis une fois `pwsh -Command "Install-Module ExchangeOnlineManagement -Scope CurrentUser"`. Si aucun navigateur ne s'ouvre pour la connexion, ajoutez `-Device` (code à saisir sur une page Microsoft). Relancé, le script indique « Stratégie déjà présente » et ne change rien.
+  4. Renseignez `ORG_APP_URL`, puis redéployez.
+  5. Activez l'envoi dans Administration › E-mails (interrupteur « E-mails récapitulatifs »).
+- **Sauvegarde quotidienne dans SharePoint** (une fois, administrateur général). La sauvegarde se fait au nom de l'application, sans utilisateur connecté : il lui faut une permission d'**application** sur les fichiers, en plus de `Mail.Send`.
+  1. Relancez `./scripts/azure/entra-app.sh` en administrateur général : il ajoute la permission d'application `Sites.Selected` (moindre privilège : seule, elle ne donne accès à aucun site) et redonne le consentement. À la main : portail Entra › Inscriptions d'applications › l'inscription de l'application (`ORG_ENTRA_APP_NAME`) › Autorisations de l'API › Ajouter une autorisation › Microsoft Graph › Autorisations de l'application › `Sites.Selected`, puis « Accorder un consentement d'administrateur ».
+  2. Donnez à l'application le droit d'écrire sur le site des documents :
+
+     ```bash
+     ./scripts/azure/sharepoint-backup-access.sh            # accorde le droit, sans effet s'il l'est déjà
+     ./scripts/azure/sharepoint-backup-access.sh --check    # affiche seulement le droit actuel
+     ```
+     Le script (bash, `curl` et `python3` ; ni PowerShell ni Azure CLI) lit `ORG_ENTRA_CLIENT_ID` et `ORG_SHAREPOINT_SITE` dans `.env.azure`, puis affiche un code à saisir sur une page Microsoft. Connectez-vous avec un compte administrateur général ou administrateur SharePoint, qui doit aussi être **administrateur du site** (Centre d'administration SharePoint › Sites actifs › le site › Appartenance). Microsoft demande d'accepter « Microsoft Graph Command Line Tools » avec le contrôle total des sites : ce droit sert au script le temps de sa connexion ; l'application, elle, ne reçoit que l'écriture sur ce seul site.
+     À la main : PnP PowerShell, `Grant-PnPAzureADAppSitePermission -AppId <ORG_ENTRA_CLIENT_ID> -DisplayName "Gestion Association" -Site <adresse du site> -Permissions Write`, ou Microsoft Graph, `POST /sites/{id du site}/permissions` avec `{"roles":["write"],"grantedToIdentities":[{"application":{"id":"<ORG_ENTRA_CLIENT_ID>","displayName":"Gestion Association"}}]}`.
+     Variante sans cette étape, mais beaucoup plus large (tous les sites du tenant) : permission d'application `Files.ReadWrite.All` ou `Sites.ReadWrite.All`. Une fois le droit sur le site accordé et la sauvegarde vérifiée, retirez-les de l'inscription (« Révoquer le consentement de l'administrateur », puis « Supprimer l'autorisation ») : `Mail.Send` et `Sites.Selected` suffisent comme permissions de type « Application ».
+  3. Redéployez, puis Administration › Sauvegarde › « Sauvegarder maintenant ». Un refus s'affiche en clair et dit où agir, d'après les permissions que porte le jeton de l'application : aucune permission sur les fichiers (à ajouter dans Entra ID, avec le consentement), `Sites.Selected` sans droit sur le site (étape 2), ou refus de SharePoint lui-même ; la réponse de Microsoft Graph est rappelée entre parenthèses. Une permission ajoutée après un premier essai est prise en compte au clic suivant, sans redémarrer : l'application redemande un jeton quand le sien est refusé (Microsoft peut mettre quelques minutes à délivrer la nouvelle permission).
+  4. Dans SharePoint, **réservez le dossier `Sauvegardes_Application` aux administrateurs** : les fichiers contiennent les mots de passe de l'onglet Administratif en clair. Le mieux est de le faire **avant la première sauvegarde** : créez vous-même le dossier `Sauvegardes_Application` à la racine de la bibliothèque (l'application le réutilise), puis sélectionnez-le › « … » › **Gérer l'accès** › « … » › **Paramètres avancés** › **Arrêter l'héritage des autorisations** ; cochez ensuite les groupes Membres et Visiteurs du site › **Supprimer les autorisations des utilisateurs**, et ne laissez que les propriétaires (ou accordez « Contrôle total » aux seuls administrateurs). L'application continue d'y écrire : son droit ne dépend pas des autorisations du dossier.
+  - Réglages dans `backend/src/main/resources/application.yml` (`asso.backup`) : `sharepoint-folder` (`Sauvegardes_Application`), `cron` (`0 15 3 * * *`, heure de Paris), `keep` (`30`), `scheduler-enabled` (`false` = aucune sauvegarde programmée).
+- Après l'ajout de permissions, chacun doit **se déconnecter puis se reconnecter** une fois.
+- Coût indicatif : PostgreSQL B1ms ≈ 15 €/mois, Container Apps et ACR Basic quelques euros par mois.
+
+## Licence
+
+Gestion Association est un **logiciel libre**, publié sous la licence **GNU Affero General Public License, version 3**
+(AGPL-3.0, identifiant SPDX `AGPL-3.0-only`). Le texte complet, seul à faire foi, est dans [LICENSE](LICENSE).
+
+```
+Gestion Association - planning, événements et vie d'une association
+Copyright (C) 2026 Les auteurs de Gestion Association
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License, version 3,
+as published by the Free Software Foundation.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+```
+
+En clair, pour une association :
+
+- **Ce que la licence permet** : utiliser l'application gratuitement, pour n'importe quelle association ; lire son
+  code, le modifier, en donner des copies, modifiées ou non.
+- **Ce qu'elle impose** : toute copie ou version modifiée que l'on transmet reste sous la même licence, avec son code
+  source et les mentions de droit d'auteur. L'application est fournie sans aucune garantie.
+- **L'obligation propre à l'AGPL** (article 13) : qui met en service une version **modifiée**, même sans la donner à
+  personne, doit en proposer le code source à ses utilisateurs. L'application le fait par le lien « Code source » de la
+  fenêtre « À propos » : l'association qui modifie le code publie sa version (un dépôt public suffit) et en indique
+  l'adresse dans la variable `ORG_SOURCE_URL` (adresse `https://` complète ; une valeur invalide empêche le démarrage).
+  Sans réglage, le lien mène au dépôt du projet, ce qui convient à une version non modifiée. Ce lien ne se retire pas.
+- **Où trouver le code** : <https://github.com/admina3lchamps/Gestion_Association>.
+
+**Logos et composants tiers** :
+
+- le logo et les icônes fournis (`frontend/public/logo.png`, `favicon.png`, `icons/`, icônes de l'application
+  Android) sont neutres et couverts par la même licence que le code ; chaque association les remplace par les siens
+  (« Installer l'application pour votre association »). Le nom et le logo qu'une association y met restent les siens ;
+- les composants tiers gardent chacun leur propre licence : [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+**Permissions additionnelles** (article 7 de la GNU AGPL version 3), accordées par les titulaires des droits :
+
+- si vous transmettez l'application Android, ou une œuvre qui en dérive, liée ou combinée aux bibliothèques Firebase
+  Cloud Messaging et Google Play Services (ou à une version modifiée de ces bibliothèques), vous êtes autorisé à
+  transmettre l'œuvre résultante ; les sources correspondantes de ces bibliothèques n'ont pas à être fournies ;
+- si vous transmettez le serveur, ou une œuvre qui en dérive, lié ou combiné à la bibliothèque AspectJ Weaver (ou à une
+  version modifiée de cette bibliothèque), vous êtes autorisé à transmettre l'œuvre résultante ; cette bibliothèque
+  reste sous sa propre licence (EPL-2.0), dont les obligations continuent de s'appliquer à elle.
+
+Ces permissions ne changent rien d'autre à la licence : le code de Gestion Association reste sous AGPL-3.0.
+
+Proposer une modification : [CONTRIBUTING.md](CONTRIBUTING.md). Signaler une faille de sécurité sans la publier :
+[SECURITY.md](SECURITY.md).

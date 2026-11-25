@@ -1,0 +1,52 @@
+# ==============================================================================
+# Stage 1 : Build du frontend Angular
+# ==============================================================================
+FROM node:22-alpine AS frontend-build
+WORKDIR /workspace/frontend
+RUN corepack enable && corepack prepare pnpm@12.17.0 --activate
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY frontend/ ./
+RUN pnpm run build
+
+# ==============================================================================
+# Stage 2 : Build du backend Spring Boot (inclut le bundle Angular dans /static)
+# ==============================================================================
+FROM maven:3.9-eclipse-temurin-25 AS backend-build
+WORKDIR /workspace/backend
+COPY backend/pom.xml ./
+RUN mvn dependency:go-offline -B
+COPY backend/src ./src
+COPY --from=frontend-build /workspace/frontend/dist/gestion-association-frontend/browser ./src/main/resources/static
+# Licences des bibliothèques livrées au navigateur (extraites par le build Angular), servies avec l'interface
+COPY --from=frontend-build /workspace/frontend/dist/gestion-association-frontend/3rdpartylicenses.txt ./src/main/resources/static/3rdpartylicenses.txt
+RUN mvn clean package -DskipTests -B
+
+# ==============================================================================
+# Stage 3 : Image d'exécution légère et sécurisée pour Azure Container Apps
+# ==============================================================================
+FROM eclipse-temurin:25-jre-alpine
+WORKDIR /app
+
+# Logiciel libre (LICENSE) : licence et dépôt du code source, lisibles sur l'image
+LABEL org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.source="https://github.com/admina3lchamps/Gestion_Association"
+
+# Version de l'application (fichier VERSION, incrémentée à chaque déploiement par scripts/azure/deploy.sh),
+# lue par l'application dans ORG_VERSION
+ARG APP_VERSION=dev
+ENV ORG_VERSION=$APP_VERSION
+
+# Utilisateur non-root pour la sécurité sur Azure
+RUN addgroup -S app && adduser -S app -G app && mkdir -p /app/data && chown -R app:app /app
+
+COPY --from=backend-build /workspace/backend/target/gestion-association-backend-1.0.0.jar /app/app.jar
+RUN chown -R app:app /app
+
+USER app
+EXPOSE 8080
+ENV PORT=8080
+
+# Mémoire Java : 60 % de celle du conteneur (par défaut 25 %, soit 256 Mo pour 1 Gi : trop juste quand le bloc-notes
+# contient beaucoup d'images, car l'Historique compare l'état des tables avant et après chaque écriture).
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "-jar", "/app/app.jar"]

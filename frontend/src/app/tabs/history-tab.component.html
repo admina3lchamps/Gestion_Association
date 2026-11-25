@@ -1,0 +1,102 @@
+<div class="panel-header">
+  <div>
+    <p class="hint">Chaque modification est enregistrée avec son auteur. « Annuler » restaure l'état précédent ; l'annulation est elle-même enregistrée et peut être annulée à son tour.</p>
+  </div>
+  <button type="button" class="btn btn-outline-dark btn-refresh" [disabled]="changeHistory.changesRefreshing" (click)="changeHistory.refreshChanges()">
+    <span class="refresh-spin" [class.spinning]="changeHistory.changesRefreshing" aria-hidden="true">🔄</span>
+    {{ changeHistory.changesRefreshing ? 'Actualisation…' : 'Actualiser' }}
+  </button>
+</div>
+
+<div class="toolbar" *ngIf="changeHistory.changes.length > 0">
+  <div class="filters">
+    <div class="filter-group">
+      <label>Auteur :</label>
+      <app-multi-select [options]="changeHistory.changeAuthorOptions" [selected]="changeHistory.filterChangeAuthors"
+                        (selectedChange)="changeHistory.filterChangeAuthors = $event" allLabel="Tous" ariaLabel="Filtrer par auteur">
+      </app-multi-select>
+    </div>
+    <div class="filter-group">
+      <label>Onglet :</label>
+      <app-multi-select [options]="changeHistory.changeTabOptions" [selected]="changeHistory.filterChangeTabs"
+                        (selectedChange)="changeHistory.filterChangeTabs = $event" allLabel="Tous les onglets" ariaLabel="Filtrer par onglet">
+      </app-multi-select>
+    </div>
+    <button class="btn btn-link-reset" *ngIf="changeHistory.hasChangeFilters" (click)="changeHistory.clearChangeFilters()">✕ Effacer les filtres</button>
+  </div>
+  <span class="hint" *ngIf="changeHistory.hasChangeFilters">{{ changeHistory.filteredChanges.length }} / {{ changeHistory.changes.length }} modification(s)</span>
+</div>
+
+<div class="loading-box" *ngIf="changeHistory.changesLoading && changeHistory.changes.length === 0">Chargement de l'historique…</div>
+<p class="hint" *ngIf="!changeHistory.changesLoading && changeHistory.changes.length === 0">Aucune modification enregistrée pour le moment.</p>
+<p class="hint up-empty" *ngIf="changeHistory.changes.length > 0 && changeHistory.filteredChanges.length === 0">Aucune modification pour ces filtres.</p>
+
+<!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre le détail -->
+<div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && changeHistory.filteredChanges.length > 0">
+  <div class="my-task entry-card tappable" *ngFor="let c of changeHistory.filteredChanges; trackBy: state.trackById"
+       [class.reverted-card]="c.revertedById" [class.undo-card]="c.revertOfId && !c.revertedById"
+       (click)="detail.openChangeDetail(c)">
+    <span class="my-task-date">
+      {{ c.createdAt | date:'dd/MM/yyyy HH:mm' }}
+      <span class="my-task-rel">{{ changeHistory.changeAuthor(c) }} · {{ changeHistory.changeTab(c) }}</span>
+    </span>
+    <span class="my-task-main">
+      <span class="my-task-desc change-label">{{ c.label }}</span>
+      <span class="badge-bureau" *ngIf="c.requiresBureau" title="Annulation réservée au bureau">Bureau</span>
+    </span>
+    <span class="entry-card-side">
+      <span class="status-pill reverted" *ngIf="c.revertedById">Annulée</span>
+      <span class="status-pill undo" *ngIf="c.revertOfId && !c.revertedById">Annulation</span>
+      <span class="status-pill active" *ngIf="!c.revertedById && !c.revertOfId">{{ changeHistory.isNote(c) ? 'Mention' : 'Appliquée' }}</span>
+    </span>
+  </div>
+</div>
+
+<div class="table-wrap" *ngIf="!appearance.isMobile">
+<table class="data-table card-table history-table" *ngIf="changeHistory.filteredChanges.length > 0">
+  <thead>
+    <tr>
+      <th>#</th>
+      <th>Date</th>
+      <th>Auteur</th>
+      <th>Onglet</th>
+      <th>Modification</th>
+      <th>Statut</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr *ngFor="let c of changeHistory.filteredChanges; trackBy: state.trackById" [class.reverted-row]="c.revertedById"
+        class="tappable" (click)="detail.onRowClick($event, 'change', c)" title="Cliquer pour ouvrir le détail">
+      <td class="nowrap">{{ c.id }}</td>
+      <td class="nowrap">{{ c.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
+      <td>{{ changeHistory.changeAuthor(c) }}</td>
+      <td class="nowrap">{{ changeHistory.changeTab(c) }}</td>
+      <td>
+        <div class="change-label">
+          {{ c.label }}
+          <span class="badge-bureau" *ngIf="c.requiresBureau" title="Annulation réservée au bureau">Bureau</span>
+        </div>
+        <button class="link-btn" *ngIf="c.details.length > 0" (click)="changeHistory.toggleChangeDetails(c.id)">
+          {{ changeHistory.expandedChanges[c.id] ? '▾ Masquer le détail' : '▸ Détail' }}
+          ({{ c.inserts }} ajout(s), {{ c.updates }} modification(s), {{ c.deletes }} suppression(s))
+        </button>
+        <ul class="change-details" *ngIf="changeHistory.expandedChanges[c.id]">
+          <li *ngFor="let d of c.details">{{ d }}</li>
+        </ul>
+      </td>
+      <td class="nowrap">
+        <span class="status-pill reverted" *ngIf="c.revertedById">Annulée (#{{ c.revertedById }})</span>
+        <span class="status-pill undo" *ngIf="c.revertOfId && !c.revertedById">Annulation de #{{ c.revertOfId }}</span>
+        <span class="status-pill active" *ngIf="!c.revertedById && !c.revertOfId">{{ changeHistory.isNote(c) ? 'Mention' : 'Appliquée' }}</span>
+      </td>
+      <td class="center">
+        <button type="button" class="btn-undo" [disabled]="!changeHistory.canUndo(c)" (click)="changeHistory.undo(c)"
+                [title]="c.revertedById ? 'Déjà annulée' : changeHistory.isNote(c) ? 'Simple mention : rien à restaurer' : (c.requiresBureau && !state.isBureau ? 'Réservé aux membres du bureau' : 'Restaurer l\'état précédent')">
+          {{ changeHistory.undoInProgress ? '⏳ Annulation…' : '↩️ Annuler' }}
+        </button>
+      </td>
+    </tr>
+  </tbody>
+</table>
+</div>

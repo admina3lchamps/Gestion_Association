@@ -1,0 +1,56 @@
+<div app-planning-toolbar [collapsible]="true">
+  <button tb-extra type="button" class="info-btn" (click)="showHelp = !showHelp" [attr.aria-expanded]="showHelp" aria-controls="tl-help"
+          title="Comment utiliser la chronologie"><span aria-hidden="true">i</span><span class="visually-hidden">Comment utiliser la chronologie</span></button>
+</div>
+<div class="hint-box" id="tl-help" *ngIf="showHelp"><span>Le losange marque le Jour J de l'activité. Touchez une tâche pour ouvrir sa fiche.
+  <ng-container *ngIf="state.canEditSeason"> Pour changer sa date : sur smartphone, maintenez le doigt appuyé sur la tâche jusqu'à ce qu'elle se soulève, puis
+    faites-la glisser ; à la souris, cliquez et faites glisser ; au clavier, flèches gauche et droite (avec Maj : une semaine). Une confirmation est demandée.</ng-container></span></div>
+
+<div class="card tl" *ngIf="tasks.filteredEventGroups.length > 0; else noTask">
+  <div class="tl-scroll">
+    <div class="tl-grid">
+      <div class="tl-head">
+        <div class="tl-name">Activité</div>
+        <div class="tl-track" #track>
+          <span class="tl-month" *ngFor="let m of months" [style.left.%]="m.left" [style.width.%]="m.width">{{ m.label }}</span>
+        </div>
+      </div>
+      <ng-container *ngFor="let group of tasks.filteredEventGroups; trackBy: tasks.trackGroup">
+        <div class="tl-row tl-event" [style.--ev-color]="group.event.dayJColor">
+          <button type="button" class="tl-name" (click)="tasks.toggleEvent(group.event.id)" [attr.aria-expanded]="!tasks.isCollapsed(group.event.id)">
+            <app-icon class="sm" [name]="tasks.isCollapsed(group.event.id) ? 'chev-right' : 'chev-down'"></app-icon>
+            <span class="ev-dot"></span><b class="tl-ev-name">{{ group.event.name }}</b></button>
+          <div class="tl-track">
+            <span class="tl-line" *ngFor="let m of months" [style.left.%]="m.left"></span>
+            <span class="tl-today" *ngIf="todayVisible" [style.left.%]="pos(today)"></span>
+            <!-- Activité repliée : un point par tâche -->
+            <ng-container *ngIf="tasks.isCollapsed(group.event.id)">
+              <span class="tl-tick" *ngFor="let t of rows(group); trackBy: state.trackById" [style.left.%]="pos(t.taskDate)" [class.done]="t.status === 'Fait'"></span>
+            </ng-container>
+            <button type="button" class="tl-diamond" [style.left.%]="pos(tasks.dayJDate(group))" (click)="detail.openEventDetail(group.event)"
+                    [title]="group.event.name + ' · Jour J le ' + (tasks.dayJDate(group) | date:'dd/MM/yyyy')"
+                    [attr.aria-label]="'Jour J de ' + group.event.name + ' : ' + (tasks.dayJDate(group) | date:'dd/MM/yyyy')"></button>
+          </div>
+        </div>
+        <ng-container *ngIf="!tasks.isCollapsed(group.event.id)">
+          <div class="tl-row" *ngFor="let t of rows(group); trackBy: state.trackById" [style.--ev-color]="group.event.dayJColor" [style.--ev-soft]="group.event.taskColor">
+            <div class="tl-name tl-task-name" [title]="t.description">{{ t.description }}</div>
+            <div class="tl-track">
+              <span class="tl-line" *ngFor="let m of months" [style.left.%]="m.left"></span>
+              <span class="tl-today" *ngIf="todayVisible" [style.left.%]="pos(today)"></span>
+              <span class="tl-bar" role="button" tabindex="0" [style.left.%]="pos(dragDate(t))" [class.done]="t.status === 'Fait'" [class.late]="tasks.isLate(t)"
+                    [class.dragging]="drag?.task === t && drag?.active" [class.fixed]="!tasks.canEdit(t)" [title]="tip(t)" (pointerdown)="onPointerDown($event, t)" (pointermove)="onPointerMove($event)"
+                    (pointerup)="onPointerUp(t)" (pointercancel)="cancelDrag()" (touchmove)="onTouchMove($event)" (contextmenu)="$event.preventDefault()"
+                    (keydown)="onKey($event, t)">
+                <span class="visually-hidden">{{ tip(t) }}</span><span aria-hidden="true">{{ dragDate(t) | date:'d MMM' }}</span></span>
+            </div>
+          </div>
+        </ng-container>
+      </ng-container>
+    </div>
+  </div>
+</div>
+<ng-template #noTask>
+  <div class="card empty"><div class="empty-ill"><app-icon name="gantt"></app-icon></div><h3>Aucune tâche ne correspond</h3>
+    <p>Modifiez ou effacez les filtres.</p></div>
+</ng-template>

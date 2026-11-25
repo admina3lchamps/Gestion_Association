@@ -1,0 +1,166 @@
+# Variables d'environnement : chaque réglage se lit dans ORG_<NOM>, sinon prend la valeur par défaut écrite ici. Ce qui
+# est propre à une installation n'a PAS de valeur par défaut — ORG_ENTRA_TENANT_ID, ORG_TENANT_DOMAIN,
+# ORG_MEMBERS_GROUP, ORG_BUREAU_GROUP, ORG_ADMINS, ORG_MAIL_SENDER : l'application refuse de démarrer tant que l'une
+# d'elles manque, en la nommant (config/RequiredSettings). Les noms des propriétés (asso.…) sont internes à l'application.
+spring:
+  application:
+    name: gestion-association
+  # PostgreSQL : en local via docker compose ; sur Azure, connexion sans mot de passe (identité managée),
+  # l'URL JDBC est alors fournie par l'infrastructure (plugin d'authentification Entra ID).
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/gestion_association}
+    username: ${SPRING_DATASOURCE_USERNAME:asso}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      # 50 Mo : envoi de fichiers vers SharePoint (asso.sharepoint)
+      max-file-size: 110MB
+      max-request-size: 110MB
+  # Connexion Microsoft 365 (Entra ID) : application inscrite dans le tenant de l'association
+  security:
+    oauth2:
+      client:
+        registration:
+          azure:
+            provider: azure
+            # ORG_ENTRA_* : noms dédiés, pour ne pas être confondus avec les variables AZURE_* des SDK Azure Identity
+            client-id: ${ORG_ENTRA_CLIENT_ID:${AZURE_CLIENT_ID:}}
+            # Authentification par certificat (assertion client JWT signée), cf. asso.security.client-certificate
+            client-authentication-method: private_key_jwt
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            # GroupMember.Read.All est nécessaire pour lire l'adresse mail des groupes de l'utilisateur ;
+            # Files.ReadWrite.All et Sites.Read.All : documents SharePoint (asso.sharepoint) au nom de l'utilisateur ;
+            # offline_access : jeton d'actualisation, pour renouveler le jeton Graph sans nouvelle connexion
+            scope: openid, profile, email, offline_access, User.Read, GroupMember.Read.All, Files.ReadWrite.All, Sites.Read.All
+        provider:
+          azure:
+            # Identifiant (GUID) du tenant (ORG_ENTRA_TENANT_ID, obligatoire) : Entra ID publie l'émetteur avec le GUID, pas le nom de domaine
+            issuer-uri: https://login.microsoftonline.com/${asso.security.tenant-id}/v2.0
+            # Attribut exigé dans la réponse userinfo de Microsoft, qui ne contient pas preferred_username (présent
+            # uniquement dans le jeton d'identité) ; EntraGroupsOidcUserService utilise ensuite preferred_username comme nom
+            user-name-attribute: sub
+
+server:
+  port: ${PORT:8080}
+  # Derrière l'ingress HTTPS d'Azure Container Apps : nécessaire pour générer des URL de redirection en https
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+asso:
+  # Identité de l'association : textes affichés dans l'interface, les e-mails, le manifeste de l'application installable
+  # et les pages servies sans Angular (config/Organization). Une valeur vide ou absente prend la valeur par défaut
+  # (« Mon association », « Asso »). Les administrateurs peuvent régler ces textes et le logo dans l'application (Paramètres › Apparence,
+  # « Identité de l'association ») : leur réglage, enregistré en base et dans la sauvegarde, passe devant ces valeurs ;
+  # un champ qu'ils laissent vide y retombe. Les textes citent aussi la boîte d'envoi (asso.mail.sender) et le domaine
+  # des comptes (asso.security.tenant-domain), qui ne se règlent qu'ici.
+  org:
+    # Nom complet (menu latéral, « À propos », pied des e-mails, application installée) ; par défaut « Mon association »
+    name: ${ORG_NAME:}
+    # Sigle (menu latéral, titre de l'onglet, objet des e-mails « [Asso Sondage] … », icône installée) ; par défaut « Asso »
+    short-name: ${ORG_SHORT_NAME:}
+    # Nom de l'application (titre des pages « Accès refusé » et « Connexion impossible », alertes de sûreté, messages
+    # sur la sauvegarde) ; par défaut le sigle
+    app-name: ${ORG_APP_NAME:}
+    # Adresse https:// du code source, proposée à tous les membres dans « À propos » (logiciel libre sous licence
+    # AGPL-3.0 : qui met en service une version modifiée indique ici l'adresse de SON code) ; vide = le dépôt d'origine,
+    # https://github.com/admina3lchamps/Gestion_Association. Une adresse invalide empêche le démarrage (config/SourceCode).
+    source-url: ${ORG_SOURCE_URL:}
+    # Année de création, affichée dans « À propos » (« 1986 – 2026 ») ; vide ou absente = non affichée
+    since: ${ORG_SINCE:}
+    # true : au tout premier démarrage sur une base neuve, les données d'exemple (fictives, mises par les
+    # migrations : saison, activités, tâches, membres, Administratif, notes, stocks) sont retirées et la saison en cours
+    # est créée, vide (setup/FirstStart). Sans effet sur une base déjà ouverte par l'application : rien n'y est supprimé.
+    start-empty: ${ORG_START_EMPTY:false}
+    # Texte d'accueil (page d'accueil) ; par défaut « <nom complet>. Bienvenue ! »
+    welcome: ${ORG_WELCOME:}
+  limits:
+    # Volume total du bloc-notes (caractères, photos comprises) : au-delà, plus rien ne s'y ajoute
+    notes-total-chars: 60000000
+  # Version affichée dans « À propos » (fichier VERSION, transmise à l'image Docker au déploiement)
+  version: ${ORG_VERSION:dev}
+  # Environnement : prod (par défaut) ou dev (application de développement sur Azure : bandeau dans l'interface, aucun
+  # e-mail vers les membres). Toute autre valeur empêche le démarrage.
+  environment: ${ORG_ENVIRONMENT:prod}
+  dev:
+    # En dev uniquement : seule adresse qui reçoit les e-mails de l'application (objet préfixé « [DEV] ») ; vide = les
+    # e-mails ne sont pas envoyés, seulement journalisés
+    mail-to: ${ORG_DEV_MAIL_TO:}
+  # Lien « SharePoint » du menu Microsoft (adresse https:// ; non modifiable dans l'application). Vide : l'accueil du
+  # SharePoint qui héberge le site des documents (asso.sharepoint.site) ; sans site non plus, aucun lien.
+  sharepoint-url: ${ORG_SHAREPOINT_URL:}
+  # Documents SharePoint (consultation, recherche, envoi) au nom de l'utilisateur connecté (Microsoft Graph, permissions déléguées)
+  sharepoint:
+    # Site au format Graph « nom d'hôte:/chemin » (ex. association.sharepoint.example:/sites/association) ; vide = fonctionnalité désactivée
+    site: ${ORG_SHAREPOINT_SITE:}
+    # Nom de la bibliothèque de documents
+    library: ${ORG_SHAREPOINT_LIBRARY:Documents}
+    # Dossier racine dans la bibliothèque (ex. Planning/Partage) ; vide = racine de la bibliothèque
+    root-folder: ${ORG_SHAREPOINT_ROOT_FOLDER:}
+    # Dossier de la galerie photos (Échanges › Photos), sous le dossier racine : Photos/<saison>/<activité>/
+    photos-folder: ${ORG_SHAREPOINT_PHOTOS_FOLDER:Photos}
+    graph-url: https://graph.microsoft.com/v1.0
+  # Sauvegarde quotidienne dans SharePoint (Administration › Sauvegarde) : le fichier de « Exporter toutes les données »
+  # est déposé chaque nuit dans un dossier placé à la RACINE de la bibliothèque (asso.sharepoint.site et library), hors
+  # du dossier racine des documents : il contient les mots de passe de l'onglet Administratif en clair, le dossier doit
+  # être réservé aux administrateurs dans SharePoint. Écrit au nom de l'application : permission d'application Microsoft
+  # Graph sur les fichiers (Sites.Selected avec écriture sur le site, ou Files.ReadWrite.All), à accorder dans Entra ID.
+  # En production seulement ; désactivable dans l'application.
+  backup:
+    sharepoint-folder: ${ORG_BACKUP_SHAREPOINT_FOLDER:Sauvegardes_Application}
+    # Réglages facultatifs (valeurs par défaut dans le code) : cron (0 15 3 * * * : 3 h 15, heure de Paris), keep (30 :
+    # nombre de sauvegardes gardées), scheduler-enabled (false = aucune sauvegarde programmée)
+  # Chiffrement des mots de passe « Administratif » (AES-256-GCM). Clé : ORG_PASSWORD_KEY (Base64, 32 octets,
+  # développement) sinon secret du coffre Azure Key Vault ORG_KEY_VAULT_URI, lu (lecture seule) avec l'identité managée ;
+  # le secret est créé une seule fois par scripts/azure/keyvault-key.sh au déploiement, jamais par l'application.
+  # Aucun des deux : mots de passe enregistrés en clair (avertissement au démarrage).
+  secrets:
+    password-key: ${ORG_PASSWORD_KEY:}
+    key-vault-uri: ${ORG_KEY_VAULT_URI:}
+    password-key-secret: ${ORG_PASSWORD_KEY_SECRET:admin-passwords-key}
+    managed-identity-client-id: ${AZURE_CLIENT_ID:}
+  # Mail récapitulatif (tâches, commentaires, « À faire », messages du bureau) envoyé à l'adresse personnelle de chacun
+  # par Microsoft Graph (permission d'application Mail.Send, même certificat que la connexion), chaque jour à 7 h
+  mail:
+    # Boîte expéditrice (boîte partagée suffisante), cf. scripts/azure/entra-app.sh ; obligatoire (ex. contact@association.example)
+    sender: ${ORG_MAIL_SENDER:}
+    # Adresse de l'application (lien « Ouvrir … » des e-mails) ; vide = pas de lien
+    app-url: ${ORG_APP_URL:}
+    # Réglages facultatifs (valeurs par défaut dans MailDigestScheduler) : cron (récapitulatifs, 7 h chaque jour),
+    # admin-report-cron (rapport aux administrateurs, lundi 7 h 30), scheduler-enabled (false = aucun envoi programmé)
+  # Notifications « push » de l'application Android (Firebase Cloud Messaging) : fichier JSON du compte de service du
+  # projet Firebase, directement ou encodé en Base64 (cf. scripts/android/setup-push.sh). Vide : pas de push, les
+  # appareils interrogent le serveur périodiquement. Seul un signal de réveil sans contenu est envoyé à Firebase.
+  push:
+    fcm-service-account: ${ORG_FCM_SERVICE_ACCOUNT:}
+  security:
+    # Identifiant (GUID) du tenant Microsoft 365 de l'association ; obligatoire
+    tenant-id: ${ORG_ENTRA_TENANT_ID:}
+    # Domaine des comptes Microsoft 365 (ex. association.example) ; obligatoire
+    tenant-domain: ${ORG_TENANT_DOMAIN:}
+    # Adresse du groupe Microsoft 365 des membres (accès à l'application, ex. membres@association.example) ; obligatoire
+    members-group: ${ORG_MEMBERS_GROUP:}
+    # Adresse du groupe Microsoft 365 du bureau (ex. bureau@association.example) ; obligatoire
+    bureau-group: ${ORG_BUREAU_GROUP:}
+    # Administrateurs (identifiant de connexion ou adresse de groupe), séparés par des virgules ; obligatoire
+    admins: ${ORG_ADMINS:}
+    # Certificat de l'inscription d'application Entra ID : clé privée + certificat PEM (ou ce PEM encodé en Base64)
+    client-certificate: ${ORG_ENTRA_CLIENT_CERTIFICATE:}

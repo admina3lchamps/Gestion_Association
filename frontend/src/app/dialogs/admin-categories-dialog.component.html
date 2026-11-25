@@ -1,0 +1,25 @@
+<div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+  <button type="button" class="modal-close" (click)="admin.showCategoriesModal = false" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="admin"></app-icon> Catégories</h3>
+  <p class="hint">Sous-onglets de l'onglet « {{ nav.pathLabel('resources', 'admin') }} », pour tous. Une catégorie ne peut être supprimée que si elle est
+    vide : déplacez d'abord ses entrées (champ « Catégorie » de la fiche).</p>
+  <div class="tile-row admin-cat-row" *ngFor="let c of admin.categories; let i = index; let last = last; trackBy: trackById">
+    <app-icon [name]="admin.categoryIcon(c)"></app-icon>
+    <input #nameInput type="text" [value]="c.name" maxlength="100" aria-label="Nom de la catégorie"
+           (blur)="admin.renameCategory(c, nameInput)" (keydown.enter)="nameInput.blur()" />
+    <span class="admin-cat-count" [title]="admin.categoryCount(c.id) + ' entrée(s)'">{{ admin.categoryCount(c.id) }}</span>
+    <button type="button" class="tile-move" [disabled]="i === 0" (click)="admin.moveCategory(c, -1)" title="Monter" aria-label="Monter">▲</button>
+    <button type="button" class="tile-move" [disabled]="last" (click)="admin.moveCategory(c, 1)" title="Descendre" aria-label="Descendre">▼</button>
+    <button type="button" class="tile-move" [disabled]="admin.categoryCount(c.id) > 0 || admin.categories.length <= 1"
+            (click)="admin.deleteCategory(c)"
+            [title]="admin.categoryCount(c.id) > 0 ? 'Catégorie non vide : suppression impossible' : 'Supprimer'" aria-label="Supprimer">✕</button>
+  </div>
+  <div class="admin-cat-add">
+    <input type="text" [(ngModel)]="admin.newCategoryName" maxlength="100" placeholder="Nouvelle catégorie"
+           aria-label="Nom de la nouvelle catégorie" (keydown.enter)="admin.addCategory()" />
+    <button type="button" class="btn btn-primary" [disabled]="!admin.newCategoryName.trim()" (click)="admin.addCategory()">Ajouter</button>
+  </div>
+  <div class="modal-actions">
+    <button class="btn btn-outline" (click)="admin.showCategoriesModal = false">Fermer</button>
+  </div>
+</div>

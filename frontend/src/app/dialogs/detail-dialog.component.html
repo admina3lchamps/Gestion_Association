@@ -1,0 +1,317 @@
+<!-- Disposition « côtés » : grandes flèches semi-transparentes de part et d'autre de la fiche -->
+<ng-container *ngIf="appearance.detailNav === 'sides' && detail.detailIndex >= 0 && detail.detailCount > 1">
+  <button type="button" class="detail-side prev" [disabled]="detail.detailIndex === 0" (click)="detail.openSiblingDetail(-1)" aria-label="Élément précédent">‹</button>
+  <button type="button" class="detail-side next" [disabled]="detail.detailIndex === detail.detailCount - 1" (click)="detail.openSiblingDetail(1)" aria-label="Élément suivant">›</button>
+</ng-container>
+<div class="modal-card detail-card" [class.admin-wide]="panel.kind === 'admin'" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+     (touchstart)="detail.onDetailSwipeStart($event)" (touchend)="detail.onDetailSwipeEnd($event)">
+  <button type="button" class="modal-close" (click)="detail.closeDetail()" title="Fermer" aria-label="Fermer">✕</button>
+  <!-- Élément précédent / suivant de la liste affichée (tâches, événements, entrées, historique…) -->
+  <div class="detail-nav" *ngIf="appearance.detailNav === 'top' && detail.detailIndex >= 0 && detail.detailCount > 1">
+    <button type="button" [disabled]="detail.detailIndex === 0" (click)="detail.openSiblingDetail(-1)" title="Précédent" aria-label="Élément précédent">‹</button>
+    <span class="detail-pos">{{ detail.detailIndex + 1 }} / {{ detail.detailCount }}</span>
+    <button type="button" [disabled]="detail.detailIndex === detail.detailCount - 1" (click)="detail.openSiblingDetail(1)" title="Suivant" aria-label="Élément suivant">›</button>
+  </div>
+  <div class="lock-banner" *ngIf="detail.detailLockedBy">
+    🔒 En cours d'édition par <strong>{{ detail.detailLockedBy }}</strong> : consultation seule pour le moment.
+  </div>
+
+  <ng-container [ngSwitch]="panel.kind">
+    <!-- Tâche -->
+    <ng-container *ngSwitchCase="'task'">
+      <ng-container *ngIf="panel.kind === 'task'">
+        <h3><app-icon class="win-icon" name="planning"></app-icon> Tâche</h3>
+        <div class="detail-sub">
+          <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(panel.draft)?.taskColor">{{ state.eventOf(panel.draft)?.name }}</span>
+          <span>Date : <strong [class.date-changed]="state.computeTaskDate(panel.draft) !== panel.draft.taskDate">{{ state.computeTaskDate(panel.draft) | date:'EEEE d MMMM yyyy' }}</strong>
+            <small class="date-before" *ngIf="panel.draft.taskDate && state.computeTaskDate(panel.draft) !== panel.draft.taskDate">
+              (avant : {{ panel.draft.taskDate | date:'dd/MM/yyyy' }})</small></span>
+        </div>
+        <div class="detail-cols">
+        <div class="detail-main">
+        <div class="form-row">
+          <label>Description</label>
+          <textarea appAutoGrow rows="2" [(ngModel)]="panel.draft.description" [disabled]="!detail.detailEditable"></textarea>
+        </div>
+        <!-- Jour J : sa date est celle de l'événement (ni décalage, ni unité, ni catégorie) -->
+        <ng-container *ngIf="!tasks.isDayJ(panel.draft)">
+        <div class="form-grid-2 keep-2 grid-offset">
+          <div class="form-row">
+            <label>Décalage</label>
+            <span class="offset-stepper in-form">
+              <button type="button" class="step-btn"
+                      [disabled]="!detail.detailEditable || (!panel.draft.fixedDate && panel.draft.offsetValue <= tasks.minOffset)"
+                      (click)="tasks.stepDraftOffset(panel.draft, -1, detailOffsetInput)"
+                      aria-label="Diminuer le décalage">−</button>
+              <input #detailOffsetInput type="text" inputmode="numeric" maxlength="2" class="offset-input"
+                     aria-label="Décalage (-9 à +9)" placeholder="—"
+                     [value]="tasks.offsetInputValue(panel.draft)"
+                     (keydown)="tasks.onDraftOffsetKeydown($event, panel.draft, detailOffsetInput)"
+                     (input)="tasks.onDraftOffsetInput(panel.draft, detailOffsetInput)"
+                     (blur)="tasks.onDraftOffsetBlur(panel.draft, detailOffsetInput)"
+                     [disabled]="!detail.detailEditable" />
+              <button type="button" class="step-btn"
+                      [disabled]="!detail.detailEditable || (!panel.draft.fixedDate && panel.draft.offsetValue >= tasks.maxOffset)"
+                      (click)="tasks.stepDraftOffset(panel.draft, 1, detailOffsetInput)"
+                      aria-label="Augmenter le décalage">+</button>
+            </span>
+          </div>
+          <div class="form-row offset-cal-col">
+            <label class="offset-cal-lbl" aria-hidden="true">&nbsp;</label>
+            <span class="offset-cal-wrap">
+              <button type="button" class="offset-cal-btn" [class.has-fixed-date]="!!panel.draft.fixedDate"
+                      [disabled]="!detail.detailEditable"
+                      (click)="tasks.openTaskCalendar(detailTaskDatePicker, panel.draft)"
+                      [title]="panel.draft.fixedDate ? 'Date fixe choisie (' + (panel.draft.fixedDate | date:'dd/MM/yyyy') + ') — choisir une autre date' : 'Choisir directement la date de la tâche dans le calendrier'"
+                      aria-label="Choisir la date de la tâche dans le calendrier">📅</button>
+              <input #detailTaskDatePicker type="date" class="offset-cal-native" tabindex="-1" aria-hidden="true"
+                     [disabled]="!detail.detailEditable"
+                     [value]="tasks.taskCalendarValue(panel.draft)"
+                     (change)="tasks.onTaskCalendarPick(panel.draft, detailTaskDatePicker.value, detailOffsetInput)" />
+            </span>
+          </div>
+          <div class="form-row">
+            <label>Unité</label>
+            <select [ngModel]="panel.draft.offsetUnit" (ngModelChange)="tasks.onDraftUnitChange(panel.draft, $event)" [disabled]="!detail.detailEditable">
+              <option value="jours">Jours</option>
+              <option value="semaines">Semaines</option>
+              <option value="mois">Mois</option>
+            </select>
+          </div>
+        </div>
+        <p class="hint fixed-date-hint" *ngIf="panel.draft.fixedDate">
+          📅 Date fixe enregistrée ({{ panel.draft.fixedDate | date:'dd/MM/yyyy' }}). Utilisez − / + ou l'unité pour revenir à un décalage.
+        </p>
+        <div class="form-row">
+          <label for="detail-task-category">Catégorie</label>
+          <select id="detail-task-category" *ngIf="tasks.customCategoryDraft !== panel.draft" [ngModel]="panel.draft.category || tasks.otherCategory"
+                  (ngModelChange)="tasks.onCategorySelect(panel.draft, $event)" [disabled]="!detail.detailEditable">
+            <option *ngFor="let c of tasks.categoryOptions" [value]="c">{{ c }}</option>
+            <option *ngIf="state.isBureau" [value]="tasks.newCategoryValue">➕ Nouvelle catégorie…</option>
+          </select>
+          <div class="stock-custom-row" *ngIf="tasks.customCategoryDraft === panel.draft">
+            <input id="detail-task-category" type="text" [(ngModel)]="panel.draft.category" maxlength="60" placeholder="Nom de la nouvelle catégorie" />
+            <button type="button" class="btn btn-outline btn-sm" (click)="tasks.cancelCustomCategory(panel.draft)"
+                    title="Revenir à la liste des catégories" aria-label="Revenir à la liste des catégories">Liste</button>
+          </div>
+        </div>
+        </ng-container>
+        <div class="form-grid-2 keep-2">
+          <div class="form-row">
+            <label>Statut</label>
+            <select [(ngModel)]="panel.draft.status" [disabled]="!detail.detailEditable">
+              <option value="À faire">À faire</option>
+              <option value="En cours">En cours</option>
+              <option value="Fait">Fait</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label>Responsable</label>
+            <select [(ngModel)]="panel.draft.responsible" [disabled]="!detail.detailEditable">
+              <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
+            </select>
+          </div>
+        </div>
+        </div>
+        <div class="detail-aside" *ngIf="panel.draft.id">
+          <app-comments targetType="task" [targetId]="panel.draft.id" [comments]="panel.draft.comments || []"
+                      [canAdd]="detail.detailEditable" [maxLength]="state.maxCommentLength"
+                      (commentsChange)="detail.onDetailComments($event)" (failed)="detail.onCommentError($event)"></app-comments>
+        </div>
+        </div>
+      </ng-container>
+    </ng-container>
+
+    <!-- Événement -->
+    <ng-container *ngSwitchCase="'event'">
+      <ng-container *ngIf="panel.kind === 'event'">
+        <h3><app-icon class="win-icon" name="events"></app-icon> Événement</h3>
+        <div class="form-row">
+          <label>Nom</label>
+          <input type="text" [(ngModel)]="panel.draft.name" [disabled]="!detail.detailEditable" />
+        </div>
+        <div class="form-grid-2 keep-2 grid-date">
+          <div class="form-row">
+            <label>Date</label>
+            <app-date-input ariaLabel="Date (JJ/MM/AAAA)" [(ngModel)]="panel.draft.dateJ" [disabled]="!detail.detailEditable"></app-date-input>
+          </div>
+          <div class="form-row" *ngIf="!appearance.isMobile">
+            <label>Période indicative</label>
+            <input type="text" [(ngModel)]="panel.draft.periodLabel" [disabled]="!detail.detailEditable" />
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Responsable global</label>
+          <select [(ngModel)]="panel.draft.globalResponsible" [disabled]="!detail.detailEditable">
+            <option *ngFor="let r of state.globalResponsibleOptions" [value]="r">{{ r }}</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Couleur des tâches <span class="char-count">Jour J : même couleur, plus foncée</span></label>
+          <app-color-picker [(ngModel)]="panel.draft.taskColor" [disabled]="!detail.detailEditable"></app-color-picker>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" [(ngModel)]="panel.draft.trackAttendance" [disabled]="!detail.detailEditable" />
+          Suivi de présence
+        </label>
+      </ng-container>
+    </ng-container>
+
+    <!-- Entrée administrative (compte en ligne ou contact) -->
+    <ng-container *ngSwitchCase="'admin'">
+      <ng-container *ngIf="panel.kind === 'admin'">
+        <h3><app-icon class="win-icon" name="admin"></app-icon> Entrée administrative</h3>
+        <div class="detail-cols">
+        <div class="detail-main">
+        <div class="admin-fields" app-admin-fields [entry]="panel.draft" [editable]="detail.detailEditable"></div>
+        <div class="form-row">
+          <label>Propriétaire</label>
+          <select *ngIf="state.isAdmin; else ownerText" [ngModel]="panel.draft.ownerUsername || ''" (ngModelChange)="detail.changeOwner($event)"
+                  aria-label="Propriétaire de l'entrée">
+            <option value="">— Aucun (bureau et administrateurs uniquement) —</option>
+            <option *ngIf="panel.draft.ownerUsername && !admin.hasOwnerOption(panel.draft.ownerUsername)" [value]="panel.draft.ownerUsername">
+              {{ panel.draft.ownerName || panel.draft.ownerUsername }}</option>
+            <option *ngFor="let o of admin.ownerOptions" [value]="o.username">{{ o.displayName }} ({{ o.username }})</option>
+          </select>
+          <ng-template #ownerText>
+            <span class="owner-text">{{ panel.draft.ownerName || 'Aucun — modifiable par le bureau et les administrateurs uniquement' }}</span>
+          </ng-template>
+        </div>
+        </div>
+        <div class="detail-aside" *ngIf="panel.draft.id">
+          <app-comments targetType="admin" [targetId]="panel.draft.id" [comments]="panel.draft.comments || []"
+                      [canAdd]="detail.detailEditable" [maxLength]="state.maxCommentLength"
+                      (commentsChange)="detail.onDetailComments($event)" (failed)="detail.onCommentError($event)"></app-comments>
+        </div>
+        </div>
+      </ng-container>
+    </ng-container>
+
+    <!-- « À faire » -->
+    <ng-container *ngSwitchCase="'todo'">
+      <ng-container *ngIf="panel.kind === 'todo'">
+        <h3><app-icon class="win-icon" name="todo"></app-icon> {{ panel.draft.id ? 'À faire' : 'Nouvelle chose à faire' }}</h3>
+        <div class="detail-cols">
+        <div class="detail-main">
+        <div class="form-row">
+          <label>À faire</label>
+          <textarea appAutoGrow rows="2" [(ngModel)]="panel.draft.title" maxlength="500" [disabled]="!detail.detailEditable"
+                    placeholder="Ex. : Achat d'un pétrin"></textarea>
+        </div>
+        <div class="form-grid-2 keep-2">
+          <div class="form-row">
+            <label>Date</label>
+            <app-date-input class="fluid" ariaLabel="Date (JJ/MM/AAAA)" [(ngModel)]="panel.draft.todoDate" [disabled]="!detail.detailEditable"></app-date-input>
+          </div>
+          <div class="form-row">
+            <label>À faire pour</label>
+            <app-date-input class="fluid" ariaLabel="À faire pour (JJ/MM/AAAA)" [(ngModel)]="panel.draft.dueDate" [disabled]="!detail.detailEditable"></app-date-input>
+          </div>
+        </div>
+        <div class="form-grid-2 keep-2">
+          <div class="form-row">
+            <label>Événement</label>
+            <select [(ngModel)]="panel.draft.eventId" [disabled]="!detail.detailEditable">
+              <option [ngValue]="null">— Aucun —</option>
+              <option *ngFor="let ev of todos.todoEventOptions(panel.draft)" [ngValue]="ev.id">{{ ev.name }}</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label>Responsable</label>
+            <select [(ngModel)]="panel.draft.responsible" [disabled]="!detail.detailEditable">
+              <option *ngIf="panel.draft.responsible && !state.responsibleOptions.includes(panel.draft.responsible)" [value]="panel.draft.responsible">{{ panel.draft.responsible }}</option>
+              <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
+            </select>
+          </div>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" [(ngModel)]="panel.draft.done" [disabled]="!detail.detailEditable" />
+          Fait
+        </label>
+        <div class="form-row" *ngIf="!panel.draft.id">
+          <label>Commentaire (facultatif) <span class="char-count">{{ (panel.draft.comment || '').length }} / {{ state.maxCommentLength }}</span></label>
+          <textarea appAutoGrow rows="3" [(ngModel)]="panel.draft.comment" [maxlength]="state.maxCommentLength"
+                    placeholder="Devis, fournisseurs, décision du bureau…"></textarea>
+        </div>
+        </div>
+        <div class="detail-aside" *ngIf="panel.draft.id">
+          <app-comments targetType="todo" [targetId]="panel.draft.id" [comments]="panel.draft.comments || []"
+                      [canAdd]="detail.detailEditable" [maxLength]="state.maxCommentLength"
+                      (commentsChange)="detail.onDetailComments($event)" (failed)="detail.onCommentError($event)"></app-comments>
+          <p class="detail-sub" *ngIf="panel.draft.createdBy">Ajouté par {{ panel.draft.createdBy }}</p>
+        </div>
+        </div>
+      </ng-container>
+    </ng-container>
+
+    <!-- Membre : présences enregistrées immédiatement -->
+    <ng-container *ngSwitchCase="'member'">
+      <ng-container *ngIf="detail.detailMember as m">
+        <h3 *ngIf="m.category === 'MEMBRE' || !state.canEditSeasonBureau">{{ m.name }}</h3>
+        <!-- Participant supplémentaire : nom modifiable par le bureau -->
+        <div class="form-row member-rename" *ngIf="m.category !== 'MEMBRE' && state.canEditSeasonBureau">
+          <label>Nom du participant</label>
+          <span class="rename-row">
+            <input type="text" [(ngModel)]="detail.memberNameDraft" maxlength="255" (keyup.enter)="detail.renameMember(m)" />
+            <button class="btn btn-primary" (click)="detail.renameMember(m)" [disabled]="!detail.memberNameDraft.trim() || detail.memberNameDraft.trim() === m.name">Renommer</button>
+          </span>
+        </div>
+        <p class="detail-sub">{{ m.category === 'MEMBRE' ? 'Membre de l\'association' : 'Participant supplémentaire' }}</p>
+        <div class="member-att-list">
+          <div class="member-att-row" *ngFor="let ev of state.dashboard?.memberMatrix?.events; trackBy: state.trackById">
+            <span class="member-att-ev">{{ ev.name }} <span class="sub-date">{{ ev.dateJ | date:'dd/MM/yy' }}</span></span>
+            <select class="att-select" aria-label="Présence" [disabled]="!detail.detailAttendanceEditable"
+                    [ngModel]="m.attendances[ev.id] || ''" (ngModelChange)="members.onAttendanceChange(m, ev.id, $event)"
+                    [ngClass]="{ 'att-present': m.attendances[ev.id] === 'Présent', 'att-absent': m.attendances[ev.id] === 'Absent', 'att-maybe': m.attendances[ev.id] === 'Peut-être' }">
+              <option value="">—</option>
+              <option value="Présent">Présent</option>
+              <option value="Absent">Absent</option>
+              <option value="Peut-être">Peut-être</option>
+            </select>
+          </div>
+        </div>
+      </ng-container>
+    </ng-container>
+
+    <!-- Historique -->
+    <ng-container *ngSwitchCase="'change'">
+      <ng-container *ngIf="detail.detailChange as c">
+        <h3><app-icon class="win-icon" name="history"></app-icon> Modification #{{ c.id }}</h3>
+        <p class="detail-sub">{{ c.createdAt | date:'dd/MM/yyyy HH:mm' }} · {{ changeHistory.changeAuthor(c) }} · {{ changeHistory.changeTab(c) }}</p>
+        <p class="change-label" [class.reverted]="c.revertedById">{{ c.label }}
+          <span class="badge-bureau" *ngIf="c.requiresBureau">Bureau</span></p>
+        <p>
+          <span class="status-pill reverted" *ngIf="c.revertedById">Annulée (#{{ c.revertedById }})</span>
+          <span class="status-pill undo" *ngIf="c.revertOfId && !c.revertedById">Annulation de #{{ c.revertOfId }}</span>
+          <span class="status-pill active" *ngIf="!c.revertedById && !c.revertOfId">{{ changeHistory.isNote(c) ? 'Mention' : 'Appliquée' }}</span>
+        </p>
+        <p class="hint">{{ c.inserts }} ajout(s), {{ c.updates }} modification(s), {{ c.deletes }} suppression(s)</p>
+        <ul class="change-details" *ngIf="c.details.length > 0">
+          <li *ngFor="let d of c.details">{{ d }}</li>
+        </ul>
+        <div class="modal-actions">
+          <span class="detail-left-actions">
+            <button type="button" class="btn-undo" [disabled]="!changeHistory.canUndo(c)" (click)="changeHistory.undo(c)">
+              {{ changeHistory.undoInProgress ? '⏳ Annulation…' : '↩️ Annuler cette modification' }}
+            </button>
+          </span>
+          <button type="button" class="btn btn-outline" (click)="detail.closeDetail()">Fermer</button>
+        </div>
+      </ng-container>
+    </ng-container>
+  </ng-container>
+
+  <div class="modal-actions" *ngIf="panel.kind !== 'change'">
+    <span class="detail-left-actions">
+      <button class="btn-danger-sm detail-delete" *ngIf="detail.detailCanDelete" (click)="detail.deleteDetail()">Supprimer</button>
+      <button class="btn btn-outline detail-duplicate" *ngIf="panel.kind === 'task' && state.canEditSeason" [disabled]="detail.saving" (click)="detail.duplicateTask()"
+              title="Créer une copie de cette tâche (avec les valeurs affichées) dans la même activité">⧉ Dupliquer</button>
+      <button class="btn btn-outline detail-duplicate" *ngIf="panel.kind === 'event' && state.canEditSeasonBureau" [disabled]="detail.saving" (click)="detail.duplicateEvent()"
+              title="Créer une copie de cet événement et de toutes ses tâches (statuts remis à « À faire »)">⧉ Dupliquer</button>
+      <button class="btn btn-outline detail-duplicate" *ngIf="panel.kind === 'todo' && panel.draft.id && state.canEditTodos" [disabled]="detail.saving" (click)="detail.duplicateTodo()"
+              title="Créer une copie de cette chose à faire (avec les valeurs affichées)">⧉ Dupliquer</button>
+    </span>
+    <button class="btn btn-outline" (click)="detail.closeDetail()">{{ detail.detailEditable ? 'Annuler' : 'Fermer' }}</button>
+    <button class="btn btn-primary" *ngIf="detail.detailEditable" [disabled]="detail.saving" (click)="detail.saveDetail()">Enregistrer</button>
+  </div>
+</div>

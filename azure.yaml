@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+name: gestion-association
+metadata:
+  template: gestion-association-springboot-angular@1.0.0
+infra:
+  provider: bicep
+  path: infra
+services:
+  web:
+    project: .
+    language: java
+    host: containerapp
+    docker:
+      path: ./Dockerfile
+      context: .
+hooks:
+  # Réglages obligatoires vérifiés (ORG_ENTRA_TENANT_ID, ORG_TENANT_DOMAIN, ORG_MEMBERS_GROUP, ORG_BUREAU_GROUP,
+  # ORG_ADMINS, ORG_MAIL_SENDER : « azd env set NOM valeur »), puis inscription d'application Entra ID (connexion
+  # Microsoft 365) créée si ORG_ENTRA_CLIENT_ID est vide.
+  preprovision:
+    posix:
+      shell: sh
+      run: bash ./scripts/azure/entra-app.sh --azd
+      interactive: true
+      continueOnError: false
+  # URI de redirection Entra ID = adresse de l'application déployée (WEB_URI), puis clé de chiffrement des mots de
+  # passe dans Key Vault (créée une seule fois, lecture seule pour l'application)
+  postprovision:
+    posix:
+      shell: sh
+      run: bash ./scripts/azure/entra-redirect.sh; bash ./scripts/azure/keyvault-key.sh
+      continueOnError: false

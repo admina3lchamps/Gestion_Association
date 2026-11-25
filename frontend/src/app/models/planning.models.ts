@@ -1,0 +1,976 @@
+/**
+ * Types échangés avec le serveur (JSON de l'API REST, voir services/planning-api.service.ts).
+ *
+ * Conventions : les dates sont des chaînes ISO « AAAA-MM-JJ » (dates/heures : « AAAA-MM-JJTHH:mm:ss »),
+ * les champs facultatifs (`?`) peuvent être absents ou null. Les champs `id` sont absents tant que
+ * l'élément n'a pas été créé par le serveur.
+ */
+
+/** Commentaire d'une tâche, d'un élément « À faire » ou d'une entrée administrative. */
+export interface ItemComment {
+  id: number;
+  body: string;
+  /** null : commentaire repris d'une ancienne version (auteur inconnu) */
+  createdBy?: string | null;
+  createdAt: string;
+  /** Dernière modification du texte (null : jamais modifié) */
+  updatedBy?: string | null;
+  updatedAt?: string | null;
+  /** Auteur, bureau ou administrateurs */
+  editable: boolean;
+}
+
+/** Type d'élément commenté : tâche du planning, élément « À faire » ou entrée « Administratif ». */
+export type CommentTarget = 'task' | 'todo' | 'admin';
+
+/** Activité de l'association (« événement ») : regroupe des tâches datées par rapport à son Jour J. */
+export interface AssociationEvent {
+  id?: number;
+  seasonId?: number;
+  name: string;
+  /** Jour J de l'activité ; les dates des tâches en sont déduites (décalage) */
+  dateJ: string;
+  /** Période indicative en texte libre (ex. « Octobre ») */
+  periodLabel: string;
+  /** Couleur des tâches dans le Gantt et de l'étiquette de l'activité */
+  taskColor: string;
+  /** Couleur de la tâche du Jour J, calculée par le serveur à partir de taskColor (plus foncée) */
+  dayJColor: string;
+  /** Responsable de l'ensemble de l'activité (« À définir » si personne) */
+  globalResponsible: string;
+  displayOrder?: number;
+  /** Colonne affichée dans l'onglet Présences */
+  trackAttendance?: boolean;
+}
+
+/** Tâche du planning, rattachée à une activité. */
+export interface PlanningTask {
+  id?: number;
+  eventId: number;
+  /** Copies des champs de l'activité (lecture seule, fournies par le serveur pour l'affichage) */
+  eventName?: string;
+  dateJ?: string;
+  eventTaskColor?: string;
+  globalResponsible?: string;
+  description: string;
+  /** Décalage par rapport au Jour J (négatif : avant, borné de -9 à +9) */
+  offsetValue: number;
+  /** « jours », « semaines » ou « mois » */
+  offsetUnit: string;
+  /** Date fixe choisie au calendrier lorsqu'elle sort de la plage -9..+9 (prioritaire sur le décalage) */
+  fixedDate?: string | null;
+  /** Date calculée par le serveur (date fixe, ou Jour J + décalage) ; voir utils/dates.ts › computeTaskDate */
+  taskDate?: string;
+  /** « À faire », « En cours » ou « Fait » */
+  status: string;
+  /** Nom d'un membre, « À définir » (personne) ou « All » (tout le monde) */
+  responsible: string;
+  /** Catégorie dans l'événement (Finances, Achats…) ; vide : « Autres » (voir utils/task-categories.ts) */
+  category?: string | null;
+  /** Tâche du Jour J lui-même (★, couleur dayJColor dans le Gantt) */
+  dayJTask?: boolean;
+  displayOrder?: number;
+  /** Création uniquement : premier commentaire */
+  comment?: string | null;
+  /** Commentaires, du plus récent au plus ancien */
+  comments?: ItemComment[];
+}
+
+/** Colonne du tableau des présences (activité suivie). */
+export interface EventColumn {
+  id: number;
+  name: string;
+  dateJ: string;
+}
+
+/** Ligne du tableau des présences : membre de l'association ou bénévole (participant supplémentaire). */
+export interface MemberRow {
+  id?: number;
+  name: string;
+  category: 'MEMBRE' | 'BENEVOLE';
+  displayOrder?: number;
+  /** Présence par activité : « Présent », « Absent », « Peut-être » (absent de l'objet : non renseigné) */
+  attendances: { [eventId: string]: string };
+}
+
+/** Onglet Présences : activités suivies (colonnes) et membres (lignes), avec les totaux par activité. */
+export interface MemberMatrix {
+  events: EventColumn[];
+  rows: MemberRow[];
+  /** Membres (hors bénévoles) « Présent » par activité ; comparé aux seuils de présence */
+  totalMembersPresentByEvent: { [eventId: string]: number };
+  /** Membres et bénévoles « Présent » par activité */
+  totalAllPresentByEvent: { [eventId: string]: number };
+}
+
+/** Entrée de l'onglet « Administratif » (compte en ligne, portail ou contact). */
+export interface AdminAccount {
+  id?: number;
+  name: string;
+  contactPerson?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  identifier?: string | null;
+  /** Transmis uniquement au bureau et aux administrateurs */
+  password?: string | null;
+  administrator?: string | null;
+  /** Création uniquement : premier commentaire */
+  comment?: string | null;
+  /** Commentaires, du plus récent au plus ancien */
+  comments?: ItemComment[];
+  displayOrder?: number;
+  /** Propriétaire (créateur) : peut modifier l'entrée même s'il n'est que membre */
+  ownerUsername?: string | null;
+  ownerName?: string | null;
+  /** L'utilisateur courant peut modifier l'entrée (calculé par le serveur) */
+  editable?: boolean;
+  /** Dernière modification (ISO, heure de Paris) ; null pour les entrées jamais modifiées dans l'application */
+  updatedAt?: string | null;
+  /** Catégorie (sous-onglet) ; le serveur renvoie toujours une catégorie (« Administratif » par défaut) */
+  categoryId?: number | null;
+  categoryName?: string | null;
+}
+
+/** Catégorie (sous-onglet) de l'onglet « Administratif » : Contacts, Administratif, IT, Gestion association… */
+export interface AdminCategory {
+  id: number;
+  name: string;
+  /** Position (1 = première) */
+  displayOrder: number;
+}
+
+/** Onglet « À faire » : décision à prendre ou chose à faire, avec ou sans lien avec un événement. */
+export interface TodoItem {
+  id?: number;
+  title: string;
+  /** Date de création de l'élément (modifiable) */
+  todoDate?: string | null;
+  /** Échéance : élément en retard si elle est dépassée et qu'il n'est pas fait */
+  dueDate?: string | null;
+  /** Activité liée (éventuellement d'une autre saison) */
+  eventId?: number | null;
+  eventName?: string | null;
+  eventColor?: string | null;
+  responsible?: string | null;
+  done: boolean;
+  /** Création uniquement : premier commentaire */
+  comment?: string | null;
+  /** Commentaires, du plus récent au plus ancien */
+  comments?: ItemComment[];
+  createdBy?: string;
+  updatedAt?: string;
+}
+
+/** Lien vers un compte rendu (onglet « CR »). */
+export interface CrLink {
+  id?: number;
+  title: string;
+  /** Lien https:// (en général un lien de partage SharePoint) */
+  url: string;
+  /** Date de la réunion (tri et affichage) */
+  meetingDate?: string | null;
+  createdBy?: string;
+  createdAt?: string;
+}
+
+/** Page du bloc-notes partagé (onglet « Notes »). */
+export interface NotePage {
+  id: number;
+  sectionId: number;
+  parentPageId?: number | null;
+  title: string;
+  body: string;
+  displayOrder: number;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+}
+
+/** Section du bloc-notes partagé (onglet « Notes »), contenant ses pages. */
+export interface NoteSection {
+  id: number;
+  name: string;
+  color: string;
+  displayOrder: number;
+  pages: NotePage[];
+}
+
+/** Résultat d'un import : nombre de lignes importées par table. */
+export interface ImportSummary {
+  rows: { [table: string]: number };
+}
+
+/** Sauvegarde quotidienne dans SharePoint : dossier, dernière réussite, dernière erreur (administrateurs). */
+export interface SharePointBackupStatus {
+  /** Un site SharePoint est configuré sur le serveur */
+  configured: boolean;
+  /** La sauvegarde planifiée existe dans cet environnement (jamais dans celui de développement) */
+  daily: boolean;
+  /** Dossier des sauvegardes, à la racine de la bibliothèque `library` */
+  folder: string;
+  library: string;
+  /** Nombre de sauvegardes gardées dans le dossier */
+  keep: number;
+  /** Date et heure de Paris (« 2026-11-23T03:15:00 ») */
+  lastSuccessAt?: string | null;
+  lastFile?: string | null;
+  lastErrorAt?: string | null;
+  /** Phrase écrite par le serveur, sans donnée confidentielle */
+  lastError?: string | null;
+}
+
+/** Propriétaire possible d'une entrée administrative (choix par un administrateur). */
+export interface OwnerOption {
+  username: string;
+  displayName: string;
+}
+
+/** Message du bureau tel qu'affiché à l'utilisateur courant. */
+export interface ActiveMessage {
+  id: number;
+  title: string;
+  body?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  /** Épinglé sous le bandeau (en plus de la fenêtre à l'ouverture) */
+  pinned: boolean;
+  /** « Ne plus afficher » coché par l'utilisateur : plus de fenêtre à l'ouverture */
+  popupDismissed: boolean;
+  /** Message épinglé fermé par l'utilisateur */
+  pinDismissed: boolean;
+  /** Dans ses dates d'affichage aujourd'hui (sinon : terminé, conservé dans l'historique) */
+  current: boolean;
+}
+
+/** Message du bureau (gestion). */
+export interface UserMessage {
+  id?: number;
+  title: string;
+  body?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  pinned: boolean;
+  createdBy?: string;
+  createdAt?: string;
+  /** ACTIVE (affiché aujourd'hui), UPCOMING (à venir) ou EXPIRED (terminé) */
+  state?: 'ACTIVE' | 'UPCOMING' | 'EXPIRED';
+}
+
+/** Réponse de GET /api/dashboard : toutes les données d'une saison, rechargées après chaque modification. */
+export interface DashboardResponse {
+  season: Season;
+  events: AssociationEvent[];
+  tasks: PlanningTask[];
+  memberMatrix: MemberMatrix;
+  adminAccounts: AdminAccount[];
+}
+
+/** Profil de visualisation (un administrateur peut voir l'application comme le bureau ou un membre). */
+export type Profile = 'ADMIN' | 'BUREAU' | 'MEMBRE';
+
+/** Galerie photos : taille des vignettes, de la plus petite à la plus grande */
+export type PhotoSize = 'xsmall' | 'small' | 'large' | 'xlarge';
+
+/** Préférences d'apparence propres à un type d'appareil (ordinateur ou smartphone) pour un utilisateur. */
+export interface DeviceAppearance {
+  dark?: boolean;
+  density?: UiDensity;
+  closeMode?: UiCloseMode;
+  fontScale?: number;
+  detailNav?: UiDetailNav;
+  detailSwipe?: boolean;
+  /** Smartphone : onglets d'une rubrique en barre défilante ou en menu (bouton ☰) */
+  subNav?: UiSubNav;
+  /** Galerie photos : taille des vignettes choisie dans l'écran Photos (absente : taille par défaut) */
+  photoSize?: PhotoSize;
+}
+
+/** Compte déjà connecté sur cet appareil (basculement instantané sans repasser par Microsoft). */
+export interface ConnectedAccount {
+  username: string;
+  displayName: string;
+  role: string;
+  avatar?: string | null;
+  current: boolean;
+}
+
+/** Utilisateur connecté (GET /api/me). */
+export interface CurrentUser {
+  username: string;
+  displayName: string;
+  /** Droits effectifs, selon le profil de visualisation choisi */
+  member: boolean;
+  bureau: boolean;
+  admin: boolean;
+  /** Compte administrateur (admin@…), quel que soit le profil affiché */
+  adminAccount: boolean;
+  profile: Profile | null;
+  /** Administrateur affichant l'application comme cette personne (consultation seule) */
+  viewAsUser?: { username: string; displayName: string } | null;
+  /** Thème personnel enregistré pour Ordinateur */
+  desktopAppearance?: DeviceAppearance | null;
+  /** Thème personnel enregistré pour Smartphone */
+  mobileAppearance?: DeviceAppearance | null;
+  /** Comptes connectés sur cet appareil */
+  accounts?: ConnectedAccount[];
+}
+
+/** Personne proposée dans « Vue : Membre › … » (administrateurs) */
+export interface ViewAsUser {
+  username: string;
+  displayName: string;
+  memberName?: string | null;
+}
+
+/** Modification enregistrée dans l'historique (onglet Historique, administrateurs). */
+export interface ChangeEntry {
+  id: number;
+  createdAt: string;
+  username: string;
+  displayName: string;
+  /** Libellé (« Modification de la tâche … ») ; l'onglet d'origine en est déduit (utils/change-tabs.ts) */
+  label: string;
+  /** Modification déjà annulée (identifiant de l'annulation) */
+  revertedById?: number | null;
+  /** Cette entrée est l'annulation de la modification indiquée */
+  revertOfId?: number | null;
+  /** Annulation réservée au bureau */
+  requiresBureau: boolean;
+  /** Nombre de lignes ajoutées, modifiées et supprimées en base */
+  inserts: number;
+  updates: number;
+  deletes: number;
+  /** Détail lisible des changements (affiché en dépliant la ligne) */
+  details: string[];
+}
+
+/** Saison du planning : du 1er août de startYear au 31 juillet de l'année suivante. */
+export interface Season {
+  id: number;
+  startYear: number;
+  label: string;
+  startDate: string;
+  endDate: string;
+  /** false : saison terminée, conservée en consultation seule */
+  editable: boolean;
+  /** Dernière saison créée (base de la préparation de la saison suivante) */
+  latest: boolean;
+  /** saison contenant la date du jour */
+  current: boolean;
+}
+
+/** Paramètres généraux de l'application */
+/**
+ * Identité de l'association qui utilise l'application : réglage des administrateurs (Paramètres › Apparence), sinon
+ * configuration du serveur (ORG_NAME, ORG_SHORT_NAME…). Nom complet, sigle, nom de l'application, année de création
+ * (null : non affichée), boîte d'envoi des e-mails, domaine des comptes Microsoft 365, texte d'accueil et numéro du
+ * logo choisi par les administrateurs (0 : logo d'origine ; paramètre « v » des adresses d'images).
+ */
+export interface Organization {
+  name: string;
+  shortName: string;
+  appName: string;
+  since: number | null;
+  mailSender: string;
+  tenantDomain: string;
+  welcome: string;
+  logoVersion: number;
+}
+
+/** Textes de l'identité réglés par les administrateurs (vide : pas de réglage, la configuration s'applique). */
+export interface OrganizationCustom {
+  name: string;
+  shortName: string;
+  appName: string;
+  since: string;
+  /** Année de création masquée dans « À propos » */
+  sinceHidden: boolean;
+  welcome: string;
+}
+
+/**
+ * Formulaire « Identité de l'association » (GET /api/settings/organization, administrateurs) : réglages enregistrés,
+ * valeurs de la configuration — celles d'un champ laissé vide ; appName et welcome vides : ils suivent le sigle et le
+ * nom — et numéro du logo choisi.
+ */
+export interface OrganizationIdentity {
+  custom: OrganizationCustom;
+  configured: { name: string; shortName: string; appName: string; since: number | null; welcome: string };
+  logoVersion: number;
+}
+
+/** Réponse d'une modification de l'identité : formulaire à jour et réglages communs à appliquer. */
+export interface OrganizationIdentityResult {
+  identity: OrganizationIdentity;
+  settings: AppSettings;
+}
+
+export interface AppSettings {
+  sharepointUrl: string;
+  /** Identité de l'association (ignorée par PUT /api/settings : elle se règle par /api/settings/organization) */
+  organization?: Organization;
+  /** Total membres présents < membersWarnPct % → orange ; < membersAlertPct % → rouge */
+  membersWarnPct: number;
+  membersAlertPct: number;
+  /** Seuils propres à la FDF */
+  fdfWarnPct: number;
+  fdfAlertPct: number;
+  /** Sous-rubriques (« planning:todo », « bureau:gym ») masquées par les administrateurs (toujours visibles pour eux) */
+  hiddenNav?: string[];
+  /** Sous-rubriques masquées sur smartphone (celles de l'ordinateur tant que ce réglage n'a pas été fait) */
+  hiddenNavMobile?: string[];
+  /** Chacun peut choisir son apparence (sinon : administrateurs uniquement) */
+  uiUserChoice?: boolean;
+  /** Modifications bloquées pour tous sauf les administrateurs */
+  readOnlyMode?: boolean;
+  /** Envoi des e-mails récapitulatifs activé */
+  mailEnabled?: boolean;
+  /** Densité de l'affichage et fermeture des fenêtres sur smartphone (par défaut pour tous) */
+  uiDensity?: UiDensity;
+  uiCloseMode?: UiCloseMode;
+  /** Taille du texte, en % (100 = normale) */
+  uiFontScale?: number;
+  /** Fiches : flèches précédent / suivant en haut, sur les côtés de la fenêtre, ou aucune flèche */
+  uiDetailNav?: UiDetailNav;
+  /** Fiches : passage à l'élément précédent / suivant par glissement gauche / droite */
+  uiDetailSwipe?: boolean;
+  /** Ordre des rubriques (« planning ») et sous-rubriques (« planning:board ») choisi par les administrateurs */
+  navOrder?: string[];
+  /** Ordre des menus et onglets sur smartphone (celui de l'ordinateur tant que ce réglage n'a pas été fait) */
+  navOrderMobile?: string[];
+  /** Rapport hebdomadaire d'utilisation envoyé aux administrateurs */
+  adminReportEnabled?: boolean;
+  /** Messagerie instantanée ouverte aux membres (désactivable par les administrateurs) */
+  chatEnabled?: boolean;
+  /** Conversations à deux et groupes autorisés (sinon : fil commun « Association » seulement) */
+  chatPrivateEnabled?: boolean;
+  /** Fenêtre « Mes tâches à venir » affichée à chacun à l'ouverture de l'application */
+  myTasksStartup?: boolean;
+  /** Dossier de la galerie photos dans SharePoint, sous le dossier racine des documents (« Photos », « Médias/Photos ») */
+  photosFolder?: string;
+  /** Présentation de la galerie : albums par activité (« immich ») ou fil par jour (« google ») */
+  photoLayout?: 'immich' | 'google';
+  /** Taille des miniatures de la galerie sur smartphone */
+  photoThumbsMobile?: 'small' | 'large' | 'xlarge';
+  /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
+  backupSharepointEnabled?: boolean;
+  /** Écriture seulement : un onglet masqué ou réaffiché sur un appareil (le serveur part de sa liste, pas de celle de l'écran) */
+  navMask?: { device: 'desktop' | 'mobile'; key: string; hidden: boolean };
+  /** Libellés choisis par les administrateurs pour des menus (« planning ») et des onglets (« resources:stocks ») */
+  navLabels?: { [key: string]: string };
+  /** Onglets affichés dans un autre menu que le leur (clé de l'onglet → menu), sur ordinateur puis sur smartphone */
+  navMenus?: { [tabKey: string]: string };
+  navMenusMobile?: { [tabKey: string]: string };
+  /** Écriture seulement : libellé d'un menu ou d'un onglet (vide : libellé d'origine) */
+  navLabel?: { key: string; label: string };
+  /**
+   * Écriture seulement : un menu déplacé dans son groupe, ou un onglet déplacé dans un menu (`menu`), devant `before`
+   * (null : à la fin). Un changement à la fois : le serveur l'applique à l'organisation enregistrée.
+   */
+  navMove?: { device: 'desktop' | 'mobile'; key: string; menu: string | null; before: string | null };
+  /** Écriture seulement : organisation d'origine des menus d'un appareil */
+  navReset?: { device: 'desktop' | 'mobile' };
+}
+
+/** Messagerie : pièce jointe d'un message — sondage ou message du bureau partagé, ou lien vers un document. */
+export interface ChatAttachment {
+  /** PHOTOS : photos de la galerie, `text` = leurs identifiants séparés par des virgules, `title` = « 3 photos » */
+  kind: 'POLL' | 'MESSAGE' | 'FILE' | 'PHOTOS';
+  /** Sondage ou message du bureau partagé */
+  id?: number | null;
+  /** Titre du sondage ou du message, nom du document */
+  title: string;
+  /** Texte du message du bureau */
+  text?: string | null;
+  /** Adresse du document (https://…) */
+  url?: string | null;
+}
+
+/** Messagerie : pièce jointe à l'envoi (le serveur relit le titre du sondage ou du message). */
+export interface ChatAttachmentRequest {
+  kind: 'POLL' | 'MESSAGE' | 'FILE' | 'PHOTOS';
+  id?: number;
+  /** Photos de la galerie partagées (1 à 10) */
+  ids?: number[];
+  name?: string;
+  url?: string;
+}
+
+/** Messagerie : personne à qui écrire, ou participant d'une conversation. */
+export interface ChatPerson {
+  username: string;
+  name: string;
+}
+
+/** Messagerie : message d'une conversation (`image` : une photo est jointe, servie par /api/chat/messages/{id}/image). */
+export interface ChatMessage {
+  id: number;
+  conversationId: number;
+  sender: string;
+  senderName: string;
+  body: string;
+  image: boolean;
+  createdAt: string;
+  mine: boolean;
+  attachment?: ChatAttachment | null;
+}
+
+/** Messagerie : fil commun (GENERAL), conversation à deux (DIRECT) ou groupe (GROUP). */
+export interface ChatConversation {
+  id: number;
+  kind: 'GENERAL' | 'DIRECT' | 'GROUP';
+  title: string;
+  members: ChatPerson[];
+  /** Groupe géré par la personne connectée (nom, participants, suppression) */
+  canManage: boolean;
+  last?: ChatMessage | null;
+  unread: number;
+  activityAt: string;
+}
+
+/** Messagerie : messages d'une conversation (page, ou nouveaux messages d'une relève). */
+export interface ChatMessagePage {
+  messages: ChatMessage[];
+  hasMore: boolean;
+  /** Messages supprimés parmi ceux déjà affichés */
+  deletedIds: number[];
+  /** Dernier message lu par tous les autres participants (absent pour le fil commun) */
+  seenUpTo?: number | null;
+}
+
+/** Disposition des flèches précédent / suivant dans les fiches */
+export type UiDetailNav = 'top' | 'sides' | 'none';
+
+/** Menu « Mon compte » */
+export interface UserProfile {
+  username: string;
+  displayName: string;
+  /** Nom du compte Microsoft 365 (affiché dans « Mon compte » s'il diffère du nom choisi par un administrateur) */
+  microsoftName?: string | null;
+  role: string;
+  /** Image du compte (data URL) ; null : initiales affichées */
+  avatar?: string | null;
+  /** Connexion précédente et dernière activité (date/heure ISO) */
+  previousLogin?: string | null;
+  lastSeen?: string | null;
+}
+
+/** Notifications par e-mail (récapitulatif) */
+export type MailFrequency = 'NEVER' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
+
+/** Préférences d'e-mail récapitulatif de l'utilisateur connecté (Paramètres › E-mails). */
+export interface MailNotifications {
+  frequency: MailFrequency;
+  /** Adresse d'envoi : Microsoft 365 (entra), saisie par la personne (user) ou par un administrateur (admin) */
+  externalEmail: string | null;
+  externalEmailSource: 'entra' | 'user' | 'admin' | null;
+  /** Envoi des e-mails activé par les administrateurs (sinon aucun e-mail n'est envoyé) */
+  mailEnabled: boolean;
+}
+
+/** Densité de l'affichage : compacte, ou « confort » (plus d'espace autour des éléments) */
+export type UiDensity = 'compact' | 'comfort';
+/** Smartphone : fermeture des fenêtres par la croix en bas de l'écran, par glissement, ou les deux */
+export type UiCloseMode = 'both' | 'cross' | 'swipe';
+/** Smartphone, onglets d'une rubrique : barre défilante (« tabs ») ou bouton ☰ qui déroule leur liste (« menu ») */
+export type UiSubNav = 'tabs' | 'menu';
+
+/** Ligne verrouillable (fiche détaillée ouverte). */
+export type LockType = 'task' | 'event' | 'member' | 'admin' | 'todo' | 'adherent';
+
+/** Verrou d'édition : « En cours d'édition par … ». */
+export interface EditLock {
+  type: LockType;
+  id: number;
+  /** Personne qui édite la ligne */
+  displayName: string;
+  /** Verrou posé par l'utilisateur connecté (fiche ouverte sur cet appareil ou un autre) */
+  mine: boolean;
+}
+
+/** « Mes tâches » : tâches non terminées (saison en cours) du membre relié au compte connecté. */
+export interface MyTasks {
+  /** Nom de membre relié au compte (null : inconnu ou « pas dans la liste ») */
+  memberName: string | null;
+  /** Lien enregistré (sinon deviné automatiquement d'après le nom du compte) */
+  confirmed: boolean;
+  /** Membres de la saison en cours */
+  members: string[];
+  /** Fenêtre « Mes tâches à venir » affichée à l'ouverture de l'application (réglage des administrateurs) */
+  startupWindow?: boolean;
+  tasks: PlanningTask[];
+}
+
+/** Paramètres › Comptes et membres : lien entre un compte Microsoft 365 et un membre de l'association. */
+export interface AccountLink {
+  username: string;
+  displayName: string;
+  lastSeen?: string | null;
+  /** Membre relié (null avec linked = true : « pas membre de l'association ») */
+  memberName?: string | null;
+  linked: boolean;
+  /** admin : confirmé par un administrateur ; user : choisi par l'utilisateur ; guess : deviné ; none : aucun */
+  status: 'admin' | 'user' | 'guess' | 'none';
+  guess?: string | null;
+  confirmedBy?: string | null;
+  externalEmail?: string | null;
+  externalEmailSource?: 'entra' | 'user' | 'admin' | null;
+  mailFrequency?: MailFrequency;
+}
+
+/** Paramètres › Comptes et membres : membres de la saison en cours et comptes connus. */
+export interface MemberLinks {
+  members: string[];
+  accounts: AccountLink[];
+}
+
+/** Bibliothèque SharePoint de l'association (sinon : simple lien vers le site SharePoint). */
+export interface SharePointConfig {
+  /** Bibliothèque configurée sur le serveur : navigateur de documents intégré */
+  enabled: boolean;
+  rootLabel?: string | null;
+  webUrl?: string | null;
+}
+
+/** Fichier ou dossier SharePoint. */
+export interface SharePointItem {
+  id: string;
+  name: string;
+  folder: boolean;
+  size?: number | null;
+  lastModified?: string | null;
+  lastModifiedBy?: string | null;
+  webUrl?: string | null;
+  childCount?: number | null;
+  /** Résultats de recherche uniquement : dossier parent (chemin depuis la racine de la bibliothèque) */
+  path?: string | null;
+}
+
+/** Contenu d'un dossier SharePoint ; `breadcrumb` : fil d'Ariane de la racine jusqu'au dossier. */
+export interface SharePointFolder {
+  path: string;
+  breadcrumb: { name: string; path: string }[];
+  items: SharePointItem[];
+}
+
+/**
+ * Adhérent de l'association pour une saison (onglet Adhérents), avec sa cotisation.
+ * Coordonnées, cotisation et commentaire : visibles et modifiables par le bureau uniquement (null pour les autres membres).
+ */
+export interface Adherent {
+  id?: number;
+  seasonId?: number;
+  lastName: string;
+  firstName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  /** Cotisation de la saison payée */
+  feePaid?: boolean | null;
+  /** Date du paiement (AAAA-MM-JJ), mise automatiquement quand la cotisation est cochée */
+  feePaidAt?: string | null;
+  /** Montant payé en euros */
+  feeAmount?: number | null;
+  comment?: string | null;
+  displayOrder?: number | null;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+  /** Statut : simple adhérent, membre actif ou membre du bureau (visible de tous les membres) */
+  role?: AdherentRole | null;
+  /** Fonction au bureau (« Président·e », « Trésorier·e »…), uniquement pour le statut BUREAU */
+  bureauFunction?: string | null;
+}
+
+/** Statut d'un adhérent dans l'association */
+export type AdherentRole = 'ADHERENT' | 'MEMBRE' | 'BUREAU';
+
+/** Article de l'onglet « Stocks » (quantités, seuil d'alerte et suivi des prêts). */
+export interface StockItem {
+  id: number;
+  name: string;
+  category: string;
+  /** Sous-catégorie facultative (ex. « Boissons alcoolisées » dans « Boissons ») */
+  subcategory: string;
+  quantity: number;
+  unit: string;
+  minQuantity: number;
+  location: string;
+  borrowedBy: string;
+  borrowedSince?: string | null;
+  notes: string;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+  lowStock: boolean;
+  /** Place choisie par glisser-déposer (absente : ordre par catégorie puis nom) */
+  displayOrder?: number | null;
+}
+
+export interface StockItemPayload {
+  name?: string;
+  category?: string;
+  subcategory?: string;
+  quantity?: number;
+  unit?: string;
+  minQuantity?: number;
+  location?: string;
+  borrowedBy?: string;
+  borrowedSince?: string | null;
+  notes?: string;
+}
+
+/** Notifications de l'application Android : types activés par la personne et nombre d'appareils enregistrés. */
+export interface PushPreferences {
+  kinds: { id: string; label: string; enabled: boolean }[];
+  devices: number;
+  /** Le serveur peut envoyer le signal « push » (Firebase configuré) */
+  pushAvailable: boolean;
+  /** Au moins un appareil de la personne reçoit les notifications immédiatement (push) */
+  instant: boolean;
+}
+
+/** Mode de paiement d'une cotisation de la Gym */
+export type GymPaymentMode = 'CHEQUE' | 'VIREMENT' | 'CHEQUE_VACANCES' | 'ESPECES' | 'AUTRE';
+
+export interface GymPayment {
+  id: number;
+  participantId: number;
+  paidOn?: string | null;
+  amount: number;
+  mode: GymPaymentMode;
+  note?: string | null;
+}
+
+/** Participant de la Gym pour une saison (onglet « Gym », réservé au bureau). */
+export interface GymParticipant {
+  id: number;
+  seasonId: number;
+  lastName: string;
+  firstName: string;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  city?: string | null;
+  birthDate?: string | null;
+  /** Bulletin d'adhésion reçu */
+  registrationForm: boolean;
+  medicalCertificate: boolean;
+  certificateDate?: string | null;
+  /** Cotisation due pour la saison */
+  feeDue: number;
+  /** Part d'assurance / licence (UFOLEP) */
+  insuranceAmount: number;
+  /** Animateur : aucune cotisation attendue */
+  coach: boolean;
+  comment?: string | null;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+  totalPaid: number;
+  payments: GymPayment[];
+}
+
+export interface GymParticipantPayload {
+  seasonId?: number;
+  lastName: string;
+  firstName: string;
+  phone: string;
+  email: string;
+  address: string;
+  city: string;
+  birthDate: string | null;
+  registrationForm: boolean;
+  medicalCertificate: boolean;
+  certificateDate: string | null;
+  feeDue: number;
+  insuranceAmount: number;
+  coach: boolean;
+  comment: string;
+}
+
+export interface GymSession {
+  id: number;
+  seasonId: number;
+  sessionDate: string;
+  label: string;
+  cancelled: boolean;
+  note?: string | null;
+}
+
+export interface GymOverview {
+  seasonId: number;
+  editable: boolean;
+  participants: GymParticipant[];
+  sessions: GymSession[];
+}
+
+export interface GymImportResult {
+  created: number;
+  updated: number;
+  payments: number;
+  warnings: string[];
+  overview: GymOverview;
+}
+
+/** Sondage rapide (onglet « Sondages » : choix d'une date ou vote d'équipe). */
+export type PollType = 'DATE' | 'CHOICE';
+export type PollVoteValue = 'YES' | 'MAYBE';
+
+export interface PollVote {
+  voterName: string;
+  voteValue: PollVoteValue;
+}
+
+export interface PollOption {
+  id: number;
+  pollId: number;
+  label: string;
+  optionDate?: string | null;
+  displayOrder: number;
+  yesCount: number;
+  maybeCount: number;
+  myVote?: PollVoteValue | null;
+  votes: PollVote[];
+}
+
+export interface Poll {
+  id: number;
+  title: string;
+  description: string;
+  pollType: PollType;
+  allowMultiple: boolean;
+  closed: boolean;
+  winningOptionId?: number | null;
+  createdBy?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  canManage: boolean;
+  totalVoters: number;
+  options: PollOption[];
+}
+
+export interface PollEmailRecipients {
+  count: number;
+  withoutEmail: string[];
+}
+
+export interface PollEmailResult {
+  sent: number;
+  withoutEmail: string[];
+}
+
+
+// ===== Galerie photos (Échanges › Photos) =====
+
+/** Photo de la galerie : le fichier est dans SharePoint, l'application en garde l'index. */
+export interface Photo {
+  id: number;
+  name: string;
+  /** Année de début de la saison (2026 pour 2026–2027) */
+  seasonYear: number;
+  eventId: number | null;
+  /** Nom de l'activité au moment du dépôt, ou « Autre » */
+  album: string;
+  kind: 'PHOTO' | 'COLLAGE' | 'VIDEO';
+  caption: string;
+  /** Compte du déposant ; null pour une photo trouvée par la relecture de SharePoint */
+  uploadedBy: string | null;
+  uploadedByName: string;
+  uploadedAt: string;
+  /** Date de prise de vue (ou du fichier, ou du dépôt) : ordonne le fil */
+  takenAt: string;
+  width: number | null;
+  height: number | null;
+  size: number;
+  /** Augmente à chaque retouche : change l'adresse des images mises en cache */
+  revision: number;
+  comments: number;
+  reactions: { [emoji: string]: number };
+  myReaction: string | null;
+  /** Déposant ou bureau : peut modifier, retoucher, supprimer */
+  editable: boolean;
+  /** Dans les favoris de la personne connectée (personnels) */
+  favorite: boolean;
+  /** Bureau ou administrateur : peut supprimer */
+  deletable: boolean;
+}
+
+export interface PhotoComment {
+  id: number;
+  author: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+  /** Auteur du commentaire ou bureau */
+  deletable: boolean;
+}
+
+export interface PhotoReaction {
+  username: string;
+  name: string;
+  emoji: string;
+}
+
+/** Fiche d'une photo : la photo, ses commentaires (du plus ancien au plus récent) et qui a réagi. */
+export interface PhotoDetail {
+  photo: Photo;
+  comments: PhotoComment[];
+  reactions: PhotoReaction[];
+}
+
+export interface PhotoPage {
+  items: Photo[];
+  total: number;
+}
+
+export interface PhotoAlbum {
+  seasonYear: number;
+  album: string;
+  eventId: number | null;
+  count: number;
+}
+
+export interface PhotoFacets {
+  albums: PhotoAlbum[];
+  uploaders: { username: string; name: string; count: number }[];
+}
+
+/** Mois « AAAA-MM » qui a des photos (frise des dates). */
+export interface PhotoMonth {
+  month: string;
+  count: number;
+}
+
+/** Souvenir : photos prises ces jours-ci, il y a `yearsAgo` ans. */
+export interface PhotoMemory {
+  yearsAgo: number;
+  photos: Photo[];
+}
+
+/** Saison et ses activités, proposées au dépôt. */
+export interface PhotoTarget {
+  seasonYear: number;
+  events: { id: number; name: string }[];
+}
+
+export interface PhotoConfig {
+  enabled: boolean;
+  maxBytes: number;
+  maxVideoBytes: number;
+  emojis: string[];
+}
+
+export interface PhotoUploadResult {
+  photo: Photo;
+  /** Ce contenu était déjà dans la galerie : rien n'a été déposé */
+  duplicate: boolean;
+}
+
+export interface PhotoFilters {
+  season: number | null;
+  album: string | null;
+  uploader: string | null;
+  kind: 'PHOTO' | 'COLLAGE' | 'VIDEO' | null;
+  q: string;
+  /** Seulement mes favoris */
+  favorite: boolean;
+  /** Mois « AAAA-MM » à partir duquel le fil commence, vers le passé (frise des dates) */
+  until: string | null;
+}

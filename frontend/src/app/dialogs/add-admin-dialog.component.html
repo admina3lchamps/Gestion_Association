@@ -1,0 +1,10 @@
+<div class="modal-card detail-card admin-wide" (click)="$event.stopPropagation()">
+  <button type="button" class="modal-close" (click)="admin.showAddAdminModal = false" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="admin"></app-icon> Nouvelle entrée administrative</h3>
+  <div class="admin-fields" app-admin-fields [entry]="admin.newAdmin" [editable]="true"></div>
+  <p class="hint">Vous serez propriétaire de cette entrée : vous pourrez la modifier par la suite.</p>
+  <div class="modal-actions">
+    <button class="btn btn-outline" (click)="admin.showAddAdminModal = false">Annuler</button>
+    <button class="btn btn-primary" (click)="admin.submitNewAdmin()" [disabled]="admin.newAdminSaving || !admin.newAdmin.name?.trim()">Enregistrer</button>
+  </div>
+</div>

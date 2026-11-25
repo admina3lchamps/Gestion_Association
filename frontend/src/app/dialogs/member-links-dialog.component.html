@@ -1,0 +1,83 @@
+<div class="modal-card links-card" role="dialog" aria-modal="true" aria-label="Comptes et membres">
+  <button type="button" class="modal-close" (click)="closed.emit()" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="members"></app-icon> Comptes Microsoft 365 et membres</h3>
+  <p class="hint">Choisissez le membre de l'association (colonne « Responsable ») de chaque compte : le lien est
+    confirmé aussitôt. La personne n'a plus à indiquer qui elle est et ne peut plus le modifier.</p>
+  <div class="loading-box" *ngIf="!memberLinks">Chargement…</div>
+  <div class="links-list" *ngIf="memberLinks as ml">
+    <div class="link-row" *ngFor="let a of ml.accounts; trackBy: trackByUsername">
+      <div class="link-account">
+        <ng-container *ngIf="renamingUser !== a.username; else renameTpl">
+          <strong>{{ a.displayName }}</strong>
+        </ng-container>
+        <ng-template #renameTpl>
+          <span class="link-rename">
+            <input type="text" [(ngModel)]="renameValue" maxlength="255" aria-label="Nom d'affichage"
+                   (keyup.enter)="saveAccountName(a)" (keyup.escape)="renamingUser = undefined" />
+            <button type="button" class="cm-link-btn" (click)="saveAccountName(a)" title="Enregistrer le nom">✔</button>
+            <button type="button" class="cm-link-btn danger" (click)="renamingUser = undefined" title="Annuler">✕</button>
+          </span>
+        </ng-template>
+        <span class="m-cell-sub wrap-any">{{ a.username }}</span>
+        <span class="m-cell-sub">{{ a.lastSeen ? 'Dernière ouverture : ' + (a.lastSeen | date:'dd/MM/yyyy') : 'Pas encore connecté(e)' }}</span>
+        <span class="m-cell-sub wrap-any" *ngIf="emailEditUser !== a.username">
+          ✉️ {{ a.externalEmail || 'Pas d\'adresse e-mail personnelle' }}
+          <ng-container *ngIf="a.externalEmail && a.externalEmailSource"> ({{ emailSourceLabel(a.externalEmailSource) }})</ng-container>
+          <ng-container *ngIf="a.mailFrequency && a.mailFrequency !== 'NEVER'"> · récapitulatif {{ a.mailFrequency === 'DAILY' ? 'quotidien' : a.mailFrequency === 'WEEKLY' ? 'hebdomadaire' : 'mensuel' }}</ng-container>
+        </span>
+        <span class="link-rename" *ngIf="emailEditUser === a.username">
+          <input type="email" [(ngModel)]="emailValue" maxlength="254" placeholder="adresse@domaine.example" aria-label="Adresse e-mail personnelle"
+                 (keyup.enter)="saveAccountEmail(a)" (keyup.escape)="emailEditUser = undefined" />
+          <button type="button" class="cm-link-btn" (click)="saveAccountEmail(a)" title="Enregistrer l'adresse">✔</button>
+          <button type="button" class="cm-link-btn danger" (click)="emailEditUser = undefined" title="Annuler">✕</button>
+        </span>
+        <span class="link-account-actions" *ngIf="renamingUser !== a.username">
+          <button type="button" class="cm-link-btn" (click)="startRenameAccount(a)">✏️ Modifier le nom</button>
+          <button type="button" class="cm-link-btn" (click)="startEditAccountEmail(a)">✉️ Adresse e-mail</button>
+          <button type="button" class="cm-link-btn danger" (click)="deleteAccount(a)">🗑️ Supprimer</button>
+        </span>
+      </div>
+      <div class="link-member">
+        <select [ngModel]="linkSelectValue(a)" (ngModelChange)="setAccountLink(a, $event)" [attr.aria-label]="'Membre de ' + a.displayName">
+          <option value="" *ngIf="!a.linked && !a.guess">— Non relié —</option>
+          <option *ngFor="let m of ml.members" [value]="m">{{ m }}</option>
+          <option value="__none__">— Pas membre de l'association —</option>
+        </select>
+        <div class="link-status">
+          <span class="link-badge ok" *ngIf="a.status === 'admin'" [title]="'Confirmé par ' + (a.confirmedBy || 'un administrateur')">✔ Confirmé</span>
+          <span class="link-badge" *ngIf="a.status === 'user'">Choisi par la personne</span>
+          <span class="link-badge guess" *ngIf="a.status === 'guess'">Deviné</span>
+          <button type="button" class="cm-link-btn" *ngIf="a.status === 'user' || a.status === 'guess'"
+                  (click)="setAccountLink(a, linkSelectValue(a))">✔ Confirmer</button>
+          <button type="button" class="cm-link-btn danger" *ngIf="a.linked" (click)="setAccountLink(a, '')"
+                  title="Retirer le lien : le membre sera de nouveau deviné ou demandé à la personne">Retirer</button>
+        </div>
+      </div>
+    </div>
+    <p class="hint" *ngIf="ml.accounts.length === 0">Aucun compte pour le moment : les comptes apparaissent à leur première ouverture de l'application.</p>
+  </div>
+  <details class="link-add" *ngIf="memberLinks">
+    <summary>Ajouter un compte qui ne s'est pas encore connecté</summary>
+    <div class="form-row">
+      <label>Identifiant Microsoft 365</label>
+      <input type="email" [(ngModel)]="newLink.username" placeholder="prenom.nom@{{ state.org.tenantDomain }}" />
+    </div>
+    <div class="form-grid-2 keep-2">
+      <div class="form-row">
+        <label>Nom affiché</label>
+        <input type="text" [(ngModel)]="newLink.displayName" placeholder="Prénom Nom" />
+      </div>
+      <div class="form-row">
+        <label>Membre</label>
+        <select [(ngModel)]="newLink.memberName">
+          <option *ngFor="let m of memberLinks.members" [value]="m">{{ m }}</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn btn-primary" (click)="addAccountLink()"
+            [disabled]="!newLink.username.trim() || !newLink.displayName.trim() || !newLink.memberName">Ajouter</button>
+  </details>
+  <div class="modal-actions">
+    <button class="btn btn-primary" (click)="closed.emit()">Fermer</button>
+  </div>
+</div>

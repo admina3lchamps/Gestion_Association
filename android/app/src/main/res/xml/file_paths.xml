@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Photos prises depuis l'application (champ « Photo » des Notes, des Documents et de l'e-mail groupé) : fichiers temporaires -->
+<paths>
+    <cache-path name="photos" path="photos/" />
+</paths>

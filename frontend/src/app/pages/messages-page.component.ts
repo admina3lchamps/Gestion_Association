@@ -1,0 +1,39 @@
+import { Component, Input, OnChanges, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { AppStateService } from '../services/app-state.service';
+import { MessagesService } from '../services/messages.service';
+import { ChatService } from '../services/chat.service';
+import { NavService } from '../services/nav.service';
+import { IconComponent } from '../components/icon.component';
+import { DateInputComponent } from '../components/date-input.component';
+import { BureauEmailComponent } from '../components/bureau-email.component';
+import { AutoGrowDirective } from '../components/auto-grow.directive';
+
+/**
+ * Messages : historique personnel (Échanges › Messages), gestion des messages du bureau (Espace bureau › Messages) et
+ * e-mail à tous les membres (Espace bureau › E-mail groupé). État et appels au serveur : MessagesService.
+ */
+@Component({
+  selector: 'section[app-messages-page]',
+  standalone: true,
+  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, BureauEmailComponent, AutoGrowDirective],
+  templateUrl: './messages-page.component.html'
+})
+export class MessagesPageComponent implements OnChanges {
+  @Input() view: 'inbox' | 'manage' | 'email' = 'inbox';
+  protected readonly state = inject(AppStateService);
+
+  /** Gestion des messages : pas en « Vue comme », ni en lecture seule (le serveur refuserait). */
+  get canWrite(): boolean {
+    return !this.state.readOnlyView && !this.state.readOnlyBlocked;
+  }
+  protected readonly messages = inject(MessagesService);
+  protected readonly chat = inject(ChatService);
+  protected readonly nav = inject(NavService);
+
+  ngOnChanges(): void {
+    this.messages.messageDraft = undefined;
+    this.messages.showMessagesView(this.view);
+  }
+}

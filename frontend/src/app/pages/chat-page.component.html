@@ -1,0 +1,227 @@
+<!-- Échanges › Messagerie (logique : chat-page.component.ts ; état : ChatService ; styles : redesign.css « Messagerie ») -->
+<div class="chat" #box [class.thread-open]="chat.activeId !== undefined" [class.solo]="chat.solo">
+  <!-- Liste des conversations (absente quand seul le fil commun existe : il est affiché directement) -->
+  <aside class="chat-list" aria-label="Conversations" *ngIf="!chat.solo">
+    <div class="chat-list-head">
+      <input type="search" class="input" [(ngModel)]="search" placeholder="Rechercher une conversation" aria-label="Rechercher une conversation" />
+      <button type="button" class="btn primary" (click)="openNew()"><app-icon class="sm" name="plus"></app-icon>Nouvelle</button>
+    </div>
+    <div class="chat-items">
+      <button type="button" class="chat-item" *ngFor="let c of list; trackBy: trackById" [class.on]="c.id === chat.activeId"
+              [attr.aria-current]="c.id === chat.activeId ? 'true' : null" (click)="chat.open(c.id)">
+        <span class="avatar chat-avatar" [class.general]="c.kind === 'GENERAL'" [style.--h]="hue(c.title)" aria-hidden="true">
+          <app-icon *ngIf="c.kind !== 'DIRECT'; else directInitials" name="users"></app-icon>
+          <ng-template #directInitials>{{ initials(c.title) }}</ng-template>
+        </span>
+        <span class="chat-item-text"><b>{{ c.title }}</b><small>{{ preview(c) }}</small></span>
+        <span class="chat-item-meta">
+          <time *ngIf="c.last">{{ shortDate(c.last.createdAt) }}</time>
+          <span class="chat-badge" *ngIf="c.unread > 0">{{ c.unread > 99 ? '99+' : c.unread }}<span class="visually-hidden"> message(s) non lu(s)</span></span>
+        </span>
+      </button>
+      <p class="chat-none" *ngIf="chat.loaded && list.length === 0">Aucune conversation ne correspond.</p>
+      <p class="chat-none" *ngIf="!chat.loaded">Chargement…</p>
+    </div>
+    <p class="chat-lock"><app-icon class="sm" name="lock"></app-icon><span>Messages chiffrés sur le serveur de l'association, visibles des seuls participants.
+      Rien ne sort de l'application.</span></p>
+  </aside>
+
+  <!-- Fil de la conversation ouverte -->
+  <div class="chat-thread" *ngIf="chat.active as c; else pickTpl"
+       [style.height.px]="appearance.isMobile && !chat.solo ? viewportHeight : null" [style.top.px]="appearance.isMobile && !chat.solo ? viewportTop : null">
+    <header class="chat-head">
+      <div class="notes-mobile-back chat-back" *ngIf="appearance.isMobile && !chat.solo">
+        <button type="button" class="icon-btn" (click)="chat.closeThread()" aria-label="Retour aux conversations" title="Retour aux conversations">
+          <app-icon name="chev-left"></app-icon></button>
+      </div>
+      <span class="avatar chat-avatar" [class.general]="c.kind === 'GENERAL'" [style.--h]="hue(c.title)" aria-hidden="true">
+        <app-icon *ngIf="c.kind !== 'DIRECT'; else headInitials" name="users"></app-icon>
+        <ng-template #headInitials>{{ initials(c.title) }}</ng-template>
+      </span>
+      <div class="chat-head-text"><h3>{{ c.title }}</h3><small>{{ subtitle(c) }}</small></div>
+      <button type="button" class="btn sm" *ngIf="c.kind === 'GROUP'" (click)="openInfo(c)"><app-icon class="sm" name="users"></app-icon>Groupe</button>
+      <button type="button" class="icon-btn" *ngIf="c.kind !== 'GENERAL'" (click)="removeConversation(c)" [title]="removeLabel(c)" [attr.aria-label]="removeLabel(c)">
+        <app-icon class="sm" [name]="c.kind === 'GROUP' && !c.canManage ? 'logout' : 'trash'"></app-icon></button>
+    </header>
+
+    <div class="chat-scroll" #scroller (scroll)="onScroll()" tabindex="0" role="log" aria-label="Messages" aria-live="polite">
+      <button type="button" class="link chat-older" *ngIf="chat.hasMore" [disabled]="chat.loadingOlder" (click)="loadOlder()">Messages précédents</button>
+      <p class="chat-none" *ngIf="chat.loadingThread">Chargement…</p>
+      <p class="chat-none" *ngIf="!chat.loadingThread && chat.messages.length === 0">Aucun message pour l'instant. Écrivez le premier !</p>
+      <ng-container *ngFor="let m of chat.messages; let i = index; trackBy: trackById">
+        <div class="chat-day" *ngIf="showDay(i)"><span>{{ dayLabel(m.createdAt) }}</span></div>
+        <div class="chat-msg" [class.mine]="m.mine">
+          <div class="chat-bubble">
+            <b class="chat-sender" *ngIf="showSender(i, c)" [style.--h]="hue(m.senderName)">{{ m.senderName }}</b>
+            <span class="visually-hidden" *ngIf="!showSender(i, c)">{{ m.mine ? 'Vous' : m.senderName }} : </span>
+            <button type="button" class="chat-photo" *ngIf="m.image" (click)="zoomId = m.id" [attr.aria-label]="'Agrandir la photo de ' + (m.mine ? 'vous' : m.senderName)">
+              <img [src]="imageUrl(m)" alt="Photo" (load)="onImageLoad()" /></button>
+            <div class="chat-card" *ngIf="m.attachment as a" [ngSwitch]="a.kind">
+              <ng-container *ngSwitchCase="'POLL'">
+                <span class="chat-card-kind"><app-icon class="sm" name="poll"></app-icon>Sondage</span><b>{{ a.title }}</b>
+                <button type="button" class="btn sm" (click)="openPoll(a)">Voir et voter</button>
+              </ng-container>
+              <ng-container *ngSwitchCase="'MESSAGE'">
+                <span class="chat-card-kind"><app-icon class="sm" name="pin"></app-icon>Message du bureau</span><b>{{ a.title }}</b>
+                <span class="chat-text" *ngIf="a.text">{{ a.text }}</span>
+              </ng-container>
+              <!-- Photos de la galerie : vignettes servies par l'application ; un clic ouvre la photo par-dessus la conversation -->
+              <ng-container *ngSwitchCase="'PHOTOS'">
+                <span class="chat-card-kind"><app-icon class="sm" name="image"></app-icon>{{ a.title }}</span>
+                <span class="chat-photos">
+                  <ng-container *ngFor="let id of sharedPhotos(a); trackBy: trackShared">
+                    <button type="button" class="chat-shared" *ngIf="!goneShared.has(id); else goneTpl" (click)="photos.openById(id)">
+                      <img [src]="'/api/photos/' + id + '/thumb?size=s'" alt="Ouvrir la photo partagée" loading="lazy" (load)="onImageLoad()"
+                           (error)="goneShared.add(id)" /></button>
+                    <ng-template #goneTpl><span class="chat-shared gone">Photo supprimée</span></ng-template>
+                  </ng-container>
+                </span>
+              </ng-container>
+              <a *ngSwitchCase="'FILE'" class="chat-file" [href]="a.url" target="_blank" rel="noopener noreferrer">
+                <app-icon name="file"></app-icon><span>{{ a.title }}<span class="visually-hidden"> (document, nouvel onglet)</span></span></a>
+            </div>
+            <span class="chat-text" *ngIf="m.body">{{ m.body }}</span>
+            <span class="chat-meta">{{ time(m.createdAt) }}
+              <span class="chat-seen" *ngIf="seen(m)" title="Lu"><app-icon class="sm" name="check"></app-icon><span class="visually-hidden">Lu</span></span></span>
+          </div>
+          <button type="button" class="icon-btn chat-del" *ngIf="canDelete(m, c)" (click)="remove(m)" title="Supprimer ce message"
+                  aria-label="Supprimer ce message"><app-icon class="sm" name="trash"></app-icon></button>
+        </div>
+      </ng-container>
+    </div>
+    <button type="button" class="btn sm chat-new-below" *ngIf="newBelow" (click)="toBottom()"><app-icon class="sm" name="chev-down"></app-icon>Nouveaux messages</button>
+
+    <form class="chat-compose" (submit)="$event.preventDefault(); send()">
+      <div class="chat-attached" *ngIf="chat.pendingImage as photo">
+        <img [src]="photo" alt="Photo jointe" />
+        <button type="button" class="icon-btn" (click)="chat.pendingImage = undefined" aria-label="Retirer la photo" title="Retirer la photo"><app-icon class="sm" name="x"></app-icon></button>
+      </div>
+      <div class="chat-compose-row">
+        <div class="chat-attach-wrap" (keydown.escape)="attachMenu = false">
+          <button type="button" class="icon-btn chat-attach" (click)="attachMenu = !attachMenu" aria-haspopup="menu" [attr.aria-expanded]="attachMenu"
+                  title="Joindre une photo, un document ou un sondage" aria-label="Joindre une photo, un document ou un sondage"><app-icon name="clip"></app-icon></button>
+          <div class="chat-attach-backdrop" *ngIf="attachMenu" (click)="attachMenu = false"></div>
+          <div class="chat-attach-menu" *ngIf="attachMenu" role="menu" aria-label="Joindre">
+            <button type="button" class="menu-item" role="menuitem" (click)="choosePhoto(photoInput)"><app-icon class="sm" name="image"></app-icon>Photo</button>
+            <button type="button" class="menu-item" role="menuitem" (click)="openDocument()"><app-icon class="sm" name="file"></app-icon>Document</button>
+            <button type="button" class="menu-item" role="menuitem" (click)="newPoll()"><app-icon class="sm" name="poll"></app-icon>Sondage</button>
+          </div>
+          <input #photoInput type="file" accept="image/*" hidden aria-hidden="true" tabindex="-1" (change)="pickPhoto(photoInput)" />
+        </div>
+        <textarea #composer class="input" rows="1" maxlength="4000" [(ngModel)]="chat.draft" name="message" placeholder="Écrire un message…"
+                  aria-label="Message" (input)="grow(composer)" (keydown.enter)="onEnter($event)"></textarea>
+        <button type="submit" class="btn primary chat-send" [disabled]="chat.sending || (!chat.draft.trim() && !chat.pendingImage)"
+                aria-label="Envoyer" title="Envoyer"><app-icon name="send"></app-icon></button>
+      </div>
+    </form>
+  </div>
+  <ng-template #pickTpl>
+    <div class="chat-thread chat-pick">
+      <app-icon name="chat"></app-icon>
+      <p>Choisissez une conversation, ou commencez-en une nouvelle.</p>
+    </div>
+  </ng-template>
+</div>
+
+<!-- Fenêtre : nouvelle conversation (une personne) ou nouveau groupe -->
+<div class="modal-backdrop" *ngIf="showNew" (click)="showNew = false">
+  <div class="modal-card chat-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Nouvelle conversation">
+    <button type="button" class="modal-close" (click)="showNew = false" title="Fermer" aria-label="Fermer">✕</button>
+    <h3>{{ newGroup ? 'Nouveau groupe' : 'Nouvelle conversation' }}</h3>
+    <div class="seg" role="group" aria-label="Type de conversation">
+      <button type="button" [class.on]="!newGroup" [attr.aria-pressed]="!newGroup" (click)="newGroup = false"><app-icon class="sm" name="user"></app-icon>Une personne</button>
+      <button type="button" [class.on]="newGroup" [attr.aria-pressed]="newGroup" (click)="newGroup = true"><app-icon class="sm" name="users"></app-icon>Un groupe</button>
+    </div>
+    <input type="text" class="input" *ngIf="newGroup" [(ngModel)]="groupTitle" maxlength="80" placeholder="Nom du groupe" aria-label="Nom du groupe" />
+    <input type="search" class="input" [(ngModel)]="peopleSearch" (input)="filterPeople()" placeholder="Rechercher une personne" aria-label="Rechercher une personne" />
+    <div class="chat-people">
+      <ng-container *ngFor="let u of people; trackBy: trackByUsername">
+        <button type="button" class="chat-person" *ngIf="!newGroup" (click)="startDirect(u)">
+          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true">{{ initials(u.name) }}</span><span>{{ u.name }}</span></button>
+        <label class="chat-person" *ngIf="newGroup">
+          <input type="checkbox" [checked]="picked.has(u.username)" (change)="toggle(u.username)" />
+          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true">{{ initials(u.name) }}</span><span>{{ u.name }}</span></label>
+      </ng-container>
+      <p class="chat-none" *ngIf="people.length === 0">{{ chat.users.length === 0 ? 'Aucune autre personne n\'a encore ouvert l\'application.' : 'Personne ne correspond.' }}</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn" (click)="showNew = false">Annuler</button>
+      <button type="button" class="btn primary" *ngIf="newGroup" [disabled]="!groupTitle.trim() || picked.size === 0" (click)="createGroup()">
+        Créer le groupe ({{ picked.size }})</button>
+    </div>
+  </div>
+</div>
+
+<!-- Fenêtre : groupe (participants ; nom, ajout et retrait par la personne qui le gère) -->
+<div class="modal-backdrop" *ngIf="info as g" (click)="info = undefined">
+  <div class="modal-card chat-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="'Groupe ' + g.title">
+    <button type="button" class="modal-close" (click)="info = undefined" title="Fermer" aria-label="Fermer">✕</button>
+    <h3>{{ g.canManage ? 'Gérer le groupe' : g.title }}</h3>
+    <ng-container *ngIf="g.canManage; else membersOnly">
+      <input type="text" class="input" [(ngModel)]="groupTitle" maxlength="80" placeholder="Nom du groupe" aria-label="Nom du groupe" />
+      <p class="hint">Une personne ajoutée ne voit que les messages envoyés après son arrivée.</p>
+      <input type="search" class="input" [(ngModel)]="peopleSearch" (input)="filterPeople()" placeholder="Rechercher une personne" aria-label="Rechercher une personne" />
+      <div class="chat-people">
+        <label class="chat-person" *ngFor="let u of people; trackBy: trackByUsername">
+          <input type="checkbox" [checked]="picked.has(u.username)" (change)="toggle(u.username)" />
+          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true">{{ initials(u.name) }}</span><span>{{ u.name }}</span></label>
+      </div>
+    </ng-container>
+    <ng-template #membersOnly>
+      <div class="chat-people">
+        <div class="chat-person" *ngFor="let u of g.members; trackBy: trackByUsername">
+          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true">{{ initials(u.name) }}</span><span>{{ u.name }}</span></div>
+      </div>
+    </ng-template>
+    <div class="modal-actions chat-group-actions">
+      <button type="button" class="btn danger" *ngIf="g.canManage" (click)="deleteGroup()"><app-icon class="sm" name="trash"></app-icon>Supprimer</button>
+      <button type="button" class="btn" (click)="leaveGroup()"><app-icon class="sm" name="logout"></app-icon>Quitter</button>
+      <span class="grow"></span>
+      <button type="button" class="btn primary" *ngIf="g.canManage" [disabled]="!groupTitle.trim() || picked.size <= 1" (click)="saveGroup()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Fenêtre : joindre un document (lien vers un fichier de SharePoint, choisi ou déposé depuis l'appareil) -->
+<div class="modal-backdrop" *ngIf="showDocument" (click)="showDocument = false">
+  <div class="modal-card chat-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Joindre un document">
+    <button type="button" class="modal-close" (click)="showDocument = false" title="Fermer" aria-label="Fermer">✕</button>
+    <h3>Joindre un document</h3>
+    <ng-container *ngIf="state.sharePointConfig?.enabled; else docLinkTpl">
+      <p class="hint">Le document est partagé par un lien vers SharePoint. Un fichier de l'appareil est d'abord déposé dans SharePoint, dossier
+        « Messagerie » : il y est visible de toutes les personnes ayant accès aux documents, pas seulement des participants.</p>
+      <div class="cr-file" *ngIf="docChosen">
+        <span><app-icon class="sm" name="file"></app-icon> {{ docName }}</span>
+        <button type="button" class="cr-file-remove" (click)="clearDocument()" title="Choisir un autre fichier" aria-label="Retirer le document">✕</button>
+      </div>
+      <div class="cr-file-actions" *ngIf="!docChosen">
+        <label class="btn" [class.disabled]="docUploading">
+          {{ docUploading ? 'Envoi vers SharePoint…' : "Depuis l'appareil…" }}
+          <input #docInput type="file" hidden [disabled]="docUploading" [attr.accept]="appearance.isMobile ? documentFileTypes : null"
+                 (change)="uploadDocument(docInput)" />
+        </label>
+        <button type="button" class="btn" [disabled]="docUploading" (click)="docPicker = !docPicker">Depuis SharePoint…</button>
+      </div>
+      <div class="cr-picker" *ngIf="docPicker && !docChosen">
+        <p class="hint">Touchez un fichier pour le choisir.</p>
+        <app-sharepoint-browser [config]="state.sharePointConfig" [canWrite]="false" [pickMode]="true" (picked)="pickDocument($event)"></app-sharepoint-browser>
+      </div>
+    </ng-container>
+    <!-- SharePoint non configuré : nom et lien saisis à la main -->
+    <ng-template #docLinkTpl>
+      <p class="hint">Collez le lien de partage du document (SharePoint : Partager › Copier le lien).</p>
+      <input type="text" class="input" [(ngModel)]="docName" maxlength="255" placeholder="Nom du document" aria-label="Nom du document" />
+      <input type="url" class="input" [(ngModel)]="docUrl" maxlength="1000" placeholder="https://…" aria-label="Lien du document (https://…)" />
+    </ng-template>
+    <div class="modal-actions">
+      <button type="button" class="btn" (click)="showDocument = false">Annuler</button>
+      <button type="button" class="btn primary" [disabled]="docUploading || !docName.trim() || !docUrl.trim()" (click)="sendDocument()">Envoyer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Fenêtre : photo en grand -->
+<div class="modal-backdrop chat-zoom" *ngIf="zoom as z" (click)="zoomId = undefined">
+  <button type="button" class="modal-close" (click)="zoomId = undefined" title="Fermer" aria-label="Fermer">✕</button>
+  <img [src]="imageUrl(z)" [alt]="'Photo envoyée par ' + z.senderName" (click)="$event.stopPropagation()" />
+</div>

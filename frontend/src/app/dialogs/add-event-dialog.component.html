@@ -1,0 +1,40 @@
+<div class="modal-card" (click)="$event.stopPropagation()">
+  <button type="button" class="modal-close" (click)="events.showAddEventModal = false" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="events"></app-icon> Nouvel événement {{ state.org.shortName }}</h3>
+  <div class="form-row">
+    <label>Nom de l'événement</label>
+    <input type="text" [(ngModel)]="events.newEvent.name" (ngModelChange)="events.onNewEventName($event)" placeholder="Ex. : Loto, Fête de la musique…" />
+  </div>
+  <div class="form-row">
+    <label>Tâches créées automatiquement</label>
+    <select [(ngModel)]="events.newEventTemplate">
+      <option value="evenement">Événement : salle, flyers, monnaie, caisses, Jour J, bilan, dépôts en banque</option>
+      <option value="reunion">Réunion : réservation de salle, Jour J, compte rendu</option>
+      <option value="aucun">Aucune</option>
+    </select>
+  </div>
+  <div class="form-grid-2">
+    <div class="form-row">
+      <label>Date</label>
+      <app-date-input ariaLabel="Date (JJ/MM/AAAA)" [(ngModel)]="events.newEvent.dateJ"></app-date-input>
+    </div>
+    <div class="form-row" *ngIf="!appearance.isMobile">
+      <label>Période indicative</label>
+      <input type="text" [(ngModel)]="events.newEvent.periodLabel" placeholder="Ex. : Octobre" />
+    </div>
+  </div>
+  <div class="form-row">
+    <label>Couleur des tâches <span class="char-count">Jour J : même couleur, plus foncée</span></label>
+    <app-color-picker [(ngModel)]="events.newEvent.taskColor"></app-color-picker>
+  </div>
+  <div class="form-row">
+    <label>Responsable global</label>
+    <select [(ngModel)]="events.newEvent.globalResponsible">
+      <option *ngFor="let r of state.globalResponsibleOptions" [value]="r">{{ r }}</option>
+    </select>
+  </div>
+  <div class="modal-actions">
+    <button class="btn btn-outline" (click)="events.showAddEventModal = false">Annuler</button>
+    <button class="btn btn-primary" [disabled]="events.newEventSaving || !events.newEvent.name?.trim()" (click)="events.submitNewEvent()">Créer l'événement</button>
+  </div>
+</div>

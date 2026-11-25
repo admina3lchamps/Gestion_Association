@@ -1,0 +1,18 @@
+# Contexte de build Docker / Azure Container Registry (deploy.sh : « az acr build », docker compose, azd).
+# Liste blanche : TOUT est exclu, sauf les deux dossiers que lit le Dockerfile (frontend/ et backend/). Un fichier ou un
+# dossier posé à la racine du dépôt (sauvegarde exportée, APK et projet Firebase d'android/, classeur, notes, copies de
+# travail, fichiers .env…) n'est donc jamais envoyé au registre. Si le Dockerfile copie un jour autre chose, l'ajouter
+# ici (« !dossier »).
+# Règles sans « / » final, exceptions avant les exclusions de détail : Azure CLI applique les règles dans cet ordre.
+*
+!frontend
+!backend
+# Dans ces deux dossiers : dépendances, résultats de compilation, base locale, interface compilée (reconstruite dans
+# l'image) et fichiers d'environnement
+frontend/node_modules
+frontend/dist
+frontend/.angular
+backend/target
+backend/data
+backend/src/main/resources/static
+**/.env*

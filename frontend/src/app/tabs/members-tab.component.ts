@@ -1,0 +1,31 @@
+import { Component, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { AppStateService } from '../services/app-state.service';
+import { MembersService } from '../services/members.service';
+import { DetailService } from '../services/detail.service';
+import { DashboardResponse } from '../models/planning.models';
+
+/**
+ * Onglet Présences : tableau des présences des membres et bénévoles aux événements, totaux colorés selon les seuils.
+ * Posé sur <section class="panel" app-members-tab>. Listes : AppStateService (regularMembers, volunteerMembers,
+ * presenceLevels) ; présences et retrait : MembersService (PUT /api/attendances, DELETE /api/members/{id}).
+ */
+import { DismissibleHintComponent } from '../components/dismissible-hint.component';
+
+@Component({
+  selector: 'section[app-members-tab]',
+  standalone: true,
+  imports: [CommonModule, FormsModule, DismissibleHintComponent],
+  templateUrl: './members-tab.component.html'
+})
+export class MembersTabComponent {
+  protected readonly state = inject(AppStateService);
+  protected readonly members = inject(MembersService);
+  protected readonly detail = inject(DetailService);
+
+  /** Données de la saison (toujours chargées quand l'onglet est affiché) */
+  protected get dashboard(): DashboardResponse {
+    return this.state.dashboard!;
+  }
+}

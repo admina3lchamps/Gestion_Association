@@ -1,0 +1,15 @@
+<div class="modal-card about-card" role="dialog" aria-modal="true">
+  <button type="button" class="modal-close" (click)="closed.emit()" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="info"></app-icon> À propos</h3>
+  <p>{{ state.org.name }}@if (state.org.since) {<br />{{ state.org.since }} – {{ currentYear }}}<br />Version v{{ state.appVersion || '…' }}@if (state.environment === 'dev') {<br />Environnement : développement}@if (androidVersion) {<br />Application Android {{ androidVersion }}}</p>
+  <p class="about-licence">Logiciel libre sous licence AGPL-3.0@if (state.sourceUrl) {<span class="about-sep" aria-hidden="true"> — </span>
+    <a class="about-source" [href]="state.sourceUrl" target="_blank" rel="noopener noreferrer">Code source<span class="visually-hidden"> (nouvel onglet)</span><app-icon class="sm" name="external"></app-icon></a>}</p>
+  <h4>Données personnelles et cookies</h4>
+  <p class="hint">L'application n'utilise que des cookies strictement nécessaires à son fonctionnement (session de connexion
+    Microsoft 365 et protection contre la falsification de requêtes), exemptés de consentement (RGPD, recommandations de la
+    CNIL). Vos préférences (thème, affichage) sont enregistrées dans votre navigateur. Aucun cookie publicitaire ni outil de
+    mesure d'audience n'est utilisé. Les données sont réservées aux membres de l'association.</p>
+  <div class="modal-actions">
+    <button class="btn btn-primary" (click)="closed.emit()">OK</button>
+  </div>
+</div>

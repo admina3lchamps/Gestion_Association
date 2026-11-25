@@ -1,0 +1,72 @@
+<!-- Fenêtre « Nouveau sondage » / « Modifier le sondage » (état et enregistrement : PollsService) -->
+<div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+     [attr.aria-label]="polls.editingPollId ? 'Modifier le sondage' : 'Nouveau sondage'">
+  <button type="button" class="modal-close" (click)="polls.closeModal()" title="Fermer" aria-label="Fermer">✕</button>
+  <h3>
+    <app-icon class="win-icon" name="polls"></app-icon>
+    {{ polls.editingPollId ? 'Modifier le sondage' : 'Nouveau sondage rapide' }}
+  </h3>
+
+  <div class="poll-type-switch" *ngIf="!polls.editingPollId" role="group" aria-label="Type de sondage">
+    <button type="button" class="poll-type-btn" [class.active]="polls.draftType === 'DATE'"
+            (click)="polls.onTypeChange('DATE')">📅 Trouver une date</button>
+    <button type="button" class="poll-type-btn" [class.active]="polls.draftType === 'CHOICE'"
+            (click)="polls.onTypeChange('CHOICE')">🗳️ Vote / Choix</button>
+  </div>
+
+  <p class="hint" *ngIf="polls.fromChat">Le sondage est envoyé dans la conversation et publié dans {{ nav.pathLabel('comms', 'polls') }} : il y est
+    visible de tous les membres.</p>
+
+  <div class="form-row">
+    <label for="poll-title-input">Question / Objet</label>
+    <input id="poll-title-input" type="text" [(ngModel)]="polls.draftTitle" maxlength="200"
+           [placeholder]="polls.draftType === 'DATE' ? 'Ex. : Date de la prochaine réunion bureau' : 'Ex. : Repas de la Fête des Familles'" />
+  </div>
+
+  <div class="form-row">
+    <label for="poll-desc-input">Précisions (optionnel)</label>
+    <input id="poll-desc-input" type="text" [(ngModel)]="polls.draftDescription" maxlength="1000"
+           placeholder="Ex. : Salle de la mairie à 20h30" />
+  </div>
+
+  <label class="check-row poll-multi-check">
+    <input type="checkbox" [(ngModel)]="polls.draftAllowMultiple" />
+    Autoriser plusieurs réponses par personne
+  </label>
+
+  <div class="poll-draft-options">
+    <div class="poll-draft-label">
+      {{ polls.editingPollId ? 'Ajouter de nouvelles propositions (optionnel)' : (polls.draftType === 'DATE' ? 'Dates proposées (2 minimum)' : 'Choix proposés (2 minimum)') }}
+    </div>
+
+    <div class="poll-draft-row" *ngFor="let row of polls.draftOptions; let idx = index">
+      <ng-container *ngIf="polls.draftType === 'DATE'; else choiceRowTpl">
+        <div class="poll-date-inputs">
+          <app-date-input [ariaLabel]="'Date proposée ' + (idx + 1)" [(ngModel)]="row.optionDate"></app-date-input>
+          <input type="text" [(ngModel)]="row.timeHint" maxlength="60" placeholder="Horaire (ex. 20h30)"
+                 [attr.aria-label]="'Horaire pour la date ' + (idx + 1)" />
+        </div>
+      </ng-container>
+      <ng-template #choiceRowTpl>
+        <input type="text" [(ngModel)]="row.label" maxlength="200"
+               [placeholder]="'Proposition ' + (idx + 1)"
+               [attr.aria-label]="'Proposition ' + (idx + 1)" />
+      </ng-template>
+      <button type="button" class="btn-remove-opt"
+              *ngIf="polls.draftOptions.length > (polls.editingPollId ? 0 : 2)"
+              (click)="polls.removeOptionRow(idx)"
+              [attr.aria-label]="'Retirer la proposition ' + (idx + 1)">✕</button>
+    </div>
+
+    <button type="button" class="btn btn-outline-dark btn-sm" (click)="polls.addOptionRow()">
+      + {{ polls.draftType === 'DATE' ? 'Ajouter une date' : 'Ajouter un choix' }}
+    </button>
+  </div>
+
+  <div class="modal-actions">
+    <button type="button" class="btn btn-outline" (click)="polls.closeModal()">Annuler</button>
+    <button type="button" class="btn btn-primary" [disabled]="!polls.canSubmitModal" (click)="polls.saveModal()">
+      {{ polls.editingPollId ? 'Enregistrer' : 'Publier le sondage' }}
+    </button>
+  </div>
+</div>

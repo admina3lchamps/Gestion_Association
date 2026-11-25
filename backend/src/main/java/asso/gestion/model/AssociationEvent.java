@@ -1,0 +1,86 @@
+package asso.gestion.model;
+
+import jakarta.persistence.*;
+
+import java.time.LocalDate;
+
+/**
+ * Activité ou réunion d'une saison (« Événement » dans l'interface) : date du Jour J, couleurs dans le planning,
+ * responsable global et suivi des présences. Ses tâches ({@link PlanningTask}) sont datées par rapport au Jour J.
+ * Sérialisée telle quelle en JSON (les noms des propriétés sont ceux attendus par l'interface).
+ */
+@Entity
+@Table(name = "association_events")
+public class AssociationEvent {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "season_id", nullable = false)
+    private Long seasonId;
+
+    @Column(nullable = false)
+    private String name;
+
+    private LocalDate dateJ;
+
+    private String periodLabel;
+
+    /** Couleur des tâches (#RRGGBB). */
+    private String taskColor;
+
+    /** Couleur du Jour J, toujours calculée à partir de taskColor (voir EventColors). */
+    private String dayJColor;
+
+    private String globalResponsible;
+
+    private Integer displayOrder;
+
+    /** Colonne de l'activité affichée dans la matrice des présences (onglet Membres). */
+    private Boolean trackAttendance = true;
+
+    public AssociationEvent() {
+    }
+
+    public AssociationEvent(String name, LocalDate dateJ, String periodLabel, String taskColor, String dayJColor, String globalResponsible, Integer displayOrder, Boolean trackAttendance) {
+        this.name = name;
+        this.dateJ = dateJ;
+        this.periodLabel = periodLabel;
+        this.taskColor = taskColor;
+        this.dayJColor = dayJColor;
+        this.globalResponsible = globalResponsible;
+        this.displayOrder = displayOrder;
+        this.trackAttendance = trackAttendance;
+    }
+
+    public Long getSeasonId() { return seasonId; }
+    public void setSeasonId(Long seasonId) { this.seasonId = seasonId; }
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+
+    public LocalDate getDateJ() { return dateJ; }
+    public void setDateJ(LocalDate dateJ) { this.dateJ = dateJ; }
+
+    public String getPeriodLabel() { return periodLabel; }
+    public void setPeriodLabel(String periodLabel) { this.periodLabel = periodLabel; }
+
+    public String getTaskColor() { return taskColor; }
+    public void setTaskColor(String taskColor) { this.taskColor = taskColor; }
+
+    public String getDayJColor() { return dayJColor; }
+    public void setDayJColor(String dayJColor) { this.dayJColor = dayJColor; }
+
+    public String getGlobalResponsible() { return globalResponsible; }
+    public void setGlobalResponsible(String globalResponsible) { this.globalResponsible = globalResponsible; }
+
+    public Integer getDisplayOrder() { return displayOrder; }
+    public void setDisplayOrder(Integer displayOrder) { this.displayOrder = displayOrder; }
+
+    public Boolean getTrackAttendance() { return trackAttendance; }
+    public void setTrackAttendance(Boolean trackAttendance) { this.trackAttendance = trackAttendance; }
+}

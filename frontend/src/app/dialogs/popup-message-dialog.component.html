@@ -1,0 +1,11 @@
+<div class="modal-card message-card" role="dialog" aria-modal="true" [attr.aria-label]="pm.title">
+  <button type="button" class="modal-close" (click)="messages.closePopup()" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="messages"></app-icon> {{ pm.title }}</h3>
+  <p class="message-body" *ngIf="pm.body">{{ pm.body }}</p>
+  <label class="check-row">
+    <input type="checkbox" [(ngModel)]="messages.popupDontShowAgain" /> Ne plus afficher ce message
+  </label>
+  <div class="modal-actions">
+    <button class="btn btn-primary" (click)="messages.closePopup()">OK</button>
+  </div>
+</div>

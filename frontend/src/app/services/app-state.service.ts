@@ -1,0 +1,856 @@
+import { Injectable } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Title } from '@angular/platform-browser';
+import { Observable, Subject } from 'rxjs';
+import { PlanningApiService } from './planning-api.service';
+import { AppearanceService } from './appearance.service';
+import {
+  AppSettings,
+  CurrentUser,
+  DashboardResponse,
+  EditLock,
+  ItemComment,
+  LockType,
+  MailNotifications,
+  MemberRow,
+  Organization,
+  PlanningTask,
+  AssociationEvent,
+  Season,
+  SharePointConfig,
+  UserProfile,
+  ViewAsUser
+} from '../models/planning.models';
+import { computeTaskDate, relativeDayLabel, todayIso } from '../utils/dates';
+import { formatUrl, initialsOf } from '../utils/text';
+import { localPrefs } from '../utils/storage';
+
+/** Identifiants des onglets (attribut data-tab des boutons d'onglet). */
+export type TabId = 'planning' | 'upcoming' | 'todo' | 'members' | 'adherents' | 'events' | 'admin' | 'stocks' | 'polls' | 'cr' | 'notes' | 'gym' | 'history';
+
+/**
+ * État commun de l'application, partagé par tous les composants (injecté sous le nom `state`).
+ *
+ * Contenu (dans l'ordre du fichier) :
+ *  - utilisateur connecté et droits du profil affiché (isAdmin, isBureau, canEditSeason…) — GET /api/me ;
+ *  - paramètres communs du serveur (applySettings) — GET/PUT /api/settings ;
+ *  - onglets visibles et onglet affiché (activeTab) ;
+ *  - saisons et données de la saison affichée (dashboard), listes dérivées (responsables, membres, présences) —
+ *    GET /api/seasons, GET /api/dashboard ;
+ *  - menus et fenêtre « Paramètres » ouverts, profil (image) et préférences d'e-mail de l'utilisateur ;
+ *  - verrous d'édition des autres personnes (lockedBy) — GET /api/locks ;
+ *  - messages temporaires (showToast) et erreurs d'enregistrement (onWriteError) ;
+ *  - petites fonctions d'affichage communes (isUnassigned, commentTip…).
+ *
+ * Les services des onglets (TasksService, TodosService, AdherentsService…) écoutent quelques événements de ce service
+ * plutôt que d'être appelés directement (ce service ne les connaît pas, pour éviter les dépendances circulaires) :
+ * dashboardApplied, dashboardLoaded, seasonSelected et locksReleased.
+ */
+/** Appareil auquel s'applique un réglage de navigation (ordre et masquage des menus et onglets). */
+export type NavDevice = 'desktop' | 'mobile';
+
+@Injectable({ providedIn: 'root' })
+export class AppStateService {
+  /** Données de la saison appliquées (applyDashboard) : le Planning recalcule ses listes */
+  readonly dashboardApplied = new Subject<DashboardResponse>();
+  /** Rechargement des données terminé (loadDashboard) : ouverture d'une tâche demandée depuis « Mes tâches » */
+  readonly dashboardLoaded = new Subject<void>();
+  /** Autre saison choisie (selectSeason) : filtres du Planning vidés, adhérents relus */
+  readonly seasonSelected = new Subject<Season>();
+  /** Paramètres communs reçus ou modifiés (applySettings) : la navigation quitte une rubrique devenue masquée */
+  readonly settingsApplied = new Subject<void>();
+  /** Une autre personne a terminé son édition (refreshLocks) : listes relues */
+  readonly locksReleased = new Subject<void>();
+
+  constructor(
+    private api: PlanningApiService,
+    private title: Title,
+    private appearance: AppearanceService
+  ) {
+    const stored = Number(localPrefs.get(AppStateService.SEASON_STORAGE_KEY));
+    this.selectedSeasonId = stored > 0 ? stored : undefined;
+  }
+
+  // ===== État général =====
+
+  /** Onglet affiché */
+  activeTab: TabId = 'planning';
+  /** Utilisateur connecté et droits du profil affiché (GET /api/me) ; undefined pendant le chargement */
+  me?: CurrentUser;
+  /** Données de la saison affichée (GET /api/dashboard) ; remplacées à chaque rechargement */
+  dashboard?: DashboardResponse;
+  /** Premier chargement des données en cours */
+  loading = true;
+  /** Erreur bloquante (serveur injoignable au premier chargement) */
+  errorMessage = '';
+  /** Message temporaire affiché en bas de l'écran (voir showToast) */
+  toastMessage = '';
+
+  // ===== Utilisateur connecté, droits et profil affiché (« Vue : … ») =====
+
+  /**
+   * GET /api/me, au démarrage ; {@code then} est appelé ensuite, même en cas d'erreur (AppComponent y charge les messages
+   * du bureau : la première lecture de /api/me d'une connexion fait réapparaître le message épinglé fermé lors d'une
+   * connexion précédente).
+   */
+  loadMe(then?: () => void, startup = false): void {
+    this.api.getMe(startup, this.appearance.activeDevice).subscribe({
+      next: (me) => {
+        this.applyMe(me);
+        then?.();
+      },
+      error: (e) => {
+        console.error(e);
+        then?.();
+      }
+    });
+  }
+
+  /** Applique l'utilisateur reçu (démarrage, changement de profil ou de compte) : image, thèmes par appareil, liste « Vue : … », onglets autorisés. */
+  applyMe(me: CurrentUser): void {
+    this.me = me;
+    this.appearance.adminAccount = !!me.adminAccount;
+    this.appearance.loadUserAppearances(me.desktopAppearance, me.mobileAppearance, !!me.viewAsUser);
+    const currentAcc = me.accounts?.find((a) => a.current);
+    if (currentAcc !== undefined && !me.viewAsUser) {
+      this.profile = {
+        username: me.username,
+        displayName: me.displayName,
+        microsoftName: me.displayName,
+        role: currentAcc.role,
+        avatar: currentAcc.avatar ?? null
+      };
+    }
+    this.loadProfile();
+    if (!me.viewAsUser) {
+      if (this.realUsername && this.realUsername.toLowerCase() !== me.username.toLowerCase()) {
+        this.viewAsUsersLoaded = false;
+        this.viewAsUsers = [];
+      }
+      this.realUsername = me.username;
+    }
+    // Liste « Vue : … » complète dès l'affichage (et non au clic : la liste changerait pendant son ouverture)
+    this.loadViewAsUsers();
+    if (!me.admin && this.activeTab === 'history') {
+      this.activeTab = 'planning';
+    }
+    if (!me.bureau && this.activeTab === 'gym') {
+      this.activeTab = 'planning';
+    }
+  }
+
+  /** Administrateur (selon le profil affiché) : saison suivante et historique. */
+  get isAdmin(): boolean {
+    return !!this.me?.admin;
+  }
+
+  /** Droits du bureau (selon le profil affiché) : Événements, membres, suppression et mots de passe dans Administratif, messages. */
+  get isBureau(): boolean {
+    return !!this.me?.bureau;
+  }
+
+  /** Administrateur affichant l'application comme une personne précise : consultation seule. */
+  get readOnlyView(): boolean {
+    return !!this.me?.viewAsUser;
+  }
+
+  /** Mode lecture seule : modifications bloquées (sauf administrateurs) */
+  get readOnlyBlocked(): boolean {
+    return this.readOnlyMode && !this.isAdmin;
+  }
+
+  /** Profil affiché (badge du menu du compte). */
+  get profileLabel(): string {
+    switch (this.me?.profile) {
+      case 'ADMIN': return 'Admin';
+      case 'BUREAU': return 'Bureau';
+      default: return 'Membre';
+    }
+  }
+
+  /** Valeur de la liste « Vue : … » : profil, ou USER:<identifiant> pour une personne précise. */
+  get profileValue(): string {
+    return this.me?.viewAsUser ? 'USER:' + this.me.viewAsUser.username : this.me?.profile ?? 'MEMBRE';
+  }
+
+  /** Rôle affiché dans « Mon compte ». */
+  roleLabel(): string {
+    return this.me?.admin ? 'Admin' : this.me?.bureau ? 'Bureau' : 'Membre';
+  }
+
+  /** Personnes proposées dans « Vue : … » (comptes administrateurs), sauf soi-même */
+  viewAsUsers: ViewAsUser[] = [];
+  /** Liste « Vue : … » déjà demandée (chargée une seule fois) */
+  private viewAsUsersLoaded = false;
+  /** Identifiant du compte administrateur (hors vue comme une autre personne) */
+  private realUsername?: string;
+
+  /** GET /api/me/view-as/users, une seule fois et pour les comptes administrateurs uniquement. */
+  loadViewAsUsers(): void {
+    if (this.viewAsUsersLoaded || !this.me?.adminAccount) {
+      return;
+    }
+    this.viewAsUsersLoaded = true;
+    this.api.getViewAsUsers().subscribe({
+      next: (users) => (this.viewAsUsers = users.filter((u) => u.username.toLowerCase() !== this.realUsername?.toLowerCase())),
+      error: () => (this.viewAsUsersLoaded = false)
+    });
+  }
+
+  /** La personne figure dans la liste « Vue : … » (sinon elle y est ajoutée pour rester sélectionnée). */
+  hasViewAsUser(username: string): boolean {
+    return this.viewAsUsers.some((u) => u.username === username);
+  }
+
+  // ===== Paramètres communs (serveur) : GET /api/settings, modifiés dans la fenêtre « Paramètres » =====
+
+  /** Lien vers le SharePoint de l'association (fixé par la configuration du serveur) ; vide tant qu'il n'a pas été lu */
+  sharepointUrl = '';
+  /**
+   * Identité de l'association (réglage des administrateurs ou configuration du serveur, jamais écrite en dur ici) :
+   * vide tant que les paramètres n'ont pas été lus, sauf le sigle et le numéro du logo, repris de index.html que le
+   * serveur rend déjà au nom et au logo de l'association.
+   */
+  org: Organization = {
+    name: '',
+    shortName: document.querySelector('meta[name="application-name"]')?.getAttribute('content')?.trim() ?? '',
+    appName: '',
+    since: null,
+    mailSender: '',
+    tenantDomain: '',
+    welcome: '',
+    logoVersion: Number(/[?&]v=(\d+)/.exec(document.querySelector('link[rel="icon"]')?.getAttribute('href') ?? '')?.[1] ?? 0)
+  };
+
+  /**
+   * Adresse du logo de l'association (menu latéral, barre du haut) : le fichier d'origine, ou le logo choisi par les
+   * administrateurs, servi à la même adresse avec son numéro pour que le navigateur le relise quand il change.
+   */
+  get logoUrl(): string {
+    return this.org.logoVersion ? `logo.png?v=${this.org.logoVersion}` : 'logo.png';
+  }
+
+  /** Icône de l'onglet et de l'écran d'accueil : même numéro de logo que le reste de l'interface. */
+  private applyLogo(): void {
+    const suffix = this.org.logoVersion ? `?v=${this.org.logoVersion}` : '';
+    for (const [selector, file] of [['link[rel="icon"]', 'favicon.png'], ['link[rel="apple-touch-icon"]', 'icons/apple-touch-icon.png']]) {
+      const link = document.querySelector<HTMLLinkElement>(selector);
+      if (link && link.getAttribute('href') !== file + suffix) {
+        link.setAttribute('href', file + suffix);
+      }
+    }
+  }
+  /** Mode lecture seule : modifications bloquées pour tous sauf les administrateurs */
+  readOnlyMode = false;
+  /** Envoi des e-mails récapitulatifs activé */
+  mailEnabled = false;
+  /** Rapport hebdomadaire d'utilisation envoyé aux administrateurs */
+  adminReportEnabled = false;
+  /** Messagerie instantanée ouverte aux membres (Administration › Accès et affichage) */
+  chatEnabled = false;
+  /** Conversations à deux et groupes autorisés (sinon : fil commun seulement) */
+  chatPrivateEnabled = true;
+  /** Fenêtre « Mes tâches à venir » affichée à chacun à l'ouverture de l'application */
+  myTasksStartup = true;
+  /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
+  backupSharepointEnabled = true;
+  /** Dossier de la galerie photos dans SharePoint (réglage des administrateurs) */
+  photosFolder = 'Photos';
+  /** Présentation de la galerie choisie par les administrateurs : albums par activité, ou fil par jour */
+  photoLayout: 'immich' | 'google' = 'immich';
+  /** Taille des miniatures de la galerie sur smartphone (réglage des administrateurs) */
+  photoThumbsMobile: 'small' | 'large' | 'xlarge' = 'large';
+  /** Dernière lecture des paramètres communs (0 : jamais) */
+  private settingsReadAt = 0;
+  /** Paramètres reçus au moins une fois (onglets masqués connus) : attendu par le lien direct (DeepLinkService) */
+  settingsLoaded = false;
+
+  /** Version de l'application (« À propos ») ; vide tant qu'elle n'a pas été lue */
+  appVersion = '';
+  /** Environnement : « dev » = application de développement (bandeau permanent, titre « [DEV] ») */
+  environment: 'prod' | 'dev' = 'prod';
+  /**
+   * Adresse https:// du code source de l'application (« À propos » : logiciel libre sous licence AGPL-3.0, réglage
+   * ORG_SOURCE_URL du serveur) ; vide tant qu'elle n'a pas été lue : le lien n'est alors pas affiché
+   */
+  sourceUrl = '';
+
+  /**
+   * Titre de l'onglet du navigateur : le sigle de l'association (« Asso »), précédé de « [DEV] » dans l'application de
+   * développement. Sigle inconnu : le titre de index.html reste en place.
+   */
+  private applyTitle(): void {
+    const name = this.org.shortName;
+    if (name) {
+      this.title.setTitle(this.environment === 'dev' ? `[DEV] ${name}` : name);
+    }
+  }
+
+  /** GET /api/version : version, environnement et adresse du code source, au démarrage. */
+  loadVersion(): void {
+    this.api.getVersion().subscribe({
+      next: (v) => {
+        this.appVersion = v.version;
+        this.environment = v.environment === 'dev' ? 'dev' : 'prod';
+        // Le serveur ne rend qu'une adresse https:// ; toute autre valeur n'est pas proposée comme lien
+        this.sourceUrl = /^https:\/\//i.test(v.sourceUrl ?? '') ? (v.sourceUrl ?? '') : '';
+        this.applyTitle();
+      },
+      error: () => undefined
+    });
+  }
+
+  /**
+   * Relit les paramètres communs s'ils datent de plus de `maxAgeMs`. Une application restée ouverte (Android, autre
+   * onglet) suit ainsi les réglages changés entre-temps par un administrateur : onglets masqués ou réaffichés, ordre
+   * des menus, présentation de la galerie… Sans cela ils ne changeaient qu'en relançant l'application.
+   */
+  refreshSettings(maxAgeMs: number): void {
+    if (this.settingsLoaded && Date.now() - this.settingsReadAt >= maxAgeMs) {
+      // Une seule demande à la fois : la date est posée dès l'envoi
+      this.settingsReadAt = Date.now();
+      this.loadSettings();
+    }
+  }
+
+  /** Augmente à chaque réglage modifié sur cet écran : la réponse d'une lecture partie avant est ignorée */
+  private settingsEpoch = 0;
+
+  /** Un réglage vient d'être modifié ici, avant la réponse du serveur (interrupteur, ordre) : voir {@link loadSettings}. */
+  settingsEdited(): void {
+    this.settingsEpoch++;
+  }
+
+  /** PUT /api/settings ; une lecture des paramètres encore en cours ne remplacera pas ce qui vient d'être enregistré. */
+  saveSettings(settings: Partial<AppSettings>): Observable<AppSettings> {
+    this.settingsEpoch++;
+    return this.api.updateSettings(settings);
+  }
+
+  /**
+   * GET /api/settings : paramètres communs, au démarrage puis au retour dans l'application et en changeant de rubrique.
+   * La réponse est ignorée si un réglage a été modifié sur cet écran depuis l'envoi : elle daterait d'avant.
+   */
+  loadSettings(): void {
+    const epoch = this.settingsEpoch;
+    this.api.getSettings().subscribe({
+      next: (settings) => {
+        if (epoch === this.settingsEpoch) {
+          this.applySettings(settings);
+        }
+      },
+      error: (e) => console.error(e)
+    });
+  }
+
+  /**
+   * Applique les paramètres reçus du serveur (après lecture ou modification) : seuils, onglets et rubriques masqués,
+   * apparence par défaut, options des administrateurs et icônes du launcher.
+   */
+  applySettings(settings: AppSettings): void {
+    this.settingsLoaded = true;
+    this.settingsReadAt = Date.now();
+    this.sharepointUrl = settings.sharepointUrl;
+    if (settings.organization) {
+      this.org = { ...settings.organization, welcome: settings.organization.welcome ?? '', logoVersion: settings.organization.logoVersion ?? 0 };
+      this.applyTitle();
+      this.applyLogo();
+    }
+    this.thresholds = {
+      membersWarnPct: settings.membersWarnPct,
+      membersAlertPct: settings.membersAlertPct,
+      fdfWarnPct: settings.fdfWarnPct,
+      fdfAlertPct: settings.fdfAlertPct
+    };
+    this.hiddenNavs = { desktop: settings.hiddenNav ?? [], mobile: settings.hiddenNavMobile ?? settings.hiddenNav ?? [] };
+    this.navOrders = { desktop: settings.navOrder ?? [], mobile: settings.navOrderMobile ?? settings.navOrder ?? [] };
+    this.navMoves = { desktop: settings.navMenus ?? {}, mobile: settings.navMenusMobile ?? {} };
+    this.navLabels = settings.navLabels ?? {};
+    this.appearance.appearanceDefaults = {
+      density: settings.uiDensity ?? 'compact',
+      closeMode: settings.uiCloseMode ?? 'both',
+      fontScale: settings.uiFontScale ?? 100,
+      detailNav: settings.uiDetailNav ?? 'top',
+      detailSwipe: !!settings.uiDetailSwipe,
+      subNav: 'tabs'
+    };
+    this.appearance.uiUserChoice = settings.uiUserChoice ?? true;
+    this.readOnlyMode = !!settings.readOnlyMode;
+    this.mailEnabled = !!settings.mailEnabled;
+    this.adminReportEnabled = !!settings.adminReportEnabled;
+    this.chatEnabled = !!settings.chatEnabled;
+    this.chatPrivateEnabled = settings.chatPrivateEnabled !== false;
+    this.myTasksStartup = settings.myTasksStartup !== false;
+    this.backupSharepointEnabled = settings.backupSharepointEnabled !== false;
+    this.photosFolder = settings.photosFolder || 'Photos';
+    this.photoLayout = settings.photoLayout === 'google' ? 'google' : 'immich';
+    this.photoThumbsMobile = settings.photoThumbsMobile === 'small' || settings.photoThumbsMobile === 'xlarge' ? settings.photoThumbsMobile : 'large';
+    this.appearance.applyAppearance();
+    this.computePresenceLevels();
+    this.settingsApplied.next();
+  }
+
+  // ===== Onglets visibles (onglets masqués et ordre définis par les administrateurs) =====
+
+  /** Libellés des onglets (barre du launcher, icônes) */
+  readonly tabLabels: { [tab: string]: string } = {
+    planning: 'Planning', upcoming: 'À venir', todo: 'À faire', members: 'Présences', adherents: 'Adhérents', cr: 'CR',
+    stocks: 'Stocks', polls: 'Sondages', notes: 'Notes', gym: 'Gym', events: 'Événements', admin: 'Administratif', history: 'Historique'
+  };
+
+  /**
+   * Sous-rubriques masquées par les administrateurs (clés « rubrique:sous-rubrique », paramètre commun), séparément
+   * pour l'ordinateur et le smartphone : invisibles pour tous sauf eux, qui les voient grisées (NavService.visibleSubs).
+   */
+  hiddenNavs: { [device in NavDevice]: string[] } = { desktop: [], mobile: [] };
+
+  /** Appareil dont les réglages de navigation s'appliquent à cet écran. */
+  get navDevice(): NavDevice {
+    return this.appearance.isMobile ? 'mobile' : 'desktop';
+  }
+
+  // ===== Saisons (du 1er août au 31 juillet ; saison choisie mémorisée sur l'appareil) =====
+
+  /** Toutes les saisons (choix de l'année dans le bandeau) */
+  seasons: Season[] = [];
+  /** Saison choisie (mémorisée sur l'appareil) ; undefined : saison en cours */
+  selectedSeasonId?: number;
+  static readonly SEASON_STORAGE_KEY = 'planning.seasonId';
+  /** Choix de l'année : menu ouvert en cliquant sur la saison affichée dans le bandeau */
+  showSeasonMenu = false;
+  /** « 2027–2028 » : saison que les administrateurs peuvent préparer ('' si aucune) */
+  nextSeasonLabel = '';
+  /**
+   * Ordre des menus et onglets défini par les administrateurs (clés « rubrique » et « rubrique:sous-rubrique »),
+   * séparément pour l'ordinateur et le smartphone
+   */
+  navOrders: { [device in NavDevice]: string[] } = { desktop: [], mobile: [] };
+  /**
+   * Onglets que les administrateurs affichent dans un autre menu que le leur (clé « rubrique:sous-rubrique » de
+   * l'onglet → menu), séparément pour l'ordinateur et le smartphone. L'onglet garde sa clé, son adresse et ses droits.
+   */
+  navMoves: { [device in NavDevice]: { [tabKey: string]: string } } = { desktop: {}, mobile: {} };
+  /** Libellés choisis par les administrateurs (clé de menu ou d'onglet → libellé), communs aux deux appareils */
+  navLabels: { [key: string]: string } = {};
+
+  /** Saison affichée. */
+  get season(): Season | undefined {
+    return this.dashboard?.season;
+  }
+
+  /** « 2026–2027 » */
+  get seasonLabel(): string {
+    return this.dashboard?.season?.label ?? '';
+  }
+
+  /** Saison non terminée : planning et présences modifiables. */
+  get canEditSeason(): boolean {
+    return !!this.dashboard?.season?.editable && !this.readOnlyView && !this.readOnlyBlocked;
+  }
+
+  /** Activités et membres de la saison : réservé au bureau, sur une saison non terminée. */
+  get canEditSeasonBureau(): boolean {
+    return this.isBureau && this.canEditSeason;
+  }
+
+  /** GET /api/seasons ; calcule aussi le libellé de la saison suivante (Paramètres › Saison). */
+  loadSeasons(): void {
+    this.api.getSeasons().subscribe({
+      next: (seasons) => {
+        this.seasons = seasons;
+        const latest = seasons.find((s) => s.latest);
+        this.nextSeasonLabel = latest ? `${latest.startYear + 1}–${latest.startYear + 2}` : '';
+      },
+      error: (e) => console.error(e)
+    });
+  }
+
+  /** Affiche une autre saison (mémorisée sur l'appareil) ; le filtre « Événement » est vidé. */
+  selectSeason(season: Season): void {
+    this.showSeasonMenu = false;
+    if (season.id === this.dashboard?.season?.id) {
+      return;
+    }
+    this.selectedSeasonId = season.id;
+    localPrefs.set(AppStateService.SEASON_STORAGE_KEY, String(season.id));
+    this.loadDashboard();
+    this.seasonSelected.next(season);
+  }
+
+  // ===== Menu du compte, profil et fenêtre « Paramètres » =====
+
+  /** Menu du compte ouvert */
+  showUserMenu = false;
+  /** Profil de l'utilisateur (image, dernière connexion) : GET /api/me/profile */
+  profile?: UserProfile;
+
+  /** Initiale du prénom (ou des deux parties d'un prénom composé : Anne-Sophie → AS). */
+  get initials(): string {
+    return initialsOf(this.me?.displayName);
+  }
+
+  /** Initiales pour un nom quelconque (comptes secondaires du menu utilisateur). */
+  initialsFor(name?: string): string {
+    return initialsOf(name);
+  }
+
+  /** Autres comptes déjà ouverts sur cet appareil (changement instantané sans repasser par Microsoft). */
+  get otherAccounts(): { username: string; displayName: string; role: string; avatar?: string | null; current: boolean }[] {
+    return (this.me?.accounts ?? []).filter((a) => !a.current);
+  }
+
+  /** « Ajouter un compte » : proposé uniquement si le premier utilisateur connecté sur l'appareil est administrateur. */
+  get canAddAccount(): boolean {
+    if (!this.me?.admin || this.me.viewAsUser) {
+      return false;
+    }
+    const accounts = this.me.accounts ?? [];
+    return accounts.length === 0 || accounts[0].role === 'Admin';
+  }
+
+  /** Met immédiatement à jour l'avatar et l'identité visibles avant même la réponse réseau (changement ultra-rapide). */
+  previewAccountSwitch(username?: string): void {
+    const accounts = this.me?.accounts ?? [];
+    const others = accounts.filter((a) => !a.current);
+    const next = username
+      ? others.find((a) => a.username.toLowerCase() === username.toLowerCase())
+      : others[0];
+    if (!next || !this.me) {
+      return;
+    }
+    const isAdmin = next.role === 'Admin';
+    const isBureau = isAdmin || next.role === 'Bureau';
+    this.me = {
+      ...this.me,
+      username: next.username,
+      displayName: next.displayName,
+      admin: isAdmin,
+      adminAccount: isAdmin,
+      bureau: isBureau,
+      profile: isAdmin ? 'ADMIN' : isBureau ? 'BUREAU' : 'MEMBRE',
+      viewAsUser: null,
+      accounts: accounts.map((a) => ({ ...a, current: a.username === next.username }))
+    };
+    this.profile = {
+      username: next.username,
+      displayName: next.displayName,
+      microsoftName: next.displayName,
+      role: next.role,
+      avatar: next.avatar ?? null
+    };
+  }
+
+  /** Image du compte (pas en vue « comme une autre personne ») ; null : initiales. */
+  get avatarImage(): string | null {
+    return this.me?.viewAsUser ? null : this.profile?.avatar ?? null;
+  }
+
+  /** GET /api/me/profile (image du compte), puis configuration SharePoint. */
+  loadProfile(): void {
+    this.api.getProfile().subscribe({ next: (p) => (this.profile = p), error: () => undefined });
+    this.loadSharePointConfig();
+  }
+
+  // ===== Préférences d'e-mail de l'utilisateur (Paramètres › E-mails, Mon compte) =====
+
+  /** Préférences d'e-mail enregistrées, et copie modifiable du formulaire */
+  notif?: MailNotifications;
+  notifDraft: { frequency: string; externalEmail: string } = { frequency: 'NEVER', externalEmail: '' };
+
+  /** GET /api/me/notifications. */
+  loadNotifications(): void {
+    this.api.getNotifications().subscribe({
+      next: (n) => {
+        this.notif = n;
+        this.notifDraft = { frequency: n.frequency, externalEmail: n.externalEmail ?? '' };
+      },
+      error: () => undefined
+    });
+  }
+
+  // ===== Données de la saison (tableau de bord) : GET /api/dashboard, relu après chaque modification =====
+
+  /** Listes « Responsable » (calculées dans applyDashboard) */
+  private responsibleOptionsCache: string[] = ['À définir', 'All'];
+  private globalResponsibleOptionsCache: string[] = ['À définir'];
+
+  private dashboardRequest = 0;
+
+  /**
+   * GET /api/dashboard pour la saison choisie ; appelé au démarrage et après chaque modification.
+   * Saison mémorisée disparue (erreur 400) : retour à la saison en cours.
+   */
+  loadDashboard(): void {
+    if (!this.dashboard) {
+      this.loading = true;
+    }
+    this.errorMessage = '';
+    // Numéro de la demande : seule la dernière partie compte (une réponse plus ancienne, arrivée après, n'écrase rien —
+    // présences saisies à la suite, changement de saison)
+    const request = ++this.dashboardRequest;
+    this.api.getDashboard(this.selectedSeasonId).subscribe({
+      next: (data) => {
+        if (request !== this.dashboardRequest) {
+          return;
+        }
+        this.applyDashboard(data);
+        this.dashboardLoaded.next();
+      },
+      error: (err: HttpErrorResponse) => {
+        if (request !== this.dashboardRequest) {
+          return;
+        }
+        if (err.status === 400 && this.selectedSeasonId) {
+          // Saison mémorisée qui n'existe plus : retour à la saison en cours
+          this.selectedSeasonId = undefined;
+          localPrefs.remove(AppStateService.SEASON_STORAGE_KEY);
+          this.loadDashboard();
+          return;
+        }
+        console.error(err);
+        const offline = err.status === 0;
+        if (!this.dashboard) {
+          this.errorMessage = offline
+            ? "Connexion impossible : vérifiez votre connexion internet, puis réessayez."
+            : "Le serveur ne répond pas pour le moment. Réessayez dans quelques instants.";
+        }
+        this.showToast(offline ? 'Pas de connexion internet : données non actualisées' : 'Les données n\'ont pas pu être chargées',
+          AppStateService.ERROR_TOAST_MS);
+        this.loading = false;
+      }
+    });
+  }
+
+  /**
+   * Applique les données reçues : listes « Responsable », membres et bénévoles, niveaux de présence ; puis
+   * dashboardApplied : le Planning (TasksService) recalcule ses filtres
+   * à l'affichage d'une saison.
+   */
+  applyDashboard(data: DashboardResponse): void {
+    this.dashboard = data;
+    // Listes « Responsable » : uniquement les membres de l'association (pas les bénévoles)
+    const memberNames = data.memberMatrix.rows.filter((r) => r.category === 'MEMBRE').map((r) => r.name);
+    this.responsibleOptionsCache = ['À définir', 'All', ...memberNames];
+    this.globalResponsibleOptionsCache = ['À définir', ...memberNames];
+    this.regularMembersCache = data.memberMatrix.rows.filter((r) => r.category === 'MEMBRE');
+    this.volunteerMembersCache = data.memberMatrix.rows.filter((r) => r.category !== 'MEMBRE');
+    this.computePresenceLevels();
+    this.applyTitle();
+    this.loading = false;
+    // Listes du Planning et filtres (TasksService)
+    this.dashboardApplied.next(data);
+  }
+
+  /** Responsable d'une tâche : « À définir », « All » et les membres (pas les bénévoles). */
+  get responsibleOptions(): string[] {
+    return this.responsibleOptionsCache;
+  }
+
+  /** Responsable global d'une activité : « À définir » et les membres. */
+  get globalResponsibleOptions(): string[] {
+    return this.globalResponsibleOptionsCache;
+  }
+
+  /** trackBy des *ngFor : les lignes existantes (et une saisie en cours) sont conservées lors d'un rechargement. */
+  trackById(_index: number, item: { id?: number }): number | undefined {
+    return item.id;
+  }
+
+  // ===== Fonctions d'affichage communes (tâches, dates, responsables) =====
+
+  /** Activité d'une tâche. */
+  eventOf(task: PlanningTask): AssociationEvent | undefined {
+    return this.dashboard?.events.find((e) => e.id === task.eventId);
+  }
+
+  /**
+   * Date de la tâche recalculée pendant la saisie (comme le serveur) : date fixe si une date exacte a été choisie, sinon
+   * Jour J + décalage en jours, semaines ou mois (mois : même jour, ou dernier jour du mois s'il n'existe pas).
+   */
+  computeTaskDate(task: Partial<PlanningTask>): string | null {
+    if (task.fixedDate) {
+      return task.fixedDate;
+    }
+    const dateJ = this.dashboard?.events.find((e) => e.id === task.eventId)?.dateJ;
+    return dateJ ? computeTaskDate(dateJ, task.offsetValue, task.offsetUnit) : task.taskDate ?? null;
+  }
+
+  /** Responsable non défini (mis en évidence). */
+  isUnassigned(responsible?: string): boolean {
+    return !responsible || responsible.trim() === '' || responsible.trim().toLowerCase() === 'à définir';
+  }
+
+  /** Date de la tâche dépassée. */
+  isLate(task: PlanningTask): boolean {
+    return !!task.taskDate && task.taskDate < todayIso();
+  }
+
+  /** « Aujourd'hui », « Demain », « Dans 5 j » */
+  relativeDay(date: string): string {
+    return relativeDayLabel(date, todayIso());
+  }
+
+  /** Tous les utilisateurs connectés sont membres de l'association : ajout et modification pour tous. */
+  get canEditTodos(): boolean {
+    return !!this.me && !this.readOnlyView && !this.readOnlyBlocked;
+  }
+
+  // ===== Présences : membres, bénévoles et seuils de couleur =====
+
+  /** Membres et bénévoles de la saison (calculés dans applyDashboard) */
+  private regularMembersCache: MemberRow[] = [];
+  private volunteerMembersCache: MemberRow[] = [];
+  /** Seuils de présence (% du nombre de membres), modifiables par les administrateurs */
+  thresholds = { membersWarnPct: 75, membersAlertPct: 50, fdfWarnPct: 85, fdfAlertPct: 75 };
+  /** Niveau de couleur de « Total Membres présents » par événement : '' | 'warn' | 'alert' */
+  presenceLevels: { [eventId: number]: '' | 'warn' | 'alert' } = {};
+
+  /** Membres de l'association (lignes du haut du tableau des présences). */
+  get regularMembers(): MemberRow[] {
+    return this.regularMembersCache;
+  }
+
+  /** Bénévoles (participants supplémentaires, en bas du tableau des présences). */
+  get volunteerMembers(): MemberRow[] {
+    return this.volunteerMembersCache;
+  }
+
+  /** Total membres présents < seuil orange → orange ; < seuil rouge → rouge (seuils propres à la FDF). */
+  private computePresenceLevels(): void {
+    const levels: { [eventId: number]: '' | 'warn' | 'alert' } = {};
+    const total = this.regularMembersCache.length;
+    for (const ev of this.dashboard?.memberMatrix.events ?? []) {
+      if (total === 0) {
+        levels[ev.id] = '';
+        continue;
+      }
+      const pct = ((this.dashboard!.memberMatrix.totalMembersPresentByEvent[ev.id] || 0) / total) * 100;
+      const fdf = ev.name.trim().toUpperCase() === 'FDF';
+      const warn = fdf ? this.thresholds.fdfWarnPct : this.thresholds.membersWarnPct;
+      const alert = fdf ? this.thresholds.fdfAlertPct : this.thresholds.membersAlertPct;
+      levels[ev.id] = pct < alert ? 'alert' : pct < warn ? 'warn' : '';
+    }
+    this.presenceLevels = levels;
+  }
+
+  /** Infobulle du total des présences : « 12 / 20 membres (60 %) ». */
+  presenceTitle(eventId: number, eventName: string): string {
+    const total = this.regularMembersCache.length;
+    const present = this.dashboard?.memberMatrix.totalMembersPresentByEvent[eventId] || 0;
+    const pct = total ? Math.round((present / total) * 100) : 0;
+    return `${present} / ${total} membres (${pct} %)` + (eventName.trim().toUpperCase() === 'FDF' ? ' — seuils FDF' : '');
+  }
+
+  /** Lien cliquable vers le site d'une entrée (voir utils/text.ts). */
+  formatUrl(url?: string | null): string {
+    return formatUrl(url);
+  }
+
+  // ===== Documents SharePoint (navigateur de documents si la bibliothèque est configurée, sinon simple lien) =====
+
+  /** Configuration de la bibliothèque SharePoint (null : non configurée ou indisponible) */
+  sharePointConfig: SharePointConfig | null = null;
+
+  /** GET /api/sharepoint/config. */
+  loadSharePointConfig(): void {
+    this.api.getSharePointConfig().subscribe({
+      next: (c) => (this.sharePointConfig = c),
+      error: () => (this.sharePointConfig = null)
+    });
+  }
+
+  // ===== Commentaires (tâches, « À faire », Administratif) =====
+
+  /** Longueur maximale d'un commentaire de tâche (identique au serveur) */
+  readonly maxCommentLength = 4000;
+
+  /** Infobulle : tous les commentaires, du plus récent au plus ancien, avec leur auteur. */
+  commentTip(comments?: ItemComment[]): string | null {
+    if (!comments?.length) {
+      return null;
+    }
+    return comments.map((c) => {
+      const body = c.body.length > 300 ? c.body.substring(0, 300) + '…' : c.body;
+      return `${c.createdBy || 'Auteur inconnu'} (${new Date(c.createdAt).toLocaleDateString('fr-FR')}) : ${body}`;
+    }).join('\n\n');
+  }
+
+  // ===== Verrous d'édition des autres personnes =====
+
+  /** Lignes en cours d'édition par d'autres personnes : « type:id » → nom affiché */
+  otherLocks: { [key: string]: string } = {};
+  /** Relecture des verrous des autres personnes */
+  static readonly LOCK_POLL_MS = 15_000;
+  /** Renouvellement du verrou de la fiche ouverte (sans renouvellement, il expire après 90 s) */
+  static readonly LOCK_RENEW_MS = 30_000;
+
+  /** Personne (autre que soi) qui édite la ligne, ou chaîne vide. */
+  lockedBy(type: LockType, id?: number): string {
+    return id === undefined ? '' : this.otherLocks[`${type}:${id}`] ?? '';
+  }
+
+  /** Relit les verrous ; quand une personne termine son édition, les données sont rechargées. */
+  refreshLocks(): void {
+    this.api.getLocks().subscribe({
+      next: (locks: EditLock[]) => {
+        const next: { [key: string]: string } = {};
+        for (const l of locks) {
+          if (!l.mine) {
+            next[`${l.type}:${l.id}`] = l.displayName;
+          }
+        }
+        const released = Object.keys(this.otherLocks).some((k) => !(k in next));
+        const changed = released || Object.keys(next).some((k) => next[k] !== this.otherLocks[k]);
+        if (changed) {
+          this.otherLocks = next;
+        }
+        if (released && this.dashboard) {
+          this.loadDashboard();
+        }
+        if (released) {
+          // « À faire » relu si l'onglet est affiché (TodosService)
+          this.locksReleased.next();
+        }
+      },
+      error: () => undefined
+    });
+  }
+
+  // ===== Erreurs et notifications (toast) =====
+
+  /** En cas d'échec, on affiche la raison et on recharge les données pour annuler la saisie locale. */
+  onWriteError(e: HttpErrorResponse): void {
+    // Message du serveur quand il explique le refus (lecture seule, fiche ouverte par quelqu'un d'autre, champ invalide…)
+    const serverMessage = typeof e.error?.message === 'string' && !/^(forbidden|access denied|bad request)?$/i.test(e.error.message)
+      ? e.error.message : '';
+    if (e.status === 0) {
+      // Réseau coupé : rien n'a été enregistré, et relire les données échouerait aussi
+      this.showToast('Pas de connexion internet : la modification n\'a pas été enregistrée', AppStateService.ERROR_TOAST_MS);
+      return;
+    }
+    if (serverMessage) {
+      this.showToast(serverMessage, AppStateService.ERROR_TOAST_MS);
+    } else if (e.status === 403) {
+      this.showToast('Action réservée aux membres du bureau', AppStateService.ERROR_TOAST_MS);
+    } else if (e.status >= 500) {
+      this.showToast('Le serveur ne répond pas : la modification n\'a pas été enregistrée. Réessayez dans un instant.',
+        AppStateService.ERROR_TOAST_MS);
+    } else if (e.status !== 401) {
+      this.showToast("La modification n'a pas pu être enregistrée", AppStateService.ERROR_TOAST_MS);
+    }
+    this.loadDashboard();
+  }
+
+  /** Durée d'affichage d'un message d'erreur (plus longue : il faut avoir le temps de le lire) */
+  static readonly ERROR_TOAST_MS = 6000;
+
+  /** Affiche un message temporaire en bas de l'écran (3 s par défaut). */
+  showToast(msg: string, durationMs = 3000): void {
+    this.toastMessage = msg;
+    setTimeout(() => {
+      if (this.toastMessage === msg) {
+        this.toastMessage = '';
+      }
+    }, durationMs);
+  }
+}

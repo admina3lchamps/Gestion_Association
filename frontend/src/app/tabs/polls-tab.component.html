@@ -1,0 +1,175 @@
+<div class="panel-header">
+  <button type="button" class="btn btn-primary" *ngIf="polls.canEdit" (click)="polls.openNewModal()">+ Nouveau sondage</button>
+</div>
+
+<div class="toolbar polls-toolbar">
+  <div class="stock-pills" role="group" aria-label="Filtrer les sondages">
+    <button type="button" class="stock-pill" [class.active]="polls.filterMode === 'open'" (click)="polls.setFilter('open')">
+      En cours ({{ polls.openCount }})
+    </button>
+    <button type="button" class="stock-pill" [class.active]="polls.filterMode === 'closed'" (click)="polls.setFilter('closed')">
+      Clôturés ({{ polls.closedCount }})
+    </button>
+    <button type="button" class="stock-pill" [class.active]="polls.filterMode === 'all'" (click)="polls.setFilter('all')">
+      Tous ({{ polls.items.length }})
+    </button>
+  </div>
+</div>
+
+<div class="loading-box" *ngIf="polls.loading && polls.items.length === 0">Chargement des sondages…</div>
+<p class="hint up-empty" *ngIf="!polls.loading && polls.visiblePolls.length === 0">
+  {{ polls.items.length === 0
+      ? 'Aucun sondage pour le moment. Créez-en un pour choisir une date de réunion ou voter en équipe !'
+      : 'Aucun sondage dans cette vue.' }}
+</p>
+
+<div class="poll-card-list" *ngIf="polls.visiblePolls.length > 0">
+  <article class="poll-card" *ngFor="let p of polls.visiblePolls; trackBy: trackByPoll"
+           [attr.data-poll-id]="p.id"
+           [class.poll-closed]="p.closed"
+           [class.poll-highlighted]="polls.highlightedPollId === p.id">
+    <div class="poll-card-head">
+      <div class="poll-badges">
+        <span class="poll-type-badge">{{ p.pollType === 'DATE' ? '📅 Dates' : '🗳️ Choix' }}</span>
+        <span class="poll-status-badge" [class.closed]="p.closed">{{ p.closed ? '🔒 Clôturé' : 'Ouvert' }}</span>
+        <span class="poll-mode-hint">{{ p.allowMultiple ? 'Choix multiples' : '1 seul choix' }}</span>
+      </div>
+      <h3 class="poll-title">{{ p.title }}</h3>
+      <p class="poll-desc" *ngIf="p.description">{{ p.description }}</p>
+      <div class="poll-meta">
+        <span *ngIf="p.createdBy">Proposé par <strong>{{ p.createdBy }}</strong></span>
+        <span>· {{ p.totalVoters }} participant{{ p.totalVoters > 1 ? 's' : '' }}</span>
+      </div>
+    </div>
+
+    <div class="poll-options-list">
+      <div class="poll-option-row" *ngFor="let opt of p.options; trackBy: trackByOption"
+           [class.poll-option-winner]="p.winningOptionId === opt.id"
+           [class.poll-option-leading]="!p.closed && isLeading(p, opt)">
+        <div class="poll-option-info">
+          <div class="poll-option-top">
+            <span class="poll-option-label">{{ opt.label }}</span>
+            <span class="poll-winner-badge" *ngIf="p.winningOptionId === opt.id">🏆 Retenu</span>
+            <span class="poll-leading-badge" *ngIf="!p.closed && isLeading(p, opt)">En tête</span>
+          </div>
+
+          <div class="poll-bar-track" aria-hidden="true" *ngIf="p.totalVoters > 0">
+            <span class="poll-bar-yes" [style.width.%]="barPct(p, opt.yesCount)"></span>
+            <span class="poll-bar-maybe" *ngIf="opt.maybeCount > 0" [style.width.%]="barPct(p, opt.maybeCount)"></span>
+          </div>
+
+          <div class="poll-voters-line">
+            <span class="poll-count-yes">{{ opt.yesCount }} {{ p.pollType === 'DATE' ? 'dispo' : 'voix' }}</span>
+            <span class="poll-count-maybe" *ngIf="opt.maybeCount > 0">+ {{ opt.maybeCount }} peut-être</span>
+            <span class="poll-voter-names" *ngIf="yesNames(opt) as yn">· ✓ {{ yn }}</span>
+            <span class="poll-voter-maybe" *ngIf="maybeNames(opt) as mn">· 🤔 {{ mn }}</span>
+          </div>
+        </div>
+
+        <div class="poll-vote-actions" *ngIf="!p.closed && polls.canEdit">
+          <button type="button" class="poll-vote-btn poll-vote-yes" [class.active]="opt.myVote === 'YES'"
+                  (click)="polls.toggleVote(p, opt, 'YES')"
+                  [attr.aria-pressed]="opt.myVote === 'YES'"
+                  [attr.aria-label]="(p.pollType === 'DATE' ? 'Dispo : ' : 'Voter : ') + opt.label">
+            <span aria-hidden="true">✓ </span>{{ p.pollType === 'DATE' ? 'Dispo' : 'Voter' }}
+          </button>
+          <button type="button" class="poll-vote-btn poll-vote-maybe" *ngIf="p.pollType === 'DATE'"
+                  [class.active]="opt.myVote === 'MAYBE'"
+                  (click)="polls.toggleVote(p, opt, 'MAYBE')"
+                  [attr.aria-pressed]="opt.myVote === 'MAYBE'"
+                  [attr.aria-label]="'Peut-être : ' + opt.label">
+            <span aria-hidden="true">🤔 </span>Peut-être
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="poll-card-footer" *ngIf="chat.enabled || (p.canManage && polls.canEdit)">
+      <button type="button" class="btn btn-outline-dark btn-sm" *ngIf="chat.enabled" (click)="chat.openShare('POLL', p.id, p.title)">
+        💬 Partager dans la messagerie
+      </button>
+      <ng-container *ngIf="p.canManage && polls.canEdit">
+      <button type="button" class="btn btn-outline-dark btn-sm" (click)="polls.openEmailDialog(p)">
+        ✉️ Envoyer par e-mail
+      </button>
+      <button type="button" class="btn btn-outline-dark btn-sm" *ngIf="!p.closed" (click)="polls.openEditModal(p)">
+        ✎ Modifier / + Proposition
+      </button>
+      <button type="button" class="btn btn-outline-dark btn-sm" *ngIf="!p.closed" (click)="polls.openCloseDialog(p)">
+        🔒 Clôturer…
+      </button>
+      <button type="button" class="btn btn-outline-dark btn-sm" *ngIf="p.closed" (click)="polls.reopenPoll(p)">
+        🔓 Rouvrir
+      </button>
+      <button type="button" class="btn btn-outline btn-sm poll-delete-btn" (click)="polls.deletePoll(p)">
+        Supprimer
+      </button>
+      </ng-container>
+    </div>
+  </article>
+</div>
+
+<!-- Fenêtre : Clôturer un sondage et retenir une proposition -->
+<div class="modal-backdrop" *ngIf="polls.closingPoll as cp" (click)="polls.cancelCloseDialog()">
+  <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Clôturer le sondage">
+    <button type="button" class="modal-close" (click)="polls.cancelCloseDialog()" title="Fermer" aria-label="Fermer">✕</button>
+    <h3>🔒 Clôturer « {{ cp.title }} »</h3>
+    <p class="hint">Choisissez la proposition retenue (ou clôturez sans sélection) :</p>
+
+    <div class="poll-winner-choices">
+      <label class="poll-winner-choice" *ngFor="let opt of cp.options">
+        <input type="radio" name="pollWinner" [value]="opt.id" [(ngModel)]="polls.closingWinnerId" />
+        <span><strong>{{ opt.label }}</strong> ({{ opt.yesCount }} {{ cp.pollType === 'DATE' ? 'dispo' : 'voix' }}<ng-container *ngIf="opt.maybeCount > 0">, {{ opt.maybeCount }} peut-être</ng-container>)</span>
+      </label>
+      <label class="poll-winner-choice">
+        <input type="radio" name="pollWinner" [value]="null" [(ngModel)]="polls.closingWinnerId" />
+        <span>Clôturer sans retenir de proposition</span>
+      </label>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" (click)="polls.cancelCloseDialog()">Annuler</button>
+      <button type="button" class="btn btn-primary" [disabled]="polls.saving" (click)="polls.confirmClosePoll()">
+        Confirmer la clôture
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Fenêtre : Envoyer le sondage par e-mail -->
+<div class="modal-backdrop" *ngIf="polls.emailingPoll as ep" (click)="polls.cancelEmailDialog()">
+  <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Envoyer le sondage par e-mail">
+    <button type="button" class="modal-close" (click)="polls.cancelEmailDialog()" title="Fermer" aria-label="Fermer">✕</button>
+    <h3>✉️ Envoyer « {{ ep.title }} » par e-mail</h3>
+    <p class="hint" *ngIf="polls.emailRecipientCount !== null">
+      Un e-mail avec les propositions et un lien direct pour voter sera envoyé aux
+      <strong>{{ polls.emailRecipientCount }} membre(s) actif(s)</strong> disposant d'une adresse e-mail.
+    </p>
+    <p class="hint warn-hint" *ngIf="polls.emailWithoutAddress.length > 0">
+      Sans adresse e-mail renseignée : {{ polls.emailWithoutAddress.join(', ') }}.
+    </p>
+
+    <div class="form-row">
+      <label for="poll-email-msg">Message d'accompagnement (optionnel)</label>
+      <textarea id="poll-email-msg" rows="3" [(ngModel)]="polls.emailMessage" maxlength="2000"
+                placeholder="Ex. : Merci de répondre d'ici vendredi soir pour qu'on puisse réserver la salle !"></textarea>
+    </div>
+
+    <p class="hint" *ngIf="state.isBureau">« M'envoyer un test » envoie cet e-mail uniquement à votre adresse, pour le
+      vérifier avant l'envoi à tous.</p>
+
+    <div class="modal-actions">
+      <span class="detail-left-actions">
+        <button type="button" class="btn btn-outline-dark" *ngIf="state.isBureau" [disabled]="polls.emailSending"
+                (click)="polls.sendTestPollEmail()">🧪 M'envoyer un test</button>
+      </span>
+      <span class="modal-actions-spacer"></span>
+      <button type="button" class="btn btn-outline" (click)="polls.cancelEmailDialog()">Annuler</button>
+      <button type="button" class="btn btn-primary"
+              [disabled]="polls.emailSending || polls.emailRecipientCount === 0"
+              (click)="polls.confirmSendPollEmail()">
+        {{ polls.emailSending ? 'Envoi en cours…' : '✉️ Envoyer l\'e-mail' }}
+      </button>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,124 @@
+<!--
+  Administration › Accès et affichage : menus et onglets (logique : nav-editor.component.ts ; styles : redesign.css,
+  « Menus et onglets : libellés, glisser-déposer »). Un bloc par appareil (.nav-ed-device), puis Paramètres (libellés).
+  Chaque ligne (.nav-ed-row) : poignée, icône, champ du libellé, puis pour un onglet l'interrupteur de masquage.
+-->
+<div class="card-head"><h3>Menus et onglets</h3></div>
+<div class="hint-box"><app-icon class="sm" name="sliders"></app-icon><span>Pour tous les utilisateurs. <b>Libellés</b> : modifiez le nom d'un menu
+  ou d'un onglet dans son champ ({{ maxLabel }} caractères au plus ; champ vidé : libellé d'origine) — ils valent sur ordinateur et sur smartphone.
+  <b>Organisation</b>, séparément sur chaque appareil : faites glisser la poignée d'une ligne pour changer l'ordre des menus et des onglets, ou
+  pour ranger un onglet dans un autre menu (son adresse, son contenu et ses droits ne changent pas). Sans glisser : activez la poignée, puis
+  flèches et Entrée. Le premier onglet d'un menu est celui qui s'ouvre par défaut ; un menu sans onglet à montrer n'est pas affiché.
+  <b>L'interrupteur</b> masque un onglet sur cet appareil pour tous, sauf les administrateurs (qui le voient barré et peuvent toujours
+  l'ouvrir) ; masqué sur les deux appareils, il est aussi refusé par le serveur. Un onglet réaffiché dans un bloc reste masqué sur l'autre
+  appareil tant que son interrupteur n'y est pas activé aussi.</span></div>
+<p class="visually-hidden" id="nav-ed-help">Pour déplacer sans glisser : Entrée ou Espace sur la poignée saisit l'élément, les flèches haut et bas
+  le déplacent, gauche et droite le changent de menu, Entrée le dépose, Échap annule.</p>
+<div class="visually-hidden" aria-live="assertive" aria-atomic="true" data-nav-announce>{{ announcement }}</div>
+
+<div class="order-device nav-ed-device" *ngFor="let d of devices; trackBy: trackDevice" [attr.data-device]="d.id">
+  <div class="order-device-head">
+    <h4><app-icon class="sm" [name]="d.icon"></app-icon>{{ d.label }}</h4>
+    <span class="order-here" *ngIf="d.id === state.navDevice">cet appareil</span><small>{{ d.hint }}</small>
+    <button type="button" class="link nav-ed-reset" *ngIf="customised(d.id)" (click)="reset(d.id)">Rétablir l'organisation d'origine<span class="visually-hidden"> sur {{ deviceName(d.id) }}</span></button>
+  </div>
+  <!-- Repère d'insertion pendant un glisser (placé par le composant) -->
+  <div class="nav-ed-marker" hidden aria-hidden="true"></div>
+  <ng-container *ngFor="let g of groups(d.id); trackBy: trackGroup">
+    <div class="order-group">{{ g.label }}</div>
+    <div class="nav-ed-menu" *ngFor="let m of g.menus; trackBy: trackMenu" [attr.data-menu]="m.page.id" [class.empty]="m.holds && m.subs.length === 0">
+      <div class="nav-ed-row menu" [attr.data-key]="m.page.id" [class.grabbed]="isGrabbed(d.id, m.page.id)">
+        <button type="button" class="nav-ed-grip" (pointerdown)="onGripDown($event, d.id, m.page.id)" (click)="toggleGrab(d.id, m.page.id)"
+                (keydown)="onGripKey($event, d.id, m.page.id)" (contextmenu)="onGripContextMenu($event)"
+                [attr.aria-pressed]="isGrabbed(d.id, m.page.id)" aria-describedby="nav-ed-help"
+                [attr.aria-label]="'Déplacer le menu ' + m.page.label + ' sur ' + deviceName(d.id)"
+                title="Glisser pour déplacer (ou Entrée, flèches, Entrée)"><app-icon class="sm" name="grip"></app-icon></button>
+        <app-icon class="sm nav-ed-icon" [name]="m.page.icon"></app-icon>
+        <input type="text" class="input nav-ed-label" [value]="m.page.label" [attr.maxlength]="maxLabel" autocomplete="off" spellcheck="false"
+               [attr.aria-label]="'Libellé du menu ' + m.page.defaultLabel + ' (' + deviceName(d.id) + ')'"
+               (change)="saveLabel($any($event.target), m.page.id, m.page)" (keydown.enter)="$any($event.target).blur()"
+               (keydown.escape)="revertLabel($event, m.page)" />
+        <button type="button" class="icon-btn nav-ed-undo" *ngIf="m.page.label !== m.page.defaultLabel" (click)="resetLabel(m.page.id, m.page)"
+                [attr.aria-label]="'Rétablir le libellé d\'origine : ' + m.page.defaultLabel + ' (' + deviceName(d.id) + ')'"
+                title="Rétablir le libellé d'origine"><app-icon class="sm" name="undo"></app-icon></button>
+        <small class="nav-ed-note" *ngIf="m.page.label !== m.page.defaultLabel">Libellé d'origine : {{ m.page.defaultLabel }}</small>
+      </div>
+      <ng-container *ngIf="isGrabbed(d.id, m.page.id)"><ng-container *ngTemplateOutlet="grabPanel; context: { device: d.id, key: m.page.id }"></ng-container></ng-container>
+      <ng-container *ngFor="let s of m.subs; trackBy: trackSub">
+        <div class="nav-ed-row tab" [attr.data-key]="s.key" [class.grabbed]="isGrabbed(d.id, s.key)" [class.masked]="nav.isMasked(s, d.id)">
+          <button type="button" class="nav-ed-grip" (pointerdown)="onGripDown($event, d.id, s.key)" (click)="toggleGrab(d.id, s.key)"
+                  (keydown)="onGripKey($event, d.id, s.key)" (contextmenu)="onGripContextMenu($event)"
+                  [attr.aria-pressed]="isGrabbed(d.id, s.key)" aria-describedby="nav-ed-help"
+                  [attr.aria-label]="'Déplacer l\'onglet ' + m.page.label + ' › ' + s.label + ' sur ' + deviceName(d.id)"
+                  title="Glisser pour déplacer (ou Entrée, flèches, Entrée)"><app-icon class="sm" name="grip"></app-icon></button>
+          <app-icon class="sm nav-ed-icon" [name]="s.icon"></app-icon>
+          <input type="text" class="input nav-ed-label" [value]="s.label" [attr.maxlength]="maxLabel" autocomplete="off" spellcheck="false"
+                 [attr.aria-label]="'Libellé de l\'onglet ' + s.defaultLabel + ' (' + deviceName(d.id) + ')'"
+                 (change)="saveLabel($any($event.target), s.key, s)" (keydown.enter)="$any($event.target).blur()"
+                 (keydown.escape)="revertLabel($event, s)" />
+          <button type="button" class="icon-btn nav-ed-undo" *ngIf="s.label !== s.defaultLabel" (click)="resetLabel(s.key, s)"
+                  [attr.aria-label]="'Rétablir le libellé d\'origine : ' + s.defaultLabel + ' (' + deviceName(d.id) + ')'"
+                  title="Rétablir le libellé d'origine"><app-icon class="sm" name="undo"></app-icon></button>
+          <input type="checkbox" class="switch" *ngIf="nav.isMaskable(s.page)" [checked]="!nav.isMasked(s, d.id)"
+                 (change)="toggleHidden(d.id, s, !$any($event.target).checked)"
+                 [attr.aria-label]="'Afficher ' + m.page.label + ' › ' + s.label + ' sur ' + deviceName(d.id)"
+                 [title]="nav.isMasked(s, d.id) ? 'Masqué pour les autres utilisateurs' : 'Affiché pour tous'" />
+          <small class="nav-ed-note" *ngIf="s.label !== s.defaultLabel">Libellé d'origine : {{ s.defaultLabel }}</small>
+          <small class="nav-ed-note" *ngIf="originNote(m.page, s) as note">{{ note }}</small>
+          <!-- Affiché ici mais encore masqué sur l'autre appareil : rappel permanent, et raccourci pour l'y afficher aussi -->
+          <button type="button" class="link nav-ed-note order-other" *ngIf="maskedElsewhere(d.id, s)" (click)="toggleHidden(otherDevice(d.id), s, false)"
+                  [title]="'Afficher aussi ' + s.label + ' sur ' + deviceName(otherDevice(d.id))">Masqué sur {{ deviceName(otherDevice(d.id)) }} : afficher<span class="visually-hidden"> {{ m.page.label }} › {{ s.label }}</span></button>
+        </div>
+        <ng-container *ngIf="isGrabbed(d.id, s.key)"><ng-container *ngTemplateOutlet="grabPanel; context: { device: d.id, key: s.key }"></ng-container></ng-container>
+      </ng-container>
+      <p class="nav-ed-empty" *ngIf="m.holds && m.subs.length === 0">Aucun onglet : ce menu n'est pas affiché. Déposez-y un onglet pour le faire réapparaître.</p>
+    </div>
+  </ng-container>
+</div>
+
+<!-- Élément saisi sans glisser : rappel des touches, liste « Déplacer vers… » (onglet), dépôt ou annulation -->
+<ng-template #grabPanel let-device="device" let-key="key">
+  <div class="nav-ed-grab" role="group" aria-label="Déplacement en cours" (keydown.escape)="$event.stopPropagation(); cancelGrab(true)">
+    <span class="nav-ed-grab-keys"><span class="kbd">↑</span><span class="kbd">↓</span> déplacer
+      <ng-container *ngIf="grabMovable(key)"> · <span class="kbd">←</span><span class="kbd">→</span> changer de menu</ng-container>
+       · <span class="kbd">Entrée</span> déposer · <span class="kbd">Échap</span> annuler</span>
+    <label class="nav-ed-grab-to" *ngIf="grabMovable(key)"><span>Déplacer vers…</span>
+      <select class="input" [value]="grabMenu()" (change)="grabTo($any($event.target).value)">
+        <option *ngFor="let p of grabTargets(device); trackBy: trackPage" [value]="p.id" [selected]="p.id === grabMenu()">{{ p.label }}</option>
+      </select></label>
+    <span class="nav-ed-grab-actions">
+      <button type="button" class="btn sm primary" (click)="dropGrab()">Déposer</button>
+      <button type="button" class="btn sm" (click)="cancelGrab(true)">Annuler</button>
+    </span>
+  </div>
+</ng-template>
+
+<!-- Paramètres : hors menu (ouvert depuis le menu du compte) — seuls ses libellés se règlent, pour les deux appareils -->
+<div class="order-device nav-ed-account">
+  <div class="order-device-head">
+    <h4><app-icon class="sm" name="user"></app-icon>Menu du compte</h4>
+    <small>« {{ accountPage.label }} » s'ouvre depuis le menu du compte : seuls ses libellés se règlent, pour les deux appareils</small>
+  </div>
+  <div class="nav-ed-menu">
+    <div class="nav-ed-row menu fixed">
+      <app-icon class="sm nav-ed-icon" [name]="accountPage.icon"></app-icon>
+      <input type="text" class="input nav-ed-label" [value]="accountPage.label" [attr.maxlength]="maxLabel" autocomplete="off" spellcheck="false"
+             [attr.aria-label]="'Libellé du menu ' + accountPage.defaultLabel"
+             (change)="saveLabel($any($event.target), accountPage.id, accountPage)" (keydown.enter)="$any($event.target).blur()"
+             (keydown.escape)="revertLabel($event, accountPage)" />
+      <button type="button" class="icon-btn nav-ed-undo" *ngIf="accountPage.label !== accountPage.defaultLabel" (click)="resetLabel(accountPage.id, accountPage)"
+              [attr.aria-label]="'Rétablir le libellé d\'origine : ' + accountPage.defaultLabel" title="Rétablir le libellé d'origine"><app-icon class="sm" name="undo"></app-icon></button>
+      <small class="nav-ed-note" *ngIf="accountPage.label !== accountPage.defaultLabel">Libellé d'origine : {{ accountPage.defaultLabel }}</small>
+    </div>
+    <div class="nav-ed-row tab fixed" *ngFor="let s of accountPage.subs; trackBy: trackSub">
+      <app-icon class="sm nav-ed-icon" [name]="s.icon"></app-icon>
+      <input type="text" class="input nav-ed-label" [value]="s.label" [attr.maxlength]="maxLabel" autocomplete="off" spellcheck="false"
+             [attr.aria-label]="'Libellé de l\'onglet ' + s.defaultLabel"
+             (change)="saveLabel($any($event.target), s.key, s)" (keydown.enter)="$any($event.target).blur()"
+             (keydown.escape)="revertLabel($event, s)" />
+      <button type="button" class="icon-btn nav-ed-undo" *ngIf="s.label !== s.defaultLabel" (click)="resetLabel(s.key, s)"
+              [attr.aria-label]="'Rétablir le libellé d\'origine : ' + s.defaultLabel" title="Rétablir le libellé d'origine"><app-icon class="sm" name="undo"></app-icon></button>
+      <small class="nav-ed-note" *ngIf="s.label !== s.defaultLabel">Libellé d'origine : {{ s.defaultLabel }}</small>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,87 @@
+<div class="panel-header">
+  <button class="btn btn-primary" *ngIf="state.canEditSeasonBureau" (click)="cr.openAddCrModal()">+ Ajouter</button>
+</div>
+
+<div class="loading-box" *ngIf="cr.crLoading && cr.crLinks.length === 0">Chargement…</div>
+<p class="hint up-empty" *ngIf="!cr.crLoading && cr.crLinks.length === 0">Aucun compte rendu pour le moment.</p>
+
+<!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») -->
+<div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && cr.crLinks.length > 0">
+  <ng-container *ngFor="let l of cr.crLinks; trackBy: state.trackById">
+    <div class="my-task entry-card cr-edit-card" *ngIf="cr.crDraft?.id === l.id && cr.crDraft as d; else crMobileCard">
+      <div class="cr-form cr-edit-form">
+        <input type="text" [(ngModel)]="d.title" maxlength="255" aria-label="Titre du compte rendu" />
+        <app-date-input ariaLabel="Date de la réunion (JJ/MM/AAAA)" [(ngModel)]="d.meetingDate"></app-date-input>
+        <input type="url" [(ngModel)]="d.url" maxlength="1000" aria-label="Lien vers le compte rendu" (keyup.enter)="cr.saveCrLink()" />
+      </div>
+      <div class="cr-actions">
+        <button type="button" class="btn btn-primary" (click)="cr.saveCrLink()" [disabled]="cr.crSaving || !d.title.trim() || !d.url.trim()">Enregistrer</button>
+        <button type="button" class="btn btn-outline-dark" (click)="cr.crDraft = undefined">Annuler</button>
+      </div>
+    </div>
+    <ng-template #crMobileCard>
+      <div class="my-task entry-card tappable" (click)="cr.openCr(l)">
+        <span class="my-task-date">
+          {{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : 'Sans date' }}
+          <span class="my-task-rel" *ngIf="l.createdBy">{{ l.createdBy }}</span>
+        </span>
+        <span class="my-task-main">
+          <a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link my-task-desc"
+             (click)="$event.stopPropagation(); cr.openCr(l, $event)">📄 {{ l.title }}</a>
+        </span>
+        <span class="entry-card-side cr-actions" *ngIf="state.canEditSeasonBureau; else crMobileChevron" (click)="$event.stopPropagation()">
+          <button type="button" class="btn btn-outline-dark" (click)="cr.editCrLink(l)" [title]="'Modifier « ' + l.title + ' »'">Modifier</button>
+          <button type="button" class="btn-danger-sm" (click)="cr.deleteCrLink(l)" [title]="'Supprimer le lien « ' + l.title + ' »'">Supprimer</button>
+        </span>
+        <ng-template #crMobileChevron>
+          <span class="entry-card-side entry-chevron" aria-hidden="true">›</span>
+        </ng-template>
+      </div>
+    </ng-template>
+  </ng-container>
+</div>
+
+<div class="table-wrap" *ngIf="!appearance.isMobile && cr.crLinks.length > 0">
+<table class="data-table card-table cr-table">
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Compte rendu</th>
+      <th>Ajouté par</th>
+      <th *ngIf="state.canEditSeasonBureau"></th>
+    </tr>
+  </thead>
+  <tbody>
+    <ng-container *ngFor="let l of cr.crLinks; trackBy: state.trackById">
+      <!-- Bureau : modification du titre, de la date et du lien -->
+      <tr *ngIf="cr.crDraft?.id === l.id && cr.crDraft as d; else crRow" class="cr-edit-row">
+        <td colspan="3">
+          <div class="cr-form cr-edit-form">
+            <input type="text" [(ngModel)]="d.title" maxlength="255" aria-label="Titre du compte rendu" />
+            <app-date-input ariaLabel="Date de la réunion (JJ/MM/AAAA)" [(ngModel)]="d.meetingDate"></app-date-input>
+            <input type="url" [(ngModel)]="d.url" maxlength="1000" aria-label="Lien vers le compte rendu" (keyup.enter)="cr.saveCrLink()" />
+          </div>
+        </td>
+        <td class="center nowrap">
+          <button class="btn btn-primary" (click)="cr.saveCrLink()" [disabled]="cr.crSaving || !d.title.trim() || !d.url.trim()">Enregistrer</button>
+          <button class="btn btn-outline-dark" (click)="cr.crDraft = undefined">Annuler</button>
+        </td>
+      </tr>
+      <ng-template #crRow>
+        <tr>
+          <td class="nowrap">{{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : '—' }}</td>
+          <td class="wrap-any">
+            <a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link"
+               (click)="$event.stopPropagation(); cr.openCr(l, $event)">📄 {{ l.title }}</a>
+          </td>
+          <td class="owner-cell">{{ l.createdBy }} · {{ l.createdAt | date:'dd/MM/yyyy' }}</td>
+          <td *ngIf="state.canEditSeasonBureau" class="center nowrap cr-actions" (click)="$event.stopPropagation()">
+            <button class="btn btn-outline-dark" (click)="cr.editCrLink(l)" [title]="'Modifier « ' + l.title + ' »'">Modifier</button>
+            <button class="btn-danger-sm" (click)="cr.deleteCrLink(l)" [title]="'Supprimer le lien « ' + l.title + ' »'">Supprimer</button>
+          </td>
+        </tr>
+      </ng-template>
+    </ng-container>
+  </tbody>
+</table>
+</div>

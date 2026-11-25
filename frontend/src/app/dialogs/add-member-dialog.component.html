@@ -1,0 +1,19 @@
+<div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+  <button type="button" class="modal-close" (click)="members.showAddMemberModal = false" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="members"></app-icon> Nouveau membre ou bénévole</h3>
+  <div class="form-row">
+    <label>Nom</label>
+    <input type="text" [(ngModel)]="members.newMemberName" maxlength="255" placeholder="Ex. : Camille" (keyup.enter)="members.addMember()" />
+  </div>
+  <div class="form-row">
+    <label>Catégorie</label>
+    <select [(ngModel)]="members.newMemberCategory">
+      <option value="MEMBRE">Membre de l'association</option>
+      <option value="BENEVOLE">Bénévole / Conjoint / Renfort</option>
+    </select>
+  </div>
+  <div class="modal-actions">
+    <button class="btn btn-outline" (click)="members.showAddMemberModal = false">Annuler</button>
+    <button class="btn btn-primary" (click)="members.addMember()" [disabled]="!members.newMemberName.trim()">Ajouter</button>
+  </div>
+</div>

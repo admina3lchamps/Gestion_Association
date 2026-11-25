@@ -1,0 +1,783 @@
+package asso.gestion.history;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import asso.gestion.security.CurrentUserService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+
+/**
+ * Historique des modifications et annulation.
+ *
+ * Chaque action d'écriture est exécutée via {@link #record}. Les tables métier (quelques centaines de lignes)
+ * sont photographiées avant et après l'action ; seules les lignes réellement modifiées sont conservées
+ * (état avant / après en JSON). Cela couvre automatiquement les effets en cascade (suppression d'un membre,
+ * création d'une saison, etc.). Annuler une modification consiste à restaurer l'état "avant" de ses lignes ;
+ * l'annulation est elle-même enregistrée, et peut donc être annulée à son tour.
+ * <p>
+ * Utilisé par tous les services qui modifient des données métier ({@code PlanningService}, {@code AdminEntryService},
+ * {@code CommentService}…), qui enveloppent leurs écritures dans {@code changeLog.record("Libellé", () -> …)}.
+ * Une nouvelle table métier doit être ajoutée à {@link #TABLES} (dans l'ordre des clés étrangères) pour être suivie.
+ * <p>
+ * Tables de l'historique : {@code change_log} (une ligne par action : date, auteur, libellé, liens d'annulation) et
+ * {@code change_log_row} (une ligne par ligne métier modifiée : JSON avant / après). La consultation et l'annulation
+ * sont réservées aux administrateurs (SecurityConfig, {@code /api/changes/**}).
+ */
+@Service
+public class ChangeLogService {
+
+    private static final Logger log = LoggerFactory.getLogger(ChangeLogService.class);
+
+    /** Tables métier, des tables "parents" vers les tables "enfants" (ordre des clés étrangères). */
+    static final List<String> TABLES = List.of(
+            "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
+            "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
+            "stock_items", "polls", "poll_options", "poll_votes",
+            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries");
+
+    /** Tables dont la modification est réservée au groupe bureau. */
+    static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
+            "admin_categories", "admin_accounts", "user_messages", "cr_links",
+            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries");
+
+    private static final Set<String> DATE_COLUMNS = Set.of("datej", "start_date", "end_date", "meeting_date", "todo_date", "due_date",
+            "fee_paid_at", "fixed_date", "borrowed_since", "option_date", "birth_date", "certificate_date", "paid_on",
+            "session_date", "entry_date");
+    private static final Set<String> TIMESTAMP_COLUMNS = Set.of("updated_at", "created_at");
+    /** Colonnes techniques non détaillées dans l'historique (mais bien restaurées par « Annuler »). */
+    private static final Set<String> HIDDEN_COLUMNS = Set.of("updated_at", "created_at", "created_by",
+            "created_by_username", "updated_by", "updated_by_username", "task_id", "todo_id", "admin_id",
+            "poll_id", "option_id", "voter_username", "participant_id");
+    /** Colonnes dont la valeur n'est jamais affichée dans l'historique (remplacée par « •••• »). */
+    private static final Set<String> SECRET_COLUMNS = Set.of("password_note", "password");
+    /** Nombre maximal de lignes détaillées par modification dans la liste (les suivantes sont résumées). */
+    private static final int MAX_DETAILS = 40;
+    /** Nombre maximal de modifications renvoyées par {@link #list(int)}. */
+    private static final int MAX_LIST_LIMIT = 1000;
+    /** Longueur maximale du libellé enregistré (colonne change_log.label). */
+    private static final int MAX_LABEL_LENGTH = 1000;
+    /** Longueur maximale d'une valeur (ou d'un commentaire) affichée dans le détail d'une modification. */
+    private static final int MAX_VALUE_LENGTH = 200;
+    private static final int MAX_COMMENT_PREVIEW_LENGTH = 60;
+
+    private static final String HEADER_COLUMNS =
+            "id, created_at, username, display_name, label, reverted_by_id, revert_of_id";
+    private static final RowMapper<ChangeHeader> HEADER_MAPPER = (rs, i) -> new ChangeHeader(
+            rs.getLong("id"),
+            rs.getTimestamp("created_at").toLocalDateTime(),
+            rs.getString("username"),
+            rs.getString("display_name"),
+            rs.getString("label"),
+            (Long) rs.getObject("reverted_by_id", Long.class),
+            (Long) rs.getObject("revert_of_id", Long.class));
+
+    /** Historique conservé : les 100 dernières modifications de chaque personne. */
+    static final int MAX_ENTRIES_PER_USER = 100;
+    /** Une modification récente n'est jamais purgée : son auteur ne peut pas l'effacer en multipliant les écritures. */
+    static final int KEEP_DAYS = 30;
+    /** Plafond absolu par personne, quel que soit l'âge (volume de l'Historique borné). */
+    static final int HARD_MAX_ENTRIES_PER_USER = 2000;
+
+    private static final Map<String, String> TABLE_LABELS = Map.ofEntries(
+            Map.entry("seasons", "Saison"),
+            Map.entry("association_events", "Événement"),
+            Map.entry("members", "Membre"),
+            Map.entry("adherents", "Adhérent"),
+            Map.entry("contacts", "Contact"),
+            Map.entry("admin_accounts", "Entrée administrative"),
+            Map.entry("admin_categories", "Catégorie administrative"),
+            Map.entry("planning_tasks", "Tâche"),
+            Map.entry("member_attendances", "Présence"),
+            Map.entry("user_messages", "Message"),
+            Map.entry("cr_links", "Compte rendu"),
+            Map.entry("todo_items", "À faire"),
+            Map.entry("comments", "Commentaire"),
+            Map.entry("note_sections", "Section de notes"),
+            Map.entry("note_pages", "Page de notes"),
+            Map.entry("stock_items", "Article de stock"),
+            Map.entry("polls", "Sondage"),
+            Map.entry("poll_options", "Proposition de sondage"),
+            Map.entry("poll_votes", "Vote de sondage"),
+            Map.entry("gym_participants", "Participant Gym"),
+            Map.entry("gym_payments", "Paiement Gym"),
+            Map.entry("gym_sessions", "Séance de Gym"),
+            Map.entry("gym_ledger_entries", "Ligne du compte Gym"));
+
+    private static final Map<String, String> COLUMN_LABELS = Map.ofEntries(
+            Map.entry("name", "nom"),
+            Map.entry("datej", "date J"),
+            Map.entry("period_label", "période"),
+            Map.entry("task_color", "couleur tâches"),
+            Map.entry("dayjcolor", "couleur jour J"),
+            Map.entry("global_responsible", "responsable global"),
+            Map.entry("display_order", "ordre"),
+            Map.entry("track_attendance", "suivi présence"),
+            Map.entry("category", "catégorie"),
+            Map.entry("subcategory", "sous-catégorie"),
+            Map.entry("category_id", "catégorie"),
+            Map.entry("contact_person", "interlocuteur"),
+            Map.entry("email", "email"),
+            Map.entry("phone", "téléphone"),
+            Map.entry("login_id", "identifiant"),
+            Map.entry("password_note", "mot de passe / note"),
+            Map.entry("password", "mot de passe"),
+            Map.entry("owner_username", "propriétaire"),
+            Map.entry("owner_name", "nom du propriétaire"),
+            Map.entry("website", "site internet"),
+            Map.entry("identifier", "identifiant"),
+            Map.entry("administrator", "administrateur"),
+            Map.entry("comment", "commentaire"),
+            Map.entry("event_id", "événement"),
+            Map.entry("description", "description"),
+            Map.entry("offset_value", "décalage"),
+            Map.entry("offset_unit", "unité"),
+            Map.entry("fixed_date", "date fixe"),
+            Map.entry("section_id", "section"),
+            Map.entry("parent_page_id", "page parente"),
+            Map.entry("color", "couleur"),
+            Map.entry("status", "statut"),
+            Map.entry("responsible", "responsable"),
+            Map.entry("dayjtask", "jour J"),
+            Map.entry("member_id", "membre"),
+            Map.entry("season_id", "saison"),
+            Map.entry("start_year", "année de début"),
+            Map.entry("title", "titre"),
+            Map.entry("body", "texte"),
+            Map.entry("start_date", "début d'affichage"),
+            Map.entry("end_date", "fin d'affichage"),
+            Map.entry("pinned", "épinglé"),
+            Map.entry("url", "lien"),
+            Map.entry("meeting_date", "date de réunion"),
+            Map.entry("todo_date", "date"),
+            Map.entry("due_date", "à faire pour"),
+            Map.entry("quantity", "quantité"),
+            Map.entry("unit", "unité"),
+            Map.entry("min_quantity", "seuil d'alerte"),
+            Map.entry("location", "rangement"),
+            Map.entry("borrowed_by", "emprunté par"),
+            Map.entry("borrowed_since", "emprunté le"),
+            Map.entry("notes", "notes"),
+            Map.entry("poll_type", "type"),
+            Map.entry("allow_multiple", "choix multiples"),
+            Map.entry("closed", "clôturé"),
+            Map.entry("winning_option_id", "proposition retenue"),
+            Map.entry("label", "libellé"),
+            Map.entry("option_date", "date proposée"),
+            Map.entry("voter_name", "votant"),
+            Map.entry("vote_value", "réponse"),
+            Map.entry("done", "fait"),
+            Map.entry("last_name", "nom"),
+            Map.entry("first_name", "prénom"),
+            Map.entry("fee_paid", "cotisation payée"),
+            Map.entry("fee_paid_at", "date de paiement"),
+            Map.entry("bureau_function", "fonction au bureau"),
+            Map.entry("role", "statut"),
+            Map.entry("fee_amount", "montant"),
+            Map.entry("address", "adresse"),
+            Map.entry("city", "commune"),
+            Map.entry("birth_date", "date de naissance"),
+            Map.entry("registration_form", "bulletin d'adhésion"),
+            Map.entry("medical_certificate", "certificat médical"),
+            Map.entry("certificate_date", "date du certificat"),
+            Map.entry("fee_due", "cotisation"),
+            Map.entry("insurance_amount", "assurance"),
+            Map.entry("coach", "animateur"),
+            Map.entry("paid_on", "payé le"),
+            Map.entry("amount", "montant"),
+            Map.entry("mode", "mode de paiement"),
+            Map.entry("note", "remarque"),
+            Map.entry("session_date", "date de la séance"),
+            Map.entry("cancelled", "annulée"),
+            Map.entry("entry_date", "date"),
+            Map.entry("credit", "crédit"),
+            Map.entry("debit", "débit"));
+
+    private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate namedJdbc;
+    private final TransactionTemplate transactionTemplate;
+    private final ObjectMapper objectMapper;
+    private final CurrentUserService currentUserService;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    // Les écritures sont sérialisées : l'application est utilisée par une petite association,
+    // et cela garantit que chaque entrée d'historique ne contient que ses propres changements.
+    private final ReentrantLock writeLock = new ReentrantLock(true);
+    private final ObjectProvider<ChangeListener> listeners;
+
+    public ChangeLogService(JdbcTemplate jdbc,
+                            NamedParameterJdbcTemplate namedJdbc,
+                            TransactionTemplate transactionTemplate,
+                            ObjectMapper objectMapper,
+                            CurrentUserService currentUserService,
+                            ObjectProvider<ChangeListener> listeners) {
+        this.listeners = listeners;
+        this.jdbc = jdbc;
+        this.namedJdbc = namedJdbc;
+        this.transactionTemplate = transactionTemplate;
+        this.objectMapper = objectMapper;
+        this.currentUserService = currentUserService;
+    }
+
+    /** Une ligne métier modifiée : état avant (null = création) et après (null = suppression). */
+    record RowChange(String table, long rowId, Map<String, Object> before, Map<String, Object> after) {}
+
+    /** Résultat de l'action et identifiant de l'entrée d'historique créée (null si rien n'a changé). */
+    private record Recorded<T>(T result, Long changeId) {}
+
+    /** Ligne de la table change_log. */
+    private record ChangeHeader(long id, LocalDateTime createdAt, String username, String displayName,
+                                String label, Long revertedById, Long revertOfId) {}
+
+    /**
+     * Exécute une action d'écriture dans une transaction et enregistre les lignes modifiées dans l'historique.
+     * Aucune entrée n'est créée si l'action ne modifie rien. Les écritures sont exécutées l'une après l'autre.
+     *
+     * @param label libellé affiché dans l'historique (ex. « Modification de la tâche … »)
+     */
+    public <T> T record(String label, Supplier<T> action) {
+        writeLock.lock();
+        try {
+            return transactionTemplate.execute(status -> recordInTransaction(label, null, false, action).result());
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    /** Variante de {@link #record(String, Supplier)} pour une action sans résultat. */
+    public void record(String label, Runnable action) {
+        record(label, () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    /**
+     * Inscrit une simple mention dans l'historique (auteur, date, libellé), sans ligne métier : pour une action dont les
+     * données ne sont pas suivies (message de la messagerie supprimé). Une mention ne s'annule pas.
+     */
+    public void note(String label) {
+        writeLock.lock();
+        try {
+            transactionTemplate.executeWithoutResult(status -> {
+                save(label, null, List.of());
+                prune(currentUserService.current().username());
+            });
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    /**
+     * Annule une modification en restaurant l'état "avant" des lignes qu'elle a touchées.
+     * L'annulation d'une modification touchant une table « bureau » ({@link #BUREAU_TABLES}) est refusée aux autres.
+     *
+     * @param force restaurer même si des modifications plus récentes ont touché les mêmes lignes
+     */
+    public ChangeEntryDto undo(long changeId, boolean force) {
+        writeLock.lock();
+        try {
+            Long newId = transactionTemplate.execute(status -> {
+                ChangeHeader header = loadHeader(changeId)
+                        .orElseThrow(() -> new IllegalArgumentException("Modification introuvable : " + changeId));
+                if (header.revertedById() != null) {
+                    throw new ChangeConflictException("Cette modification a déjà été annulée.", List.of());
+                }
+                List<RowChange> rows = loadRows(List.of(changeId)).getOrDefault(changeId, List.of());
+                if (rows.isEmpty() && header.revertOfId() == null) {
+                    throw new IllegalArgumentException("Cette entrée est une simple mention : il n'y a rien à annuler");
+                }
+                checkUndoAllowed(rows);
+
+                List<String> conflicts = findConflicts(rows);
+                if (!conflicts.isEmpty() && !force) {
+                    throw new ChangeConflictException(
+                            "Des modifications plus récentes ont touché les mêmes données. "
+                                    + "Annulez-les d'abord, ou forcez l'annulation pour les écraser.",
+                            conflicts);
+                }
+
+                Recorded<Void> recorded = recordInTransaction("Annulation : " + header.label(), changeId, true, () -> {
+                    restore(rows);
+                    return null;
+                });
+                jdbc.update("UPDATE change_log SET reverted_by_id = ? WHERE id = ?", recorded.changeId(), changeId);
+                return recorded.changeId();
+            });
+            return list(1).stream().filter(c -> c.id().equals(newId)).findFirst().orElse(null);
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    /** Refuse l'annulation des anciennes modifications « Contacts » et, hors bureau, des modifications « bureau ». */
+    private void checkUndoAllowed(List<RowChange> rows) {
+        if (rows.stream().anyMatch(r -> !TABLES.contains(r.table()))) {
+            throw new ChangeConflictException("Cette modification concerne l'ancien onglet Contacts, fusionné dans "
+                    + "Administratif : elle ne peut plus être annulée.", List.of());
+        }
+        if (requiresBureau(rows) && !currentUserService.current().bureau()) {
+            throw new AccessDeniedException(
+                    "L'annulation de cette modification est réservée aux membres du bureau.");
+        }
+    }
+
+    /** Lignes modifiées depuis (état actuel ≠ état « après » enregistré), décrites pour l'utilisateur. */
+    private List<String> findConflicts(List<RowChange> rows) {
+        Map<String, Map<Long, String>> names = loadNames();
+        List<String> conflicts = new ArrayList<>();
+        for (RowChange row : rows) {
+            Map<String, Object> current = snapshotRow(row.table(), row.rowId());
+            if (!Objects.equals(current, row.after())) {
+                conflicts.add(describe(new RowChange(row.table(), row.rowId(), row.after(), current), names));
+            }
+        }
+        return conflicts;
+    }
+
+    /** Dernières modifications (de la plus récente à la plus ancienne), au plus {@value #MAX_LIST_LIMIT}. */
+    public List<ChangeEntryDto> list(int limit) {
+        List<ChangeHeader> headers = jdbc.query(
+                "SELECT " + HEADER_COLUMNS + " FROM change_log ORDER BY id DESC LIMIT ?",
+                HEADER_MAPPER,
+                Math.max(1, Math.min(limit, MAX_LIST_LIMIT)));
+        if (headers.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<RowChange>> rowsByChange = loadRows(headers.stream().map(ChangeHeader::id).toList());
+        Map<String, Map<Long, String>> names = loadNames();
+
+        List<ChangeEntryDto> result = new ArrayList<>();
+        for (ChangeHeader h : headers) {
+            result.add(toDto(h, rowsByChange.getOrDefault(h.id(), List.of()), names));
+        }
+        return result;
+    }
+
+    /** Entrée de la liste : nombre d'ajouts / modifications / suppressions et détail lisible des lignes. */
+    private static ChangeEntryDto toDto(ChangeHeader h, List<RowChange> rows, Map<String, Map<Long, String>> names) {
+        int inserts = 0, updates = 0, deletes = 0;
+        List<String> details = new ArrayList<>();
+        for (RowChange r : rows) {
+            if (r.before() == null) inserts++;
+            else if (r.after() == null) deletes++;
+            else updates++;
+            if (details.size() < MAX_DETAILS) {
+                details.add(describe(r, names));
+            }
+        }
+        if (rows.size() > MAX_DETAILS) {
+            details.add("… et " + (rows.size() - MAX_DETAILS) + " autre(s) ligne(s)");
+        }
+        return new ChangeEntryDto(h.id(), h.createdAt(), h.username(), h.displayName(), h.label(),
+                h.revertedById(), h.revertOfId(), requiresBureau(rows), inserts, updates, deletes, details);
+    }
+
+    // ------------------------------------------------------------------------------------------------
+
+    /**
+     * Photographie les tables, exécute l'action, photographie à nouveau et enregistre la différence.
+     * {@code entityManager.flush()} force l'écriture des entités JPA avant la seconde photographie.
+     */
+    private <T> Recorded<T> recordInTransaction(String label, Long revertOf, boolean saveEvenIfEmpty, Supplier<T> action) {
+        Map<String, Map<Long, Map<String, Object>>> before = snapshotAll();
+        T result = action.get();
+        entityManager.flush();
+        Map<String, Map<Long, Map<String, Object>>> after = snapshotAll();
+        List<RowChange> changes = diff(before, after);
+        Long changeId = null;
+        if (!changes.isEmpty() || saveEvenIfEmpty) {
+            changeId = save(label, revertOf, changes);
+            prune(currentUserService.current().username());
+        }
+        if (revertOf == null && !changes.isEmpty() && !label.startsWith("Import")) {
+            notifyListeners(label, changes);
+        }
+        return new Recorded<>(result, changeId);
+    }
+
+    /** Signale l'écriture aux observateurs ({@link ChangeListener}) ; leurs erreurs sont journalisées, jamais propagées. */
+    private void notifyListeners(String label, List<RowChange> changes) {
+        List<ChangeListener.Row> rows = changes.stream()
+                .map(c -> new ChangeListener.Row(c.table(), c.rowId(), c.before(), c.after())).toList();
+        listeners.orderedStream().forEach(listener -> {
+            try {
+                listener.onChanges(label, rows);
+            } catch (RuntimeException e) {
+                log.warn("Observateur de l'historique en erreur pour « {} »", label, e);
+            }
+        });
+    }
+
+    /**
+     * Purge l'historique de la personne : au-delà de ses {@value #MAX_ENTRIES_PER_USER} dernières modifications, celles
+     * de plus de {@value #KEEP_DAYS} jours ; et tout ce qui dépasse {@value #HARD_MAX_ENTRIES_PER_USER} entrées.
+     */
+    void prune(String username) {
+        java.util.Set<Long> old = new java.util.LinkedHashSet<>(jdbc.queryForList("SELECT id FROM (SELECT id, created_at FROM change_log "
+                + "WHERE username = ? ORDER BY id DESC OFFSET " + MAX_ENTRIES_PER_USER + " ROWS) AS beyond WHERE created_at < ?",
+                Long.class, username, Timestamp.valueOf(LocalDateTime.now().minusDays(KEEP_DAYS))));
+        old.addAll(jdbc.queryForList("SELECT id FROM change_log WHERE username = ? ORDER BY id DESC OFFSET "
+                + HARD_MAX_ENTRIES_PER_USER + " ROWS", Long.class, username));
+        if (old.isEmpty()) {
+            return;
+        }
+        Map<String, Object> ids = Map.of("ids", List.copyOf(old));
+        namedJdbc.update("UPDATE change_log SET reverted_by_id = NULL WHERE reverted_by_id IN (:ids)", ids);
+        namedJdbc.update("UPDATE change_log SET revert_of_id = NULL WHERE revert_of_id IN (:ids)", ids);
+        namedJdbc.update("DELETE FROM change_log_row WHERE change_id IN (:ids)", ids);
+        namedJdbc.update("DELETE FROM change_log WHERE id IN (:ids)", ids);
+    }
+
+    /** Au démarrage : historique déjà enregistré ramené à la même limite. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void pruneAll() {
+        writeLock.lock();
+        try {
+            transactionTemplate.executeWithoutResult(status ->
+                    jdbc.queryForList("SELECT DISTINCT username FROM change_log", String.class).forEach(this::prune));
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    /** Contenu de toutes les tables suivies : table → (id → ligne normalisée). */
+    private Map<String, Map<Long, Map<String, Object>>> snapshotAll() {
+        Map<String, Map<Long, Map<String, Object>>> all = new LinkedHashMap<>();
+        for (String table : TABLES) {
+            Map<Long, Map<String, Object>> rows = new HashMap<>();
+            for (Map<String, Object> raw : jdbc.queryForList("SELECT * FROM " + table)) {
+                Map<String, Object> row = normalizeRow(raw);
+                rows.put((Long) row.get("id"), row);
+            }
+            all.put(table, rows);
+        }
+        return all;
+    }
+
+    private Map<String, Object> snapshotRow(String table, long id) {
+        checkTable(table);
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM " + table + " WHERE id = ?", id);
+        return rows.isEmpty() ? null : normalizeRow(rows.get(0));
+    }
+
+    /** Lignes différentes entre deux photographies, dans l'ordre de {@link #TABLES} puis des identifiants. */
+    private static List<RowChange> diff(Map<String, Map<Long, Map<String, Object>>> before,
+                                        Map<String, Map<Long, Map<String, Object>>> after) {
+        List<RowChange> changes = new ArrayList<>();
+        for (String table : TABLES) {
+            Map<Long, Map<String, Object>> b = before.getOrDefault(table, Map.of());
+            Map<Long, Map<String, Object>> a = after.getOrDefault(table, Map.of());
+            TreeSet<Long> ids = new TreeSet<>(b.keySet());
+            ids.addAll(a.keySet());
+            for (Long id : ids) {
+                Map<String, Object> rb = b.get(id);
+                Map<String, Object> ra = a.get(id);
+                if (!Objects.equals(rb, ra)) {
+                    changes.add(new RowChange(table, id, rb, ra));
+                }
+            }
+        }
+        return changes;
+    }
+
+    /**
+     * Restaure l'état "avant" des lignes : suppression des lignes créées (enfants d'abord),
+     * puis réinsertion / mise à jour des autres (parents d'abord).
+     */
+    private void restore(List<RowChange> rows) {
+        Comparator<RowChange> parentsFirst = Comparator.comparingInt(r -> TABLES.indexOf(r.table()));
+
+        rows.stream()
+                .filter(r -> r.before() == null)
+                .sorted(parentsFirst.reversed())
+                .forEach(r -> jdbc.update("DELETE FROM " + checkTable(r.table()) + " WHERE id = ?", r.rowId()));
+
+        rows.stream()
+                .filter(r -> r.before() != null)
+                .sorted(parentsFirst)
+                .forEach(this::restoreRow);
+    }
+
+    /**
+     * Remet une ligne dans son état « avant » : UPDATE si elle existe encore, sinon INSERT avec le même identifiant.
+     * Les noms de colonnes viennent du JSON enregistré : seuls les noms simples ({@code [a-z_]+}) sont acceptés.
+     */
+    private void restoreRow(RowChange r) {
+        String table = checkTable(r.table());
+        List<String> columns = r.before().keySet().stream()
+                .filter(c -> c.matches("[a-z_]+"))
+                .toList();
+        boolean exists = snapshotRow(table, r.rowId()) != null;
+        if (exists) {
+            List<String> setCols = columns.stream().filter(c -> !c.equals("id")).toList();
+            String sql = "UPDATE " + table + " SET "
+                    + setCols.stream().map(c -> c + " = ?").collect(Collectors.joining(", "))
+                    + " WHERE id = ?";
+            List<Object> args = new ArrayList<>();
+            setCols.forEach(c -> args.add(toSqlValue(c, r.before().get(c))));
+            args.add(r.rowId());
+            jdbc.update(sql, args.toArray());
+        } else {
+            String sql = "INSERT INTO " + table + " (" + String.join(", ", columns) + ") VALUES ("
+                    + columns.stream().map(c -> "?").collect(Collectors.joining(", ")) + ")";
+            jdbc.update(sql, columns.stream().map(c -> toSqlValue(c, r.before().get(c))).toArray());
+        }
+    }
+
+    /** Enregistre l'entrée change_log et ses lignes change_log_row ; renvoie l'identifiant de l'entrée. */
+    private Long save(String label, Long revertOf, List<RowChange> changes) {
+        CurrentUserService.CurrentUser user = currentUserService.current();
+        GeneratedKeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbc.update(con -> {
+            PreparedStatement ps = con.prepareStatement(
+                    "INSERT INTO change_log (created_at, username, display_name, label, revert_of_id) VALUES (?, ?, ?, ?, ?)",
+                    Statement.RETURN_GENERATED_KEYS);
+            ps.setTimestamp(1, Timestamp.valueOf(LocalDateTime.now()));
+            ps.setString(2, user.username());
+            ps.setString(3, user.displayName());
+            ps.setString(4, truncate(label, MAX_LABEL_LENGTH));
+            if (revertOf != null) ps.setLong(5, revertOf);
+            else ps.setNull(5, Types.BIGINT);
+            return ps;
+        }, keyHolder);
+        Map<String, Object> keys = keyHolder.getKeyList().get(0);
+        long changeId = keys.entrySet().stream()
+                .filter(e -> e.getKey().equalsIgnoreCase("id"))
+                .map(e -> ((Number) e.getValue()).longValue())
+                .findFirst()
+                .orElseThrow();
+
+        List<Object[]> batch = new ArrayList<>();
+        for (RowChange c : changes) {
+            batch.add(new Object[]{changeId, c.table(), c.rowId(), toJson(c.before()), toJson(c.after())});
+        }
+        if (!batch.isEmpty()) {
+            jdbc.batchUpdate(
+                    "INSERT INTO change_log_row (change_id, table_name, row_id, before_json, after_json) VALUES (?, ?, ?, ?, ?)",
+                    batch);
+        }
+        return changeId;
+    }
+
+    private Optional<ChangeHeader> loadHeader(long id) {
+        return jdbc.query("SELECT " + HEADER_COLUMNS + " FROM change_log WHERE id = ?", HEADER_MAPPER, id)
+                .stream().findFirst();
+    }
+
+    private Map<Long, List<RowChange>> loadRows(List<Long> changeIds) {
+        Map<Long, List<RowChange>> result = new HashMap<>();
+        namedJdbc.query(
+                "SELECT change_id, table_name, row_id, before_json, after_json FROM change_log_row "
+                        + "WHERE change_id IN (:ids) ORDER BY id",
+                new MapSqlParameterSource("ids", changeIds),
+                rs -> {
+                    result.computeIfAbsent(rs.getLong("change_id"), k -> new ArrayList<>()).add(new RowChange(
+                            rs.getString("table_name"),
+                            rs.getLong("row_id"),
+                            fromJson(rs.getString("before_json")),
+                            fromJson(rs.getString("after_json"))));
+                });
+        return result;
+    }
+
+    /**
+     * Noms des événements, membres et saisons, pour afficher « « Loto » » plutôt que « 12 » dans l'historique.
+     * Clé : nom de la colonne de référence (event_id, member_id, season_id).
+     */
+    private Map<String, Map<Long, String>> loadNames() {
+        Map<String, Map<Long, String>> names = new HashMap<>();
+        Map<Long, String> events = new HashMap<>();
+        jdbc.query("SELECT id, name FROM association_events", rs -> {
+            events.put(rs.getLong("id"), rs.getString("name"));
+        });
+        Map<Long, String> members = new HashMap<>();
+        jdbc.query("SELECT id, name FROM members", rs -> {
+            members.put(rs.getLong("id"), rs.getString("name"));
+        });
+        Map<Long, String> seasons = new HashMap<>();
+        jdbc.query("SELECT id, start_year FROM seasons", rs -> {
+            int y = rs.getInt("start_year");
+            seasons.put(rs.getLong("id"), y + "–" + (y + 1));
+        });
+        names.put("event_id", events);
+        names.put("member_id", members);
+        names.put("season_id", seasons);
+        return names;
+    }
+
+    private static boolean requiresBureau(List<RowChange> rows) {
+        return rows.stream().anyMatch(r -> BUREAU_TABLES.contains(r.table()));
+    }
+
+    // ---- Description lisible d'une ligne modifiée --------------------------------------------------
+
+    private static String describe(RowChange r, Map<String, Map<Long, String>> names) {
+        Map<String, Object> ref = r.after() != null ? r.after() : r.before();
+        String entity = TABLE_LABELS.getOrDefault(r.table(), r.table()) + " " + displayName(r.table(), ref, names);
+        if (r.before() == null && r.after() == null) {
+            return entity;
+        }
+        if (r.before() == null) {
+            return "Ajout — " + entity;
+        }
+        if (r.after() == null) {
+            return "Suppression — " + entity;
+        }
+        List<String> fields = new ArrayList<>();
+        for (String col : r.after().keySet()) {
+            if (col.equals("id") || HIDDEN_COLUMNS.contains(col)) continue;
+            Object b = r.before().get(col);
+            Object a = r.after().get(col);
+            if (!Objects.equals(b, a)) {
+                fields.add(COLUMN_LABELS.getOrDefault(col, col) + " : "
+                        + formatValue(col, b, names) + " → " + formatValue(col, a, names));
+            }
+        }
+        return "Modification — " + entity + (fields.isEmpty() ? "" : " (" + String.join(" ; ", fields) + ")");
+    }
+
+    private static String displayName(String table, Map<String, Object> row, Map<String, Map<Long, String>> names) {
+        if (row == null) return "";
+        return switch (table) {
+            case "planning_tasks" -> "« " + row.get("description") + " » ("
+                    + formatValue("event_id", row.get("event_id"), names).replace("« ", "").replace(" »", "") + ")";
+            case "member_attendances" -> formatValue("member_id", row.get("member_id"), names)
+                    + " à " + formatValue("event_id", row.get("event_id"), names);
+            case "comments" -> row.get("body") instanceof String body
+                    ? "« " + (body.length() > MAX_COMMENT_PREVIEW_LENGTH ? body.substring(0, MAX_COMMENT_PREVIEW_LENGTH) + "…" : body) + " »" : "";
+            case "user_messages", "cr_links", "todo_items", "note_pages", "polls" -> "« " + row.get("title") + " »";
+            case "poll_options" -> "« " + row.get("label") + " »";
+            case "poll_votes" -> "de « " + row.get("voter_name") + " »";
+            case "gym_sessions" -> "du " + formatValue("session_date", row.get("session_date"), names);
+            case "gym_payments" -> "de " + row.get("amount") + " €";
+            case "gym_ledger_entries" -> "« " + row.get("label") + " »";
+            case "adherents", "gym_participants" -> "« " + row.get("last_name")
+                    + (row.get("first_name") == null ? "" : " " + row.get("first_name")) + " »";
+            case "seasons" -> row.get("start_year") instanceof Number y
+                    ? "« " + y.longValue() + "–" + (y.longValue() + 1) + " »" : "";
+            default -> "« " + row.get("name") + " »";
+        };
+    }
+
+    private static String formatValue(String column, Object value, Map<String, Map<Long, String>> names) {
+        if (value == null || (value instanceof String s && s.isBlank())) {
+            return "(vide)";
+        }
+        if (SECRET_COLUMNS.contains(column)) {
+            return "••••";
+        }
+        if (names.containsKey(column) && value instanceof Number n) {
+            String name = names.get(column).get(n.longValue());
+            return "« " + (name != null ? name : "#" + n) + " »";
+        }
+        if (value instanceof Boolean b) {
+            return b ? "oui" : "non";
+        }
+        String text = value.toString();
+        return "« " + (text.length() > MAX_VALUE_LENGTH ? text.substring(0, MAX_VALUE_LENGTH) + "…" : text) + " »";
+    }
+
+    // ---- Conversion des valeurs -------------------------------------------------------------------
+
+    /**
+     * Ligne comparable quelle que soit sa provenance (JDBC ou JSON) : noms de colonnes en minuscules, triés, et
+     * valeurs ramenées à quelques types simples (nombres entiers en Long, dates en texte ISO…).
+     */
+    private static Map<String, Object> normalizeRow(Map<String, Object> raw) {
+        Map<String, Object> row = new TreeMap<>();
+        raw.forEach((k, v) -> row.put(k.toLowerCase(Locale.ROOT), normalizeValue(v)));
+        return row;
+    }
+
+    private static Object normalizeValue(Object v) {
+        if (v == null) return null;
+        if (v instanceof java.sql.Date d) return d.toLocalDate().toString();
+        if (v instanceof LocalDate d) return d.toString();
+        if (v instanceof Integer || v instanceof Long || v instanceof Short || v instanceof Byte) {
+            return ((Number) v).longValue();
+        }
+        if (v instanceof BigInteger b) return b.longValue();
+        if (v instanceof BigDecimal b) return b.scale() <= 0 ? b.longValue() : b.doubleValue();
+        if (v instanceof Boolean || v instanceof String || v instanceof Double) return v;
+        return v.toString();
+    }
+
+    private static Object toSqlValue(String column, Object value) {
+        if (value != null && DATE_COLUMNS.contains(column)) {
+            return java.sql.Date.valueOf(value.toString());
+        }
+        if (value != null && TIMESTAMP_COLUMNS.contains(column)) {
+            return toTimestamp(value.toString());
+        }
+        return value;
+    }
+
+    /** « 2026-11-07 14:05:00.0 » (java.sql.Timestamp) ou « 2026-11-07T14:05 » (ISO) → Timestamp. */
+    static Timestamp toTimestamp(String value) {
+        String v = value.trim().replace('T', ' ');
+        if (v.length() == 16) {
+            v = v + ":00";
+        }
+        return Timestamp.valueOf(v);
+    }
+
+    /** Garde-fou : le nom de table est concaténé dans du SQL, il doit donc faire partie de {@link #TABLES}. */
+    private static String checkTable(String table) {
+        if (!TABLES.contains(table)) {
+            throw new IllegalArgumentException("Table non gérée : " + table);
+        }
+        return table;
+    }
+
+    private String toJson(Map<String, Object> row) {
+        if (row == null) return null;
+        try {
+            return objectMapper.writeValueAsString(row);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private Map<String, Object> fromJson(String json) {
+        if (json == null) return null;
+        try {
+            Map<String, Object> raw = objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
+            return normalizeRow(raw);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String truncate(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max - 1) + "…";
+    }
+}

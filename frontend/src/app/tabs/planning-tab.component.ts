@@ -1,0 +1,81 @@
+import { Component, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { AppStateService } from '../services/app-state.service';
+import { TasksService } from '../services/tasks.service';
+import { EventsService } from '../services/events.service';
+import { DetailService } from '../services/detail.service';
+
+/**
+ * Planning › Liste : activités et tâches regroupées par catégorie.
+ * Posé sur <section class="panel" app-planning-tab> (app.component.html). Données et actions : TasksService
+ * (PUT /api/tasks/{id} pour les modifications directes), EventsService (responsable global, PUT /api/events/{id}) ;
+ * clic sur une tâche : fiche détaillée (DetailService).
+ */
+import { PlanningToolbarComponent } from './planning-toolbar.component';
+import { IconComponent } from '../components/icon.component';
+import { StatusChipComponent } from '../components/status-chip.component';
+import { MenuOption, MenuSelectComponent } from '../components/menu-select.component';
+import { EventTaskGroup } from '../services/tasks.service';
+import { relativeDayLabel, todayIso } from '../utils/dates';
+
+@Component({
+  selector: 'section[app-planning-tab]',
+  standalone: true,
+  imports: [CommonModule, FormsModule, PlanningToolbarComponent, IconComponent, StatusChipComponent, MenuSelectComponent],
+  templateUrl: './planning-tab.component.html'
+})
+export class PlanningTabComponent {
+  protected readonly state = inject(AppStateService);
+  protected readonly tasks = inject(TasksService);
+  protected readonly events = inject(EventsService);
+  protected readonly detail = inject(DetailService);
+
+  private readonly optionsCache = new WeakMap<string[], MenuOption[]>();
+
+  /** Choix « Responsable » (tableaux mis en cache : mêmes références tant que la liste des membres ne change pas). */
+  private toOptions(names: string[]): MenuOption[] {
+    let options = this.optionsCache.get(names);
+    if (!options) {
+      options = names.map((value) => ({ value }));
+      this.optionsCache.set(names, options);
+    }
+    return options;
+  }
+
+  get responsibleOptions(): MenuOption[] {
+    return this.toOptions(this.state.responsibleOptions);
+  }
+
+  get globalOptions(): MenuOption[] {
+    return this.toOptions(this.state.globalResponsibleOptions);
+  }
+
+  /** Tâches faites de l'activité (barre d'avancement). */
+  done(group: EventTaskGroup): number {
+    return group.tasks.filter((t) => t.status === 'Fait').length;
+  }
+
+  pct(group: EventTaskGroup): number {
+    return group.tasks.length ? Math.round((this.done(group) / group.tasks.length) * 100) : 0;
+  }
+
+  /** « Dans 5 j », « Demain », « En retard de 3 j »… */
+  rel(date?: string | null): string {
+    return date ? relativeDayLabel(date, todayIso()) : '';
+  }
+
+  /** Activité : « Passé » une fois le Jour J derrière nous. */
+  relEvent(date: string): string {
+    return date < todayIso() ? 'Passé' : relativeDayLabel(date, todayIso());
+  }
+
+  /** Date de l'activité : ouvre la fiche de la tâche « Jour J », sinon celle de l'activité. */
+  openDayJ(group: EventTaskGroup): void {
+    if (group.dayJ[0]) {
+      this.detail.openTaskDetail(group.dayJ[0]);
+    } else {
+      this.detail.openEventDetail(group.event);
+    }
+  }
+}

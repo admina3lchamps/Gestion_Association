@@ -1,0 +1,32 @@
+# Dépendances et builds
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+backend/target/
+backend/data/
+
+# Secrets et environnements de déploiement Azure (ne jamais versionner)
+.env
+.env.*
+!.env.azure.example
+.azure/
+*.pem
+*.p12
+*.pfx
+
+# Application Android : projet Firebase des notifications push (cf. scripts/android/setup-push.sh)
+google-services.json
+
+# APK (signés : jamais dans le dépôt, même renommés — asso.apk, asso-local.apk, asso-dev.apk, « asso.apk_ancien »…)
+# et clés de signature
+*.apk*
+*.jks
+*.keystore
+
+# Magasin local de pnpm
+.pnpm-store/
+
+# Comptes de service (notifications push) et sauvegardes exportées : données sensibles, jamais dans le dépôt
+*firebase-adminsdk*.json
+*service-account*.json
+gestion-association-*.json

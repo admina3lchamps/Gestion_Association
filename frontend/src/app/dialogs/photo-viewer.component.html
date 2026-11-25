@@ -1,0 +1,126 @@
+<div class="modal-card photo-viewer-card" *ngIf="photos.current as p" [class.immersive]="photos.fullscreen" (click)="$event.stopPropagation()"
+     role="dialog" aria-modal="true" [attr.aria-label]="'Photo : ' + photos.altOf(p)">
+  <!-- Plein écran : le retour du téléphone et Échap reviennent d'abord à la fiche (voir AppComponent.closeTopOverlay) -->
+  <button type="button" class="sp-back-hook" *ngIf="photos.fullscreen" hidden aria-hidden="true" tabindex="-1" (click)="photos.fullscreen = false"></button>
+  <button type="button" class="modal-close" (click)="photos.close()" title="Fermer" aria-label="Fermer">✕</button>
+
+  <div class="photo-stage" (touchstart)="onTouchStart($event)" (touchend)="onTouchEnd($event)">
+    <!-- Vidéo : lue sur place, l'application relaie SharePoint morceau par morceau (avance rapide possible) -->
+    <video *ngIf="p.kind === 'VIDEO'; else imageTpl" class="photo-full" [class.turned]="photos.turnsOf(p) > 0" [class.quarter]="photos.turnsOf(p) % 2 === 1"
+           [style.--turn.deg]="photos.turnsOf(p) * 90" controls playsinline preload="metadata" [src]="photos.contentUrl(p)"
+           [attr.poster]="photos.broken.has(p.id) ? null : photos.thumbUrl(p, 'l')" [attr.aria-label]="photos.altOf(p)"></video>
+    <ng-template #imageTpl>
+      <!-- Un clic sur la photo l'affiche en plein écran (sans la fiche), un autre clic revient à la fiche -->
+      <img *ngIf="!photos.broken.has(p.id); else brokenTpl" class="photo-full" [class.turned]="photos.turnsOf(p) > 0" [class.quarter]="photos.turnsOf(p) % 2 === 1"
+           [style.--turn.deg]="photos.turnsOf(p) * 90" [src]="photos.thumbUrl(p, 'l')" [alt]="photos.altOf(p)"
+           [title]="photos.fullscreen ? 'Quitter le plein écran' : 'Afficher en plein écran'" (click)="photos.fullscreen = !photos.fullscreen"
+           (error)="photos.onImageError(p)" />
+    </ng-template>
+    <ng-template #brokenTpl><p class="photo-broken">Photo indisponible</p></ng-template>
+    <button type="button" class="photo-zoom" (click)="photos.fullscreen = !photos.fullscreen" [attr.aria-pressed]="photos.fullscreen"
+            [title]="photos.fullscreen ? 'Quitter le plein écran' : 'Plein écran'" aria-label="Plein écran">
+      <app-icon [name]="photos.fullscreen ? 'shrink' : 'expand'"></app-icon></button>
+    <!-- Plein écran : la fiche et son bouton « Pivoter » sont masqués -->
+    <button type="button" class="photo-zoom photo-turn" *ngIf="photos.fullscreen" (click)="photos.rotateView(p)" title="Pivoter l'affichage"
+            aria-label="Pivoter l'affichage"><app-icon name="rotate-right"></app-icon></button>
+    <button type="button" class="photo-nav prev" *ngIf="photos.hasPrevious" (click)="step(-1)" title="Photo précédente"
+            aria-label="Photo précédente"><app-icon name="chev-left"></app-icon></button>
+    <button type="button" class="photo-nav next" *ngIf="photos.hasNext" (click)="step(1)" title="Photo suivante"
+            aria-label="Photo suivante"><app-icon name="chev-right"></app-icon></button>
+  </div>
+
+  <div class="photo-side">
+    <!-- Fiche : lecture, ou modification par le déposant et le bureau -->
+    <div class="photo-info" *ngIf="!edit; else editTpl">
+      <h3 class="photo-title">{{ p.album }} <span class="photo-season">{{ photos.seasonLabel(p.seasonYear) }}</span>
+        <span class="stock-loan-badge" *ngIf="p.kind !== 'PHOTO'">{{ p.kind === 'COLLAGE' ? 'Collage' : 'Vidéo' }}</span></h3>
+      <p class="photo-caption" *ngIf="p.caption">{{ p.caption }}</p>
+      <p class="photo-meta">{{ photos.dayOf(p) }} · déposée par {{ p.uploadedByName }}</p>
+    </div>
+    <ng-template #editTpl>
+      <form class="photo-edit" *ngIf="edit as e" (ngSubmit)="saveEdit(p)">
+        <div class="form-row">
+          <label for="photo-edit-caption">Légende</label>
+          <input id="photo-edit-caption" name="caption" type="text" maxlength="200" [(ngModel)]="e.caption" />
+        </div>
+        <div class="form-row">
+          <label for="photo-edit-season">Saison</label>
+          <select id="photo-edit-season" name="season" [ngModel]="e.seasonYear" (ngModelChange)="setEditSeason($event)">
+            <option *ngFor="let t of photos.targets" [ngValue]="t.seasonYear">{{ photos.seasonLabel(t.seasonYear) }}</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="photo-edit-event">Activité</label>
+          <select id="photo-edit-event" name="event" [(ngModel)]="e.eventKey">
+            <!-- Activité supprimée depuis le dépôt : l'album garde son nom tant qu'on n'en choisit pas un autre -->
+            <option value="keep" *ngIf="keepOption">{{ keepOption }}</option>
+            <option value="">Autre (sans activité)</option>
+            <option *ngFor="let ev of editEvents" [value]="ev.id">{{ ev.name }}</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="photo-edit-date">Date de la photo</label>
+          <input id="photo-edit-date" name="date" type="datetime-local" [(ngModel)]="e.takenAt" required />
+        </div>
+        <div class="photo-actions">
+          <button type="submit" class="btn btn-primary" [disabled]="!e.takenAt">Enregistrer</button>
+          <button type="button" class="btn" (click)="edit = null">Annuler</button>
+        </div>
+      </form>
+    </ng-template>
+
+    <div class="photo-actions" role="toolbar" aria-label="Actions sur la photo" *ngIf="!edit">
+      <button type="button" class="btn" (click)="photos.toggleSlideshow()" [attr.aria-pressed]="photos.slideshow">
+        <app-icon class="sm" [name]="photos.slideshow ? 'pause' : 'play'"></app-icon>{{ photos.slideshow ? 'Arrêter' : 'Diaporama' }}
+      </button>
+      <button type="button" class="btn photo-fav" *ngIf="photos.canFavorite" [class.on]="p.favorite" [attr.aria-pressed]="p.favorite"
+              (click)="photos.toggleFavorite(p)" [title]="p.favorite ? 'Retirer de mes favoris' : 'Ajouter à mes favoris'">
+        <app-icon class="sm" name="heart"></app-icon>Favori</button>
+      <button type="button" class="btn" *ngIf="photos.canShare" (click)="photos.share([p])"><app-icon class="sm" name="share"></app-icon>Partager</button>
+      <button type="button" class="btn" (click)="photos.rotateView(p)"
+              title="Pivoter l'affichage d'un quart de tour (pour vous seulement : le fichier n'est pas modifié)">
+        <app-icon class="sm" name="rotate-right"></app-icon>Pivoter</button>
+      <a class="btn" [href]="photos.downloadUrl(p)" download><app-icon class="sm" name="download"></app-icon>Télécharger</a>
+      <ng-container *ngIf="p.editable && photos.canAdd">
+        <button type="button" class="btn" (click)="startEdit(p)"><app-icon class="sm" name="edit"></app-icon>Modifier</button>
+        <button type="button" class="btn" *ngIf="p.kind !== 'VIDEO'" (click)="photos.openEditor(p)"
+                title="Pivoter ou recadrer la photo et l'enregistrer, pour tout le monde"><app-icon class="sm" name="crop"></app-icon>Retoucher</button>
+      </ng-container>
+      <!-- Suppression : bureau et administrateurs seulement -->
+      <button type="button" class="btn danger" *ngIf="p.deletable && photos.canDelete" (click)="photos.remove(p)"><app-icon class="sm" name="trash"></app-icon>Supprimer</button>
+    </div>
+
+    <!-- Réactions : une par membre ; rechoisir la sienne la retire -->
+    <div class="photo-reactions" role="group" aria-label="Réagir à la photo" *ngIf="photos.config as config">
+      <button type="button" class="photo-reaction" *ngFor="let emoji of config.emojis" [class.mine]="p.myReaction === emoji"
+              [attr.aria-pressed]="p.myReaction === emoji" [disabled]="!photos.canWrite" (click)="photos.react(emoji)">
+        <span class="visually-hidden">Réagir </span>{{ emoji }}<span class="photo-reaction-count" *ngIf="p.reactions[emoji]">{{ p.reactions[emoji] }}</span>
+      </button>
+    </div>
+    <ul class="photo-reactors" *ngIf="photos.reactors.length > 0" aria-label="Qui a réagi">
+      <li *ngFor="let r of photos.reactors"><span aria-hidden="true">{{ r.emoji }}</span> {{ r.names }}</li>
+    </ul>
+
+    <section class="photo-comments" aria-label="Commentaires">
+      <h4>Commentaires <span class="photo-group-count" *ngIf="p.comments > 0">{{ p.comments }}</span></h4>
+      <ng-container *ngIf="photos.detail as detail; else commentsLoading">
+        <p class="photo-meta" *ngIf="detail.comments.length === 0">Aucun commentaire pour l'instant.</p>
+        <ul class="photo-comment-list">
+          <li *ngFor="let c of detail.comments; trackBy: trackComment">
+            <p class="photo-comment-head"><b>{{ c.authorName }}</b> <span>{{ when(c.createdAt) }}</span>
+              <button type="button" class="photo-comment-del" *ngIf="c.deletable && photos.canWrite" (click)="photos.deleteComment(c)"
+                      title="Supprimer ce commentaire" [attr.aria-label]="'Supprimer le commentaire de ' + c.authorName"><app-icon class="sm" name="trash"></app-icon></button>
+            </p>
+            <p class="photo-comment-body">{{ c.body }}</p>
+          </li>
+        </ul>
+      </ng-container>
+      <ng-template #commentsLoading><p class="photo-meta">Chargement…</p></ng-template>
+      <form class="photo-comment-form" *ngIf="photos.canWrite" (ngSubmit)="photos.sendComment()">
+        <textarea name="comment" rows="2" maxlength="1000" placeholder="Ajouter un commentaire…" aria-label="Ajouter un commentaire"
+                  [(ngModel)]="photos.commentDraft"></textarea>
+        <button type="submit" class="btn btn-primary" [disabled]="!photos.commentDraft.trim() || photos.sending">Envoyer</button>
+      </form>
+    </section>
+  </div>
+</div>

@@ -1,0 +1,198 @@
+<div class="panel-header stocks-header photo-header">
+  <div class="stocks-header-actions">
+    <button type="button" class="btn btn-primary" *ngIf="photos.canAdd" (click)="photos.openUpload()">+ Ajouter des photos</button>
+    <!-- Filtres montrés ou cachés par chacun (cachés à l'arrivée sur smartphone) ; le nombre de filtres posés reste rappelé -->
+    <button type="button" class="btn btn-outline-dark photo-filters-toggle" *ngIf="photos.enabled" [class.has-filters]="photos.activeFilterCount > 0"
+            [attr.aria-expanded]="showFilters" aria-controls="photo-filters" (click)="toggleFilters()">
+      <app-icon class="sm" name="filter"></app-icon>Filtres<span class="photo-filters-count" *ngIf="photos.activeFilterCount > 0">{{ photos.activeFilterCount }}<span class="visually-hidden"> posé{{ photos.activeFilterCount > 1 ? 's' : '' }}</span></span>
+      <app-icon class="sm photo-filters-chev" [class.open]="showFilters" name="chev-down"></app-icon></button>
+    <!-- Taille des vignettes : choix de chacun, gardé pour cet appareil (ordinateur ou smartphone) -->
+    <div class="photo-size" *ngIf="photos.enabled" [title]="'Taille des vignettes : ' + sizeLabel.toLowerCase()">
+      <label for="photo-size-range">Taille des vignettes</label>
+      <!-- Petite image, curseur, grande image : toujours sur la même ligne (texte agrandi : sous l'étiquette) -->
+      <span class="photo-size-track">
+        <app-icon class="photo-size-min" name="image"></app-icon>
+        <input id="photo-size-range" type="range" min="0" [attr.max]="sizeMax" step="1" [value]="sizeIndex" [attr.aria-valuetext]="sizeLabel"
+               (input)="previewSize($any($event.target).value)" (change)="chooseSize($any($event.target).value)" />
+        <app-icon class="photo-size-max" name="image"></app-icon>
+      </span>
+    </div>
+    <!-- Administrateurs : photos déposées ou supprimées directement dans SharePoint -->
+    <button type="button" class="btn btn-outline-dark" *ngIf="photos.canRescan" [disabled]="photos.rescanning" (click)="photos.rescan()"
+            title="Ajouter à la galerie les images et vidéos déposées directement dans SharePoint (classées d'après leurs dossiers), retirer celles qui y ont été supprimées">
+      <app-icon class="sm" name="sharepoint"></app-icon> {{ photos.rescanning ? 'Relecture…' : 'Relire SharePoint' }}</button>
+  </div>
+</div>
+
+<ng-container *ngIf="photos.config as config; else loadingTpl">
+  <!-- SharePoint non configuré : même message que Ressources › Documents -->
+  <div class="empty" *ngIf="!config.enabled">
+    <div class="empty-ill"><app-icon name="image"></app-icon></div>
+    <h3>Photos de l'association</h3>
+    <p>Les photos sont rangées dans SharePoint.</p>
+    <a class="btn primary" *ngIf="state.sharepointUrl" [href]="state.sharepointUrl" target="_blank" rel="noopener noreferrer"><app-icon class="sm" name="link"></app-icon>Ouvrir SharePoint</a>
+  </div>
+
+  <ng-container *ngIf="config.enabled">
+    <p class="photo-banner" role="alert" *ngIf="photos.signedOut">
+      Session Microsoft expirée : <a href="/oauth2/authorization/azure">reconnectez-vous</a> pour afficher les photos.
+    </p>
+    <p class="photo-banner" role="status" *ngIf="photos.unavailable">
+      Certaines photos sont indisponibles : demandez au bureau l'accès au dossier Photos de SharePoint.
+    </p>
+
+    <div class="photo-filters" id="photo-filters" *ngIf="showFilters">
+      <select class="stock-filter-select" aria-label="Filtrer par saison" [ngModel]="photos.filters.season"
+              (ngModelChange)="photos.setSeason($event)">
+        <option [ngValue]="null">Toutes les saisons</option>
+        <option *ngFor="let year of photos.seasons" [ngValue]="year">{{ photos.seasonLabel(year) }}</option>
+      </select>
+      <!-- Une entrée par activité, toutes saisons confondues (ou celles de la saison choisie) -->
+      <select class="stock-filter-select" aria-label="Filtrer par activité" [ngModel]="photos.filters.album ?? ''"
+              (ngModelChange)="photos.setAlbum($event)">
+        <option value="">Toutes les activités</option>
+        <option *ngFor="let a of photos.albums; trackBy: trackAlbum" [value]="a.album">{{ a.album }} ({{ a.count }})</option>
+      </select>
+      <select class="stock-filter-select" aria-label="Filtrer par déposant" [ngModel]="photos.filters.uploader ?? ''"
+              (ngModelChange)="photos.setUploader($event)">
+        <option value="">Tous les déposants</option>
+        <option *ngFor="let u of photos.facets.uploaders" [value]="u.username">{{ u.name }} ({{ u.count }})</option>
+      </select>
+      <input type="search" class="stock-search-input" placeholder="Rechercher une activité, une légende, un déposant…"
+             aria-label="Rechercher des photos" [ngModel]="photos.filters.q" (ngModelChange)="photos.setQuery($event)" />
+      <button type="button" class="btn photo-filter-toggle" *ngIf="photos.canFavorite" [class.active]="photos.filters.favorite"
+              [attr.aria-pressed]="photos.filters.favorite" (click)="photos.toggleFavorites()">
+        <app-icon class="sm" name="heart"></app-icon>Favoris</button>
+      <button type="button" class="btn photo-filter-toggle" [class.active]="photos.filters.kind === 'VIDEO'"
+              [attr.aria-pressed]="photos.filters.kind === 'VIDEO'" (click)="photos.toggleKind('VIDEO')">
+        <app-icon class="sm" name="video"></app-icon>Vidéos</button>
+      <button type="button" class="btn photo-filter-toggle" [class.active]="photos.filters.kind === 'COLLAGE'"
+              [attr.aria-pressed]="photos.filters.kind === 'COLLAGE'" (click)="photos.toggleKind('COLLAGE')">
+        <app-icon class="sm" name="collage"></app-icon>Collages</button>
+    </div>
+
+    <div class="photo-body">
+      <!-- Frise des dates : aller directement à une année ou à un mois (le fil repart de là, vers le passé) -->
+      <nav class="photo-scrub" aria-label="Aller à une date" *ngIf="showScrub">
+        <button type="button" class="photo-scrub-year" [class.on]="!photos.filters.until" [attr.aria-pressed]="!photos.filters.until"
+                (click)="photos.jumpTo(null)">Récentes</button>
+        <ng-container *ngFor="let y of photos.scrub; trackBy: trackYear">
+          <button type="button" class="photo-scrub-year" [class.on]="!!photos.filters.until && photos.scrubYear === y.year"
+                  [attr.aria-pressed]="!!photos.filters.until && photos.scrubYear === y.year" (click)="photos.jumpTo(y.months[0].month)"
+                  [title]="y.count + (y.count > 1 ? ' photos' : ' photo')">{{ y.year }}</button>
+          <ng-container *ngIf="photos.scrubYear === y.year && y.months.length > 1">
+            <button type="button" class="photo-scrub-month" *ngFor="let m of y.months; trackBy: trackMonth" [class.on]="photos.filters.until === m.month"
+                    [attr.aria-pressed]="photos.filters.until === m.month" (click)="photos.jumpTo(m.month)"
+                    [title]="m.count + (m.count > 1 ? ' photos' : ' photo')">{{ m.label }}<span class="visually-hidden"> {{ y.year }}</span></button>
+          </ng-container>
+        </ng-container>
+      </nav>
+
+      <div class="photo-main">
+    <!-- Souvenirs : photos prises ces jours-ci les années précédentes (sans filtre seulement) -->
+    <section class="photo-memories" aria-label="Souvenirs" *ngIf="!photos.filtered && photos.memories.length > 0">
+      <h3 class="photo-group-title"><span>Souvenirs</span><span class="photo-group-count">ces jours-ci, les années passées</span></h3>
+      <!-- Par activité : une rangée de photos par année -->
+      <ng-container *ngIf="photos.layout === 'immich'">
+        <div class="photo-memory" *ngFor="let m of photos.memories; trackBy: trackMemory">
+          <h4>{{ photos.memoryLabel(m) }}</h4>
+          <div class="photo-memory-strip">
+            <button type="button" class="photo-tile" *ngFor="let p of m.photos; trackBy: trackPhoto" [style.--r]="photos.ratioOf(p)"
+                    (click)="photos.openMemory(m, p)" [title]="photos.altOf(p)">
+              <img *ngIf="!photos.broken.has(p.id); else memoryBroken" [src]="photos.thumbUrl(p, 's')" [alt]="'Ouvrir : ' + photos.altOf(p)"
+                   loading="lazy" draggable="false" (load)="photos.onThumbLoad(p, $any($event.target))" (error)="photos.onImageError(p)" />
+              <ng-template #memoryBroken><span class="photo-broken">Indisponible<span class="visually-hidden"> : {{ photos.altOf(p) }}</span></span></ng-template>
+            </button>
+          </div>
+        </div>
+      </ng-container>
+      <!-- Par jour : une carte par année (sa première photo, entière), qui ouvre le souvenir -->
+      <div class="photo-memory-strip photo-memory-cards" *ngIf="photos.layout === 'google'">
+        <button type="button" class="photo-tile photo-memory-card" *ngFor="let m of photos.memories; trackBy: trackMemory"
+                [style.--r]="photos.ratioOf(m.photos[0])" (click)="photos.openMemory(m, m.photos[0])">
+          <img *ngIf="!photos.broken.has(m.photos[0].id)" [src]="photos.thumbUrl(m.photos[0], 's')" alt="" loading="lazy" draggable="false"
+               (load)="photos.onThumbLoad(m.photos[0], $any($event.target))" (error)="photos.onImageError(m.photos[0])" />
+          <span class="photo-memory-label">{{ photos.memoryLabel(m) }}<small>{{ m.photos.length }} photo{{ m.photos.length > 1 ? 's' : '' }}</small></span>
+        </button>
+      </div>
+    </section>
+
+    <div #measure class="photo-measure"></div>
+    <section class="photo-group" *ngFor="let g of groups; trackBy: trackGroup" [attr.aria-label]="g.title">
+      <h3 class="photo-group-title">
+        <!-- Par jour : la case coche toutes les photos du jour -->
+        <button type="button" class="photo-day-select" *ngIf="photos.layout === 'google'" role="checkbox" [attr.aria-checked]="photos.groupSelected(g)"
+                (click)="photos.toggleGroup(g)" [attr.aria-label]="'Sélectionner les photos : ' + g.title" title="Tout sélectionner">
+          <app-icon class="sm" name="check"></app-icon></button>
+        <span>{{ g.title }}</span>
+        <span class="photo-group-sub" *ngIf="g.subtitle">{{ g.subtitle }}</span>
+        <span class="photo-group-count">{{ g.count || g.photos.length }}</span>
+      </h3>
+      <!-- Mosaïque : chaque photo en entier, dans des rangées de même hauteur (largeur selon le format de la photo) -->
+      <div class="photo-grid" [class.selecting]="photos.selection.size > 0" [class.long-press]="appearance.isMobile">
+        <div class="photo-cell" *ngFor="let p of g.photos; trackBy: trackPhoto" [class.selected]="photos.selection.has(p.id)"
+             [class.sized]="!!box(p)" [style.--r]="photos.ratioOf(p)" [style.width.px]="box(p)?.w" [style.height.px]="box(p)?.h">
+          <!-- Nom lu du bouton : texte de remplacement de l'image, puis réactions et commentaires.
+               Pendant une sélection, un clic coche la photo au lieu de l'ouvrir ; sur téléphone, un appui long la commence. -->
+          <button type="button" class="photo-tile" (click)="onTile(p)" (touchstart)="onPressStart(p)" (touchend)="onTouchEnd()"
+                  (touchmove)="onPressEnd()" (touchcancel)="onPressEnd()" (contextmenu)="onContextMenu($event, p)" [title]="photos.altOf(p)">
+            <img *ngIf="!photos.broken.has(p.id); else brokenTpl" [src]="photos.thumbUrl(p, 's')" [alt]="'Ouvrir : ' + photos.altOf(p)"
+                 loading="lazy" draggable="false" (load)="photos.onThumbLoad(p, $any($event.target))" (error)="photos.onImageError(p)" />
+            <ng-template #brokenTpl>
+              <span class="photo-broken">{{ p.kind === 'VIDEO' ? 'Vidéo' : 'Indisponible' }}<span class="visually-hidden"> : {{ photos.altOf(p) }}</span></span>
+            </ng-template>
+            <span class="photo-play" *ngIf="p.kind === 'VIDEO'" aria-hidden="true"><app-icon name="play"></app-icon></span>
+            <span class="photo-kind" *ngIf="p.kind === 'COLLAGE'">Collage</span>
+            <span class="photo-badges" *ngIf="p.favorite || p.comments > 0 || photos.reactionBadge(p)">
+              <span *ngIf="p.favorite" class="photo-fav-mark"><app-icon class="sm" name="heart"></app-icon><span class="visually-hidden">favori</span></span>
+              <span *ngIf="photos.reactionBadge(p) as r">{{ r.emoji }} {{ r.total }}<span class="visually-hidden"> réaction{{ r.total > 1 ? 's' : '' }}</span></span>
+              <span *ngIf="p.comments > 0"><app-icon class="sm" name="comment"></app-icon> {{ p.comments }}<span class="visually-hidden"> commentaire{{ p.comments > 1 ? 's' : '' }}</span></span>
+            </span>
+          </button>
+          <button type="button" class="photo-select" role="checkbox" [attr.aria-checked]="photos.selection.has(p.id)"
+                  (click)="photos.toggleSelect(p)" [attr.aria-label]="'Sélectionner : ' + photos.altOf(p)" title="Sélectionner">
+            <app-icon class="sm" name="check"></app-icon>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div class="empty" *ngIf="photos.loaded && photos.items.length === 0">
+      <div class="empty-ill"><app-icon name="image"></app-icon></div>
+      <ng-container *ngIf="photos.filtered; else noPhoto">
+        <h3>Aucune photo ne correspond</h3>
+        <button type="button" class="btn" (click)="photos.clearFilters()">Effacer les filtres</button>
+      </ng-container>
+      <ng-template #noPhoto>
+        <h3>Aucune photo pour l'instant</h3>
+        <p>Les photos et vidéos déposées ici sont rangées dans SharePoint, par saison et par activité.</p>
+      </ng-template>
+    </div>
+
+    <p class="photo-more" *ngIf="photos.loading">Chargement…</p>
+    <p class="photo-more" *ngIf="photos.hasMore && !photos.loading">
+      <button #more type="button" class="btn" (click)="photos.loadMore()">Afficher plus de photos</button>
+    </p>
+      </div>
+    </div>
+  </ng-container>
+</ng-container>
+<!-- Photos cochées : actions groupées -->
+<div class="photo-selbar" role="toolbar" aria-label="Actions sur les photos sélectionnées" *ngIf="photos.selected.length > 0">
+  <span class="photo-selbar-count" role="status">{{ photos.selected.length }} sélectionnée{{ photos.selected.length > 1 ? 's' : '' }}</span>
+  <button type="button" class="btn" *ngIf="photos.canShare" [disabled]="!photos.selectionShareable" (click)="photos.share(photos.selected)">
+    <app-icon class="sm" name="share"></app-icon><span>Partager</span></button>
+  <a class="btn" *ngIf="photos.selectionZippable" [href]="photos.zipUrl" download title="Télécharger les originaux dans une archive zip">
+    <app-icon class="sm" name="download"></app-icon><span>Télécharger</span></a>
+  <button type="button" class="btn" *ngIf="!photos.selectionZippable" disabled>
+    <app-icon class="sm" name="download"></app-icon><span>Télécharger</span></button>
+  <button type="button" class="btn" *ngIf="photos.canAdd" [disabled]="!photos.canCollage" (click)="photos.openCollage(photos.selected)">
+    <app-icon class="sm" name="collage"></app-icon><span>Créer un collage</span></button>
+  <button type="button" class="btn danger" *ngIf="photos.canDelete" (click)="photos.removeSelected()">
+    <app-icon class="sm" name="trash"></app-icon><span>Supprimer</span></button>
+  <button type="button" class="btn" (click)="photos.clearSelection()">Annuler</button>
+  <span class="photo-selbar-hint" *ngIf="photos.canAdd && !photos.canCollage">Un collage se compose de 2 à 9 photos (sans vidéo).</span>
+  <span class="photo-selbar-hint" *ngIf="!photos.selectionZippable">Un téléchargement porte sur 100 photos au plus.</span>
+  <span class="photo-selbar-hint" *ngIf="photos.canShare && !photos.selectionShareable">Un partage porte sur 10 photos au plus.</span>
+</div>
+<ng-template #loadingTpl><p class="photo-more">Chargement…</p></ng-template>

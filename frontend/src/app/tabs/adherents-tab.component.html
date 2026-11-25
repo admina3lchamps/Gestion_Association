@@ -1,0 +1,97 @@
+<div class="panel-header adherents-header">
+  <div class="adherents-tools">
+    <input type="search" class="adherent-search" [(ngModel)]="adherents.adherentSearch" placeholder="Rechercher un adhérent…"
+           aria-label="Rechercher un adhérent" />
+    <select [(ngModel)]="adherents.adherentFeeFilter" aria-label="Filtrer par cotisation">
+      <option value="all">Tous</option>
+      <option value="paid">Cotisation payée</option>
+      <option value="unpaid">Cotisation non payée</option>
+    </select>
+    <select [(ngModel)]="adherents.adherentRoleFilter" aria-label="Filtrer par statut">
+      <option value="all">Tous les statuts</option>
+      <option *ngFor="let r of adherents.roles" [value]="r.value">{{ r.label }}</option>
+    </select>
+    <span class="hint">{{ adherents.list.length }} adhérent(s) · {{ adherents.adherentsPaidCount }} cotisation(s) payée(s)</span>
+  </div>
+  <div class="adherents-actions">
+    <!-- Bureau : fichier CSV (tableur) ; import = ajout ou mise à jour d'après nom et prénom -->
+    <button class="btn btn-outline-dark" *ngIf="state.isBureau && adherents.list.length > 0" (click)="adherents.exportAdherentsCsv()"
+            title="Télécharger la liste (fichier CSV, ouvrable dans Excel)">⬇ Exporter</button>
+    <label class="btn btn-outline-dark" *ngIf="adherents.canEditAdherents" title="Importer un fichier CSV (colonnes Nom, Prénom, E-mail…)">
+      ⬆ Importer
+      <input #adhCsv type="file" hidden accept=".csv,text/csv,text/plain" (change)="adherents.importAdherentsCsv(adhCsv)" />
+    </label>
+    <button class="btn btn-primary" *ngIf="adherents.canEditAdherents" (click)="adherents.openAdherent()">+ Ajouter</button>
+  </div>
+</div>
+
+<div class="loading-box" *ngIf="adherents.adherentsLoading && adherents.list.length === 0">Chargement…</div>
+<p class="hint up-empty" *ngIf="!adherents.adherentsLoading && adherents.list.length === 0">Aucun adhérent pour cette saison.</p>
+<p class="hint up-empty" *ngIf="adherents.list.length > 0 && adherents.visibleAdherents.length === 0">Aucun adhérent ne correspond à la recherche.</p>
+
+<!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre la fiche -->
+<div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && adherents.visibleAdherents.length > 0">
+  <div class="my-task entry-card tappable" *ngFor="let a of adherents.visibleAdherents; trackBy: state.trackById"
+       [class.paid-card]="a.feePaid" [class.unpaid-card]="!a.feePaid"
+       [class.locked-row]="state.lockedBy('adherent', a.id)" [class.has-comment]="!!a.comment"
+       (click)="adherents.openAdherent(a)">
+    <span class="my-task-date entry-title-col">
+      <span class="entry-card-title">{{ a.firstName }} <strong>{{ a.lastName }}</strong></span>
+      <span class="role-badge" *ngIf="adherents.roleBadge(a) as badge" [class.bureau]="a.role === 'BUREAU'">{{ badge }}</span>
+    </span>
+    <span class="my-task-main entry-details-stack"
+          *ngIf="(state.isBureau && (a.phone || a.email)) || state.lockedBy('adherent', a.id)">
+      <span class="entry-meta" *ngIf="state.isBureau && a.phone">📞 {{ a.phone }}</span>
+      <span class="entry-meta" *ngIf="state.isBureau && a.email">✉️ {{ a.email }}</span>
+      <span class="lock-badge" *ngIf="state.lockedBy('adherent', a.id) as who">🔒 En cours d'édition par {{ who }}</span>
+    </span>
+    <span class="entry-card-side" (click)="state.isBureau && $event.stopPropagation()">
+      <label class="fee-check entry-check" *ngIf="state.isBureau; else mobileFeeStatus"
+             [title]="a.feePaid ? 'Payée' + (a.feePaidAt ? ' le ' + (a.feePaidAt | date:'dd/MM/yyyy') : '') : 'Non payée'">
+        <input type="checkbox" [checked]="!!a.feePaid" [disabled]="!adherents.canEditAdherents || !!state.lockedBy('adherent', a.id)"
+               (change)="adherents.toggleAdherentFee(a, $any($event.target).checked, $any($event.target))" [attr.aria-label]="'Cotisation payée : ' + adherents.adherentName(a)" />
+        <span class="fee-status" [class.paid]="a.feePaid">{{ a.feePaid ? 'Payée' : 'Non payée' }}</span>
+      </label>
+      <ng-template #mobileFeeStatus>
+        <span class="fee-status" [class.paid]="a.feePaid">{{ a.feePaid ? '✔ Payée' : 'Non payée' }}</span>
+      </ng-template>
+    </span>
+  </div>
+</div>
+
+<div class="table-wrap" *ngIf="!appearance.isMobile && adherents.visibleAdherents.length > 0">
+<table class="data-table card-table adherents-table">
+  <thead>
+    <tr>
+      <th>Nom</th>
+      <th *ngIf="state.isBureau">E-mail</th>
+      <th *ngIf="state.isBureau">Téléphone</th>
+      <th class="center">Cotisation</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr *ngFor="let a of adherents.visibleAdherents; trackBy: state.trackById" class="tappable"
+        [class.paid-row]="a.feePaid" [class.unpaid-row]="!a.feePaid" [class.locked-row]="state.lockedBy('adherent', a.id)"
+        (click)="adherents.openAdherent(a)">
+      <td [class.has-comment]="!!a.comment">
+        <span class="adherent-name">{{ a.firstName }} <strong>{{ a.lastName }}</strong></span>
+        <span class="role-badge" *ngIf="adherents.roleBadge(a) as badge" [class.bureau]="a.role === 'BUREAU'">{{ badge }}</span>
+        <span class="lock-badge" *ngIf="state.lockedBy('adherent', a.id) as who">🔒 En cours d'édition par {{ who }}</span>
+      </td>
+      <td *ngIf="state.isBureau" class="wrap-any">{{ a.email }}</td>
+      <td *ngIf="state.isBureau" class="nowrap">{{ a.phone }}</td>
+      <!-- Cotisation : case modifiable par le bureau (date de paiement dans la fiche), simple indication pour les autres -->
+      <td class="center nowrap fee-cell" (click)="state.isBureau && $event.stopPropagation()">
+        <label class="fee-check" *ngIf="state.isBureau; else feeStatus"
+               [title]="a.feePaid ? 'Payée' + (a.feePaidAt ? ' le ' + (a.feePaidAt | date:'dd/MM/yyyy') : '') : 'Non payée'">
+          <input type="checkbox" [checked]="!!a.feePaid" [disabled]="!adherents.canEditAdherents || !!state.lockedBy('adherent', a.id)"
+                 (change)="adherents.toggleAdherentFee(a, $any($event.target).checked, $any($event.target))" [attr.aria-label]="'Cotisation payée : ' + adherents.adherentName(a)" />
+        </label>
+        <ng-template #feeStatus>
+          <span class="fee-status" [class.paid]="a.feePaid">{{ a.feePaid ? '✔ Payée' : 'Non payée' }}</span>
+        </ng-template>
+      </td>
+    </tr>
+  </tbody>
+</table>
+</div>

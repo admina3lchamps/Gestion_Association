@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asso – Pas de connexion</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; text-align: center;
+      font-family: Arial, Helvetica, sans-serif; color: #1e293b; background: #f8fafc; padding: 1.5rem; box-sizing: border-box; }
+    @media (prefers-color-scheme: dark) { body { color: #e6edf3; background: #0d1117; } }
+    img { width: 120px; height: auto; border-radius: 16px; background: #fff; padding: 8px; }
+    a { display: inline-block; margin-top: 1rem; padding: 0.6rem 1.2rem; border-radius: 8px; background: #2563eb; color: #fff; font-size: 1rem; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/icons/icon-192.png" alt="Asso">
+    <h1>Pas de connexion Internet</h1>
+    <p>L'application Asso a besoin d'Internet pour afficher le planning.<br>Vérifiez la connexion puis réessayez.</p>
+    <!-- Lien vers la page elle-même : il la recharge sans script (la Content-Security-Policy refuse les scripts en ligne) -->
+    <a href="">Réessayer</a>
+  </main>
+</body>
+</html>

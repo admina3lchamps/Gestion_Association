@@ -1,0 +1,225 @@
+---
+name: app-backend
+description: Conventions du backend Spring Boot de Gestion Association - migrations Flyway, règles d'accès de SecurityConfig, filtres lecture seule et « Vue comme », Historique (changeLog), sauvegarde, chiffrement, notifications Android, réglages, tests MockMvc. À utiliser pour écrire ou relire du code Java, une migration SQL ou un test de ce dépôt.
+---
+
+# Backend de Gestion Association (`backend/`, paquet `asso.gestion`)
+
+Un paquet par fonctionnalité, chacun avec un `package-info.java` qui explique son rôle (le lire d'abord, le créer pour
+un nouveau paquet). Accès aux données : JPA pour le cœur (planning, événements, tâches), **`JdbcTemplate` direct** pour
+les fonctionnalités plus récentes (À faire, sondages, notes, messagerie…) : suivre le style du paquet voisin.
+
+## Migrations Flyway (`src/main/resources/db/migration/`)
+
+- **Jamais de modification d'un fichier existant** : ajouter `V<n+1>__sujet.sql`, commenté en français.
+- **Une migration qui insère ou modifie des lignes** se reporte dans `setup/MigrationData.SEEDS` (données d'exemple,
+  retirées d'une base neuve par `ORG_START_EMPTY=true`, ou paramétrage, gardé) : `FirstStartTests` échoue sinon et
+  affiche le nombre de lignes et l'empreinte attendus. `setup/FirstStart` ne supprime jamais rien d'une base en
+  service (marqueur `first_start`, comptes, Historique, contenu identique aux migrations, toute autre table vide) :
+  ne pas affaiblir ces conditions, et tester tout nouveau cas dans `FirstStartTests`.
+- **Une migration doit laisser fonctionner la version précédente de l'application** : `scripts/azure/rollback.sh`
+  redéploie l'image précédente sans toucher à la base. Sûr : nouvelle table, nouvelle colonne qui accepte l'absence de
+  valeur ou a une valeur par défaut, nouvel index. Pas sûr : suppression, renommage, transformation de données, colonne
+  obligatoire sans valeur par défaut, changement de type sur une table d'entité JPA (`ddl-auto: validate`). Ce qui n'est
+  pas sûr se fait en deux versions (ajout, puis retrait plus tard). Une valeur nouvelle dans une colonne existante
+  (nouveau type de notification, nouveau statut) doit être tolérée par l'ancien code. Détail : README « Revenir à la
+  version précédente ».
+- SQL compatible H2 (tests, local) **et** PostgreSQL (production). Limiter une liste : `ORDER BY … LIMIT ?`.
+  H2 accepte ce que PostgreSQL refuse ou fait autrement : `IN ()` (liste vide : ne pas lancer la requête), place des
+  valeurs absentes dans un tri (`ORDER BY CASE WHEN x IS NULL THEN 1 ELSE 0 END, x` ou `NULLS FIRST`), tri des textes
+  accentués et `LOWER('É')` (collation `en_US.utf8` en production). Un changement de SQL ou une migration se vérifie
+  aussi sur PostgreSQL (voir « Tests »).
+- Dans une transaction PostgreSQL, une erreur (ex. doublon) invalide toute la transaction : pour une insertion concurrente
+  possible, faire l'essai hors transaction et attraper `DuplicateKeyException`, ou utiliser `INSERT … SELECT … WHERE NOT
+  EXISTS`. `TransactionTemplate` permet de limiter la transaction aux écritures.
+
+## Droits (`security/`)
+
+- `SecurityConfig` : la **première règle qui correspond** s'applique. Par défaut `GET /api/**` → membres, toute autre
+  méthode → bureau. Une écriture ouverte aux membres ou réservée aux administrateurs doit avoir sa règle **avant** la règle
+  générale `.requestMatchers("/api/**").hasRole(Roles.BUREAU)`.
+- Une action réservée à un rôle plus élevé sur une ressource existante a sa propre route et sa propre règle (ex.
+  `PUT /api/adherents/*/bureau` → administrateurs, alors que la fiche adhérent se modifie avec le rôle bureau), plutôt
+  qu'un contrôle caché dans une route commune.
+- Droits plus fins (auteur, participant, propriétaire) : vérifiés dans le service, refus par
+  `ResponseStatusException(FORBIDDEN | NOT_FOUND)`. Une ressource d'autrui est « introuvable » (404), pas « interdite ».
+- `ReadOnlyModeFilter` : en lecture seule, bloque les écritures des non-administrateurs, sauf la liste `allowed(path)`
+  (préférences, appareil, verrous, messages lus, messagerie). Y ajouter un chemin seulement si c'est voulu.
+- `ViewAsReadOnlyFilter` : en « Vue comme une personne », toute écriture `/api/**` est refusée.
+- `CurrentUserService` : `current()` = profil **affiché** (droits réduits en « Vue comme ») ; `authenticatedUsername()` =
+  compte réellement connecté ; `viewAs()` non nul = vue comme une personne ; `current().adminAccount()` = vrai compte
+  administrateur. Pour des données privées, utiliser l'identité réelle et refuser si `viewAs() != null`.
+- Accès refusé par ces règles : `SecurityConfig.accessDeniedHandler` — 403 pour `/api/**`, page HTML `/acces-refuse` pour
+  le reste. Ne pas revenir à `accessDeniedPage(…)` (il s'appliquait aussi à l'API : une écriture refusée répondait 405
+  sur le serveur réel, ce que MockMvc ne montre qu'avec `forwardedUrl(null)`, voir `AccessDeniedTests`).
+- Erreurs affichées telles quelles par l'interface : `IllegalArgumentException("message en français")` → 400 avec
+  `{"message": …}` (`ApiExceptionHandler`). Les messages de `ResponseStatusException` ne sont pas transmis au navigateur.
+- `SharePointException` (Documents, export des stocks, pièces jointes) : traitée une seule fois, dans `ApiExceptionHandler`
+  (code et message transmis, refus marqué `ApiPaths.EXPECTED_REFUSAL` pour ne pas compter dans les « refus répétés »).
+  Ne pas ajouter de `@ExceptionHandler(SharePointException.class)` dans un contrôleur.
+
+## Limites et alertes (`safety/`)
+
+Une écriture ouverte aux simples membres et répétable (e-mail, notification des autres, création en nombre, fichier ou
+photo) se borne par personne avec `ActivityMonitor` : `monitored(user)` (simple membre), `count(compte, "TYPE", durée)`
+avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(compte, Signal.…, détail)` puis
+`IllegalArgumentException`. Le détail de l'alerte est une phrase de l'application, sans contenu saisi. Modèle :
+`PollService.sendEmail`, test `safety/MemberSafetyTests`.
+
+## Historique, sauvegarde, notifications
+
+- **Historique** : envelopper les écritures métier dans `changeLog.record("Libellé", () -> …)`
+  (`history/ChangeLogService`) : elles apparaissent dans Administration › Historique et peuvent être annulées.
+  La méthode qui appelle `record` ne porte **pas** `@Transactional` : `record` ouvre sa propre transaction sous un
+  verrou, et une transaction englobante ne serait validée qu'après la libération du verrou (une écriture concurrente
+  se verrait attribuer les lignes de l'autre). Action sur une donnée non suivie (message de la messagerie supprimé) :
+  `changeLog.note("Libellé")`, simple mention sans ligne métier, non annulable.
+- **Sauvegarde** : une nouvelle table métier s'ajoute à `BackupService.TABLES` (et `OPTIONAL_TABLES`, `IDENTITY_TABLES`
+  si elle a un identifiant). Exception voulue : la messagerie (`chat_*`) n'est ni dans l'Historique ni dans la sauvegarde.
+  **Sauvegarde quotidienne** (`backup/SharePointBackupService`, `BackupScheduler`, 3 h 15) : même fichier, déposé dans
+  `Sauvegardes_Application` à la racine de la bibliothèque avec le **jeton d'application** (`config/GraphAppTokenProvider`,
+  partagé avec l'envoi des e-mails), jamais avec le jeton d'un utilisateur. Ce dossier contient des mots de passe en
+  clair : `SharePointService` le masque et le refuse partout (liste, recherche, lien, dépôt, pièce jointe) ; tout
+  nouvel accès aux documents doit passer par ce filtre. Son état (`app_settings`) n'est ni exporté ni importé.
+  Le jeton d'application est gardé en mémoire environ une heure et ne porte que les permissions accordées à sa
+  délivrance : sur un refus de Graph (401, 403), `GraphAppTokenProvider.forget()` puis **un seul** nouvel essai
+  (`SharePointBackupFolder.asApplication`). L'erreur montrée aux administrateurs cite les permissions du jeton et la
+  réponse de Graph (`SharePointException.getGraphDetail()`), jamais le jeton.
+- **Notifications Android** : un appareil reçoit les notifications de **ses comptes** (`device(token)` : celui qui l'a
+  enregistré et ceux mémorisés sous le même cookie, `user_devices.switcher_hash`) ; `DeviceNotificationService.Kind` (un type = une ligne des réglages de chacun), création par
+  `upsert` / `insertIfAbsent`, pertinence relue dans `stillRelevant`, lien `ouvrir=<écran>&id=<n>` (caractères autorisés
+  par l'application : lettres, chiffres, `= & _ -`). Le push n'est qu'un signal de réveil **sans contenu** : ne jamais
+  mettre de donnée confidentielle dans le titre ou le texte.
+- **Environnement** : `config/AppEnvironment` (`asso.environment`, `prod` ou `dev`). En dev, `mail/MailEnvironmentGuard`
+  bloque ou redirige tout e-mail au point unique d'envoi (`GraphMailSender`) : un nouvel envoi passe par `MailSender`,
+  jamais par un appel direct à Graph.
+- **Sauvegarde, import** : format `gestion-association-backup` ; l'annulation d'un import ne restaure que les tables
+  suivies par l'Historique.
+- **Réglages généraux** : `SettingsService` (table `app_settings`, clé / valeur) ; un nouveau réglage = constante, champ du
+  record `Settings`, lecture avec valeur par défaut, méthode de mise à jour, champ de `SettingsController.SettingsPayload`
+  (`PUT /api/settings` est réservé aux administrateurs).
+
+## Identité de l'association et variables (`config/Organization`)
+
+- L'application n'appartient à aucune association : **aucun nom d'association ne s'écrit en dur**. Nom, sigle, nom
+  de l'application, année de création, boîte d'envoi et domaine des comptes viennent de `config/Organization`
+  (`ORG_NAME`, `ORG_SHORT_NAME`, `ORG_APP_NAME`, `ORG_SINCE`… ; vide = « Mon association », « Asso », le sigle, aucune
+  année). Dans un e-mail ou une page HTML,
+  la valeur est **toujours échappée** ; le nom complet ne suit jamais un article écrit en dur (« de l'… ») : écrire
+  « l'association » devant. L'interface la reçoit en lecture seule avec les réglages (`organization`).
+- Les administrateurs règlent ces textes et le logo dans Paramètres › Apparence (`/api/settings/organization`,
+  `settings/OrganizationSettingsService`) : priorité réglage (`app_settings`, clés `org_name`, `org_short_name`,
+  `org_app_name`, `org_since`, `org_since_hidden`, `org_welcome` ; logo dans la table `org_logo`, V44) > configuration
+  (`ORG_…`) > valeur par défaut. `Organization` n'est donc **pas figée au démarrage** : toujours appeler ses méthodes au moment
+  d'écrire (jamais garder `organization.name()` dans un champ) ; relue en base toutes les 5 s, et tout de suite après
+  un enregistrement ou un import (`refresh()`). Logo :
+  `config/OrganizationLogo` (PNG ou JPEG par signature, ré-encodé en PNG, carrés des icônes) ; l'en-tête des e-mails
+  joint le logo (`cid:org-logo` par défaut, `cid:org-choix-logo` s'il a été choisi) et écrit toujours le nom de
+  l'association en texte. Tests : `config/OrganizationIdentityTests`,
+  `ConfiguredOrganizationIdentityTests`, `mail/OrganizationLogoMailTests`.
+- Variables d'environnement : `ORG_X`, lue dans `application.yml` par une propriété `asso.…` (`${ORG_X:défaut}`) ;
+  une nouvelle variable suit ce modèle (test `config/OrgEnvironmentVariablesTests`). **Ce qui est propre à une
+  installation n'a pas de valeur par défaut** — `ORG_ENTRA_TENANT_ID`, `ORG_TENANT_DOMAIN`, `ORG_MEMBERS_GROUP`,
+  `ORG_BUREAU_GROUP`, `ORG_ADMINS`, `ORG_MAIL_SENDER`, `ORG_SHAREPOINT_SITE` (facultative) : ne jamais y remettre
+  l'identifiant, le domaine ou l'adresse d'une association réelle. Exemples et tests : domaine réservé
+  `association.example` (`admin@association.example`, `membres@…`, `bureau@…`, `contact@…`), tenant
+  `00000000-0000-0000-0000-000000000000`.
+- `index.html`, le manifeste et la page hors connexion sont des fichiers statiques aux textes par défaut (« Asso »,
+  « Mon association »), récrits au passage au nom de l'association (`config/OrganizationPages`) : y changer un texte
+  nommant l'association demande de mettre à jour la liste de ce transformateur (test `config/OrganizationTests`).
+  Une page ou une image remplacée part sans « Last-Modified » (sinon, quand l'identité change, un navigateur
+  garderait l'ancienne).
+
+## Onglets masqués (`settings/`)
+
+Deux listes, `hidden_nav` (ordinateur) et `hidden_nav_mobile` ; tant que la seconde n'existe pas, le smartphone suit la
+première. L'interface envoie un changement à la fois (`navMask` : appareil, clé, masqué ou non →
+`SettingsService.updateNavMask`, appliqué à la liste enregistrée) ; les listes entières (`hiddenNav`, `hiddenNavMobile`)
+restent acceptées. Masqué sur les deux appareils : écritures refusées par `HiddenNavFilter`.
+
+## Menus et onglets : libellés, ordre, onglet rangé dans un autre menu (`settings/`)
+
+`NavCatalog` (menus, onglets, libellés d'origine, ce qui se déplace : à tenir à jour avec `nav.service.ts`, vérifié par
+`NavLayoutTests`) et `NavLayout` (organisation d'un appareil). Réglages dans `app_settings`, sans migration :
+`nav_order` / `nav_order_mobile` (liste à plat de clés), `nav_menus` / `nav_menus_mobile` (« onglet=menu,… » : onglets affichés hors de leur rubrique d'origine),
+`nav_label:<clé>` (une ligne par libellé choisi, 30 caractères au plus). Un changement à la fois, appliqué à ce qui est
+enregistré et inscrit dans l'Historique : `navLabel`, `navMove`, `navReset` (`SettingsController`). La clé
+« rubrique:sous-rubrique » d'un onglet ne change jamais : droits, `HiddenNavFilter` et liens n'en dépendent pas. Ne
+jamais changer le sens de `nav_order` ni y écrire autre chose que des clés : après un retour arrière
+(`rollback.sh`), la version précédente le relit.
+
+## Galerie photos (`photo/`)
+
+- Les fichiers sont dans SharePoint, derrière l'interface `PhotoStore` (`SharePointPhotoStore` → `sharepoint/GraphFiles`,
+  au nom du membre connecté) ; la base ne garde que l'index (`photos`), les commentaires, les réactions et les favoris
+  (`photo_favorites`, personnels : jamais ceux d'un autre, rien en « Vue comme »). Une route
+  travaille toujours sur l'identifiant d'une ligne de `photos`, jamais sur un identifiant SharePoint venu du navigateur.
+- **Un refus de SharePoint ne sort jamais en 403** (`PhotoController.storeError`) : lecture d'image → 404, écriture → 409
+  avec un message. `RefusalMonitorFilter` compte tous les 403 et alerterait les administrateurs pour un simple défaut de
+  droits sur le dossier.
+- Droits : tous les membres déposent, commentent, réagissent ; déposant ou bureau pour modifier la fiche et retoucher
+  (`requireEditable`) ; **bureau seulement pour supprimer** (`PhotoService.delete`, champ `deletable`) ; **administrateurs
+  seulement pour la relecture** (`/api/photos/rescan`, aperçu compris).
+- Ordre des écritures : fichier d'abord, index ensuite ; si l'index échoue, le fichier déposé est retiré. À la
+  suppression : SharePoint d'abord (un fichier déjà absent n'est pas une erreur), la ligne ensuite.
+- Fichiers reçus : type reconnu par `ImageSignature` (JPEG, PNG, WebP ; vidéos MP4, MOV, WebM → `kind = 'VIDEO'`, ni
+  retouche ni collage), jamais par le nom ni le type annoncé. Fichiers rendus : toujours relayés par les routes de
+  `/api/photos` (paramètre `v` = révision : cache long ; la révision augmente à chaque retouche) ; `/content` sert les
+  plages d'octets (`Range` → 206, transmis à SharePoint) pour le lecteur vidéo ; `/zip` écrit l'archive en flux.
+- Dossier des photos : `SettingsService.photosFolder()` (réglage administrateur validé par `photosFolderPath`, sinon
+  `asso.sharepoint.photos-folder`), lu à chaque appel par `SharePointPhotoStore.under`. Le changer ne déplace rien : la
+  relecture ne retire une photo absente du dossier qu'après `PhotoStore.exists` (fichier vraiment supprimé).
+- Relecture : `PhotoService.classify` lit année, saison et activité dans les noms de dossiers ; `place` en déduit saison,
+  activité du planning et date ; une photo relue (`uploaded_by` nul, empreinte `scan:…`) est reclassée si ses dossiers
+  changent, jamais une photo déposée par l'application. Une date « 1er du mois à minuit » s'affiche comme une année seule.
+- Fil (`GET /api/photos`) : tranches par **curseur** (`before` = `takenAt` de la dernière photo reçue, `beforeId` = son
+  identifiant ; ordre `taken_at DESC, id DESC`), pour qu'un dépôt ou une suppression entre deux tranches ne répète ni
+  ne saute une photo ; `offset` reste accepté (ancienne interface). Dépôt : le doublon est revérifié après l'insertion
+  (`sameContent`), le second de deux dépôts identiques simultanés se retire.
+- Hors Historique (`changeLog`), comme la messagerie ; dans la sauvegarde. `photos.season_year` et `album` ne sont pas des
+  clés étrangères : supprimer une saison ou une activité ne supprime pas les photos.
+- Tests : `photo/InMemoryPhotoStore` (sources de test, à importer par sa classe interne `Config` ; `failNext(Reason)`
+  simule un refus) ; Graph simulé par un serveur HTTP local dans `SharePointPhotoStoreTests`. `DevUiApplication`
+  branche le même double : la galerie fonctionne en local sans SharePoint.
+
+## Données sensibles
+
+- Chiffrement : `crypto/PasswordCipher` (AES-256-GCM, valeurs `enc:v1:…`, clé `ORG_PASSWORD_KEY` ou Key Vault). Sans clé
+  configurée, `encrypt` rend le texte en clair : vérifier `available()` quand le clair est inacceptable.
+- HTML saisi (Notes, e-mail groupé) : toujours passer par `NoteHtmlSanitizer`. Liens saisis : `https://` uniquement.
+- SQL : paramètres `?` ; ne concaténer que des constantes ou des nombres.
+- Comptes : `app_users.username` est en minuscules ; `hidden = TRUE` = compte retiré.
+
+## Tests (`src/test/java/asso/gestion/…`)
+
+Modèle à reprendre (ex. `TodoTests`, `chat/ChatTests`) :
+
+```java
+@SpringBootTest
+@ActiveProfiles("test")
+@Import(CleanDatabaseTestConfig.class)
+@AutoConfigureMockMvc
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
+class MaFonctionTests {
+    @Autowired private MockMvc mvc;
+    private static RequestPostProcessor membre() { return user("membre").roles("MEMBRE"); }
+    // bureau : roles("MEMBRE", "BUREAU") ; administrateur : + "ADMIN" et l'autorité Roles.ADMIN_ACCOUNT_AUTHORITY
+    // écriture : mvc.perform(post("/api/…").with(membre()).with(csrf()).contentType(APPLICATION_JSON).content("{…}"))
+}
+```
+
+- Chaque méthode de test démarre un contexte Spring : regrouper plusieurs vérifications par méthode (peu de méthodes,
+  des scénarios complets).
+- Toujours tester les **refus** : autre membre, bureau, administrateur, sans connexion (401), « Vue comme » (session
+  `oidcLogin()` + `POST /api/me/view-as`, voir `SecurityAndHistoryTests`).
+- Vérifier en base ce qui doit y être (ou ne pas y être) avec `JdbcTemplate` : valeur chiffrée, ligne d'historique…
+- Le profil `test` (`src/test/resources/application-test.yml`) fournit une clé de chiffrement et une base H2 en mémoire.
+  PostgreSQL : `ORG_TEST_DB_URL`, `ORG_TEST_DB_USER`, `ORG_TEST_DB_PASSWORD`.
+- Une base vierge par contexte Spring : base H2 en mémoire par contexte ; sur PostgreSQL, un schéma `test_…` par
+  contexte, créé puis supprimé par `TestDatabaseIsolation` (`src/test/resources/META-INF/spring.factories`, sans effet
+  sur H2 ni sur `DevUiApplication`). `CleanDatabaseTestConfig` est importée par chaque classe de test (modèle
+  ci-dessus). La suite doit être verte sur les deux bases ; sur PostgreSQL,
+  base créée en `en_US.utf8` comme la production (README « Tests automatisés »).
+- Un test ne compare pas l'ordre d'un `ORDER BY` sur un texte accentué ou une colonne sans valeur : il diffère entre H2
+  et PostgreSQL. Trier dans le test (Java), comparer sans ordre, ou trier sur une colonne sûre (`id`).
+- `DevUiApplication` (sources de test) : lanceur local avec `/dev-login`, jamais livré.

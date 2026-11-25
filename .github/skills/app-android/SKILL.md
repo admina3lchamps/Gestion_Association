@@ -1,0 +1,93 @@
+---
+name: app-android
+description: Application Android de Gestion Association (WebView Kotlin, dossier android/) - construire l'APK de production ou de test local, numéro de version, geste retour, liens des notifications, sélecteur de fichiers et appareil photo, ce qui impose ou non de reconstruire l'APK. À utiliser pour toute demande touchant l'application du téléphone, ou pour savoir si un changement web l'affecte.
+---
+
+# Application Android (`android/`, paquet `asso.gestion.app`)
+
+Une `WebView` qui affiche le site de l'association (adresse donnée à la construction) : **presque toute évolution est purement web** et arrive sur les
+téléphones au prochain déploiement du serveur, sans nouvel APK. L'APK est distribué à la main (pas de Google Play) :
+ne le reconstruire que si le code Kotlin, le manifeste ou les ressources Android changent.
+
+## Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `app/src/main/java/…/MainActivity.kt` | WebView, connexion Microsoft, geste retour, choix de fichier / photo, téléchargements, ponts JavaScript |
+| `…/OrgNotifications.kt`, `NotificationWorker.kt`, `OrgPush.kt` | Notifications : lecture de `/api/device/notifications`, réveil par push (FCM, sans contenu) |
+| `…/OrgProtocol.kt` (test `app/src/test/…/OrgProtocolTest.kt`) | Noms annoncés au site et au serveur : agent utilisateur, pont, événements, en-tête de l'appareil |
+| `app/src/main/AndroidManifest.xml`, `res/xml/file_paths.xml` | Autorisations, `FileProvider`, `queries` |
+| `app/build.gradle.kts` | `versionCode` / `versionName` ; réglages de construction, propriétés `-PORG_…` : adresse du serveur (`ORG_APP_URL`, obligatoire), page de départ (`ORG_START_PATH`), variante (`ORG_VARIANT` : `prod`, `local`, `dev`), nom sous l'icône (`ORG_SHORT_NAME`), identifiant (`ORG_ANDROID_APP_ID`). Sans réglage : « Asso », identifiant `asso.gestion.app`. Tâche `:app:reglages` : affiche les réglages retenus |
+| `scripts/android/tests/reglages.sh` | Test des réglages avec le vrai Gradle (≈ 1 min, sans compiler) : valeurs par défaut, réglages d'une association, refus |
+| `scripts/android/tests/adresse.sh` | `build-apk.sh` sans adresse du serveur : refus immédiat, rien de téléchargé ni de créé (quelques secondes, sans outils Android) |
+| `scripts/android/icones.sh` | Icônes de lancement et `res/drawable/logo.png` produits à partir d'un logo (`<logo.png \| logo.svg>`, ImageMagick) |
+
+## Ce que l'application attend de la page web (à ne pas casser)
+
+- **Geste / bouton retour** : un script de `MainActivity` clique, dans l'ordre, sur `.modal-close` ou `.overlay-close`
+  de la fenêtre du dessus, `.menu-backdrop`, `.main .sp-back-hook` (dossier parent des documents),
+  `.notes-mobile-back button` (retour d'un écran en profondeur), puis revient à `#/home`, puis quitte. Un nouvel écran
+  en profondeur réutilise donc `.notes-mobile-back` : aucun APK à refaire. Le retour à l'**écran précédent** passe par le
+  même sélecteur : la coquille pose après `<main>` un bouton masqué `.notes-mobile-back.nav-back-hook`
+  (`NavService.back()`), présent tant qu'un écran précède celui affiché ; il doit rester **après** les boutons des écrans
+  en profondeur dans le document.
+- **Liens des notifications** : `ouvrir=<écran>&id=<n>`, limités aux caractères `A-Z a-z 0-9 = & _ -` (200 au plus),
+  ouverts comme `/?ouvrir=…` et traités par `deep-link.service.ts`.
+- **Notifications** : l'application affiche la liste rendue par `/api/device/notifications` sans rien supposer du compte.
+  Le choix des comptes servis (tous ceux ouverts sur le téléphone, mention « — compte de … ») est fait par le serveur
+  (`DeviceNotificationService`) ; la page réenregistre l'appareil à chaque ouverture et à chaque changement de compte
+  (`AndroidNotificationsService.start()`). Faire évoluer ces règles ne demande donc pas de nouvel APK.
+- Agent utilisateur `OrgAppAndroid/<version>` (`utils/android.ts` : `isAndroidApp()`), événements `org:resume` (retour
+  au premier plan) et `org:notifications`, pont `OrgAndroid` (téléchargements, notifications), en-tête `X-Org-Device`
+  des appels faits hors de la page, clé `org` du signal push. Ces noms lient l'APK, le site (`utils/android.ts`) et
+  le serveur (`DeviceNotificationController`, `AuthController`, `FcmPushSender`), qui se mettent à jour séparément :
+  en renommer un casserait les applications déjà installées. Un nouveau nom s'ajoute à côté de l'ancien, qui ne se
+  retire que lorsque plus aucun téléphone n'a l'ancienne application.
+- Choix d'un fichier `<input type="file">` : `accept="image/*"` propose l'appareil photo **seulement si** une
+  application du téléphone répond à `ACTION_IMAGE_CAPTURE` ; sinon la galerie s'ouvre directement. Un appareil photo
+  intégré par `getUserMedia` a été essayé puis retiré à la demande de l'utilisateur : ne pas le réintroduire sans demande.
+
+## Construire
+
+```bash
+./scripts/android/build-apk.sh https://association.example # → android/asso.apk (production ; l'adresse est obligatoire)
+./scripts/android/test-local.sh [admin|bureau|membre]     # → android/asso-local.apk, installé à côté, serveur local
+./scripts/android/build-apk.sh --dev [URL]                # → android/asso-dev.apk, application de dev Azure
+```
+
+- La chaîne d'outils (JDK 21, Gradle, SDK Android) est téléchargée si besoin (`ORG_ANDROID_TOOLCHAIN` pour en
+  choisir le dossier) ; la clé de signature est dans `~/.config/gestion-association/` (ne jamais la
+  lire ni la copier). Vérifier sans cette clé : `cd android && ./gradlew testDebugUnitTest assembleDebug
+  -PORG_APP_URL=https://association.example` (toute commande Gradle demande l'adresse du serveur ; APK de
+  débogage, non distribuable), puis `aapt dump badging` sur l'APK (identifiant, version, nom).
+- **Mise à jour par-dessus l'application installée, sans désinstallation ni perte** (session, comptes mémorisés,
+  réglages, jeton de l'appareil) : même identifiant (`ORG_ANDROID_APP_ID`, à ne plus changer une fois l'application
+  distribuée), même clé de signature, `versionCode` supérieur. Un autre identifiant = une autre application, installée
+  à côté.
+  `build-apk.sh` le contrôle face à l'APK précédent resté à sa place et l'annonce en dernière ligne
+  (`scripts/android/verifier-mise-a-jour.sh <ancien.apk> <nouveau.apk>`, test `scripts/android/tests/mise-a-jour.sh`).
+- **Noms retenus par les téléphones, à ne plus renommer une fois l'application distribuée** (liste commentée en tête
+  de `OrgNotifications.kt`) : identifiant de l'application, paquet du code `asso.gestion.app`, classes `MainActivity`,
+  `NotificationWorker`, `NotificationActionWorker`, `PushTokenWorker`, `NotificationActionReceiver`, noms des
+  préférences, du canal de notification et des travaux programmés, actions et extras des notifications, autorité
+  `<identifiant>.files`. Les renommer ferait perdre le jeton de l'appareil, les réglages du canal ou doublerait les
+  travaux programmés.
+- **Avant de reconstruire** : augmenter `versionCode` (+1) et `versionName` dans `app/build.gradle.kts`, et indiquer la
+  nouvelle version dans la réponse. La fenêtre « À propos » affiche la version installée.
+- Trois variantes installables côte à côte : production, `.local` (« Asso local ») et `.dev` (« Asso dev », environnement de
+  développement Azure : sans push ni interrogation en arrière-plan, `BuildConfig.BACKGROUND_POLL` faux). L'hôte des liens
+  ouverts par l'application est celui de sa variante (emplacement `appHost` du manifeste) : ne pas le remettre en dur.
+- APK local : identifiant suffixé `.local`, HTTP en clair autorisé, pas de push ; `adb reverse` relie le téléphone au
+  serveur de l'ordinateur. `ORG_START_PATH="/dev-login?as=admin"` (variable de `build-apk.sh`, transmise à Gradle par
+  `-PORG_START_PATH`) choisit le compte simulé.
+- Chaque association construit la sienne : `ORG_SHORT_NAME`, `ORG_ANDROID_APP_ID`, `ORG_APP_URL` (variables du
+  terminal, tableau du README « Générer l'APK installable ») ; icônes = fichiers `res/mipmap-*/ic_launcher*.png` et
+  `res/drawable/logo.png` (neutres par défaut) à remplacer (`scripts/android/icones.sh <logo>` les refait tous). Ne jamais écrire en dur le nom, l'adresse ou l'identifiant
+  d'une association dans le code.
+- `scripts/android/google-services.json` et `android/app/google-services.json` sont des fichiers de configuration
+  Firebase : ne pas les lire ni les versionner.
+
+## Limites à annoncer
+
+Sans téléphone branché (`adb devices` vide), rien de ce qui est natif n'est vérifiable : le dire explicitement (geste
+retour réel, clavier, appareil photo, notifications, push). L'émulation 360 px de Chrome ne remplace pas un téléphone.

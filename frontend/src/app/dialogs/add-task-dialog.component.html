@@ -1,0 +1,93 @@
+<div class="modal-card" (click)="$event.stopPropagation()" *ngIf="state.dashboard">
+  <button type="button" class="modal-close" (click)="tasks.showAddTaskModal = false" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="planning"></app-icon> Nouvelle tâche dans le planning</h3>
+  <div class="form-row">
+    <label>Événement</label>
+    <select [(ngModel)]="tasks.newTask.eventId">
+      <option *ngFor="let ev of state.dashboard.events" [ngValue]="ev.id">{{ ev.name }}</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label>Description de la tâche</label>
+    <input type="text" [(ngModel)]="tasks.newTask.description" placeholder="Ex. : Réservation salle, Création flyer…" />
+  </div>
+  <div class="form-row">
+    <label for="new-task-category">Catégorie</label>
+    <select id="new-task-category" *ngIf="tasks.customCategoryDraft !== tasks.newTask" [ngModel]="tasks.newTask.category || tasks.otherCategory"
+            (ngModelChange)="tasks.onCategorySelect(tasks.newTask, $event)">
+      <option *ngFor="let c of tasks.categoryOptions" [value]="c">{{ c }}</option>
+      <option *ngIf="state.isBureau" [value]="tasks.newCategoryValue">➕ Nouvelle catégorie…</option>
+    </select>
+    <div class="stock-custom-row" *ngIf="tasks.customCategoryDraft === tasks.newTask">
+      <input id="new-task-category" type="text" [(ngModel)]="tasks.newTask.category" maxlength="60" placeholder="Nom de la nouvelle catégorie" />
+      <button type="button" class="btn btn-outline btn-sm" (click)="tasks.cancelCustomCategory(tasks.newTask)"
+              title="Revenir à la liste des catégories" aria-label="Revenir à la liste des catégories">Liste</button>
+    </div>
+  </div>
+  <div class="form-grid-2 keep-2 grid-offset">
+    <div class="form-row">
+      <label>Décalage</label>
+      <span class="offset-stepper in-form">
+        <button type="button" class="step-btn"
+                [disabled]="!tasks.newTask.fixedDate && (tasks.newTask.offsetValue ?? 0) <= tasks.minOffset"
+                (click)="tasks.stepDraftOffset(tasks.newTask, -1, newOffsetInput)"
+                aria-label="Diminuer le décalage">−</button>
+        <input #newOffsetInput type="text" inputmode="numeric" maxlength="2" class="offset-input"
+               aria-label="Décalage (-9 à +9)" placeholder="—"
+               [value]="tasks.offsetInputValue(tasks.newTask)"
+               (keydown)="tasks.onDraftOffsetKeydown($event, tasks.newTask, newOffsetInput)"
+               (input)="tasks.onDraftOffsetInput(tasks.newTask, newOffsetInput)"
+               (blur)="tasks.onDraftOffsetBlur(tasks.newTask, newOffsetInput)" />
+        <button type="button" class="step-btn"
+                [disabled]="!tasks.newTask.fixedDate && (tasks.newTask.offsetValue ?? 0) >= tasks.maxOffset"
+                (click)="tasks.stepDraftOffset(tasks.newTask, 1, newOffsetInput)"
+                aria-label="Augmenter le décalage">+</button>
+      </span>
+    </div>
+    <div class="form-row offset-cal-col">
+      <label class="offset-cal-lbl" aria-hidden="true">&nbsp;</label>
+      <span class="offset-cal-wrap">
+        <button type="button" class="offset-cal-btn" [class.has-fixed-date]="!!tasks.newTask.fixedDate"
+                (click)="tasks.openTaskCalendar(newTaskDatePicker, tasks.newTask)"
+                title="Choisir directement la date de la tâche dans le calendrier"
+                aria-label="Choisir la date de la tâche dans le calendrier">📅</button>
+        <input #newTaskDatePicker type="date" class="offset-cal-native" tabindex="-1" aria-hidden="true"
+               [value]="tasks.taskCalendarValue(tasks.newTask)"
+               (change)="tasks.onTaskCalendarPick(tasks.newTask, newTaskDatePicker.value, newOffsetInput)" />
+      </span>
+    </div>
+    <div class="form-row">
+      <label>Unité</label>
+      <select [ngModel]="tasks.newTask.offsetUnit" (ngModelChange)="tasks.onDraftUnitChange(tasks.newTask, $event)">
+        <option value="jours">Jours</option>
+        <option value="semaines">Semaines</option>
+        <option value="mois">Mois</option>
+      </select>
+    </div>
+  </div>
+  <p class="hint" *ngIf="tasks.newTask.eventId && state.computeTaskDate(tasks.newTask) as d">Date de la tâche : <strong>{{ d | date:'EEEE d MMMM yyyy' }}</strong><ng-container *ngIf="tasks.newTask.fixedDate"> (date fixe : utilisez − / + ou l'unité pour revenir à un décalage)</ng-container></p>
+  <div class="form-grid-2">
+    <div class="form-row">
+      <label>Statut</label>
+      <select [(ngModel)]="tasks.newTask.status">
+        <option value="À faire">À faire</option>
+        <option value="En cours">En cours</option>
+        <option value="Fait">Fait</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>Responsable</label>
+      <select [(ngModel)]="tasks.newTask.responsible">
+        <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
+      </select>
+    </div>
+  </div>
+  <div class="form-row">
+    <label>Commentaire (facultatif) <span class="char-count">{{ (tasks.newTask.comment || '').length }} / {{ state.maxCommentLength }}</span></label>
+    <textarea appAutoGrow rows="3" [(ngModel)]="tasks.newTask.comment" [maxlength]="state.maxCommentLength"></textarea>
+  </div>
+  <div class="modal-actions">
+    <button class="btn btn-outline" (click)="tasks.showAddTaskModal = false">Annuler</button>
+    <button class="btn btn-primary" [disabled]="tasks.newTaskSaving || !tasks.newTask.eventId || !tasks.newTask.description?.trim()" (click)="tasks.submitNewTask()">Ajouter la tâche</button>
+  </div>
+</div>

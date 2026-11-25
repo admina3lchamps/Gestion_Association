@@ -1,0 +1,2 @@
+  <input type="checkbox" [ngModel]="myTasks.onlyMine && !!myTasks.myMemberName" (ngModelChange)="myTasks.setOnlyMine($event)" [disabled]="!myTasks.myMemberName" />
+  Mes tâches

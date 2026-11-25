@@ -1,0 +1,66 @@
+<!-- Planning › Liste : une carte par activité (liseré à sa couleur, repliable ; « Tout déplier » ouvre toutes ses catégories),
+     tâches regroupées par catégorie dépliable -->
+<div app-planning-toolbar [collapsible]="true"></div>
+
+<div class="card empty" *ngIf="tasks.filteredEventGroups.length === 0">
+  <div class="empty-ill"><app-icon name="calendar"></app-icon></div>
+  <h3>Aucune tâche ne correspond</h3>
+  <p>Modifiez ou effacez les filtres pour retrouver vos tâches.</p>
+  <button type="button" class="btn" *ngIf="tasks.quickFilterCount > 0" (click)="tasks.clearQuickFilters()">Effacer les filtres</button>
+</div>
+
+<section class="card ev-card" *ngFor="let group of tasks.filteredEventGroups; trackBy: tasks.trackGroup" [attr.data-event-id]="group.event.id" [style.--ev-color]="group.event.dayJColor"
+         [class.collapsed]="tasks.isCollapsed(group.event.id)">
+  <div class="ev-head" (click)="tasks.toggleEvent(group.event.id)">
+    <button type="button" class="ev-toggle" [attr.aria-expanded]="!tasks.isCollapsed(group.event.id)"
+            [attr.aria-label]="(tasks.isCollapsed(group.event.id) ? 'Déplier ' : 'Replier ') + group.event.name">
+      <app-icon [name]="tasks.isCollapsed(group.event.id) ? 'chev-right' : 'chev-down'"></app-icon></button>
+    <h3 class="ev-name">{{ group.event.name }}</h3>
+    <!-- Jour J : date de l'activité (un clic ouvre la fiche du Jour J, ou celle de l'activité) -->
+    <button type="button" class="ev-date" (click)="$event.stopPropagation(); openDayJ(group)" title="Ouvrir la fiche du Jour J">
+      <app-icon class="sm" name="calendar"></app-icon>{{ tasks.dayJDate(group) | date:'EEE d MMM yyyy' }}
+      <span class="ev-rel">{{ relEvent(tasks.dayJDate(group)) }}</span></button>
+    <span class="ev-resp" (click)="$event.stopPropagation()" title="Responsable global">
+      <app-menu-select kind="person" ariaLabel="Responsable global" [options]="globalOptions" [value]="group.event.globalResponsible"
+                       [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', group.event.id)"
+                       (picked)="group.event.globalResponsible = $event; events.onEventChange(group.event)"></app-menu-select></span>
+    <span class="ev-progress" [attr.aria-label]="done(group) + ' tâches faites sur ' + group.tasks.length">
+      <span class="progress"><span [style.width.%]="pct(group)"></span></span><small>{{ done(group) }}/{{ group.tasks.length }}</small></span>
+    <!-- Toutes les catégories de l'activité dépliées ou repliées d'un coup (sans objet quand un filtre les déplie déjà) -->
+    <button type="button" class="ev-fold" *ngIf="group.categories.length > 0 && !tasks.taskFilterActive"
+            (click)="$event.stopPropagation(); tasks.setEventExpanded(group, !tasks.isEventExpanded(group))"
+            [title]="tasks.isEventExpanded(group) ? 'Replier toutes les catégories' : 'Déplier toutes les catégories'"
+            [attr.aria-label]="(tasks.isEventExpanded(group) ? 'Tout replier : ' : 'Tout déplier : ') + group.event.name">
+      <app-icon class="sm" [name]="tasks.isEventExpanded(group) ? 'fold' : 'unfold'"></app-icon><span>{{ tasks.isEventExpanded(group) ? 'Tout replier' : 'Tout déplier' }}</span></button>
+  </div>
+
+  <div class="ev-body" *ngIf="!tasks.isCollapsed(group.event.id)">
+    <p class="ev-empty" *ngIf="group.categories.length === 0">Aucune tâche.</p>
+    <ng-container *ngFor="let cat of group.categories; trackBy: tasks.trackCategory">
+      <button type="button" class="cat-head" [class.open]="tasks.isCategoryOpen(cat)" (click)="tasks.toggleCategory(cat)"
+              [attr.aria-expanded]="tasks.isCategoryOpen(cat)">
+        <app-icon class="sm" [name]="tasks.isCategoryOpen(cat) ? 'chev-down' : 'chev-right'"></app-icon>
+        <span class="cat-icon" aria-hidden="true">{{ cat.icon }}</span>
+        <span class="cat-name">{{ cat.name }}</span>
+        <span class="cat-count">{{ cat.remaining }}<span class="visually-hidden"> à faire</span></span>
+        <span class="cat-summary" [class.cat-late]="tasks.isCategoryLate(cat)">{{ tasks.categorySummary(cat) }}</span>
+      </button>
+      <ng-container *ngIf="tasks.isCategoryOpen(cat)">
+        <div class="row tappable" *ngFor="let task of cat.tasks; trackBy: state.trackById" [class.done]="task.status === 'Fait'"
+             [class.locked-row]="state.lockedBy('task', task.id)" (click)="detail.onRowClick($event, 'task', task)" title="Ouvrir la fiche de la tâche">
+          <span class="row-desc">{{ task.description }}
+            <span class="row-comments" *ngIf="task.comments?.length" [attr.title]="state.commentTip(task.comments)">
+              <app-icon class="sm" name="comment"></app-icon>{{ task.comments?.length }}</span>
+            <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who"><app-icon class="sm" name="lock"></app-icon>{{ who }} modifie</span>
+          </span>
+          <span class="row-date">{{ task.taskDate | date:'d MMM' }}</span>
+          <span class="row-rel" [class.late]="tasks.isLate(task)">{{ task.status === 'Fait' ? '' : rel(task.taskDate) }}</span>
+          <span class="row-status" (click)="$event.stopPropagation()"><app-status [task]="task"></app-status></span>
+          <span class="row-person" (click)="$event.stopPropagation()">
+            <app-menu-select kind="person" ariaLabel="Responsable" [options]="responsibleOptions" [value]="task.responsible"
+                             [disabled]="!tasks.canEdit(task)" (picked)="task.responsible = $event; tasks.onTaskChange(task)"></app-menu-select></span>
+        </div>
+      </ng-container>
+    </ng-container>
+  </div>
+</section>

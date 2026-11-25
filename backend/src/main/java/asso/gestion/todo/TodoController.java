@@ -1,0 +1,211 @@
+package asso.gestion.todo;
+
+import asso.gestion.comment.CommentService;
+import asso.gestion.comment.CommentService.CommentDto;
+import asso.gestion.comment.CommentService.Target;
+import asso.gestion.history.ChangeLogService;
+import asso.gestion.lock.EditLock.Type;
+import asso.gestion.lock.EditLockService;
+import asso.gestion.security.CurrentUserService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.web.bind.annotation.*;
+
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Onglet « À faire » : décisions à prendre et choses à faire (ex. « Achat d'un pétrin »), communes à toutes les saisons,
+ * avec ou sans lien avec un événement. Ajout et modification par tous les membres ; suppression par le bureau et les
+ * administrateurs (règles d'accès HTTP). Enregistré dans l'Historique.
+ * <p>
+ * Pas de service ni d'entité JPA : accès direct à la table {@code todo_items} par JdbcTemplate. Les commentaires sont
+ * gérés par {@link CommentService} (cible TODO).
+ */
+@RestController
+@RequestMapping("/api/todos")
+public class TodoController {
+
+    public record TodoItem(Long id, String title, LocalDate todoDate, LocalDate dueDate, Long eventId, String eventName,
+                           String eventColor, String responsible, boolean done, List<CommentDto> comments,
+                           String createdBy, LocalDateTime updatedAt) {}
+
+    /** {@code comment} : création uniquement, premier commentaire (les suivants via /api/comments). */
+    public record TodoPayload(String title, LocalDate todoDate, LocalDate dueDate, Long eventId, String responsible,
+                              Boolean done, String comment) {}
+
+    private static final String SELECT = "SELECT t.id, t.title, t.todo_date, t.due_date, t.event_id, e.name AS event_name, "
+            + "e.task_color AS event_color, t.responsible, t.done, t.created_by, t.updated_at "
+            + "FROM todo_items t LEFT JOIN association_events e ON e.id = t.event_id";
+
+    /** Longueurs maximales (colonnes title et responsible de todo_items). */
+    private static final int MAX_TITLE_LENGTH = 500;
+    private static final int MAX_RESPONSIBLE_LENGTH = 255;
+
+    private final JdbcTemplate jdbc;
+    private final ChangeLogService changeLog;
+    private final CurrentUserService currentUser;
+    private final CommentService comments;
+    private final EditLockService locks;
+
+    public TodoController(JdbcTemplate jdbc, ChangeLogService changeLog, CurrentUserService currentUser, CommentService comments,
+                          EditLockService locks) {
+        this.locks = locks;
+        this.comments = comments;
+        this.jdbc = jdbc;
+        this.changeLog = changeLog;
+        this.currentUser = currentUser;
+    }
+
+    /** À faire d'abord, dans l'ordre choisi par glisser-déposer, sinon par échéance (« à faire pour ») puis date ; les éléments faits à la fin. */
+    @GetMapping
+    public List<TodoItem> list() {
+        return query(" ORDER BY t.done, CASE WHEN t.display_order IS NULL THEN 1 ELSE 0 END, t.display_order, "
+                + "CASE WHEN t.due_date IS NULL THEN 1 ELSE 0 END, t.due_date, t.todo_date, t.id");
+    }
+
+    /** Nouvel ordre de la liste (glisser-déposer) : identifiants dans l'ordre voulu. */
+    public record OrderPayload(List<Long> ids) {}
+
+    /**
+     * Ordre choisi par glisser-déposer, par tout membre : les éléments cités prennent l'ordre de la liste (les
+     * éléments faits restent à la fin ; un élément ajouté ensuite se place après ceux déjà ordonnés).
+     */
+    @PutMapping("/order")
+    public List<TodoItem> reorder(@RequestBody OrderPayload payload) {
+        List<Long> ids = payload == null || payload.ids() == null ? List.of() : payload.ids();
+        if (ids.isEmpty() || ids.size() > 5000 || ids.contains(null) || new java.util.HashSet<>(ids).size() != ids.size()) {
+            throw new IllegalArgumentException("Ordre de la liste incorrect");
+        }
+        changeLog.record("À faire : nouvel ordre de la liste", () -> {
+            for (int i = 0; i < ids.size(); i++) {
+                jdbc.update("UPDATE todo_items SET display_order = ? WHERE id = ?", i + 1, ids.get(i));
+            }
+        });
+        return list();
+    }
+
+    /** Ajout par tout membre (date du jour par défaut, premier commentaire facultatif). */
+    @PostMapping
+    public TodoItem create(@RequestBody TodoPayload payload) {
+        TodoPayload p = validate(payload);
+        String author = currentUser.current().displayName();
+        Long id = changeLog.record("À faire : ajout de « " + p.title() + " »", () -> {
+            GeneratedKeyHolder keys = new GeneratedKeyHolder();
+            jdbc.update(con -> {
+                PreparedStatement ps = con.prepareStatement("INSERT INTO todo_items (title, todo_date, due_date, event_id, "
+                        + "responsible, done, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", new String[]{"id"});
+                ps.setString(1, p.title());
+                ps.setObject(2, sqlDate(p.todoDate() == null ? today() : p.todoDate()), Types.DATE);
+                ps.setObject(3, sqlDate(p.dueDate()), Types.DATE);
+                ps.setObject(4, p.eventId(), Types.BIGINT);
+                ps.setString(5, p.responsible());
+                ps.setBoolean(6, Boolean.TRUE.equals(p.done()));
+                ps.setString(7, author);
+                ps.setTimestamp(8, now());
+                return ps;
+            }, keys);
+            long newId = keys.getKeyList().get(0).entrySet().stream()
+                    .filter(e -> e.getKey().equalsIgnoreCase("id"))
+                    .map(e -> ((Number) e.getValue()).longValue())
+                    .findFirst().orElseThrow();
+            comments.add(Target.TODO, newId, p.comment());
+            return newId;
+        });
+        return get(id);
+    }
+
+    /**
+     * Modification par tout membre. Le libellé d'historique est plus précis (« fait » / « à refaire ») quand seule la
+     * case « fait » change.
+     */
+    @PutMapping("/{id}")
+    public TodoItem update(@PathVariable Long id, @RequestBody TodoPayload payload) {
+        TodoPayload p = validate(payload);
+        TodoItem before = get(id);
+        locks.checkNotLockedByOther(Type.TODO, id);
+        String label = before.done() != Boolean.TRUE.equals(p.done()) && sameExceptDone(before, p)
+                ? "À faire : « " + before.title() + " » " + (Boolean.TRUE.equals(p.done()) ? "fait" : "à refaire")
+                : "À faire : modification de « " + before.title() + " »";
+        changeLog.record(label, () -> jdbc.update("UPDATE todo_items SET title = ?, todo_date = ?, due_date = ?, event_id = ?, "
+                        + "responsible = ?, done = ?, updated_at = ? WHERE id = ?",
+                p.title(), sqlDate(p.todoDate()), sqlDate(p.dueDate()), p.eventId(), p.responsible(),
+                Boolean.TRUE.equals(p.done()), now(), id));
+        return get(id);
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        TodoItem item = get(id);
+        locks.checkNotLockedByOther(Type.TODO, id);
+        changeLog.record("À faire : suppression de « " + item.title() + " »",
+                () -> jdbc.update("DELETE FROM todo_items WHERE id = ?", id));
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Élément par identifiant ({@code id} est un Long : sa concaténation dans le SQL est sans risque). */
+    private TodoItem get(Long id) {
+        return query(" WHERE t.id = " + id).stream().findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Élément « À faire » introuvable : " + id));
+    }
+
+    private List<TodoItem> query(String suffix) {
+        Map<Long, List<CommentDto>> all = comments.all(Target.TODO);
+        return jdbc.query(SELECT + suffix, (rs, i) -> {
+            Timestamp updated = rs.getTimestamp("updated_at");
+            long eventIdValue = rs.getLong("event_id");
+            Long eventId = rs.wasNull() ? null : eventIdValue;
+            return new TodoItem(rs.getLong("id"), rs.getString("title"), rs.getObject("todo_date", LocalDate.class),
+                    rs.getObject("due_date", LocalDate.class), eventId, rs.getString("event_name"),
+                    rs.getString("event_color"), rs.getString("responsible"), rs.getBoolean("done"),
+                    all.getOrDefault(rs.getLong("id"), List.of()), rs.getString("created_by"), updated == null ? null : updated.toLocalDateTime());
+        });
+    }
+
+    private static boolean sameExceptDone(TodoItem b, TodoPayload p) {
+        return b.title().equals(p.title()) && Objects.equals(b.todoDate(), p.todoDate())
+                && Objects.equals(b.dueDate(), p.dueDate()) && Objects.equals(b.eventId(), p.eventId())
+                && Objects.equals(b.responsible(), p.responsible());
+    }
+
+    /** Saisie vérifiée et nettoyée (espaces retirés, responsable vide → null). */
+    private TodoPayload validate(TodoPayload p) {
+        if (p == null) {
+            throw new IllegalArgumentException("Données manquantes");
+        }
+        String title = p.title() == null ? "" : p.title().strip();
+        if (title.isEmpty() || title.length() > MAX_TITLE_LENGTH) {
+            throw new IllegalArgumentException("L'intitulé est obligatoire (" + MAX_TITLE_LENGTH + " caractères au maximum)");
+        }
+        String comment = CommentService.normalize(p.comment());
+        String responsible = p.responsible() == null || p.responsible().isBlank() ? null : p.responsible().strip();
+        if (responsible != null && responsible.length() > MAX_RESPONSIBLE_LENGTH) {
+            throw new IllegalArgumentException("Responsable trop long");
+        }
+        if (p.eventId() != null && jdbc.queryForObject("SELECT COUNT(*) FROM association_events WHERE id = ?", Integer.class, p.eventId()) == 0) {
+            throw new IllegalArgumentException("Événement introuvable : " + p.eventId());
+        }
+        return new TodoPayload(title, p.todoDate(), p.dueDate(), p.eventId(), responsible, p.done(), comment);
+    }
+
+    private static Date sqlDate(LocalDate d) {
+        return d == null ? null : Date.valueOf(d);
+    }
+
+    private static LocalDate today() {
+        return LocalDate.now(ZoneId.of("Europe/Paris"));
+    }
+
+    private static Timestamp now() {
+        return Timestamp.valueOf(LocalDateTime.now(ZoneId.of("Europe/Paris")).withNano(0));
+    }
+}
