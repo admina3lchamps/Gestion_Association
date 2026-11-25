@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { skip } from 'rxjs';
+import { Subject, skip } from 'rxjs';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import { MyTasks } from '../models/planning.models';
@@ -70,6 +70,16 @@ export class MyTasksService {
   private myTasksChecked = false;
   /** Lien direct vers un écran (ex. depuis le mail récapitulatif) : pas de fenêtre « Mes tâches » au démarrage */
   skipStartupWindow = false;
+  /** « Mes tâches » n'a pas pu être lu au démarrage : pas de fenêtre */
+  private myTasksFailed = false;
+  /**
+   * Fenêtres d'ouverture décidées : les messages du bureau ont été présentés (ou il n'y en avait pas) et la fenêtre
+   * « Mes tâches » est ouverte ou ne le sera pas. L'Accueil attend ce moment pour jouer son message d'accueil
+   * (HomeWelcomeComponent), au lieu de le jouer derrière une fenêtre qui arrive. Toute lecture en échec décide aussi ;
+   * une lecture restée sans réponse ne décide rien : l'Accueil n'attend que quelques secondes.
+   */
+  startupDecided = false;
+  readonly startupDecidedChange = new Subject<void>();
 
   /** GET /api/me/tasks au démarrage ; la fenêtre s'affiche après les messages du bureau. */
   loadMyTasks(): void {
@@ -81,7 +91,11 @@ export class MyTasksService {
         this.myTasksChecked = true;
         this.maybeShowMyTasks();
       },
-      error: (e) => console.error(e)
+      error: (e) => {
+        console.error(e);
+        this.myTasksFailed = true;
+        this.maybeShowMyTasks();
+      }
     });
   }
 
@@ -91,17 +105,26 @@ export class MyTasksService {
    */
   maybeShowMyTasks(): void {
     const mine = this.data;
+    // Lecture de « Mes tâches » en échec ou sans contenu : pas de fenêtre, mais le démarrage est décidé
+    if (this.messagesDone && (this.myTasksFailed || (this.myTasksChecked && !mine))) {
+      this.decideStartup();
+    }
     if (!this.myTasksChecked || !this.messagesDone || !mine || this.showMyTasks) {
       return;
     }
     this.myTasksChecked = false;
-    // Application ouverte par un lien direct (DeepLinkService) : l'écran demandé n'est pas recouvert
-    if (this.skipStartupWindow) {
-      return;
-    }
+    // Application ouverte par un lien direct (DeepLinkService) : l'écran demandé n'est pas recouvert.
     // Réglage des administrateurs (Administration › Accès et affichage) : fenêtre d'ouverture désactivable
-    if (mine.startupWindow !== false && mine.tasks.length > 0) {
+    if (!this.skipStartupWindow && mine.startupWindow !== false && mine.tasks.length > 0) {
       this.showMyTasks = true;
+    }
+    this.decideStartup();
+  }
+
+  private decideStartup(): void {
+    if (!this.startupDecided) {
+      this.startupDecided = true;
+      this.startupDecidedChange.next();
     }
   }
 

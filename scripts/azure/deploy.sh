@@ -322,7 +322,7 @@ if [ "$MODE" = "infra-dev" ]; then
   "$ORG_ROOT/scripts/azure/entra-redirect.sh" --ajoute-seulement "$DEV_WEB_URI"
 
   info "Infrastructure du dev à jour : $DEV_WEB_URI (base $POSTGRES_DATABASE_DEV) ; la production n'a pas été modifiée"
-  info "Y déployer la version de travail : ./scripts/azure/deploy.sh --dev"
+  info "Déployer la version de travail dans le dev : ./scripts/azure/deploy.sh --dev"
   exit 0
 fi
 
@@ -481,10 +481,11 @@ redirections() {
 
 if [ "$MODE" = "infra" ]; then
   redirections
-  info "Infrastructure à jour : $RG"
+  info "Infrastructure à jour : $RG (aucune version de l'application n'a été construite ni déployée)"
+  info "Mettre la version de travail en production : ./scripts/azure/deploy.sh"
   if [ -n "${DEV_WEB_URI:-}" ]; then
     info "Environnement de développement : $DEV_WEB_URI (base $POSTGRES_DATABASE_DEV)"
-    info "Y déployer la version de travail : ./scripts/azure/deploy.sh --dev"
+    info "L'essayer d'abord dans le dev, sans toucher à la production : ./scripts/azure/deploy.sh --dev"
   fi
   exit 0
 fi

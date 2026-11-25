@@ -10,6 +10,7 @@ import { AppearanceService } from '../services/appearance.service';
 /**
  * Barre d'outils commune aux vues du Planning (liste, chronologie, tableau) : les mêmes filtres que « À venir » (événement,
  * responsable, statut, recherche ; repliés sous « Filtres » sur smartphone), « Mes tâches », filtres rapides et « Nouvelle tâche ».
+ * Puce « Terminés » (événements dont toutes les tâches sont faites, masqués par défaut) : TasksService.doneEventsShown.
  */
 @Component({
   selector: 'div[app-planning-toolbar]',
@@ -29,8 +30,12 @@ import { AppearanceService } from '../services/appearance.service';
           <button type="button" class="chip" [class.on]="tasks.onlyUnassigned" [attr.aria-pressed]="tasks.onlyUnassigned" (click)="tasks.onlyUnassigned = !tasks.onlyUnassigned">
             Non attribuées <span class="n">{{ tasks.unassignedCount }}</span></button>
           <label class="toggle-gantt only-mine" app-only-mine></label>
-          <button type="button" class="chip" [class.on]="tasks.showDoneEvents" [attr.aria-pressed]="tasks.showDoneEvents" (click)="tasks.showDoneEvents = !tasks.showDoneEvents"
-                  title="Afficher aussi les activités dont toutes les tâches sont faites">Terminées <span class="n">{{ tasks.doneEventCount }}</span></button>
+          <!-- Événement terminé choisi dans le filtre « Événement » : affiché d'office, puce cochée et inactive -->
+          <button type="button" class="chip" [class.on]="tasks.doneEventsShown" [class.locked]="tasks.doneEventPicked"
+                  [attr.aria-pressed]="tasks.doneEventsShown" [attr.aria-disabled]="tasks.doneEventPicked ? 'true' : null" (click)="tasks.toggleDoneEvents()"
+                  [title]="tasks.doneEventPicked ? 'Toujours affiché : un événement terminé est choisi dans le filtre « Événement »'
+                    : 'Afficher aussi les événements dont toutes les tâches sont faites'">
+            <app-icon class="sm" name="lock" *ngIf="tasks.doneEventPicked"></app-icon>Terminés <span class="n">{{ tasks.doneEventCount }}</span></button>
         </div>
         <span class="toolbar-btns">
           <ng-content select="[tb-extra]"></ng-content>

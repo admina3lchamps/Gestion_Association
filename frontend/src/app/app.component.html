@@ -259,6 +259,7 @@
           <section *ngSwitchCase="'bureau:email'" class="panel" app-messages-page view="email"></section>
           <!-- Administration -->
           <section *ngSwitchCase="'admin:overview'" class="panel bare" app-admin-overview></section>
+          <section *ngSwitchCase="'admin:identity'" class="panel bare" app-settings-menu [embed]="['identity']"></section>
           <section *ngSwitchCase="'admin:accounts'" class="panel bare" app-settings-menu [embed]="['accounts']" (memberLinksOpen)="openMemberLinks()"></section>
           <section *ngSwitchCase="'admin:bureau'" class="panel bare" app-bureau-team></section>
           <section *ngSwitchCase="'admin:access'" class="panel bare" app-settings-menu [embed]="['security', 'order']"></section>

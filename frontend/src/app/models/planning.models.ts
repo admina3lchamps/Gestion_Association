@@ -361,7 +361,7 @@ export interface Season {
 
 /** Paramètres généraux de l'application */
 /**
- * Identité de l'association qui utilise l'application : réglage des administrateurs (Paramètres › Apparence), sinon
+ * Identité de l'association qui utilise l'application : réglage des administrateurs (Administration › Identité), sinon
  * configuration du serveur (ORG_NAME, ORG_SHORT_NAME…). Nom complet, sigle, nom de l'application, année de création
  * (null : non affichée), boîte d'envoi des e-mails, domaine des comptes Microsoft 365, texte d'accueil et numéro du
  * logo choisi par les administrateurs (0 : logo d'origine ; paramètre « v » des adresses d'images).

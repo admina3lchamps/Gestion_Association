@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Identité de l'association réglée dans Paramètres › Apparence ({@link OrganizationSettingsService}) : toutes ces
+ * Identité de l'association réglée dans Administration › Identité ({@link OrganizationSettingsService}) : toutes ces
  * routes, lecture du formulaire comprise, sont réservées aux administrateurs (SecurityConfig). L'identité en vigueur,
  * elle, est lue par tous les membres avec les réglages ({@code GET /api/settings}, champ {@code organization}).
  */

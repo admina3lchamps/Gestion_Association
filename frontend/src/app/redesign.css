@@ -694,11 +694,21 @@ html.has-overlay .scroll-top { display: none; }
 .last-seen-list .stale { color: var(--warning); }
 .last-seen-list .never { color: var(--danger); font-weight: 600; }
 /* Administration › Bureau : composition du bureau */
-.team.team-edit { flex-wrap: wrap; }
+/* Ordinateur : pastille, nom, fonction et corbeille sur une seule ligne, sans retour à la ligne (dans une fenêtre
+   étroite, le nom et le champ rétrécissent : la corbeille ne passe jamais seule à la ligne suivante). */
 .team-edit .team-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .team-edit .input { flex: 2 1 200px; min-width: 0; }
 .team-add { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 14px; }
 .team-add .input { flex: 1 1 180px; min-width: 0; }
+/* Smartphone (toute largeur jusqu'à 768 px, toute taille de texte) : un bloc par membre — pastille, nom et corbeille
+   sur une ligne (la corbeille précède le champ dans le modèle : BureauTeamComponent), fonction dessous sur toute la
+   largeur. Ligne d'ajout : la liste des adhérents sur toute la largeur (texte jamais coupé), puis fonction et bouton. */
+@media (max-width: 768px) {
+  .team.team-edit { flex-wrap: wrap; gap: 4px 10px; padding: 6px 0 12px; }
+  .team-edit .team-name { flex: 1 1 0; }
+  .team-edit .icon-btn { width: 44px; height: 44px; margin-right: -8px; }
+  .team-edit .input, .team-add select.input { flex: 1 1 100%; }
+}
 .bureau-team .hint { margin: 10px 0 0; color: var(--muted); font-size: 0.8rem; }
 
 /* Accueil : encadrés « À faire » et « Mes événements » */
@@ -1539,20 +1549,43 @@ img.photo-full { cursor: zoom-in; }
   .app-shell .photo-size input[type='range'] { flex: 1 1 96px; width: auto; min-width: 96px; height: 44px; }
 }
 
-/* ===================== Accueil : message d'accueil écrit lettre après lettre (HomeWelcomeComponent) =====================
-   Le titre contient dès le départ le texte entier : la partie pas encore écrite (.tw-rest) est invisible mais garde sa
-   place. Les retours à la ligne sont donc ceux du texte complet, et rien ne bouge dessous pendant l'écriture. Un texte
-   long passe à la ligne (les autres titres de page tiennent sur une ligne, coupés par des points de suspension).
-   Curseur : une ombre portée à droite de la partie écrite, qui s'efface en fondu à la fin de l'écriture. Une ombre
-   ne compte jamais dans la mise en page : une bordure, même compensée par une marge négative, renvoyait le dernier
-   mot à la ligne une fois le texte entier. Le texte complet réservé aux lecteurs d'écran n'est ni sélectionné ni copié. */
+/* ===================== Accueil : message d'accueil en vague (HomeWelcomeComponent) =====================
+   Les lettres arrivent l'une après l'autre en montant de 50 px, avec un fondu : une vague qui parcourt la phrase.
+   Le titre contient dès le départ le texte entier, découpé en mots (.wave-word, jamais coupés en fin de ligne) et en
+   lettres (.wave-letter, rang --i) : les retours à la ligne sont ceux du texte complet et, un déplacement par
+   `transform` ne comptant pas dans la mise en page, rien ne bouge dessous. Un texte long passe à la ligne (les autres
+   titres de page tiennent sur une ligne, coupés par des points de suspension) ; seul un mot plus large que la ligne
+   (.wave-long) peut être coupé.
+   Classes posées sur le titre par le composant : .wave-on (animation à jouer ou en cours) et .wave-wait (Accueil pas
+   encore sous les yeux, fenêtre ouverte par-dessus ou onglet caché : lettres invisibles, ou animation suspendue).
+   Chaque lettre part --pas (50 ms, moins pour un texte long) après la précédente ; 650 ms et une courbe ajustée sur un
+   ressort amorti sans rebond (encore 31 px plus bas à 100 ms, 13 px à 200 ms, 5 px à 300 ms).
+   « Réduire les animations » : les lettres apparaissent à leur tour par un simple fondu, sans déplacement — la règle
+   générale de styles.css (durée des animations ramenée à zéro) est remplacée ici, pour ce titre seulement.
+   Le texte complet réservé aux lecteurs d'écran n'est ni sélectionné ni copié. */
 .page-head .home-greeting { min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .home-greeting .visually-hidden { user-select: none; }
-.home-greeting .tw-rest { visibility: hidden; }
-.home-greeting .tw-typed { box-shadow: 0.09em 0 0 transparent; transition: box-shadow .35s ease; }
-.home-greeting .typing .tw-typed { box-shadow: 0.09em 0 0 var(--primary); transition: none; }
+.home-greeting .wave-word { display: inline-block; white-space: nowrap; }
+.home-greeting .wave-word.wave-long { white-space: normal; }
+.home-greeting .wave-letter { display: inline-block; }
+.home-greeting.wave-on .wave-letter {
+  animation: home-wave 650ms cubic-bezier(0.32, 0.5, 0.04, 0.95) both;
+  animation-delay: calc(var(--i) * var(--pas, 50ms));
+}
+.home-greeting.wave-on.wave-wait .wave-letter { animation-play-state: paused; }
+@keyframes home-wave {
+  from { opacity: 0; transform: translate3d(0, 50px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes home-wave-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-greeting.wave-on .wave-letter { animation-name: home-wave-fade; animation-duration: 400ms !important; }
+}
 
-/* ===== Paramètres › Apparence : identité de l'association (nom, sigle, logo), administrateurs =====
+/* ===== Administration › Identité : identité de l'association (nom, sigle, logo), administrateurs =====
    Champs de texte à droite de leur explication ; sur smartphone ils passent dessous, sur toute la largeur. */
 .org-identity .card-head + .hint-box { margin-top: 4px; }
 .set-row .org-text-ctl { flex: 0 1 340px; min-width: 0; }
@@ -1643,3 +1676,8 @@ img.photo-full { cursor: zoom-in; }
    l'infobulle et le nom lu). La barre du bas réduit d'abord tous ses libellés (AppComponent.fitBottomNav). */
 .side-item .side-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bnav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== Planning : puce « Terminés » tenue cochée par le filtre « Événement » (un événement terminé y est choisi) =====
+   Elle garde l'aspect d'une puce cochée, avec un cadenas ; un clic est sans effet (TasksService.toggleDoneEvents). */
+.chip.locked { cursor: default; }
+.chip.locked:hover { border-color: transparent; }

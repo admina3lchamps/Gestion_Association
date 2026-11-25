@@ -152,8 +152,10 @@ Jamais le nom, le sigle, le domaine ou une adresse d'une association en dur dans
 saisie : employer `association.example`) : `state.org` (`name`, `shortName`, `appName`, `since`, `mailSender`, `tenantDomain`, `welcome`, `logoVersion`), reçu avec les réglages et vide
 tant qu'ils n'ont pas été lus (prévoir l'affichage sans valeur). Le lien `state.sharepointUrl` peut être vide.
 Logo : toujours `state.logoUrl` (adresse avec le numéro du logo choisi par les administrateurs), jamais
-un fichier d'image en dur (`logo.png` n'est que le logo neutre par défaut). Ces valeurs changent sans rechargement (Paramètres › Apparence, « Identité de l'association »,
-`shell/organization-identity.component`, chargé à la demande pour les administrateurs).
+un fichier d'image en dur (`logo.png` n'est que le logo neutre par défaut). Ces valeurs changent sans rechargement (Administration › Identité, onglet `admin:identity` :
+`shell/organization-identity.component`, chargé à la demande pour les administrateurs, affiché par
+`app-settings-menu [embed]="['identity']"`). Paramètres › Apparence ne porte que les préférences de chacun et
+l'apparence par défaut.
 
 ## Écran affiché : bleuté avec un trait dessous
 
@@ -194,9 +196,17 @@ filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des fil
 - Contraste : utiliser `--text`, `--muted`, `--primary-text` sur `--surface` / `--surface-2` ; vérifier aussi en sombre.
 - Texte animé (message d'accueil de l'Accueil, `pages/home-welcome.component.ts`, à prendre pour modèle) : le texte
   complet est dans l'élément dès le départ, en vrai texte `visually-hidden` (pas d'`aria-label` sur un titre), la partie
-  animée est `aria-hidden` ; la place du texte entier est réservée (suite invisible, curseur en `box-shadow`, jamais en
-  bordure) ; `prefers-reduced-motion: reduce` → texte d'un coup ; minuteur hors d'Angular (`NgZone.runOutsideAngular`
-  + `detectChanges` du seul composant), arrêté à la fin, onglet caché ou fenêtre ouverte par-dessus.
+  animée est `aria-hidden`, découpée en mots insécables (`.wave-word`) et en lettres (`.wave-letter`, rang `--i`) : la
+  place du texte entier est réservée. L'animation est en CSS (`@keyframes home-wave` de `redesign.css` : fondu et
+  montée de 50 px par `transform`, qui ne déplace rien dessous ; `animation-delay: calc(var(--i) * var(--pas))`), sans
+  minuteur par lettre. Le composant ne pose que deux classes sur le titre, hors d'Angular : `wave-on` (à jouer) et
+  `wave-wait` (`animation-play-state: paused` : fenêtres d'ouverture pas encore décidées — `myTasks.startupDecided` —,
+  fenêtre ouverte par-dessus, onglet caché) ; à l'`animationend` de la dernière lettre, classes et écouteurs sont
+  retirés. Un texte mis en attente ne doit jamais rester invisible : toute lecture en échec décide aussi, et sans
+  décision au bout de 4 s (lecture sans réponse) la vague part — seul minuteur, annulé dès le départ.
+  `prefers-reduced-motion: reduce` → même tour de rôle en simple fondu, sans déplacement : `styles.css` ramène toute
+  durée d'animation à zéro, une animation voulue dans ce mode redéclare donc sa durée avec `!important` sous un
+  sélecteur plus précis.
 
 ## Paramètres communs
 

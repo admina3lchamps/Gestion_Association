@@ -107,7 +107,7 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
   année). Dans un e-mail ou une page HTML,
   la valeur est **toujours échappée** ; le nom complet ne suit jamais un article écrit en dur (« de l'… ») : écrire
   « l'association » devant. L'interface la reçoit en lecture seule avec les réglages (`organization`).
-- Les administrateurs règlent ces textes et le logo dans Paramètres › Apparence (`/api/settings/organization`,
+- Les administrateurs règlent ces textes et le logo dans Administration › Identité (onglet `admin:identity` ; `/api/settings/organization`,
   `settings/OrganizationSettingsService`) : priorité réglage (`app_settings`, clés `org_name`, `org_short_name`,
   `org_app_name`, `org_since`, `org_since_hidden`, `org_welcome` ; logo dans la table `org_logo`, V44) > configuration
   (`ORG_…`) > valeur par défaut. `Organization` n'est donc **pas figée au démarrage** : toujours appeler ses méthodes au moment
@@ -146,7 +146,10 @@ restent acceptées. Masqué sur les deux appareils : écritures refusées par `H
 enregistré et inscrit dans l'Historique : `navLabel`, `navMove`, `navReset` (`SettingsController`). La clé
 « rubrique:sous-rubrique » d'un onglet ne change jamais : droits, `HiddenNavFilter` et liens n'en dépendent pas. Ne
 jamais changer le sens de `nav_order` ni y écrire autre chose que des clés : après un retour arrière
-(`rollback.sh`), la version précédente le relit.
+(`rollback.sh`), la version précédente le relit. **Ajouter un onglet** (ex. `admin:identity`) : une ligne dans `NavCatalog`
+et dans `nav.service.ts`, aucune migration ni réglage à récrire — une installation dont l'ordre est déjà enregistré ne
+le cite pas, il vient donc après les onglets cités de son menu, sans rien déplacer d'autre (tests `NavLayoutTests` et
+`NavSettingsTests`, « identityTab… », à prendre pour modèle).
 
 ## Galerie photos (`photo/`)
 

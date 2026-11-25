@@ -54,7 +54,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Identité de l'association réglée par les administrateurs (Paramètres › Apparence, {@code /api/settings/organization}),
+ * Identité de l'association réglée par les administrateurs (Administration › Identité, {@code /api/settings/organization}),
  * sur une installation dont la configuration ne donne que l'année de création (nom et sigle par défaut) : textes et logo au-dessus de la configuration, droits,
  * échappement, pages et images servies au fil des changements, Historique, sauvegarde.
  */

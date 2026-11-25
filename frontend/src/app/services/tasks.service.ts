@@ -38,7 +38,8 @@ export interface EventTaskGroup {
  *  - filtres communs aux deux onglets (TaskFiltersComponent) et case « Mes tâches » (OnlyMineComponent) ;
  *  - listes affichées, calculées à partir des données de la saison (AppStateService.dashboard) et mises en cache
  *    (filteredEventGroups, upcomingTasks : la fiche détaillée les parcourt avec ses flèches ‹ ›) ;
- *  - activités enroulées, catégories de tâches dépliables (repliées par défaut), activités terminées ;
+ *  - activités enroulées, catégories de tâches dépliables (repliées par défaut), événements terminés (masqués par
+ *    défaut, affichés par la puce « Terminés » ou dès qu'ils sont choisis dans le filtre « Événement ») ;
  *  - fenêtre « Nouvelle tâche » (AddTaskDialogComponent) et modifications directes dans les tableaux :
  *    POST/PUT/DELETE /api/tasks.
  */
@@ -201,8 +202,33 @@ export class TasksService {
 
   // ===== Onglet Planning (activités et tâches) =====
 
-  /** Planning : activités dont toutes les tâches sont « Fait » masquées par défaut */
+  /**
+   * Planning : les événements dont toutes les tâches sont « Fait » sont masqués par défaut ; réglage de la personne,
+   * posé par la puce « Terminés ». L'état affiché est {@link doneEventsShown}.
+   */
   showDoneEvents = false;
+
+  /**
+   * Un événement terminé est choisi dans le filtre « Événement » : le choisir, c'est demander à le voir. Il est donc
+   * affiché d'office et la puce « Terminés » apparaît cochée et inactive. `showDoneEvents` n'est pas modifié : le
+   * réglage d'avant est retrouvé dès que le filtre ne désigne plus d'événement terminé.
+   */
+  get doneEventPicked(): boolean {
+    return this.filterEventIds.length > 0
+      && (this.state.dashboard?.events.some((e) => this.filterEventIds.includes(e.id as number) && this.isEventDone(e)) ?? false);
+  }
+
+  /** État de la puce « Terminés » : cochée par la personne, ou d'office tant qu'un événement terminé est choisi. */
+  get doneEventsShown(): boolean {
+    return this.showDoneEvents || this.doneEventPicked;
+  }
+
+  /** Clic sur la puce « Terminés » : sans effet tant qu'elle est tenue cochée par le filtre « Événement ». */
+  toggleDoneEvents(): void {
+    if (!this.doneEventPicked) {
+      this.showDoneEvents = !this.showDoneEvents;
+    }
+  }
   /** Activités enroulées dans le planning (identifiant → true) */
   collapsedEvents: { [eventId: number]: boolean } = {};
 
@@ -259,11 +285,14 @@ export class TasksService {
     const groups: EventTaskGroup[] = [];
     const taskFiltered = this.taskFiltered;
 
+    const picked = this.filterEventIds.length > 0;
+
     for (const ev of this.state.dashboard.events) {
-      if (this.filterEventIds.length > 0 && !this.filterEventIds.includes(ev.id as number)) {
+      if (picked && !this.filterEventIds.includes(ev.id as number)) {
         continue;
       }
-      if (!this.showDoneEvents && this.isEventDone(ev)) {
+      // Événement choisi dans le filtre : affiché même s'il est terminé (voir doneEventPicked)
+      if (!picked && !this.showDoneEvents && this.isEventDone(ev)) {
         continue;
       }
       const evTasks = this.state.dashboard.tasks.filter((t) => t.eventId === ev.id && this.matchesTaskFilters(t, ev));
@@ -316,7 +345,7 @@ export class TasksService {
       && tasks.every((t) => t.status === 'Fait' || (this.isDayJ(t) && !!t.taskDate && t.taskDate < today));
   }
 
-  /** Nombre d'activités terminées de la saison (affiché à côté de la case à cocher). */
+  /** Nombre d'événements terminés de la saison (affiché dans la puce « Terminés »). */
   get doneEventCount(): number {
     return this.state.dashboard?.events.filter((e) => this.isEventDone(e)).length ?? 0;
   }
@@ -451,9 +480,8 @@ export class TasksService {
    */
   revealEvent(event: AssociationEvent): void {
     this.clearQuickFilters();
-    const tasks = this.state.dashboard?.tasks.filter((t) => t.eventId === event.id) ?? [];
-    // Activité terminée : masquée par défaut, donc affichée
-    this.showDoneEvents = tasks.length > 0 && tasks.every((t) => t.status === 'Fait');
+    // Événement terminé : masqué par défaut, donc affiché (même règle que la puce « Terminés » : isEventDone)
+    this.showDoneEvents = this.isEventDone(event);
     this.revealId = event.id;
     this.applyReveal();
     setTimeout(() => {

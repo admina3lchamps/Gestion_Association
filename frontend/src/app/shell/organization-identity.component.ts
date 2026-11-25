@@ -11,7 +11,7 @@ import { OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult } 
 type IdentityTexts = Pick<OrganizationCustom, 'name' | 'shortName' | 'appName' | 'since' | 'welcome'>;
 
 /**
- * Paramètres › Apparence, carte « Identité de l'association » (administrateurs seulement ; le serveur refuse les
+ * Administration › Identité, carte « Identité de l'association » (administrateurs seulement ; le serveur refuse les
  * autres) : nom complet, sigle, nom de l'application, année de création, texte d'accueil et logo, au-dessus de la
  * configuration du serveur. Un champ laissé vide reprend la valeur de la configuration, montrée dans le champ et
  * dans son explication. Les textes s'enregistrent ensemble (bouton « Enregistrer ») ; le logo et l'interrupteur de

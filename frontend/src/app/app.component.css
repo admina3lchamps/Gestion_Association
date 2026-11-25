@@ -4103,17 +4103,17 @@ app-icon.win-icon {
   max-width: 100%;
 }
 
+/* Montant et indication de paiement (« payé », « reste … ») côte à côte, sur une seule ligne */
 .gym-pay-box {
   flex: 0 0 auto;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  align-items: baseline;
+  gap: 0.45rem;
   padding: 0.3rem 0.65rem;
   border-radius: 8px;
   background: var(--success-soft);
   border: 1px solid var(--success);
   color: var(--success);
-  text-align: right;
 }
 
 .gym-pay-box.due {

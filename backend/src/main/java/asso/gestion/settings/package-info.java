@@ -8,7 +8,7 @@
  * <p>
  * {@link asso.gestion.settings.OrganizationSettingsService} et
  * {@link asso.gestion.settings.OrganizationSettingsController} ({@code /api/settings/organization}, administrateurs
- * seulement) : identité de l'association réglée dans Paramètres › Apparence — nom, sigle, nom de l'application, année
+ * seulement) : identité de l'association réglée dans Administration › Identité — nom, sigle, nom de l'application, année
  * de création, texte d'accueil et logo, au-dessus de la configuration ({@link asso.gestion.config.Organization}).
  * <p>
  * Menus : {@link asso.gestion.settings.NavCatalog} décrit les menus et les onglets de l'interface (identifiants,

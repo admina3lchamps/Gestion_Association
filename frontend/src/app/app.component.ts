@@ -240,6 +240,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.markStackedOverlays();
     this.fitBottomNav();
     this.measureSubBar();
+    this.revealActiveTab();
     linkFormLabels();
     makeTappableFocusable();
   }
@@ -442,6 +443,35 @@ export class AppComponent implements OnInit, AfterViewChecked {
       this.subBarKey = key;
       const height = document.querySelector<HTMLElement>('.main .sub-bar')?.offsetHeight ?? 0;
       document.documentElement.style.setProperty('--sub-bar-h', `${height}px`);
+    }
+  }
+
+  /** Écran pour lequel l'onglet actif a déjà été amené en vue */
+  private shownTabKey = '';
+
+  /**
+   * La barre d'onglets défile de gauche à droite quand ses onglets ne tiennent pas dans la largeur (smartphone, texte
+   * agrandi) : à l'arrivée sur un écran, l'onglet actif y est amené en vue, sinon rien n'indique où l'on est. Une
+   * seule fois par écran : on peut ensuite faire défiler la barre à sa guise.
+   */
+  private revealActiveTab(): void {
+    const key = `${this.nav.page}:${this.nav.sub}|${this.nav.visibleSubs().length}|${window.innerWidth}`;
+    if (key === this.shownTabKey) {
+      return;
+    }
+    const tab = document.querySelector<HTMLElement>('.main .sub-bar .sub-tabs button.on');
+    const bar = tab?.closest<HTMLElement>('.sub-bar');
+    if (!tab || !bar) {
+      // Barre pas encore affichée (chargement) : nouvel essai au prochain rendu
+      return;
+    }
+    this.shownTabKey = key;
+    if (bar.scrollWidth > bar.clientWidth) {
+      const t = tab.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      if (t.left < b.left || t.right > b.right) {
+        bar.scrollLeft += t.left + t.width / 2 - (b.left + b.width / 2);
+      }
     }
   }
 

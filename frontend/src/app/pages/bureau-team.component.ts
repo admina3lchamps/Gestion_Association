@@ -7,6 +7,7 @@ import { PlanningApiService } from '../services/planning-api.service';
 import { AppStateService } from '../services/app-state.service';
 import { AdherentsService } from '../services/adherents.service';
 import { NavService } from '../services/nav.service';
+import { AppearanceService } from '../services/appearance.service';
 import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
 import { normalizeForSearch } from '../utils/text';
@@ -19,6 +20,7 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
  * Ajout (un adhérent de la saison), changement de fonction, retrait : PUT /api/adherents/{id}/bureau (administrateurs).
  * Les données sont celles des fiches adhérents (statut « Bureau » et fonction) ; elles ne donnent aucun droit dans
  * l'application. Affichage pour le bureau : Espace bureau › Suivi.
+ * Smartphone : un bloc par membre — pastille, nom et corbeille sur une ligne, fonction dessous sur toute la largeur.
  */
 @Component({
   selector: 'section[app-bureau-team]',
@@ -38,12 +40,18 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
         <div class="team team-edit" *ngFor="let m of team; trackBy: state.trackById">
           <app-person [name]="adherents.adherentName(m)" [compact]="true"></app-person>
           <b class="team-name">{{ adherents.adherentName(m) }}</b>
+          <!-- Smartphone : corbeille au bout de la ligne du nom, fonction dessous sur toute la largeur.
+               Ordinateur : nom, fonction, corbeille sur une ligne. L'ordre du modèle suit l'ordre affiché (tabulation). -->
+          <ng-container *ngIf="canEdit && appearance.isMobile" [ngTemplateOutlet]="removeButton" [ngTemplateOutletContext]="{ $implicit: m }"></ng-container>
           <input #fn type="text" class="input" [value]="m.bureauFunction || ''" maxlength="100" list="bureau-functions" [disabled]="!canEdit"
                  placeholder="Fonction (ex. Président·e)" [attr.aria-label]="'Fonction de ' + adherents.adherentName(m)"
                  (change)="setFunction(m, fn)" (keydown.enter)="fn.blur()" />
-          <button type="button" class="icon-btn" *ngIf="canEdit" (click)="remove(m)" [attr.aria-label]="'Retirer ' + adherents.adherentName(m) + ' du bureau'"
-                  title="Retirer du bureau"><app-icon class="sm" name="trash"></app-icon></button>
+          <ng-container *ngIf="canEdit && !appearance.isMobile" [ngTemplateOutlet]="removeButton" [ngTemplateOutletContext]="{ $implicit: m }"></ng-container>
         </div>
+        <ng-template #removeButton let-m>
+          <button type="button" class="icon-btn" (click)="remove(m)" [attr.aria-label]="'Retirer ' + adherents.adherentName(m) + ' du bureau'"
+                  title="Retirer du bureau"><app-icon class="sm" name="trash"></app-icon></button>
+        </ng-template>
 
         <div class="team-add" *ngIf="canEdit">
           <select class="input" [(ngModel)]="newId" aria-label="Adhérent à ajouter au bureau">
@@ -64,6 +72,7 @@ export class BureauTeamComponent implements OnInit {
   protected readonly state = inject(AppStateService);
   protected readonly adherents = inject(AdherentsService);
   protected readonly nav = inject(NavService);
+  protected readonly appearance = inject(AppearanceService);
   private readonly api = inject(PlanningApiService);
   protected readonly functions = FUNCTIONS;
 

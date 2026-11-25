@@ -115,7 +115,8 @@ button {
   outline-offset: 2px;
 }
 
-/* Réglage du système « réduire les animations » : transitions et animations supprimées */
+/* Réglage du système « réduire les animations » : transitions et animations supprimées
+   (seule exception, déclarée dans redesign.css : le message d'accueil, dont les lettres apparaissent en fondu, sans déplacement) */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

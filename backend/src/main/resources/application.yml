@@ -68,7 +68,7 @@ management:
 asso:
   # Identité de l'association : textes affichés dans l'interface, les e-mails, le manifeste de l'application installable
   # et les pages servies sans Angular (config/Organization). Une valeur vide ou absente prend la valeur par défaut
-  # (« Mon association », « Asso »). Les administrateurs peuvent régler ces textes et le logo dans l'application (Paramètres › Apparence,
+  # (« Mon association », « Asso »). Les administrateurs peuvent régler ces textes et le logo dans l'application (Administration › Identité,
   # « Identité de l'association ») : leur réglage, enregistré en base et dans la sauvegarde, passe devant ces valeurs ;
   # un champ qu'ils laissent vide y retombe. Les textes citent aussi la boîte d'envoi (asso.mail.sender) et le domaine
   # des comptes (asso.security.tenant-domain), qui ne se règlent qu'ici.

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
  * Identité de l'association qui utilise l'application : ce que ses membres lisent dans l'interface, les e-mails, le
  * manifeste de l'application installable et les pages servies sans Angular.
  * <p>
- * Chaque valeur vient, par priorité, du réglage des administrateurs (Paramètres › Apparence, « Identité de
+ * Chaque valeur vient, par priorité, du réglage des administrateurs (Administration › Identité, « Identité de
  * l'association » : {@link OrganizationStore}), sinon de la configuration, sinon d'une valeur neutre :
  * <ul>
  *   <li>{@code asso.org.name} ({@code ORG_NAME}) : nom complet, par défaut « Mon association » ;</li>

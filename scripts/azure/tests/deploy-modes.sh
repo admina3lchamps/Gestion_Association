@@ -39,6 +39,10 @@ verifie "clé de chiffrement du dev vérifiée" journal_contient "admin-password
 verifie "adresse du dev ajoutée aux URI de redirection" journal_contient "https://dev.exemple.invalid/login/oauth2/code/azure"
 verifie "VERSION inchangé ($(version))" [ "$(version)" = "0.1.53" ]
 verifie "variables du dev enregistrées" grep -q "^AZURE_CONTAINER_APP_DEV_NAME='$DEV'" "$ORG_ENV_FILE"
+verifie "message : rien n'a été déployé, et la commande de mise en production est donnée" \
+  eval 'sortie_contient "aucune version de l'"'"'application n'"'"'a été construite ni déployée" && sortie_contient "en production : ./scripts/azure/deploy.sh"'
+verifie "message : --dev présenté comme l'essai dans le dev, pas comme la suite du déploiement de production" \
+  eval 'sortie_contient "dans le dev, sans toucher à la production : ./scripts/azure/deploy.sh --dev" && ! sortie_contient "Y déployer la version de travail"'
 
 echo "— --infra : identité d'une autre association transmise à Bicep"
 fichier_env; export FAUX_DEV_ACTIF=0 FAUX_ARGUMENTS="$TMP/arguments"

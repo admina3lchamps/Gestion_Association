@@ -158,6 +158,8 @@ export class NavService {
       {
         id: 'admin', label: 'Administration', icon: 'shield', staff: true, allowed: admin, subs: [
           { id: 'overview', label: 'Vue d\'ensemble', icon: 'poll' },
+          // Identité de l'association (nom, sigle, logo, texte d'accueil) : réglage commun à tous, pas une préférence personnelle
+          { id: 'identity', label: 'Identité', icon: 'id' },
           { id: 'accounts', label: 'Comptes', icon: 'users' },
           { id: 'bureau', label: 'Bureau', icon: 'briefcase' },
           { id: 'access', label: 'Accès et affichage', icon: 'eye', pinned: true },

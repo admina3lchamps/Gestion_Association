@@ -49,7 +49,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     this.push.loadPreferences();
   }
 
-  /** Rubriques affichées (pages Administration et Paramètres) : appearance, notifications, push, accounts, security, order, mail, season, thresholds, backup */
+  /** Rubriques affichées (pages Administration et Paramètres) : appearance, notifications, push, identity, accounts, security, order, mail, season, thresholds, backup */
   @Input() embed: string[] = [];
 
   /** Bouton « Relier les comptes aux membres… » */
@@ -193,7 +193,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     if (!this.embed.includes(id)) {
       return false;
     }
-    const adminOnly = ['accounts', 'security', 'order', 'mail', 'season', 'seasons', 'thresholds', 'backup'];
+    const adminOnly = ['identity', 'accounts', 'security', 'order', 'mail', 'season', 'seasons', 'thresholds', 'backup'];
     if (adminOnly.includes(id)) {
       return this.state.isAdmin && (id !== 'season' || !!this.state.nextSeasonLabel);
     }

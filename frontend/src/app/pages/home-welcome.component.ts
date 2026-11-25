@@ -1,46 +1,55 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, NgZone, OnChanges, OnDestroy, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Input, NgZone, OnChanges, OnDestroy, inject } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { MyTasksService } from '../services/my-tasks.service';
 import { WelcomeService } from '../services/welcome.service';
 
-/** Rythme de l'écriture : une lettre toutes les 50 ms, un temps d'arrêt après une phrase, 2,5 s au plus pour le tout. */
-const LETTER_MS = 50;
-const SENTENCE_PAUSE_MS = 250;
-const MAX_TOTAL_MS = 2500;
-/** Délai minimal entre deux affichages : un texte long avance alors par petits groupes de lettres */
-const MIN_STEP_MS = 16;
+/** Écart entre deux lettres ; réduit pour un texte long : la dernière lettre part au plus tard à 2,5 s. */
+const STEP_MS = 50;
+const MAX_LAST_DELAY_MS = 2500;
+/** Filet de sécurité : sans décision des fenêtres d'ouverture au bout de ce délai (lecture sans réponse), la vague part. */
+const DECISION_TIMEOUT_MS = 4000;
+/** Au-delà de cette longueur, un mot peut être coupé s'il est plus large que la ligne (pas de débordement). */
+const LONG_WORD = 16;
+
+interface Letter {
+  key: string;
+  /** Rang de la lettre dans la phrase (espaces entre les mots non comptées) : son tour dans la vague */
+  i: number;
+  g: string;
+}
+interface Word {
+  key: string;
+  letters: Letter[];
+  long: boolean;
+  /** Espace qui suit le mot (vide après le dernier) */
+  gap: string;
+}
 
 /** Découpe en caractères tels qu'ils sont lus (une lettre accentuée ou un émoji composé ne sont jamais coupés). */
-function letters(text: string): string[] {
+function graphemes(text: string): string[] {
   const Segmenter = (Intl as Partial<typeof Intl>).Segmenter;
   return Segmenter ? Array.from(new Segmenter('fr', { granularity: 'grapheme' }).segment(text), (s) => s.segment) : Array.from(text);
 }
 
-/** Moment (ms depuis le début) où chaque caractère apparaît. */
-function timeline(chars: string[]): number[] {
-  let t = 0;
-  const times = chars.map((_, i) => {
-    const newSentence = i >= 2 && /\s/.test(chars[i - 1]) && /[.!?…]/.test(chars[i - 2]);
-    t += LETTER_MS + (newSentence ? SENTENCE_PAUSE_MS : 0);
-    return t;
-  });
-  const scale = t > MAX_TOTAL_MS ? MAX_TOTAL_MS / t : 1;
-  return times.map((x) => x * scale);
-}
-
 /**
- * Titre de l'Accueil : message d'accueil écrit lettre après lettre à l'ouverture de l'application, posé sur
+ * Titre de l'Accueil : message d'accueil dont les lettres arrivent l'une après l'autre en montant, avec un fondu —
+ * une vague qui parcourt la phrase — à l'ouverture de l'application. Posé sur
  * `<h2 class="page-title home-greeting" app-home-welcome [text]="…" [account]="…">`.
- *  - Le titre contient dès le départ le texte entier : la partie pas encore écrite est invisible mais occupe sa place
- *    (`.tw-rest`, styles « Accueil : message d'accueil » de redesign.css) ; les retours à la ligne sont donc ceux du
- *    texte complet et rien ne bouge dessous pendant l'écriture.
+ *  - Le texte est découpé en mots (jamais coupés en fin de ligne, séparés par de vraies espaces : les retours à la
+ *    ligne sont ceux du texte entier) et chaque mot en lettres. Tout le texte est dans le titre dès le départ : sa
+ *    place est réservée, rien ne bouge dessous. Le découpage reste le même une fois l'animation finie.
+ *  - L'animation est en CSS (bloc « Accueil : message d'accueil » de redesign.css) : chaque lettre porte son rang
+ *    (`--i`) et part `--pas` après la précédente : aucun minuteur lettre par lettre. « Réduire les animations » :
+ *    les lettres apparaissent à leur tour par un simple fondu, sans déplacement.
+ *  - Classes posées sur le titre : `wave-on` (animation à jouer ou en cours) et `wave-wait` (en attente : lettres
+ *    invisibles, ou animation suspendue). La vague part quand l'Accueil est réellement sous les yeux : fenêtres
+ *    d'ouverture décidées (`myTasks.startupDecided`), aucune fenêtre ouverte par-dessus, onglet visible. Une fenêtre
+ *    ouverte ou l'onglet caché en cours de route la suspendent. Le texte ne reste jamais invisible : si la décision
+ *    n'arrive pas (lecture restée sans réponse), la vague part au bout de 4 s — seul minuteur, annulé dès le départ.
+ *  - Fin (`animationend` de la dernière lettre) : `welcome.finish()`, classes retirées, plus aucun écouteur ni minuteur.
+ *    `WelcomeService` retient que la vague a été jouée : au retour sur l'Accueil, le texte est affiché entier.
  *  - Lecteurs d'écran : le titre contient le texte complet, lu une seule fois (`visually-hidden` : du vrai texte, car
- *    certains lecteurs d'écran ignorent `aria-label` sur un titre) ; la partie animée leur est masquée.
- *  - L'avancement est tenu par `WelcomeService` (une écriture par ouverture de l'application ; au retour sur
- *    l'Accueil, le texte est affiché entier). « Réduire les animations » : texte affiché d'un coup, sans curseur.
- *  - L'écriture attend tant que l'Accueil n'est pas visible : onglet caché, fenêtre ouverte par-dessus (message du
- *    bureau, « Mes tâches à venir » à l'ouverture). Aucun minuteur ne tourne pendant cette attente ni après la fin.
- *  - Le temps d'écriture ne part qu'à la première image affichée : un démarrage chargé ne mange pas les premières
- *    lettres (un nom long s'écrit à une lettre toutes les 27 ms).
- *  - Le minuteur tourne hors d'Angular : chaque lettre ne rafraîchit que ce titre (`detectChanges`), pas l'application.
+ *    certains lecteurs d'écran ignorent `aria-label` sur un titre) ; les lettres animées leur sont masquées.
  */
 @Component({
   selector: 'h2[app-home-welcome]',
@@ -49,134 +58,148 @@ function timeline(chars: string[]): number[] {
   host: {
     '[attr.aria-hidden]': "text ? null : 'true'"
   },
-  template: `<span class="visually-hidden">{{ text }}</span><span class="tw" [class.typing]="typing" aria-hidden="true"><span class="tw-typed">{{ typed }}</span><span class="tw-rest">{{ rest }}</span></span>`
+  template: `<span class="visually-hidden">{{ text }}</span><span class="wave" aria-hidden="true" [style.--pas]="step">@for (w of words; track w.key) {<span class="wave-word" [class.wave-long]="w.long">@for (l of w.letters; track l.key) {<span class="wave-letter" [style.--i]="l.i">{{ l.g }}</span>}</span>{{ w.gap }}} @empty {&nbsp;}</span>`
 })
 export class HomeWelcomeComponent implements OnChanges, OnDestroy {
-  /** Texte à écrire ; vide tant qu'il n'est pas connu (le titre garde alors la hauteur d'une ligne) */
+  /** Texte à afficher ; vide tant qu'il n'est pas connu (le titre garde alors la hauteur d'une ligne) */
   @Input() text = '';
-  /** Compte affiché : le texte est écrit de nouveau quand on passe à un autre compte */
+  /** Compte affiché : la vague est rejouée quand on passe à un autre compte */
   @Input() account?: string;
 
-  /** Partie déjà écrite, et suite du texte (invisible, elle réserve sa place) */
-  protected typed = '';
-  protected rest = '\u00a0';
-  /** Écriture en cours : curseur affiché */
-  protected typing = false;
+  protected words: Word[] = [];
+  /** Écart entre deux lettres (variable CSS `--pas`) */
+  protected step = `${STEP_MS}ms`;
 
   private readonly welcome = inject(WelcomeService);
+  private readonly myTasks = inject(MyTasksService);
   private readonly zone = inject(NgZone);
-  private readonly cdr = inject(ChangeDetectorRef);
-  private chars: string[] = [];
-  private times: number[] = [];
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+  /** Numéro du découpage : un texte changé recrée ses lettres, donc relance leur animation */
+  private generation = 0;
+  /** Vague à jouer ou en cours (classe `wave-on` posée, écouteurs en place) */
+  private pending = false;
+  /** La vague est partie : si l'on quitte l'Accueil avant la fin, elle est tenue pour jouée */
+  private started = false;
+  /** Délai d'attente de la décision écoulé : la vague n'attend plus qu'elle */
+  private overdue = false;
   private timer?: ReturnType<typeof setTimeout>;
-  /** Image attendue pour commencer l'écriture (requestAnimationFrame) */
   private frame?: number;
-  /** L'écriture attend (onglet caché ou fenêtre ouverte) */
-  private waiting = false;
   private observer?: MutationObserver;
+  private decided?: Subscription;
 
   ngOnChanges(): void {
     this.stop();
-    this.chars = letters(this.text);
-    if (this.chars.length === 0) {
-      this.show(0);
+    this.split();
+    if (this.words.length === 0) {
       return;
     }
     this.welcome.begin(this.text, this.account);
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      this.welcome.finish();
-    }
     if (this.welcome.finished) {
-      this.show(this.chars.length);
       return;
     }
-    this.times = timeline(this.chars);
-    this.typing = true;
-    this.show(0);
+    this.pending = true;
+    this.started = false;
+    this.overdue = false;
+    this.host.classList.add('wave-on', 'wave-wait');
     this.watch();
-    this.zone.runOutsideAngular(() => (this.frame = requestAnimationFrame(this.start)));
   }
 
   ngOnDestroy(): void {
+    if (this.pending && this.started) {
+      this.welcome.finish();
+    }
     this.stop();
   }
 
-  /** Affiche les `count` premiers caractères. */
-  private show(count: number): void {
-    this.typed = this.chars.slice(0, count).join('');
-    this.rest = this.chars.length ? this.chars.slice(count).join('') : '\u00a0';
+  /** Mots, lettres et rang de chaque lettre. */
+  private split(): void {
+    const generation = ++this.generation;
+    let count = 0;
+    const parts = this.text.split(/([ \t\r\n]+)/);
+    this.words = [];
+    for (let p = 0; p < parts.length; p += 2) {
+      const letters = graphemes(parts[p]).map((g) => ({ key: `${generation}:${count}`, i: count++, g }));
+      if (letters.length > 0) {
+        this.words.push({ key: `${generation}:m${p}`, letters, long: letters.length > LONG_WORD, gap: parts[p + 1] ? ' ' : '' });
+      }
+    }
+    this.step = `${Math.min(STEP_MS, count > 1 ? MAX_LAST_DELAY_MS / (count - 1) : STEP_MS).toFixed(2)}ms`;
   }
 
-  /** Affiche ce qui doit être écrit à cet instant, puis programme la lettre suivante ; s'arrête à la fin du texte. */
-  private step(): void {
-    this.timer = undefined;
-    this.waiting = this.hiddenFromView();
-    if (this.waiting) {
-      this.welcome.pause();
-    } else {
-      this.welcome.run();
+  /** L'Accueil n'est pas (encore) sous les yeux : fenêtres d'ouverture pas décidées, fenêtre ouverte, onglet caché. */
+  private hiddenFromView(): boolean {
+    return (!this.myTasks.startupDecided && !this.overdue) || document.hidden || !!document.querySelector('.modal-backdrop');
+  }
+
+  /** Fait partir, suspend ou reprend la vague selon que l'Accueil est sous les yeux ou non. */
+  private readonly check = (): void => {
+    if (!this.pending) {
+      return;
     }
-    const time = this.welcome.time;
-    const total = this.chars.length;
-    let count = 0;
-    while (count < total && this.times[count] <= time) {
-      count++;
+    const wait = this.hiddenFromView();
+    this.host.classList.toggle('wave-wait', wait);
+    if (!wait) {
+      this.started = true;
+      this.clearTimer();
     }
-    this.show(count);
-    if (count === total) {
-      this.typing = false;
+  };
+
+  /** Vérification à la prochaine image : les fenêtres que l'application vient de décider d'ouvrir sont alors affichées. */
+  private readonly checkSoon = (): void => {
+    if (this.frame === undefined) {
+      this.frame = requestAnimationFrame(() => {
+        this.frame = undefined;
+        this.check();
+      });
+    }
+  };
+
+  /** Dernière lettre arrivée : la vague est jouée. */
+  private readonly onAnimationEnd = (event: AnimationEvent): void => {
+    const letters = this.host.querySelectorAll('.wave-letter');
+    if (event.target === letters[letters.length - 1]) {
       this.welcome.finish();
       this.stop();
-    } else if (!this.waiting) {
-      const delay = Math.max(MIN_STEP_MS, this.times[count] - time);
-      this.zone.runOutsideAngular(() => (this.timer = setTimeout(this.tick, delay)));
-    }
-  }
-
-  /** Première image affichée avec le titre : l'écriture commence (ou continue, au retour sur l'Accueil). */
-  private readonly start = (): void => {
-    this.frame = undefined;
-    clearTimeout(this.timer);
-    this.tick();
-  };
-
-  /** Lettre suivante, ou reprise après une attente : seul ce titre est rafraîchi. */
-  private readonly tick = (): void => {
-    this.step();
-    this.cdr.detectChanges();
-  };
-
-  /** L'Accueil n'est pas sous les yeux : onglet caché, ou fenêtre ouverte par-dessus. */
-  private hiddenFromView(): boolean {
-    return document.hidden || !!document.querySelector('.modal-backdrop');
-  }
-
-  /** Onglet caché ou réaffiché, fenêtre ouverte ou fermée : l'écriture s'arrête ou reprend. */
-  private readonly onViewChange = (): void => {
-    if (this.typing && this.hiddenFromView() !== this.waiting) {
-      clearTimeout(this.timer);
-      this.tick();
     }
   };
 
-  /** Pendant l'écriture seulement : suit l'onglet (caché ou non) et l'ouverture des fenêtres de l'application. */
+  /** Tant que la vague n'est pas finie : suit l'onglet (caché ou non), les fenêtres de l'application et leur décision. */
   private watch(): void {
     this.zone.runOutsideAngular(() => {
-      document.addEventListener('visibilitychange', this.onViewChange);
-      this.observer = new MutationObserver(this.onViewChange);
+      this.host.addEventListener('animationend', this.onAnimationEnd);
+      document.addEventListener('visibilitychange', this.check);
+      this.observer = new MutationObserver(this.check);
       this.observer.observe(document.body, { childList: true, subtree: true });
+      this.decided = this.myTasks.startupDecidedChange.subscribe(this.checkSoon);
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        this.overdue = true;
+        this.check();
+      }, DECISION_TIMEOUT_MS);
+      this.checkSoon();
     });
   }
 
+  private clearTimer(): void {
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+  }
+
   private stop(): void {
+    this.pending = false;
+    this.host.classList.remove('wave-on', 'wave-wait');
+    this.clearTimer();
     if (this.frame !== undefined) {
       cancelAnimationFrame(this.frame);
       this.frame = undefined;
     }
-    clearTimeout(this.timer);
-    this.timer = undefined;
-    document.removeEventListener('visibilitychange', this.onViewChange);
+    this.host.removeEventListener('animationend', this.onAnimationEnd);
+    document.removeEventListener('visibilitychange', this.check);
     this.observer?.disconnect();
     this.observer = undefined;
+    this.decided?.unsubscribe();
+    this.decided = undefined;
   }
 }

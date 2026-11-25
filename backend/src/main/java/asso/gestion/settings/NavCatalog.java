@@ -21,6 +21,9 @@ import java.util.Map;
  *   <li>« Accès et affichage » (qui porte ces réglages) reste dans Administration, où il se réordonne : les
  *       administrateurs le retrouvent toujours au même endroit.</li>
  * </ul>
+ * Un onglet ajouté après coup (« Administration › Identité », {@code admin:identity}) n'est cité par aucun ordre déjà
+ * enregistré : {@link NavLayout} le place alors après les onglets cités de son menu, sans rien déplacer d'autre, et
+ * la version précédente ignore sa clé (retour arrière). Aucun réglage enregistré n'est à récrire.
  */
 final class NavCatalog {
 
@@ -57,8 +60,9 @@ final class NavCatalog {
                     "overview", "Suivi", "events", "Événements", "adherents", "Adhérents", "gym", "Gym", "messages", "Messages",
                     "email", "E-mail groupé"),
             menu("admin", "Administration", true, true,
-                    "overview", "Vue d'ensemble", "accounts", "Comptes", "bureau", "Bureau", "access", "Accès et affichage",
-                    "mail", "E-mails", "season", "Saison et seuils", "backup", "Sauvegarde", "history", "Historique"),
+                    "overview", "Vue d'ensemble", "identity", "Identité", "accounts", "Comptes", "bureau", "Bureau",
+                    "access", "Accès et affichage", "mail", "E-mails", "season", "Saison et seuils", "backup", "Sauvegarde",
+                    "history", "Historique"),
             menu("settings", "Paramètres", false, false, "appearance", "Apparence", "notifications", "Notifications"));
 
     private static final Map<String, Menu> MENU_BY_ID = new LinkedHashMap<>();

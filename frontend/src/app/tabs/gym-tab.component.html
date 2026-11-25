@@ -97,6 +97,7 @@
         <!-- Nom et paiement uniquement : la commune et le téléphone sont dans la fiche -->
       </div>
       <span class="stock-loan-badge" *ngIf="p.coach && appearance.isMobile">Animateur</span>
+      <!-- Ordinateur : montant versé puis, à sa droite sur la même ligne, « payé » ou « reste … » -->
       <div class="gym-pay-box" *ngIf="!p.coach && !appearance.isMobile" [class.due]="gym.remaining(p) > 0">
         <span class="gym-pay-amount">{{ gym.money(p.totalPaid) }}</span>
         <span class="gym-pay-status">{{ gym.remaining(p) > 0 ? 'reste ' + gym.money(gym.remaining(p)) : 'payé' }}</span>

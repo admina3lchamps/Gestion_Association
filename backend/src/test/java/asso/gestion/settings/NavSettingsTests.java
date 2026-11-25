@@ -295,4 +295,102 @@ class NavSettingsTests {
         assertEquals(before, settings().toString());
         assertEquals("Agenda", stored("nav_label:planning"));
     }
+
+    /**
+     * « Administration › Identité » (le bloc « Identité de l'association », auparavant dans Paramètres › Apparence)
+     * arrive dans une installation dont les menus sont déjà réglés : rien de ce qui est enregistré n'est récrit ni
+     * réordonné, l'onglet se règle comme les autres onglets d'Administration (libellé, ordre, autre menu), et ses
+     * routes restent réservées aux administrateurs où qu'il soit affiché.
+     */
+    @Test
+    void identityTabJoinsAnInstallationWhoseMenusWereAlreadySet() throws Exception {
+        // Réglages enregistrés AVANT l'existence de l'onglet : ordre complet de chaque appareil (glisser-déposer),
+        // onglet d'Administration rangé ailleurs, onglets masqués, libellés choisis
+        String desktop = "home,comms,comms:chat,comms:polls,comms:messages,comms:photos,planning,planning:todo,planning:list,"
+                + "planning:timeline,planning:board,planning:upcoming,admin:history,people,people:presences,resources,resources:stocks,"
+                + "resources:docs,resources:cr,resources:admin,resources:notes,admin,admin:backup,admin:overview,admin:accounts,"
+                + "admin:bureau,admin:access,admin:mail,admin:season,bureau,bureau:overview,bureau:events,bureau:adherents,bureau:gym,"
+                + "bureau:messages,bureau:email";
+        String mobile = "home,people,people:presences,planning,planning:upcoming,admin,admin:access,admin:overview";
+        store("nav_order", desktop);
+        store("nav_order_mobile", mobile);
+        store("nav_menus", "admin:history=planning");
+        store("nav_menus_mobile", "");
+        store("hidden_nav", "resources:stocks");
+        store("hidden_nav_mobile", "resources:stocks,comms:polls");
+        store("nav_label:admin", "Réglages");
+        store("nav_label:admin:access", "Droits");
+
+        // Lecture : tout est rendu tel quel, rien n'est récrit en base
+        JsonNode s = settings();
+        assertEquals(desktop, String.join(",", keys(s.get("navOrder"))));
+        assertEquals(mobile, String.join(",", keys(s.get("navOrderMobile"))));
+        assertEquals("{\"admin:history\":\"planning\"}", s.get("navMenus").toString());
+        assertEquals("{\"admin\":\"Réglages\",\"admin:access\":\"Droits\"}", s.get("navLabels").toString());
+        assertEquals("[\"resources:stocks\",\"comms:polls\"]", s.get("hiddenNavMobile").toString());
+        assertEquals(desktop, stored("nav_order"));
+        assertEquals(mobile, stored("nav_order_mobile"));
+
+        // Le serveur connaît l'onglet : son libellé se choisit, sans toucher à l'ordre
+        save(admin(), label("admin:identity", "Notre association")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.navLabels['admin:identity']").value("Notre association"))
+                .andExpect(jsonPath("$.navLabels['admin:access']").value("Droits"));
+        assertEquals(desktop, stored("nav_order"));
+        // Premier déplacement : il part de ce qui est enregistré (l'onglet, jamais cité, était à la fin d'Administration)
+        save(admin(), move("desktop", "admin:identity", "admin", "admin:overview")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.navMenus['admin:history']").value("planning"))
+                .andExpect(jsonPath("$.navMenus['admin:identity']").doesNotExist());
+        List<String> order = List.of(stored("nav_order").split(","));
+        assertEquals(List.of("admin", "admin:backup", "admin:identity", "admin:overview"),
+                order.subList(order.indexOf("admin"), order.indexOf("admin") + 4));
+        assertEquals(desktop, order.stream().filter(key -> !key.equals("admin:identity")).collect(java.util.stream.Collectors.joining(",")),
+                "aucun menu ni aucun autre onglet n'a changé de place");
+        assertEquals("admin:history=planning", stored("nav_menus"));
+        assertEquals(mobile, stored("nav_order_mobile"), "le smartphone garde son ordre");
+        // Comme les autres onglets d'Administration, il se range dans un autre menu ; « Accès et affichage » seul reste fixe
+        save(admin(), move("mobile", "admin:identity", "planning", null)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.navMenusMobile['admin:identity']").value("planning"))
+                .andExpect(jsonPath("$.navOrderMobile[0]").value("home")).andExpect(jsonPath("$.navOrderMobile[1]").value("people"));
+        save(admin(), move("mobile", "admin:access", "planning", null)).andExpect(status().isBadRequest());
+        // Les onglets masqués et les libellés d'avant sont intacts
+        assertEquals("resources:stocks", stored("hidden_nav"));
+        assertEquals("resources:stocks,comms:polls", stored("hidden_nav_mobile"));
+        assertEquals("Réglages", stored("nav_label:admin"));
+
+        // Droits inchangés : affiché dans un menu ouvert à tous, l'écran reste celui des administrateurs
+        String pirate = "{\"name\":\"Pirate\"}";
+        for (RequestPostProcessor who : List.of(membre(), bureau())) {
+            mvc.perform(get("/api/settings/organization").with(who)).andExpect(status().isForbidden());
+            mvc.perform(put("/api/settings/organization").with(who).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(pirate))
+                    .andExpect(status().isForbidden());
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/settings/organization/logo")
+                    .with(who).with(csrf())).andExpect(status().isForbidden());
+            save(who, label("admin:identity", "Pirate")).andExpect(status().isForbidden());
+            save(who, move("desktop", "admin:identity", "planning", null)).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/api/settings/organization")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/settings/organization").with(admin())).andExpect(status().isOk());
+        assertEquals("Notre association", settings().get("navLabels").get("admin:identity").asText());
+
+        // Historique : l'onglet y est nommé par son menu et son libellé d'origine
+        List<String> log = history();
+        assertTrue(log.contains("Menus : « Administration › Identité » renommé « Notre association »"), log.toString());
+        assertTrue(log.contains("Menus (ordinateur) : ordre des onglets de « Administration » modifié"), log.toString());
+        assertTrue(log.contains("Menus (smartphone) : « Administration › Identité » déplacé dans « Planning »"), log.toString());
+        assertFalse(log.toString().contains("Pirate"), log.toString());
+
+        // Organisation d'origine rétablie : l'onglet est le deuxième d'Administration ; libellé d'origine sur demande
+        save(admin(), "{\"navReset\":{\"device\":\"desktop\"}}").andExpect(status().isOk()).andExpect(jsonPath("$.navOrder").isEmpty());
+        save(admin(), move("desktop", "admin:history", "admin", "admin:overview")).andExpect(status().isOk());
+        order = List.of(stored("nav_order").split(","));
+        assertEquals(List.of("admin", "admin:history", "admin:overview", "admin:identity", "admin:accounts"),
+                order.subList(order.indexOf("admin"), order.indexOf("admin") + 5));
+        save(admin(), label("admin:identity", "Identité")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.navLabels['admin:identity']").doesNotExist());
+        assertNull(stored("nav_label:admin:identity"));
+    }
+
+    private List<String> keys(JsonNode array) {
+        return json.convertValue(array, json.getTypeFactory().constructCollectionType(List.class, String.class));
+    }
 }

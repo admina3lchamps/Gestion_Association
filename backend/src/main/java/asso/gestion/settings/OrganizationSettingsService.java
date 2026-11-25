@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Identité de l'association réglée par les administrateurs (Paramètres › Apparence, « Identité de l'association ») :
+ * Identité de l'association réglée par les administrateurs (Administration › Identité, « Identité de l'association ») :
  * nom complet, sigle, nom de l'application, année de création, texte d'accueil et logo. Chaque réglage passe devant la
  * configuration ({@code ORG_NAME}…) ; un champ vidé y retombe ({@link Organization}).
  * <p>
