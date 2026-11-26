@@ -7,7 +7,8 @@ description: Application Android de Gestion Association (WebView Kotlin, dossier
 
 Une `WebView` qui affiche le site de l'association (adresse donnée à la construction) : **presque toute évolution est purement web** et arrive sur les
 téléphones au prochain déploiement du serveur, sans nouvel APK. L'APK est distribué à la main (pas de Google Play) :
-ne le reconstruire que si le code Kotlin, le manifeste ou les ressources Android changent.
+ne le reconstruire que si le code Kotlin, le manifeste ou les ressources Android changent — mais **le reconstruire
+alors dans la même demande, production et dev** (« Quand reconstruire », plus bas).
 
 ## Fichiers
 
@@ -72,8 +73,20 @@ ne le reconstruire que si le code Kotlin, le manifeste ou les ressources Android
   préférences, du canal de notification et des travaux programmés, actions et extras des notifications, autorité
   `<identifiant>.files`. Les renommer ferait perdre le jeton de l'appareil, les réglages du canal ou doublerait les
   travaux programmés.
+- **Quand reconstruire** : dès qu'une demande change le code Kotlin, le manifeste, les ressources Android ou
+  `app/build.gradle.kts`, construire **dans la même demande** l'APK de production et, si l'environnement de
+  développement existe, celui de dev (première et troisième commandes ci-dessus), et contrôler la dernière ligne de
+  `build-apk.sh` (mise à jour sans désinstallation). Les APK sont ignorés par git : seul le numéro de version se
+  commite.
+- **Jamais avec une autre clé de signature.** Si `~/.config/gestion-association/` n'est pas visible (bac à sable d'un
+  assistant), `build-apk.sh` créerait une **nouvelle** clé et l'APK ne mettrait plus à jour l'application installée :
+  ne pas le lancer. Vérifier alors la compilation sans la clé (commande ci-dessus, dans une copie du dossier
+  `android/` ; `assembleRelease` signe avec la clé de débogage ; si `gradlew` ne peut pas télécharger Gradle à travers
+  un mandataire, employer un Gradle de la même version téléchargé par `curl`), puis demander à l'utilisateur de
+  lancer les commandes.
 - **Avant de reconstruire** : augmenter `versionCode` (+1) et `versionName` dans `app/build.gradle.kts`, et indiquer la
-  nouvelle version dans la réponse. La fenêtre « À propos » affiche la version installée.
+  nouvelle version dans la réponse. Inutile si ce numéro n'a encore jamais été construit : comparer avec l'APK resté
+  dans `android/` (`aapt dump badging android/asso.apk`). La fenêtre « À propos » affiche la version installée.
 - Trois variantes installables côte à côte : production, `.local` (« Asso local ») et `.dev` (« Asso dev », environnement de
   développement Azure : sans push ni interrogation en arrière-plan, `BuildConfig.BACKGROUND_POLL` faux). L'hôte des liens
   ouverts par l'application est celui de sa variante (emplacement `appHost` du manifeste) : ne pas le remettre en dur.

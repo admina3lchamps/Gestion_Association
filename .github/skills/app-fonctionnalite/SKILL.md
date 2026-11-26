@@ -66,8 +66,13 @@ français** : répondre et écrire en français.
    ajouté). Le README est la documentation de l'application pour les bénévoles.
 9. Si l'environnement de développement est activé (README « Environnement de développement »), proposer à
    l'utilisateur de l'essayer d'abord en dev (`deploy.sh --dev`), puis de le mettre en production par `--promote`.
-10. **Répondre** en français, brièvement : ce qui a été fait, les choix retenus, ce qui a été vérifié et **ce qui ne l'a pas
-   été** (téléphone réel, PostgreSQL, production, SharePoint, e-mails, push), et rappeler que rien n'est commité ni déployé.
+10. **Application Android** : si la demande a touché `android/` (code Kotlin, manifeste, ressources,
+   `app/build.gradle.kts`), construire l'APK de production — et celui de dev si l'environnement de développement
+   existe — dans la même demande (skill `app-android`, « Quand reconstruire » : numéro de version, et jamais avec
+   une autre clé de signature — si la clé n'est pas visible, vérifier la compilation et le dire).
+11. **Répondre** en français, brièvement : ce qui a été fait, les choix retenus, ce qui a été vérifié et **ce qui ne l'a pas
+   été** (téléphone réel, PostgreSQL, production, SharePoint, e-mails, push), les APK construits (ou à construire), et
+   rappeler que rien n'est commité ni déployé.
 
 ## Repères
 
