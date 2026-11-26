@@ -20,13 +20,13 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Mail du bureau à tous les membres (Messages › Envoyer un e-mail) : objet, texte et pièces jointes (fichiers de
- * l'appareil ou de la bibliothèque SharePoint). Un seul envoi depuis la boîte de l'association, destinataires en copie
+ * Mail du bureau à tous les membres (Messages › Envoyer un e-mail) : objet, texte, pièces jointes (fichiers de
+ * l'appareil) et liens vers des documents de la bibliothèque SharePoint. Un seul envoi depuis la boîte de l'association, destinataires en copie
  * cachée ; les réponses vont à la personne du bureau qui a envoyé le mail.
  * <p>
  * Destinataires : comptes de l'application ayant une adresse personnelle, sauf les comptes retirés et ceux indiqués
  * « pas membre de l'association ». Taille totale des pièces jointes limitée à {@link #MAX_ATTACHMENTS_BYTES} (limite de
- * Microsoft Graph pour un envoi direct) : un fichier SharePoint trop gros est remplacé par un lien dans le mail.
+ * Microsoft Graph pour un envoi direct) ; un document SharePoint n'est jamais joint, le mail porte un lien vers lui.
  */
 @Service
 public class BureauMailService {
@@ -43,7 +43,7 @@ public class BureauMailService {
     /** @param withoutEmail noms des membres sans adresse personnelle (ils ne recevront pas le mail) */
     public record Recipients(int count, List<String> withoutEmail) {}
 
-    /** @param linkedFiles fichiers SharePoint trop volumineux, remplacés par un lien dans le mail */
+    /** @param linkedFiles documents SharePoint, ajoutés au mail sous forme de liens */
     public record SendResult(int sent, int attachments, List<String> linkedFiles) {}
 
     private final JdbcTemplate jdbc;
@@ -95,7 +95,7 @@ public class BureauMailService {
      * Envoie le mail à tous les membres ayant une adresse personnelle (bureau uniquement, SecurityConfig).
      *
      * @param files         fichiers de l'appareil
-     * @param sharePointIds identifiants de fichiers de la bibliothèque SharePoint (téléchargés par l'application)
+     * @param sharePointIds identifiants de fichiers de la bibliothèque SharePoint (ajoutés au mail sous forme de liens)
      */
     public SendResult send(String subject, String body, List<MultipartFile> files, List<String> sharePointIds) {
         return send(subject, body, false, files, sharePointIds);
@@ -136,7 +136,7 @@ public class BureauMailService {
         String replyTo = jdbc.queryForList("SELECT external_email FROM app_users WHERE LOWER(username) = LOWER(?) "
                         + "AND external_email IS NOT NULL AND external_email <> ''", String.class, user.username())
                 .stream().findFirst().map(String::strip).orElse(null);
-        mailSender.sendToMany(to, s, html(s, richText ? b : esc(b).replace("\n", "<br>"), senderName, links), replyTo, attachments);
+        mailSender.sendToMany(to, s, html(s, richText ? b : esc(b).replace("\n", "<br>"), senderName, links, replyTo != null), replyTo, attachments);
         log.info("Mail du bureau « {} » envoyé par {} à {} membre(s)", s, user.username(), to.size());
         return new SendResult(to.size(), attachments.size(), links.stream().map(l -> l[0]).toList());
     }
@@ -193,8 +193,11 @@ public class BureauMailService {
         return n.isEmpty() ? "piece-jointe" : n;
     }
 
-    /** @param bodyHtml message déjà en HTML sûr (texte échappé, ou texte mis en forme nettoyé) */
-    private String html(String subject, String bodyHtml, String senderName, List<String[]> links) {
+    /**
+     * @param bodyHtml       message déjà en HTML sûr (texte échappé, ou texte mis en forme nettoyé)
+     * @param repliesToSender les réponses vont à la personne qui envoie ; sinon à la boîte d'envoi de l'association
+     */
+    private String html(String subject, String bodyHtml, String senderName, List<String[]> links, boolean repliesToSender) {
         StringBuilder sb = new StringBuilder("<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"></head>"
                 + "<body style=\"margin:0;padding:16px;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#0f172a\">"
                 + "<div style=\"max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:20px 24px\">");
@@ -211,7 +214,8 @@ public class BureauMailService {
         sb.append("<p style=\"color:#64748b;font-size:12px;margin-top:24px\">Message de ").append(esc(senderName))
                 .append(" pour le bureau de l'association ").append(esc(organization.name()))
                 .append(", envoyé à tous les membres. Répondre à ce mail écrit à ")
-                .append(esc(senderName)).append(".");
+                .append(repliesToSender ? esc(senderName) : "la boîte de l'association (" + esc(organization.mailSender()) + ")")
+                .append(".");
         if (!appUrl.isEmpty()) {
             sb.append(" <a href=\"").append(esc(appUrl)).append("\" style=\"color:#64748b\">Ouvrir l'application ").append(esc(organization.shortName())).append("</a>");
         }

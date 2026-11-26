@@ -26,7 +26,6 @@ export type CommentTarget = 'task' | 'todo' | 'admin';
 /** Activité de l'association (« événement ») : regroupe des tâches datées par rapport à son Jour J. */
 export interface AssociationEvent {
   id?: number;
-  seasonId?: number;
   name: string;
   /** Jour J de l'activité ; les dates des tâches en sont déduites (décalage) */
   dateJ: string;
@@ -38,7 +37,6 @@ export interface AssociationEvent {
   dayJColor: string;
   /** Responsable de l'ensemble de l'activité (« À définir » si personne) */
   globalResponsible: string;
-  displayOrder?: number;
   /** Colonne affichée dans l'onglet Présences */
   trackAttendance?: boolean;
 }
@@ -51,7 +49,6 @@ export interface PlanningTask {
   eventName?: string;
   dateJ?: string;
   eventTaskColor?: string;
-  globalResponsible?: string;
   description: string;
   /** Décalage par rapport au Jour J (négatif : avant, borné de -9 à +9) */
   offsetValue: number;
@@ -69,7 +66,6 @@ export interface PlanningTask {
   category?: string | null;
   /** Tâche du Jour J lui-même (★, couleur dayJColor dans le Gantt) */
   dayJTask?: boolean;
-  displayOrder?: number;
   /** Création uniquement : premier commentaire */
   comment?: string | null;
   /** Commentaires, du plus récent au plus ancien */
@@ -88,7 +84,6 @@ export interface MemberRow {
   id?: number;
   name: string;
   category: 'MEMBRE' | 'BENEVOLE';
-  displayOrder?: number;
   /** Présence par activité : « Présent », « Absent », « Peut-être » (absent de l'objet : non renseigné) */
   attendances: { [eventId: string]: string };
 }
@@ -119,7 +114,6 @@ export interface AdminAccount {
   comment?: string | null;
   /** Commentaires, du plus récent au plus ancien */
   comments?: ItemComment[];
-  displayOrder?: number;
   /** Propriétaire (créateur) : peut modifier l'entrée même s'il n'est que membre */
   ownerUsername?: string | null;
   ownerName?: string | null;
@@ -136,8 +130,6 @@ export interface AdminAccount {
 export interface AdminCategory {
   id: number;
   name: string;
-  /** Position (1 = première) */
-  displayOrder: number;
 }
 
 /** Onglet « À faire » : décision à prendre ou chose à faire, avec ou sans lien avec un événement. */
@@ -181,7 +173,6 @@ export interface NotePage {
   parentPageId?: number | null;
   title: string;
   body: string;
-  displayOrder: number;
   updatedAt?: string | null;
   updatedBy?: string | null;
 }
@@ -191,7 +182,6 @@ export interface NoteSection {
   id: number;
   name: string;
   color: string;
-  displayOrder: number;
   pages: NotePage[];
 }
 
@@ -299,7 +289,6 @@ export interface CurrentUser {
   username: string;
   displayName: string;
   /** Droits effectifs, selon le profil de visualisation choisi */
-  member: boolean;
   bureau: boolean;
   admin: boolean;
   /** Compte administrateur (admin@…), quel que soit le profil affiché */
@@ -359,7 +348,6 @@ export interface Season {
   current: boolean;
 }
 
-/** Paramètres généraux de l'application */
 /**
  * Identité de l'association qui utilise l'application : réglage des administrateurs (Administration › Identité), sinon
  * configuration du serveur (ORG_NAME, ORG_SHORT_NAME…). Nom complet, sigle, nom de l'application, année de création
@@ -405,6 +393,7 @@ export interface OrganizationIdentityResult {
   settings: AppSettings;
 }
 
+/** Paramètres généraux de l'application */
 export interface AppSettings {
   sharepointUrl: string;
   /** Identité de l'association (ignorée par PUT /api/settings : elle se règle par /api/settings/organization) */
@@ -505,7 +494,6 @@ export interface ChatPerson {
 /** Messagerie : message d'une conversation (`image` : une photo est jointe, servie par /api/chat/messages/{id}/image). */
 export interface ChatMessage {
   id: number;
-  conversationId: number;
   sender: string;
   senderName: string;
   body: string;
@@ -592,10 +580,6 @@ export interface EditLock {
 export interface MyTasks {
   /** Nom de membre relié au compte (null : inconnu ou « pas dans la liste ») */
   memberName: string | null;
-  /** Lien enregistré (sinon deviné automatiquement d'après le nom du compte) */
-  confirmed: boolean;
-  /** Membres de la saison en cours */
-  members: string[];
   /** Fenêtre « Mes tâches à venir » affichée à l'ouverture de l'application (réglage des administrateurs) */
   startupWindow?: boolean;
   tasks: PlanningTask[];
@@ -671,7 +655,6 @@ export interface Adherent {
   /** Montant payé en euros */
   feeAmount?: number | null;
   comment?: string | null;
-  displayOrder?: number | null;
   updatedAt?: string | null;
   updatedBy?: string | null;
   /** Statut : simple adhérent, membre actif ou membre du bureau (visible de tous les membres) */
@@ -732,7 +715,6 @@ export type GymPaymentMode = 'CHEQUE' | 'VIREMENT' | 'CHEQUE_VACANCES' | 'ESPECE
 
 export interface GymPayment {
   id: number;
-  participantId: number;
   paidOn?: string | null;
   amount: number;
   mode: GymPaymentMode;
@@ -742,7 +724,6 @@ export interface GymPayment {
 /** Participant de la Gym pour une saison (onglet « Gym », réservé au bureau). */
 export interface GymParticipant {
   id: number;
-  seasonId: number;
   lastName: string;
   firstName: string;
   phone?: string | null;
@@ -787,7 +768,6 @@ export interface GymParticipantPayload {
 
 export interface GymSession {
   id: number;
-  seasonId: number;
   sessionDate: string;
   label: string;
   cancelled: boolean;
@@ -820,10 +800,8 @@ export interface PollVote {
 
 export interface PollOption {
   id: number;
-  pollId: number;
   label: string;
   optionDate?: string | null;
-  displayOrder: number;
   yesCount: number;
   maybeCount: number;
   myVote?: PollVoteValue | null;
@@ -870,10 +848,7 @@ export interface Photo {
   album: string;
   kind: 'PHOTO' | 'COLLAGE' | 'VIDEO';
   caption: string;
-  /** Compte du déposant ; null pour une photo trouvée par la relecture de SharePoint */
-  uploadedBy: string | null;
   uploadedByName: string;
-  uploadedAt: string;
   /** Date de prise de vue (ou du fichier, ou du dépôt) : ordonne le fil */
   takenAt: string;
   width: number | null;
@@ -894,7 +869,6 @@ export interface Photo {
 
 export interface PhotoComment {
   id: number;
-  author: string;
   authorName: string;
   body: string;
   createdAt: string;

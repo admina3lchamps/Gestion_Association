@@ -5,7 +5,6 @@ import { PersonComponent } from './person.component';
 
 export interface MenuOption {
   value: string;
-  label?: string;
   /** Pastille de statut : todo, prog, done ou late */
   tone?: string;
 }
@@ -25,23 +24,21 @@ export interface MenuOption {
       <span class="visually-hidden">{{ ariaLabel }} : </span>
       <ng-container *ngIf="kind === 'status'"><span class="status-dot" aria-hidden="true"></span>{{ label || value }}</ng-container>
       <ng-container *ngIf="kind === 'person'"><app-person [name]="value"></app-person></ng-container>
-      <ng-container *ngIf="kind === 'text'"><span class="pick-text">{{ label || value }}</span></ng-container>
       <app-icon class="sm pick-caret" name="chev-down" *ngIf="kind !== 'status' && !disabled"></app-icon>
     </button>
     <div class="popover pick-menu" *ngIf="open" role="listbox" [attr.aria-label]="ariaLabel" [style.top.px]="top" [style.left.px]="left"
          [style.maxHeight.px]="maxHeight" (click)="$event.stopPropagation()">
       <button type="button" class="menu-item" role="option" *ngFor="let o of options" [attr.aria-selected]="o.value === value"
               [class.selected]="o.value === value" (click)="pick(o)">
-        <span class="status" [ngClass]="o.tone" *ngIf="kind === 'status'"><span class="status-dot" aria-hidden="true"></span>{{ o.label || o.value }}</span>
+        <span class="status" [ngClass]="o.tone" *ngIf="kind === 'status'"><span class="status-dot" aria-hidden="true"></span>{{ o.value }}</span>
         <app-person *ngIf="kind === 'person'" [name]="o.value"></app-person>
-        <span *ngIf="kind === 'text'">{{ o.label || o.value }}</span>
         <app-icon class="sm pick-check" name="check" *ngIf="o.value === value"></app-icon>
       </button>
     </div>`,
   styles: [`:host { display: inline-flex; min-width: 0; max-width: 100%; }`]
 })
 export class MenuSelectComponent {
-  @Input() kind: 'status' | 'person' | 'text' = 'text';
+  @Input({ required: true }) kind!: 'status' | 'person';
   @Input() options: MenuOption[] = [];
   @Input() value = '';
   /** Libellé et couleur affichés sur le bouton (statut : « En retard ») */

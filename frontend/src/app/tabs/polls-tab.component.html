@@ -18,9 +18,9 @@
 
 <div class="loading-box" *ngIf="polls.loading && polls.items.length === 0">Chargement des sondages…</div>
 <p class="hint up-empty" *ngIf="!polls.loading && polls.visiblePolls.length === 0">
-  {{ polls.items.length === 0
-      ? 'Aucun sondage pour le moment. Créez-en un pour choisir une date de réunion ou voter en équipe !'
-      : 'Aucun sondage dans cette vue.' }}
+  {{ polls.items.length > 0 ? 'Aucun sondage dans cette vue.'
+      : polls.canEdit ? 'Aucun sondage pour le moment. Créez-en un pour choisir une date de réunion ou voter en équipe !'
+      : 'Aucun sondage pour cette saison.' }}
 </p>
 
 <div class="poll-card-list" *ngIf="polls.visiblePolls.length > 0">

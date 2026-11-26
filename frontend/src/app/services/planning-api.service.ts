@@ -309,12 +309,12 @@ export class PlanningApiService {
     return this.http.get<Season[]>(`${this.baseUrl}/seasons`);
   }
 
-  /** POST /api/seasons/next — prépare la saison suivante (copie de la dernière). Qui : administrateurs. */
   /** DELETE /api/seasons/{id}?confirm= — supprime la saison et ses données (nom de la saison à confirmer). Qui : administrateurs. */
   deleteSeason(id: number, confirm: string): Observable<Season[]> {
     return this.http.delete<Season[]>(`${this.baseUrl}/seasons/${id}`, { params: { confirm } });
   }
 
+  /** POST /api/seasons/next — prépare la saison suivante (copie de la dernière). Qui : administrateurs. */
   createNextSeason(): Observable<Season> {
     return this.http.post<Season>(`${this.baseUrl}/seasons/next`, null);
   }
@@ -888,7 +888,6 @@ export class PlanningApiService {
 
   // ===== Documents SharePoint de l'association =====
 
-  /** GET /api/sharepoint/config — bibliothèque configurée ou non (sinon simple lien SharePoint). Qui : membres. */
   /**
    * GET /api/sharepoint/resolve?url= — adresse d'ouverture d'un document à partir d'un lien SharePoint (lien de partage
    * d'un compte rendu) ; webUrl null si le lien n'est pas résolu (le lien d'origine est alors utilisé).
@@ -897,6 +896,7 @@ export class PlanningApiService {
     return this.http.get<{ webUrl: string | null }>(`${this.baseUrl}/sharepoint/resolve`, { params: { url } });
   }
 
+  /** GET /api/sharepoint/config — bibliothèque configurée ou non (sinon simple lien SharePoint). Qui : membres. */
   getSharePointConfig(): Observable<SharePointConfig> {
     return this.http.get<SharePointConfig>(`${this.baseUrl}/sharepoint/config`);
   }
@@ -1084,14 +1084,14 @@ export class PlanningApiService {
     return this.http.put<Photo>(`${this.baseUrl}/photos/${id}/content`, form);
   }
 
-  /** GET /api/photos/rescan — écarts entre SharePoint et la galerie (rien n'est modifié). Qui : bureau. */
+  /** GET /api/photos/rescan — écarts entre SharePoint et la galerie (rien n'est modifié). Qui : administrateurs. */
   getPhotoRescan(): Observable<{ toAdd: number; toRemove: number; toUpdate: number }> {
     return this.http.get<{ toAdd: number; toRemove: number; toUpdate: number }>(`${this.baseUrl}/photos/rescan`);
   }
 
   /**
    * POST /api/photos/rescan — ajoute les images et vidéos déposées dans SharePoint, retire les photos sans fichier,
-   * reclasse d'après leurs dossiers celles déjà relues. Qui : bureau.
+   * reclasse d'après leurs dossiers celles déjà relues. Qui : administrateurs.
    */
   rescanPhotos(): Observable<{ added: number; removed: number; updated: number }> {
     return this.http.post<{ added: number; removed: number; updated: number }>(`${this.baseUrl}/photos/rescan`, {});

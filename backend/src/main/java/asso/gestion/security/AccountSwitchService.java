@@ -64,8 +64,7 @@ public class AccountSwitchService {
 
     public record ConnectedAccount(String username, String displayName, String role, String avatar, boolean current) {}
 
-    private record StoredAccount(long id, String username, String displayName, boolean bureau, boolean admin,
-                                 String externalEmail) {}
+    private record StoredAccount(long id, String username) {}
 
     private final JdbcTemplate jdbc;
     private final CurrentUserService currentUserService;
@@ -79,9 +78,9 @@ public class AccountSwitchService {
      * Mémorise le compte réellement connecté sur cet appareil (hors « Vue comme… »).
      */
     @Transactional
-    public void rememberCurrent(CurrentUserService.CurrentUser user, Authentication auth, boolean realIdentity,
+    public void rememberCurrent(CurrentUserService.CurrentUser user, Authentication auth,
                                 HttpServletRequest request, HttpServletResponse response) {
-        if (!realIdentity || !user.member() || user.username() == null || user.username().isBlank()
+        if (!user.member() || user.username() == null || user.username().isBlank()
                 || "anonyme".equalsIgnoreCase(user.username())) {
             return;
         }
@@ -95,16 +94,15 @@ public class AccountSwitchService {
         boolean realBureau = realAdmin || user.bureau();
         String msName = Optional.ofNullable(currentUserService.microsoftDisplayName())
                 .filter(s -> !s.isBlank()).orElse(user.displayName());
-        String externalEmail = currentUserService.externalEmailFromEntra();
         Timestamp now = now();
 
+        // membre : plus lue, écrite pour la version précédente de l'application (retour arrière), qui ne garde que les lignes à TRUE
         if (jdbc.update("UPDATE device_accounts SET display_name = ?, membre = TRUE, bureau = ?, admin = ?, "
-                        + "external_email = COALESCE(?, external_email), last_used_at = ? "
-                        + "WHERE switcher_hash = ? AND username = ?",
-                msName, realBureau, realAdmin, externalEmail, now, hash, username) == 0) {
+                        + "last_used_at = ? WHERE switcher_hash = ? AND username = ?",
+                msName, realBureau, realAdmin, now, hash, username) == 0) {
             jdbc.update("INSERT INTO device_accounts (switcher_hash, username, display_name, membre, bureau, admin, "
-                            + "external_email, created_at, last_used_at) VALUES (?, ?, ?, TRUE, ?, ?, ?, ?, ?)",
-                    hash, username, msName, realBureau, realAdmin, externalEmail, now, now);
+                            + "created_at, last_used_at) VALUES (?, ?, ?, TRUE, ?, ?, ?, ?)",
+                    hash, username, msName, realBureau, realAdmin, now, now);
         }
 
         List<Long> ids = jdbc.queryForList(
@@ -132,7 +130,7 @@ public class AccountSwitchService {
                 "SELECT d.username, COALESCE(u.custom_name, u.display_name, d.display_name) AS name, "
                         + "d.admin, d.bureau, u.avatar "
                         + "FROM device_accounts d LEFT JOIN app_users u ON u.username = d.username "
-                        + "WHERE d.switcher_hash = ? AND d.membre = TRUE ORDER BY d.id ASC",
+                        + "WHERE d.switcher_hash = ? ORDER BY d.id ASC",
                 (rs, i) -> {
                     String username = rs.getString("username");
                     boolean admin = rs.getBoolean("admin");
@@ -157,10 +155,8 @@ public class AccountSwitchService {
                 .orElseThrow(() -> new IllegalArgumentException("Aucun autre compte connecté sur cet appareil"));
         String hash = hash(token);
         List<StoredAccount> accounts = jdbc.query(
-                "SELECT id, username, display_name, bureau, admin, external_email FROM device_accounts "
-                        + "WHERE switcher_hash = ? AND membre = TRUE ORDER BY id ASC",
-                (rs, i) -> new StoredAccount(rs.getLong("id"), rs.getString("username"), rs.getString("display_name"),
-                        rs.getBoolean("bureau"), rs.getBoolean("admin"), rs.getString("external_email")),
+                "SELECT id, username FROM device_accounts WHERE switcher_hash = ? ORDER BY id ASC",
+                (rs, i) -> new StoredAccount(rs.getLong("id"), rs.getString("username")),
                 hash);
 
         String current = currentUsername == null ? "" : currentUsername.strip().toLowerCase(Locale.ROOT);
@@ -194,8 +190,7 @@ public class AccountSwitchService {
     public Optional<String> lastUsedUsername(HttpServletRequest request) {
         return readToken(request).flatMap(token -> {
             List<String> usernames = jdbc.queryForList(
-                    "SELECT username FROM device_accounts WHERE switcher_hash = ? AND membre = TRUE "
-                            + "ORDER BY last_used_at DESC, id DESC",
+                    "SELECT username FROM device_accounts WHERE switcher_hash = ? ORDER BY last_used_at DESC, id DESC",
                     String.class, hash(token));
             // Changement de compte (?compte=…) : le compte demandé, s'il fait partie des comptes de cet appareil
             String wanted = Optional.ofNullable(request.getParameter("compte")).map(c -> c.strip().toLowerCase(Locale.ROOT)).orElse("");

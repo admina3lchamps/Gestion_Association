@@ -2,7 +2,6 @@ package asso.gestion.config;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import asso.gestion.CleanDatabaseTestConfig;
 import asso.gestion.mail.BureauMailController;
 import asso.gestion.mail.MailSender;
 import asso.gestion.photo.InMemoryPhotoStore;
@@ -51,7 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * configuration de la classe de test, qui fixe les propriétés {@code asso.org.*}.
  */
 @ActiveProfiles("test")
-@Import({CleanDatabaseTestConfig.class, InMemoryPhotoStore.Config.class, OrganizationScenario.FakeMailConfig.class})
+@Import({InMemoryPhotoStore.Config.class, OrganizationScenario.FakeMailConfig.class})
 @AutoConfigureMockMvc
 abstract class OrganizationScenario {
 

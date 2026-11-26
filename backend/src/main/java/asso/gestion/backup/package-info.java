@@ -1,7 +1,8 @@
 /**
  * Sauvegarde complète des données (Administration › Sauvegarde, administrateurs uniquement).
  * <p>
- * {@link asso.gestion.backup.BackupService} exporte toutes les tables métier dans un fichier JSON (mots de passe
+ * {@link asso.gestion.backup.BackupService} exporte les tables métier (sans l'Historique, la messagerie, les
+ * notifications, les appareils enregistrés ni le suivi d'activité) dans un fichier JSON (mots de passe
  * « Administratif » en clair : fichier à conserver en lieu sûr) et réimporte un tel fichier en remplaçant toutes les
  * données, dans une seule transaction enregistrée dans l'historique. L'import peut donc être annulé, mais pour les
  * seules tables suivies par l'Historique : la galerie photos, les comptes, leurs liens avec les membres et les

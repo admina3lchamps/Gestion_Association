@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * Tâche du planning telle qu'envoyée à l'interface, avec les informations utiles de son événement (nom, date J,
- * couleurs) pour éviter une jointure côté navigateur.
+ * couleur des tâches) pour éviter une jointure côté navigateur.
  *
  * @param taskDate date calculée : date J de l'événement + décalage ({@code offsetValue} {@code offsetUnit})
  * @param category catégorie de la tâche dans son événement ({@code null} : « Autres »)
@@ -20,8 +20,6 @@ public record PlanningTaskDto(
     String eventName,
     LocalDate dateJ,
     String eventTaskColor,
-    String eventDayJColor,
-    String globalResponsible,
     String description,
     Integer offsetValue,
     String offsetUnit,
@@ -42,8 +40,6 @@ public record PlanningTaskDto(
             ev.getName(),
             ev.getDateJ(),
             ev.getTaskColor(),
-            ev.getDayJColor(),
-            ev.getGlobalResponsible(),
             task.getDescription(),
             task.getOffsetValue(),
             task.getOffsetUnit(),

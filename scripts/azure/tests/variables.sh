@@ -174,7 +174,10 @@ orgAppName=
 orgSince=
 orgWelcome=
 orgStartEmpty=false
-orgSourceUrl="
+orgSourceUrl=
+sharePointUrl=
+backupSharePointFolder=
+sharePointPhotosFolder="
 RECUS="$(grep -v '^entraClientCertificate=' "$TMP/parametres-exemple")"
 [ "$RECUS" = "$ATTENDUS_EXEMPLE" ] || diff <(printf '%s\n' "$ATTENDUS_EXEMPLE") <(printf '%s\n' "$RECUS") | sed 's/^/      /'
 verifie "   paramètres transmis à Bicep : les six réglages, et rien d'autre que des valeurs neutres ($(grep -c . "$TMP/parametres-exemple") paramètres)" \
@@ -203,6 +206,9 @@ ORG_ADMINS|admins|chef@riche.exemple.invalid,adjointe@riche.exemple.invalid
 ORG_SHAREPOINT_SITE|sharePointSite|contoso.sharepoint.com:/sites/club
 ORG_SHAREPOINT_LIBRARY|sharePointLibrary|Documents partages
 ORG_SHAREPOINT_ROOT_FOLDER|sharePointRootFolder|Planning/Partage de l'étang
+ORG_SHAREPOINT_PHOTOS_FOLDER|sharePointPhotosFolder|Médias/Photos de l'étang
+ORG_SHAREPOINT_URL|sharePointUrl|https://contoso.sharepoint.com/sites/accueil
+ORG_BACKUP_SHAREPOINT_FOLDER|backupSharePointFolder|Sauvegardes de l'étang
 ORG_MAIL_SENDER|mailSender|envoi@riche.exemple.invalid
 ORG_APP_URL|appUrl|https://planning.riche.invalid
 ORG_FCM_SERVICE_ACCOUNT|fcmServiceAccount|compte-fcm-riche

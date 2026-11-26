@@ -1,5 +1,5 @@
 <div class="panel-header gym-header">
-  <div class="seg view-tabs" role="group" aria-label="Rubriques de la Gym">
+  <div class="seg view-tabs" role="group" aria-label="Rubriques">
     <button type="button" [class.on]="gym.view === 'participants'"
             [attr.aria-pressed]="gym.view === 'participants'" (click)="gym.view = 'participants'">
       Participants ({{ gym.participants.length }})
@@ -13,7 +13,7 @@
   <div class="gym-actions" *ngIf="gym.view === 'participants'">
     <a class="btn btn-outline-dark" *ngIf="gym.overview && (gym.participants.length > 0 || gym.sessions.length > 0)"
        [href]="gym.exportUrl" download
-       title="Télécharger la Gym de la saison au format Excel : participants, paiements et séances">⬇ Exporter</a>
+       title="Télécharger la saison au format Excel : participants, paiements et séances">⬇ Exporter</a>
     <label class="btn btn-outline-dark" *ngIf="gym.canEdit" [class.disabled]="gym.saving"
            title="Importer la liste des participants (classeur Excel .xls / .xlsx ou fichier CSV)">
       ⬆ Importer
@@ -29,7 +29,7 @@
   </div>
 </div>
 
-<div class="loading-box" *ngIf="gym.loading && !gym.overview">Chargement de la Gym…</div>
+<div class="loading-box" *ngIf="gym.loading && !gym.overview">Chargement…</div>
 
 <!-- Remarques du dernier import -->
 <div class="gym-warnings" *ngIf="gym.importWarnings.length > 0" role="status">

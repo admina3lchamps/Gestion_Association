@@ -12,7 +12,8 @@ français** : répondre et écrire en français.
 
 ## Règles impératives
 
-1. **Ne jamais lire `.env.azure`** (secrets de déploiement), ni `.env`, ni `scripts/android/google-services.json`.
+1. **Ne jamais lire `.env.azure`** (secrets de déploiement), ni `.env`, ni aucun `google-services.json`
+   (`android/app/`, `~/.config/gestion-association/` — où se trouve aussi la clé de signature Android).
 2. **Ne jamais déployer** (`scripts/azure/deploy.sh` quel que soit son mode, `rollback.sh`, `dev-reset.sh`, `azd`, `az`)
    ni commiter / pousser sans demande explicite. Les scripts Azure se vérifient avec le faux `az` de
    `scripts/azure/tests/` (`bash scripts/azure/tests/deploy-modes.sh`, `rollback-reset.sh`, `reprises.sh`,

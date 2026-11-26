@@ -11,7 +11,7 @@ import { sessionPrefs } from '../utils/storage';
  * Messages du bureau (injecté sous le nom `messages`) :
  *  - messages du jour (GET /api/messages/active) : fenêtre à l'ouverture de l'application (PopupMessageDialogComponent,
  *    un message à la fois, « Ne plus afficher » : POST /api/messages/{id}/dismiss) et message épinglé sous le bandeau ;
- *  - fenêtre « Messages » (MessagesDialogComponent) : historique personnel (GET/DELETE /api/messages/inbox), gestion des
+ *  - écrans des messages (MessagesPageComponent) : historique personnel (GET/DELETE /api/messages/inbox), gestion des
  *    messages par le bureau (GET/POST/PUT/DELETE /api/messages) et e-mail du bureau (BureauEmailComponent).
  * Quand les messages de l'ouverture ont été présentés, la fenêtre « Mes tâches » peut s'afficher (MyTasksService).
  */
@@ -120,7 +120,7 @@ export class MessagesService {
     }
   }
 
-  // ===== Fenêtre « Messages » : historique personnel, gestion et e-mail (bureau) =====
+  // ===== Écrans des messages : historique personnel, gestion et e-mail (bureau) =====
 
   /** E-mail du bureau à tous les membres (pas en vue « comme un autre », ni en lecture seule) */
   get canSendBureauEmail(): boolean {
@@ -149,7 +149,7 @@ export class MessagesService {
       },
       error: (e: HttpErrorResponse) => {
         this.inboxLoading = false;
-        this.state.onWriteError(e);
+        this.state.onReadError(e);
       }
     });
   }
@@ -186,7 +186,7 @@ export class MessagesService {
   loadMessages(): void {
     this.api.getMessages().subscribe({
       next: (messages) => (this.managed = messages),
-      error: (e: HttpErrorResponse) => this.state.onWriteError(e)
+      error: (e: HttpErrorResponse) => this.state.onReadError(e)
     });
   }
 

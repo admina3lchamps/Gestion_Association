@@ -9,7 +9,6 @@ import java.util.Optional;
 /** Accès JPA à la table member_attendances (présences des membres aux activités). */
 public interface MemberAttendanceRepository extends JpaRepository<MemberAttendance, Long> {
     Optional<MemberAttendance> findByMemberIdAndEventId(Long memberId, Long eventId);
-    List<MemberAttendance> findByMemberId(Long memberId);
     List<MemberAttendance> findByMember_SeasonId(Long seasonId);
     void deleteByMemberId(Long memberId);
     void deleteByEventId(Long eventId);

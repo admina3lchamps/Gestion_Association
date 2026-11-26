@@ -4,6 +4,7 @@ import { AppStateService } from '../services/app-state.service';
 import { TasksService, EventTaskGroup } from '../services/tasks.service';
 import { DetailService } from '../services/detail.service';
 import { PlanningToolbarComponent } from './planning-toolbar.component';
+import { PlanningEmptyComponent } from './planning-empty.component';
 import { IconComponent } from '../components/icon.component';
 import { PlanningTask } from '../models/planning.models';
 import { formatDateFr, todayIso } from '../utils/dates';
@@ -25,7 +26,7 @@ const DAY = 86_400_000;
 @Component({
   selector: 'section[app-planning-timeline]',
   standalone: true,
-  imports: [CommonModule, PlanningToolbarComponent, IconComponent],
+  imports: [CommonModule, PlanningToolbarComponent, PlanningEmptyComponent, IconComponent],
   templateUrl: './planning-timeline.component.html'
 })
 export class PlanningTimelineComponent {

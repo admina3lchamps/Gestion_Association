@@ -23,7 +23,7 @@ spring:
     locations: classpath:db/migration
   servlet:
     multipart:
-      # 50 Mo : envoi de fichiers vers SharePoint (asso.sharepoint)
+      # 110 Mo : vidéos de la galerie (100 Mo au plus, PhotoService) ; documents SharePoint : 50 Mo au plus (SharePointService)
       max-file-size: 110MB
       max-request-size: 110MB
   # Connexion Microsoft 365 (Entra ID) : application inscrite dans le tenant de l'association

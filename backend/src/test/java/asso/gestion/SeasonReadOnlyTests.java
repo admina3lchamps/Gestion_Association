@@ -53,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import({CleanDatabaseTestConfig.class, SeasonReadOnlyTests.MailConfig.class})
+@Import(SeasonReadOnlyTests.MailConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class SeasonReadOnlyTests {

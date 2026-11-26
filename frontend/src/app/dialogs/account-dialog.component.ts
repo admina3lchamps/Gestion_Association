@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from '../services/planning-api.service';
 import { AppStateService } from '../services/app-state.service';
-import { NavService } from '../services/nav.service';
 import { IconComponent } from '../components/icon.component';
 import { AvatarCropperComponent } from '../components/avatar-cropper.component';
 import { CurrentUser } from '../models/planning.models';
@@ -20,7 +19,6 @@ import { CurrentUser } from '../models/planning.models';
 })
 export class AccountDialogComponent {
   protected readonly state = inject(AppStateService);
-  protected readonly nav = inject(NavService);
 
   /** Utilisateur connecté (la fenêtre ne s'ouvre qu'une fois connu) */
   protected get me(): CurrentUser {

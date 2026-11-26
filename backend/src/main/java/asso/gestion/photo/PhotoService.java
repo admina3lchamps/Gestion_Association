@@ -54,7 +54,7 @@ import asso.gestion.security.CurrentUserService.CurrentUser;
 public class PhotoService {
 
     public record Photo(long id, String name, int seasonYear, Long eventId, String album, String kind, String caption,
-                        String uploadedBy, String uploadedByName, LocalDateTime uploadedAt, LocalDateTime takenAt,
+                        String uploadedBy, String uploadedByName, LocalDateTime takenAt,
                         Integer width, Integer height, long size, int revision, int comments,
                         Map<String, Integer> reactions, String myReaction, boolean editable, boolean favorite, boolean deletable) {}
 
@@ -126,7 +126,7 @@ public class PhotoService {
 
     /** Ligne de l'index ({@code itemId} ne sort jamais du serveur). */
     record Row(long id, String itemId, String name, int seasonYear, Long eventId, String album, String kind, String caption,
-               String contentType, String uploadedBy, String uploadedByName, LocalDateTime uploadedAt, LocalDateTime takenAt,
+               String contentType, String uploadedBy, String uploadedByName, LocalDateTime takenAt,
                Integer width, Integer height, long size, int revision) {}
 
     static final ZoneId PARIS = ZoneId.of("Europe/Paris");
@@ -164,7 +164,7 @@ public class PhotoService {
 
     private static final Logger log = LoggerFactory.getLogger(PhotoService.class);
     private static final String COLUMNS = "id, item_id, name, season_year, event_id, album, kind, caption, content_type, "
-            + "uploaded_by, uploaded_by_name, uploaded_at, taken_at, width, height, size_bytes, revision";
+            + "uploaded_by, uploaded_by_name, taken_at, width, height, size_bytes, revision";
     private static final Pattern FOLDER_SEPARATORS = Pattern.compile("[/\\\\]");
     private static final Pattern FOLDER_FORBIDDEN = Pattern.compile("[\"*:<>?|#%~$\\p{Cntrl}]");
     private static final Pattern FILE_FORBIDDEN = Pattern.compile("[\"*:<>?|#%/\\\\\\p{Cntrl}]");
@@ -357,17 +357,11 @@ public class PhotoService {
                     + "AND EXTRACT(SECOND FROM taken_at) = 0) ORDER BY taken_at, id LIMIT ?", (rs, n) -> row(rs),
                     Timestamp.valueOf(day.minusDays(3).atStartOfDay()), Timestamp.valueOf(day.plusDays(4).atStartOfDay()), PHOTO,
                     MEMORY_PHOTOS);
-            List<Row> dated = rows.stream().filter(r -> !yearOnly(r.takenAt())).toList();
-            if (!dated.isEmpty()) {
-                memories.add(new Memory(years, photos(dated)));
+            if (!rows.isEmpty()) {
+                memories.add(new Memory(years, photos(rows)));
             }
         }
         return memories;
-    }
-
-    /** Date posée par la relecture quand seule l'année (ou la saison) est connue : le premier d'un mois, à minuit. */
-    static boolean yearOnly(LocalDateTime takenAt) {
-        return takenAt.getDayOfMonth() == 1 && takenAt.toLocalTime().equals(java.time.LocalTime.MIDNIGHT);
     }
 
     // ---------------------------------------------------------------- téléchargement de plusieurs photos
@@ -826,12 +820,7 @@ public class PhotoService {
     /**
      * Fiche d'une photo (déposant ou bureau) : légende, saison et activité, date. Changer de saison ou d'activité déplace
      * le fichier dans le dossier correspondant ; si SharePoint refuse, rien ne change.
-     */
-    public Photo update(long id, String caption, Integer seasonYear, Long eventId, LocalDateTime takenAt) {
-        return update(id, caption, seasonYear, eventId, takenAt, true);
-    }
-
-    /**
+     *
      * @param keepAlbum sans activité choisie, garder l'album d'une activité supprimée depuis le dépôt (sinon : « Autre »)
      */
     public Photo update(long id, String caption, Integer seasonYear, Long eventId, LocalDateTime takenAt, boolean keepAlbum) {
@@ -1083,7 +1072,7 @@ public class PhotoService {
                 }
             }
             photos.add(new Photo(r.id(), r.name(), r.seasonYear(), r.eventId(), r.album(), r.kind(), r.caption(), r.uploadedBy(),
-                    r.uploadedByName(), r.uploadedAt(), r.takenAt(), r.width(), r.height(), r.size(), r.revision(),
+                    r.uploadedByName(), r.takenAt(), r.width(), r.height(), r.size(), r.revision(),
                     comments.getOrDefault(r.id(), 0), counts, mine.get(r.id()), editable(r, me), favorites.contains(r.id()),
                     me.bureau()));
         }
@@ -1137,7 +1126,7 @@ public class PhotoService {
         return new Row(rs.getLong("id"), rs.getString("item_id"), rs.getString("name"), rs.getInt("season_year"),
                 nullableLong(rs, "event_id"), rs.getString("album"), rs.getString("kind"), rs.getString("caption"),
                 rs.getString("content_type"), rs.getString("uploaded_by"), rs.getString("uploaded_by_name"),
-                rs.getTimestamp("uploaded_at").toLocalDateTime(), rs.getTimestamp("taken_at").toLocalDateTime(),
+                rs.getTimestamp("taken_at").toLocalDateTime(),
                 (Integer) rs.getObject("width"), (Integer) rs.getObject("height"), rs.getLong("size_bytes"), rs.getInt("revision"));
     }
 

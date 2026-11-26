@@ -145,7 +145,9 @@ suffit pas toujours : il ne suit pas les transmissions vers les pages d'erreur d
   filtre dont le refus est attendu pour tout le monde pose l'attribut `ApiPaths.EXPECTED_REFUSAL`.
 - Une rubrique masquée **sur ordinateur et sur smartphone** (`hiddenNav` et `hiddenNavMobile`) refuse les écritures par
   l'API si ses routes figurent dans `HiddenNavFilter.ROUTES` : y ajouter
-  les routes d'une nouvelle rubrique autonome.
+  les routes d'une nouvelle rubrique autonome. Seule exception, `HiddenNavFilter.SHARED_FOLDERS` (Documents masqué : le
+  fichier joint de la messagerie et d'un compte rendu passe, tant que cet écran reste affiché) : quand un écran affiché
+  appelle les routes d'un onglet masqué, ne rouvrir que ces appels, avec un test du refus du reste.
 - L'identité affichée aux autres (vote, signature d'e-mail) vient du lien entre le compte et un membre
   (`user_member_links`) : seul un administrateur le fixe (`/api/member-links`). Ne pas rouvrir de route par laquelle un
   compte choisirait lui-même son membre (l'ancien « Je suis : … », `PUT /api/me/member`, a été retiré).

@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,13 +30,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Couleur Jour J calculée, onglet CR et tri alphabétique de l'onglet Administratif. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class EventColorsCrAndAdminSortTests {
 
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
+    @Autowired private JdbcTemplate jdbc;
     @Autowired private AssociationEventRepository events;
 
     private static RequestPostProcessor membre() {
@@ -87,6 +87,9 @@ class EventColorsCrAndAdminSortTests {
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/cr-links").with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"X\",\"url\":\"javascript:alert(1)\"}")).andExpect(status().isBadRequest());
+        // Liens saisis : https:// uniquement
+        mvc.perform(post("/api/cr-links").with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"X\",\"url\":\"http://exemple.test/cr\"}")).andExpect(status().isBadRequest());
         long id = json.readTree(mvc.perform(post("/api/cr-links").with(bureau()).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content(link))
                 .andExpect(status().isOk())
@@ -107,6 +110,8 @@ class EventColorsCrAndAdminSortTests {
                 .andExpect(status().isForbidden());
         mvc.perform(put("/api/cr-links/" + id).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"title\":\"X\",\"url\":\"ftp://x\"}")).andExpect(status().isBadRequest());
+        mvc.perform(put("/api/cr-links/" + id).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"X\",\"url\":\"http://exemple.test/cr\"}")).andExpect(status().isBadRequest());
         mvc.perform(put("/api/cr-links/" + id).with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(edit))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("CR AG 2026 (définitif)"))
@@ -126,6 +131,23 @@ class EventColorsCrAndAdminSortTests {
                 .andExpect(status().isOk());
         assertEquals(2, json.readTree(mvc.perform(get("/api/cr-links").with(membre()))
                 .andReturn().getResponse().getContentAsString()).size());
+
+        // Un lien http:// enregistré par une version précédente reste lu, son titre et sa date se modifient (seule une
+        // nouvelle adresse http:// est refusée), et il se supprime
+        jdbc.update("INSERT INTO cr_links (title, url, created_by, created_at) "
+                + "VALUES ('Ancien CR', 'http://exemple.test/ancien', 'bureau', CURRENT_TIMESTAMP)");
+        long old = jdbc.queryForObject("SELECT id FROM cr_links WHERE title = 'Ancien CR'", Long.class);
+        mvc.perform(get("/api/cr-links").with(membre())).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + old + ")].url").value("http://exemple.test/ancien"));
+        mvc.perform(put("/api/cr-links/" + old).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Ancien CR (relu)\",\"url\":\"http://exemple.test/ancien\",\"meetingDate\":\"2026-01-10\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Ancien CR (relu)"))
+                .andExpect(jsonPath("$.meetingDate").value("2026-01-10"))
+                .andExpect(jsonPath("$.url").value("http://exemple.test/ancien"));
+        mvc.perform(put("/api/cr-links/" + old).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Ancien CR\",\"url\":\"http://exemple.test/autre\"}")).andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/cr-links/" + old).with(bureau()).with(csrf())).andExpect(status().isNoContent());
     }
 
     @Test

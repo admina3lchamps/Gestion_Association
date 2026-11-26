@@ -107,6 +107,7 @@ refuse "variante inconnue" "ORG_VARIANT" -PORG_VARIANT=test -PORG_APP_URL=https:
 refuse "variante dev avec une adresse en http://" "ORG_VARIANT" -PORG_VARIANT=dev -PORG_APP_URL=http://localhost:8080
 refuse "adresse sans hôte" "ORG_APP_URL" -PORG_APP_URL=https://
 refuse "sigle de plus de 30 caractères" "ORG_SHORT_NAME" "-PORG_SHORT_NAME=Association des amis du grand étang" "${URL_DEV[@]}"
+refuse "page de départ sans « / » initial" "ORG_START_PATH" '-PORG_START_PATH=dev-login?as=admin' "${URL_DEV[@]}"
 
 echo
 if [ "$ECHECS" = "0" ]; then echo "✅ Réglages de l'application Android : tout est conforme"; else echo "❌ $ECHECS vérification(s) en échec"; fi

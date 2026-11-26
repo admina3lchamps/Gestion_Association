@@ -15,8 +15,8 @@ import java.util.*;
 
 /**
  * Administration › Comptes (administrateurs) : relie chaque compte Microsoft 365 à un membre de l'association
- * (colonne « Responsable »). Un lien confirmé par un administrateur n'est plus demandé à l'utilisateur
- * (fenêtre « Mes tâches ») et ne peut plus être modifié par lui.
+ * (colonne « Responsable »). L'utilisateur ne choisit pas lui-même : sans lien fixé ici, le membre est deviné à
+ * partir du nom (fenêtre « Mes tâches »).
  * <p>
  * Permet aussi de renommer un compte, de saisir son adresse personnelle (mail récapitulatif) et de le retirer de la
  * liste. Administrateurs uniquement (SecurityConfig, {@code /api/member-links/**}). Tables : {@code app_users}

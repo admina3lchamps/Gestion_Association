@@ -1,5 +1,6 @@
 package asso.gestion.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -24,9 +26,11 @@ public class ViewAsReadOnlyFilter extends OncePerRequestFilter {
     private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
 
     private final CurrentUserService currentUser;
+    private final ObjectMapper json;
 
-    public ViewAsReadOnlyFilter(CurrentUserService currentUser) {
+    public ViewAsReadOnlyFilter(CurrentUserService currentUser, ObjectMapper json) {
         this.currentUser = currentUser;
+        this.json = json;
     }
 
     @Override
@@ -40,8 +44,8 @@ public class ViewAsReadOnlyFilter extends OncePerRequestFilter {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setCharacterEncoding("UTF-8");
-            response.getWriter().write("{\"message\":\"Vue comme " + currentUser.viewAs()[1].replace("\"", "'")
-                    + " : consultation seule (revenez à « Vue : Admin » pour modifier)\"}");
+            response.getWriter().write(json.writeValueAsString(Map.of("message", "Vue comme " + currentUser.viewAs()[1]
+                    + " : consultation seule (revenez à « Vue : Admin » pour modifier)")));
             return;
         }
         chain.doFilter(request, response);

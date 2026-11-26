@@ -95,7 +95,7 @@ export class AndroidNotificationsService {
     this.refreshStatus();
     this.api.getPushPreferences().subscribe({
       next: (p) => (this.preferences = p),
-      error: (e: HttpErrorResponse) => this.state.onWriteError(e)
+      error: (e: HttpErrorResponse) => this.state.onReadError(e)
     });
   }
 

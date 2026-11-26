@@ -22,7 +22,7 @@
   --font: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --row-h: 48px; --ease: cubic-bezier(.2, .8, .2, 1);
   /* Anciens noms encore lus par quelques composants */
-  --t-accent: var(--primary-text); --t-input: var(--surface); --t-border: var(--border); --t-text: var(--text);
+  --t-accent: var(--primary-text); --t-input: var(--surface);
   color-scheme: light;
 }
 

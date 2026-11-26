@@ -1,7 +1,6 @@
 package asso.gestion.mail;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import asso.gestion.CleanDatabaseTestConfig;
 import asso.gestion.config.Organization;
 import asso.gestion.security.Roles;
 import org.junit.jupiter.api.Test;
@@ -47,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import({CleanDatabaseTestConfig.class, OrganizationLogoMailTests.FakeMailConfig.class})
+@Import(OrganizationLogoMailTests.FakeMailConfig.class)
 @AutoConfigureMockMvc
 class OrganizationLogoMailTests {
 
@@ -91,7 +90,7 @@ class OrganizationLogoMailTests {
     @Test
     void theChosenLogoIsAttachedToMailsInPlaceOfTheOriginalLogo() throws Exception {
         jdbc.update("INSERT INTO app_users (username, display_name, last_seen, external_email, external_email_source, "
-                + "mail_frequency) VALUES ('mia@association.example', 'Mia', CURRENT_TIMESTAMP, 'mia@courriel.example', 'user', 'NEVER')");
+                + "mail_frequency) VALUES ('mia@association.example', 'Mia', CURRENT_TIMESTAMP, 'mia@courriel.example', 'admin', 'NEVER')");
         mvc.perform(put("/api/settings").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"mailEnabled\":true}"))
                 .andExpect(status().isOk());
 

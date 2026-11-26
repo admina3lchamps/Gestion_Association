@@ -2,12 +2,7 @@
      tâches regroupées par catégorie dépliable -->
 <div app-planning-toolbar [collapsible]="true"></div>
 
-<div class="card empty" *ngIf="tasks.filteredEventGroups.length === 0">
-  <div class="empty-ill"><app-icon name="calendar"></app-icon></div>
-  <h3>Aucune tâche ne correspond</h3>
-  <p>Modifiez ou effacez les filtres pour retrouver vos tâches.</p>
-  <button type="button" class="btn" *ngIf="tasks.quickFilterCount > 0" (click)="tasks.clearQuickFilters()">Effacer les filtres</button>
-</div>
+<div class="card empty" app-planning-empty icon="calendar" *ngIf="tasks.filteredEventGroups.length === 0"></div>
 
 <section class="card ev-card" *ngFor="let group of tasks.filteredEventGroups; trackBy: tasks.trackGroup" [attr.data-event-id]="group.event.id" [style.--ev-color]="group.event.dayJColor"
          [class.collapsed]="tasks.isCollapsed(group.event.id)">

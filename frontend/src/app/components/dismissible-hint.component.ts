@@ -13,7 +13,7 @@ import { localPrefs } from '../utils/storage';
   imports: [CommonModule, IconComponent],
   template: `
     <div class="hint-box dismissible" *ngIf="!closed" role="note">
-      <app-icon class="sm" [name]="icon"></app-icon><span><ng-content></ng-content></span>
+      <app-icon class="sm" name="lock"></app-icon><span><ng-content></ng-content></span>
       <button type="button" class="icon-btn hint-x" (click)="close()" title="Ne plus afficher ce message" aria-label="Ne plus afficher ce message">
         <app-icon class="sm" name="x"></app-icon></button>
     </div>`,
@@ -22,7 +22,6 @@ import { localPrefs } from '../utils/storage';
 export class DismissibleHintComponent {
   /** Identifiant du message (mémorisation de sa fermeture) */
   @Input({ required: true }) key!: string;
-  @Input() icon = 'lock';
   private closedKey?: string;
   private closedValue = false;
 

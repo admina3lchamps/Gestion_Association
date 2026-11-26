@@ -47,6 +47,16 @@ services:
       ORG_SHAREPOINT_SITE: ${ORG_SHAREPOINT_SITE:-}
       ORG_NAME: ${ORG_NAME:-}
       ORG_SHORT_NAME: ${ORG_SHORT_NAME:-}
+      # Autres réglages facultatifs : transmis seulement s'ils sont définis (terminal ou fichier .env) ; sinon
+      # l'application garde ses valeurs par défaut
+      ORG_APP_NAME:
+      ORG_SINCE:
+      ORG_WELCOME:
+      ORG_START_EMPTY:
+      ORG_SOURCE_URL:
+      ORG_SHAREPOINT_LIBRARY:
+      ORG_SHAREPOINT_ROOT_FOLDER:
+      ORG_PASSWORD_KEY:
     depends_on:
       db:
         condition: service_healthy

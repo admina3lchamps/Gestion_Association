@@ -49,7 +49,7 @@ import { AppearanceService } from '../services/appearance.service';
 
 })
 export class PlanningToolbarComponent {
-  /** Bouton « Tout replier / déplier » (vue en liste) */
+  /** Bouton « Tout replier / déplier » (liste et chronologie) */
   @Input() collapsible = false;
   protected readonly state = inject(AppStateService);
   protected readonly tasks = inject(TasksService);

@@ -259,7 +259,7 @@ export class NotesService {
       },
       error: (e: HttpErrorResponse) => {
         this.loading = false;
-        this.state.onWriteError(e);
+        this.state.onReadError(e);
       }
     });
   }
@@ -468,7 +468,7 @@ export class NotesService {
           },
           error: (e: HttpErrorResponse) => {
             this.pageCreating = false;
-            this.state.onWriteError(e);
+            this.state.onReadError(e);
           }
         });
       },
@@ -509,7 +509,7 @@ export class NotesService {
             this.syncPageDraft(updated);
             this.state.showToast('Note enregistrée');
           },
-          error: (e: HttpErrorResponse) => this.state.onWriteError(e)
+          error: (e: HttpErrorResponse) => this.state.onReadError(e)
         });
       },
       error: (e: HttpErrorResponse) => {

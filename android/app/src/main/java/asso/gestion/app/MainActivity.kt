@@ -293,9 +293,8 @@ class MainActivity : AppCompatActivity() {
                 val host = url?.let { Uri.parse(it).host?.lowercase() }.orEmpty()
                 if (host == appHost) {
                     lastLoadedUrl = url ?: lastLoadedUrl
-                    val restorePinned = resetPinnedOnLaunch
                     resetPinnedOnLaunch = false
-                    injectClientHelpers(restorePinned)
+                    injectClientHelpers()
                 }
             }
 
@@ -530,7 +529,9 @@ class MainActivity : AppCompatActivity() {
     private fun resolveIntentUrl(intent: Intent?): String? {
         val data = intent?.data ?: return null
         val host = data.host?.lowercase().orEmpty()
-        return if (data.scheme == "https" && host == appHost) data.toString() else null
+        // https ; http pour la seule variante locale, dont l'adresse est en http:// (lien d'une notification)
+        val scheme = if (BuildConfig.LOCAL_TEST) "http" else "https"
+        return if (data.scheme == scheme && host == appHost) data.toString() else null
     }
 
     private fun showOfflineScreen() {
@@ -587,63 +588,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Synchronise les couleurs de la barre d'état avec le thème choisi dans l'application web,
-     * garantit l'affichage du message épinglé à l'ouverture et intercepte les exports CSV/JSON client.
+     * Synchronise les couleurs de la barre d'état avec le thème choisi dans l'application web
+     * et intercepte les exports CSV/JSON client.
      */
-    private fun injectClientHelpers(restorePinned: Boolean) {
-        val restoreFlag = if (restorePinned) "true" else "false"
+    private fun injectClientHelpers() {
         val js = """
             (function() {
-              if ($restoreFlag) {
-                setTimeout(function() {
-                  if (window.__orgResetPinnedOnce === false || document.querySelector('.pinned-message')) return;
-                  fetch('/api/messages/active', { credentials: 'same-origin' })
-                    .then(function(r) { return r.ok ? r.json() : []; })
-                    .then(function(list) {
-                      if (!Array.isArray(list) || window.__orgResetPinnedOnce === false || document.querySelector('.pinned-message')) return;
-                      window.__orgResetPinnedOnce = false;
-                      var pm = list.find(function(m) { return m && m.pinned; });
-                      var topbar = document.querySelector('header.topbar');
-                      if (!pm || !topbar || !topbar.parentNode) return;
-                      var bar = document.createElement('div');
-                      bar.className = 'pinned-message';
-                      bar.setAttribute('role', 'status');
-                      var icon = document.createElement('span');
-                      icon.className = 'pinned-icon';
-                      icon.textContent = '📌';
-                      var text = document.createElement('div');
-                      text.className = 'pinned-text';
-                      var strong = document.createElement('strong');
-                      strong.textContent = pm.title || '';
-                      text.appendChild(strong);
-                      if (pm.body) {
-                        var body = document.createElement('span');
-                        body.className = 'pinned-body';
-                        body.textContent = ' — ' + pm.body;
-                        text.appendChild(body);
-                      }
-                      var closeBtn = document.createElement('button');
-                      closeBtn.type = 'button';
-                      closeBtn.className = 'pinned-close';
-                      closeBtn.title = 'Fermer ce message';
-                      closeBtn.setAttribute('aria-label', 'Fermer ce message');
-                      closeBtn.textContent = '✕';
-                      closeBtn.addEventListener('click', function() {
-                        bar.remove();
-                        document.documentElement.style.setProperty('--pinned-h', '0px');
-                        var m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
-                        var headers = m ? { 'X-XSRF-TOKEN': decodeURIComponent(m[1]) } : {};
-                        fetch('/api/messages/' + encodeURIComponent(pm.id) + '/dismiss?kind=pinned', {
-                          method: 'POST', credentials: 'same-origin', headers: headers
-                        }).catch(function() {});
-                      });
-                      bar.appendChild(icon);
-                      bar.appendChild(text);
-                      bar.appendChild(closeBtn);
-                      topbar.parentNode.insertBefore(bar, topbar.nextSibling);
-                    }).catch(function() {});
-                }, 1500);
-              }
               if (window.__orgAndroidReady) return;
               window.__orgAndroidReady = true;
 

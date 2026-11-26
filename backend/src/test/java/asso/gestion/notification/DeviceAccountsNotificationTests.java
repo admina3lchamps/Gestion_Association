@@ -2,7 +2,6 @@ package asso.gestion.notification;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import asso.gestion.CleanDatabaseTestConfig;
 import asso.gestion.notification.DeviceNotificationTests.RecordingPushSender;
 import asso.gestion.security.Roles;
 import jakarta.servlet.http.Cookie;
@@ -41,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import({CleanDatabaseTestConfig.class, DeviceNotificationTests.FakePushConfig.class})
+@Import(DeviceNotificationTests.FakePushConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class DeviceAccountsNotificationTests {

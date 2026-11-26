@@ -95,7 +95,7 @@ export class AdherentsService {
       },
       error: (e: HttpErrorResponse) => {
         this.adherentsLoading = false;
-        this.state.onWriteError(e);
+        this.state.onReadError(e);
       }
     });
   }
@@ -195,8 +195,14 @@ export class AdherentsService {
           () => this.api.acquireLock('adherent', id).subscribe({ error: () => undefined }), AppStateService.LOCK_RENEW_MS);
       },
       error: (e: HttpErrorResponse) => {
-        if (e.status === 409 && this.adherentDraft?.id === id) {
-          this.adherentLockedBy = e.error?.lockedBy ?? 'une autre personne';
+        if (e.status !== 409 || this.adherentDraft?.id !== id) {
+          return;
+        }
+        if (e.error?.lockedBy) {
+          this.adherentLockedBy = e.error.lockedBy;
+        } else {
+          // 409 sans « lockedBy » : saison terminée (message du serveur) ; la relecture passe la fiche en consultation seule
+          this.state.onWriteError(e);
         }
       }
     });

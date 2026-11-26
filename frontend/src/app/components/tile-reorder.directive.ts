@@ -13,7 +13,7 @@ const SCROLL_STEP_PX = 14;
 /**
  * Déplacement d'icônes ou de lignes d'une liste par glisser-déposer. Au doigt : appui long, puis glisser jusqu'à la
  * place voulue et lâcher. À la souris (si `reorderMouse`) : cliquer-glisser. La page défile près des bords de l'écran.
- * Utilisé par le launcher, les icônes des Paramètres, et les listes de Notes, « À faire » et Stocks.
+ * Utilisé par les listes de Notes, « À faire » et Stocks.
  *
  * Usage : `<div [appTileReorder]="ids" (reordered)="enregistrer($event)">` ; chaque icône porte `data-tile-id="…"`.
  * La directive ne modifie pas l'affichage elle-même : elle émet le nouvel ordre des identifiants, que le composant

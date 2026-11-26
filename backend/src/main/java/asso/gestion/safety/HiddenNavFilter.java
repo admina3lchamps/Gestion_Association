@@ -1,17 +1,29 @@
 package asso.gestion.safety;
 
 import asso.gestion.security.ApiPaths;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.settings.SettingsService;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,7 +35,9 @@ import java.util.Set;
  * servent à d'autres écrans).
  * <p>
  * Seules les rubriques dont les routes ne servent à aucun autre écran sont concernées ({@link #ROUTES}) : « À faire » et
- * les Présences se modifient aussi depuis l'accueil et les fiches, la messagerie a son propre réglage.
+ * les Présences se modifient aussi depuis l'accueil et les fiches, la messagerie a son propre réglage. Exception :
+ * Documents masqué laisse passer le fichier joint « depuis l'appareil » de la messagerie et des comptes rendus, qui
+ * se dépose par les routes de Documents ({@link #SHARED_FOLDERS}).
  */
 @Component
 public class HiddenNavFilter extends OncePerRequestFilter {
@@ -42,12 +56,25 @@ public class HiddenNavFilter extends OncePerRequestFilter {
             "bureau:gym", List.of("/api/gym"),
             "bureau:email", List.of("/api/messages/email"));
 
+    /**
+     * Dossier de la racine de la bibliothèque où un autre écran que Documents dépose ses fichiers → sous-rubrique de cet
+     * écran. Mêmes noms que dans l'interface (chat-page.component.ts, cr.service.ts).
+     */
+    static final Map<String, String> SHARED_FOLDERS = Map.of("Messagerie", "comms:chat", "Comptes rendus", "resources:cr");
+
+    private static final String FOLDERS = "/api/sharepoint/folders";
+    private static final String UPLOAD = "/api/sharepoint/upload";
+    /** Taille au-delà de laquelle le corps d'une création de dossier n'est pas lu : la demande est refusée. */
+    private static final int FOLDER_BODY_MAX = 1024;
+
     private final SettingsService settings;
     private final CurrentUserService currentUser;
+    private final ObjectMapper json;
 
-    public HiddenNavFilter(SettingsService settings, CurrentUserService currentUser) {
+    public HiddenNavFilter(SettingsService settings, CurrentUserService currentUser, ObjectMapper json) {
         this.settings = settings;
         this.currentUser = currentUser;
+        this.json = json;
     }
 
     @Override
@@ -56,6 +83,11 @@ public class HiddenNavFilter extends OncePerRequestFilter {
         String path = ApiPaths.of(request);
         if (path.startsWith("/api/") && !READ_METHODS.contains(request.getMethod()) && masked(path)
                 && !currentUser.current().admin()) {
+            HttpServletRequest shared = sharedUpload(request, path);
+            if (shared != null) {
+                chain.doFilter(shared, response);
+                return;
+            }
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setCharacterEncoding("UTF-8");
@@ -78,5 +110,141 @@ public class HiddenNavFilter extends OncePerRequestFilter {
 
     private static boolean under(String path, String prefix) {
         return path.equals(prefix) || path.startsWith(prefix + "/");
+    }
+
+    /**
+     * Documents masqué : les deux appels d'un fichier joint « depuis l'appareil » (création du dossier à la racine, puis
+     * dépôt dans ce dossier) ne sont pas des écritures de l'onglet Documents tant que l'écran qui les fait est proposé.
+     * Rend la requête à poursuivre, réduite à ce qui a été vérifié ici, ou null : la demande reste refusée.
+     */
+    private HttpServletRequest sharedUpload(HttpServletRequest request, String path) throws IOException {
+        if (!"POST".equals(request.getMethod()) || !(path.equals(UPLOAD) || path.equals(FOLDERS))) {
+            return null;
+        }
+        String folder = queryPath(request);
+        if (path.equals(UPLOAD)) {
+            return sharedFolderInUse(folder) ? new CheckedRequest(request, folder, null) : null;
+        }
+        if (!"".equals(folder)) {
+            return null;
+        }
+        byte[] body = request.getInputStream().readNBytes(FOLDER_BODY_MAX + 1);
+        String name = body.length > FOLDER_BODY_MAX ? null : folderName(body);
+        return sharedFolderInUse(name) ? new CheckedRequest(request, "", json.writeValueAsBytes(Map.of("name", name))) : null;
+    }
+
+    /** Dossier de l'un des écrans de {@link #SHARED_FOLDERS}, affiché sur un appareil au moins et ouvert à ce compte. */
+    private boolean sharedFolderInUse(String folder) {
+        String key = folder == null ? null : SHARED_FOLDERS.get(folder);
+        if (key == null || (settings.hiddenNav().contains(key) && settings.hiddenNavMobile().contains(key))) {
+            return false;
+        }
+        // Messagerie : son réglage ; comptes rendus : ajoutés par le bureau
+        return key.equals("comms:chat") ? settings.chatEnabled() : currentUser.current().bureau();
+    }
+
+    /**
+     * Paramètre « path » lu dans l'adresse seule (request.getParameter lirait ici tout le fichier envoyé) : chaîne vide
+     * s'il est absent, null s'il est donné plusieurs fois.
+     */
+    private static String queryPath(HttpServletRequest request) {
+        String query = request.getQueryString();
+        List<String> values = query == null ? null
+                : UriComponentsBuilder.newInstance().query(query).build().getQueryParams().get("path");
+        if (values == null || values.isEmpty()) {
+            return "";
+        }
+        try {
+            return values.size() > 1 || values.get(0) == null ? null : UriUtils.decode(values.get(0), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Nom demandé par {"name": …}, null si le corps n'est pas cet objet JSON. */
+    private String folderName(byte[] body) {
+        try {
+            JsonNode name = json.readTree(body).get("name");
+            return name != null && name.isTextual() ? name.asText() : null;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Requête poursuivie avec ce que le filtre a vérifié et rien d'autre : le dossier (un champ « path » du formulaire ne
+     * le remplace pas) et, pour la création du dossier, le corps déjà lu.
+     */
+    private static final class CheckedRequest extends HttpServletRequestWrapper {
+
+        private final String path;
+        private final byte[] body;
+
+        CheckedRequest(HttpServletRequest request, String path, byte[] body) {
+            super(request);
+            this.path = path;
+            this.body = body;
+        }
+
+        @Override
+        public String getParameter(String name) {
+            return "path".equals(name) ? path : super.getParameter(name);
+        }
+
+        @Override
+        public String[] getParameterValues(String name) {
+            return "path".equals(name) ? new String[]{path} : super.getParameterValues(name);
+        }
+
+        @Override
+        public Map<String, String[]> getParameterMap() {
+            Map<String, String[]> all = new HashMap<>(super.getParameterMap());
+            all.put("path", new String[]{path});
+            return all;
+        }
+
+        @Override
+        public int getContentLength() {
+            return body == null ? super.getContentLength() : body.length;
+        }
+
+        @Override
+        public long getContentLengthLong() {
+            return body == null ? super.getContentLengthLong() : body.length;
+        }
+
+        @Override
+        public BufferedReader getReader() throws IOException {
+            return body == null ? super.getReader() : new BufferedReader(new InputStreamReader(getInputStream(), StandardCharsets.UTF_8));
+        }
+
+        @Override
+        public ServletInputStream getInputStream() throws IOException {
+            if (body == null) {
+                return super.getInputStream();
+            }
+            ByteArrayInputStream in = new ByteArrayInputStream(body);
+            return new ServletInputStream() {
+                @Override
+                public int read() {
+                    return in.read();
+                }
+
+                @Override
+                public boolean isFinished() {
+                    return in.available() == 0;
+                }
+
+                @Override
+                public boolean isReady() {
+                    return true;
+                }
+
+                @Override
+                public void setReadListener(ReadListener listener) {
+                    throw new UnsupportedOperationException();
+                }
+            };
+        }
     }
 }

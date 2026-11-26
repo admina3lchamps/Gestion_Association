@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import asso.gestion.security.CurrentUserService;
+import asso.gestion.service.SeasonService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
@@ -224,6 +225,7 @@ public class ChangeLogService {
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
     private final CurrentUserService currentUserService;
+    private final SeasonService seasonService;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -238,6 +240,7 @@ public class ChangeLogService {
                             TransactionTemplate transactionTemplate,
                             ObjectMapper objectMapper,
                             CurrentUserService currentUserService,
+                            SeasonService seasonService,
                             ObjectProvider<ChangeListener> listeners) {
         this.listeners = listeners;
         this.jdbc = jdbc;
@@ -245,6 +248,7 @@ public class ChangeLogService {
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
         this.currentUserService = currentUserService;
+        this.seasonService = seasonService;
     }
 
     /** Une ligne métier modifiée : état avant (null = création) et après (null = suppression). */
@@ -525,6 +529,31 @@ public class ChangeLogService {
                 .filter(r -> r.before() != null)
                 .sorted(parentsFirst)
                 .forEach(this::restoreRow);
+
+        rows.forEach(this::restoreMemberLink);
+    }
+
+    /**
+     * Lien « Je suis : … » des comptes ({@code user_member_links}, sans colonne {@code id} : hors de {@link #TABLES}).
+     * Il désigne un membre de la saison en cours par son nom et suit son renommage ({@code PlanningService.updateMember}) :
+     * il suit de même le nom restauré. Un compte relié entre-temps à quelqu'un d'autre n'est pas touché, ni un lien
+     * qui désigne encore un membre (annulation forcée d'un renommage ancien, dont un autre membre a repris le nom).
+     */
+    private void restoreMemberLink(RowChange r) {
+        if (!"members".equals(r.table()) || r.before() == null || r.after() == null) {
+            return;
+        }
+        if (!(r.before().get("name") instanceof String restored) || !(r.after().get("name") instanceof String replaced)
+                || restored.equalsIgnoreCase(replaced)) {
+            return;
+        }
+        Long season = seasonService.resolve(null).getId();
+        if (!Objects.equals(r.before().get("season_id"), season)) {
+            return;
+        }
+        jdbc.update("UPDATE user_member_links SET member_name = ? WHERE LOWER(member_name) = LOWER(?) "
+                + "AND NOT EXISTS (SELECT 1 FROM members m WHERE m.season_id = ? AND LOWER(m.name) = LOWER(?))",
+                restored, replaced, season, replaced);
     }
 
     /**

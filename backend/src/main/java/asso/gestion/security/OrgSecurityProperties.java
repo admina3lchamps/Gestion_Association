@@ -14,8 +14,6 @@ import java.util.List;
 @ConfigurationProperties(prefix = "asso.security")
 public class OrgSecurityProperties {
 
-    /** Identifiant (GUID) du tenant Microsoft 365 : adresse de l'émetteur des jetons (application.yml). */
-    private String tenantId = "";
     /** Domaine du tenant Microsoft 365, transmis à Microsoft (domain_hint) pour une connexion directe. */
     private String tenantDomain = "";
 
@@ -53,8 +51,6 @@ public class OrgSecurityProperties {
     public List<String> getAdmins() { return admins; }
     public void setAdmins(List<String> admins) { this.admins = admins; }
 
-    public String getTenantId() { return tenantId; }
-    public void setTenantId(String tenantId) { this.tenantId = tenantId; }
     public String getTenantDomain() { return tenantDomain; }
     public void setTenantDomain(String tenantDomain) { this.tenantDomain = tenantDomain; }
 

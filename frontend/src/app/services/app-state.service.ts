@@ -345,7 +345,7 @@ export class AppStateService {
 
   /**
    * Applique les paramètres reçus du serveur (après lecture ou modification) : seuils, onglets et rubriques masqués,
-   * apparence par défaut, options des administrateurs et icônes du launcher.
+   * apparence par défaut et options des administrateurs.
    */
   applySettings(settings: AppSettings): void {
     this.settingsLoaded = true;
@@ -391,12 +391,6 @@ export class AppStateService {
   }
 
   // ===== Onglets visibles (onglets masqués et ordre définis par les administrateurs) =====
-
-  /** Libellés des onglets (barre du launcher, icônes) */
-  readonly tabLabels: { [tab: string]: string } = {
-    planning: 'Planning', upcoming: 'À venir', todo: 'À faire', members: 'Présences', adherents: 'Adhérents', cr: 'CR',
-    stocks: 'Stocks', polls: 'Sondages', notes: 'Notes', gym: 'Gym', events: 'Événements', admin: 'Administratif', history: 'Historique'
-  };
 
   /**
    * Sous-rubriques masquées par les administrateurs (clés « rubrique:sous-rubrique », paramètre commun), séparément
@@ -453,7 +447,7 @@ export class AppStateService {
     return this.isBureau && this.canEditSeason;
   }
 
-  /** GET /api/seasons ; calcule aussi le libellé de la saison suivante (Paramètres › Saison). */
+  /** GET /api/seasons ; calcule aussi le libellé de la saison suivante (Administration › Saison et seuils). */
   loadSeasons(): void {
     this.api.getSeasons().subscribe({
       next: (seasons) => {
@@ -635,7 +629,6 @@ export class AppStateService {
     this.regularMembersCache = data.memberMatrix.rows.filter((r) => r.category === 'MEMBRE');
     this.volunteerMembersCache = data.memberMatrix.rows.filter((r) => r.category !== 'MEMBRE');
     this.computePresenceLevels();
-    this.applyTitle();
     this.loading = false;
     // Listes du Planning et filtres (TasksService)
     this.dashboardApplied.next(data);
@@ -818,11 +811,24 @@ export class AppStateService {
 
   // ===== Erreurs et notifications (toast) =====
 
+  /** Message du serveur quand il explique le refus (lecture seule, fiche ouverte par quelqu'un d'autre, champ invalide…), sinon ''. */
+  serverMessage(e: HttpErrorResponse): string {
+    return typeof e.error?.message === 'string' && !/^(forbidden|access denied|bad request)?$/i.test(e.error.message)
+      ? e.error.message : '';
+  }
+
+  /** Échec d'une lecture : rien n'était à enregistrer ; on le dit, sans relire le tableau de bord. */
+  onReadError(e: HttpErrorResponse): void {
+    if (e.status === 401) {
+      return;
+    }
+    this.showToast(e.status === 0 ? 'Pas de connexion internet : données non actualisées'
+      : this.serverMessage(e) || 'Les données n\'ont pas pu être chargées', AppStateService.ERROR_TOAST_MS);
+  }
+
   /** En cas d'échec, on affiche la raison et on recharge les données pour annuler la saisie locale. */
   onWriteError(e: HttpErrorResponse): void {
-    // Message du serveur quand il explique le refus (lecture seule, fiche ouverte par quelqu'un d'autre, champ invalide…)
-    const serverMessage = typeof e.error?.message === 'string' && !/^(forbidden|access denied|bad request)?$/i.test(e.error.message)
-      ? e.error.message : '';
+    const serverMessage = this.serverMessage(e);
     if (e.status === 0) {
       // Réseau coupé : rien n'a été enregistré, et relire les données échouerait aussi
       this.showToast('Pas de connexion internet : la modification n\'a pas été enregistrée', AppStateService.ERROR_TOAST_MS);

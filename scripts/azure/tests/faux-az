@@ -6,9 +6,14 @@
 #     FAUX_IMAGE_PROD, FAUX_IMAGE_DEV   image en place dans chacune
 #     FAUX_REVISIONS   révisions rendues par « containerapp revision list » (lignes « date<TAB>image »)
 #     FAUX_VERROU      nom d'un verrou CanNotDelete du groupe de ressources (vide : aucun)
-#     FAUX_SECRET_ABSENT=1   le secret du coffre n'existe pas encore
+#     FAUX_SECRET_ABSENT=1   le secret du coffre n'existe pas encore (code 3 d'Azure CLI : ressource introuvable) ;
+#                            =message : même absence, dite par le seul message d'Azure (« ResourceNotFound », code 1)
+#     FAUX_SECRET_ILLISIBLE=1   la vérification du secret échoue sans dire s'il existe (erreur passagère)
 #     FAUX_REVISION_NON_PRETE   nom d'une application dont la dernière révision ne devient jamais prête
 #     FAUX_LISTE_EN_ECHEC=1     « containerapp list » échoue (erreur passagère)
+#     FAUX_DOMAINES             domaines personnalisés liés à l'application de production (JSON ; absent : aucun ;
+#                               vide : réponse vide, celle d'Azure CLI quand l'application n'existe pas encore)
+#     FAUX_DOMAINES_EN_ECHEC=1  la lecture de ces domaines échoue, elle seule (erreur passagère)
 #     FAUX_SERVEUR_ABSENT=1     le serveur PostgreSQL demandé n'existe pas
 #     FAUX_DB_CREATE_ECHEC=1    la création d'une base échoue
 #     FAUX_OPERATION_EN_COURS   nom d'une application qui a une opération en cours (provisioningState InProgress)
@@ -16,8 +21,11 @@
 #     FAUX_TENANT               tenant du compte connecté (« account show --query tenantId »)
 #     FAUX_PERMISSIONS          permissions Microsoft Graph déjà déclarées sur l'inscription (vide : lecture impossible)
 #     FAUX_INSCRIPTION          identifiant d'une inscription d'application existante, trouvée par son nom (vide : aucune)
-#     FAUX_GROUPE_ABSENT=1      le groupe de ressources n'existe pas (« group show »)
+#     FAUX_GROUPE_ABSENT=1      le groupe de ressources n'existe pas (« group show », code 3 d'Azure CLI) ;
+#                               =message : même absence, dite par le seul message d'Azure (« ResourceGroupNotFound », code 1)
+#     FAUX_GROUPE_ILLISIBLE=1   la lecture du groupe de ressources échoue sans dire s'il existe (erreur passagère)
 #     FAUX_DEPLOIEMENT_ECHEC=1  le déploiement à l'échelle du groupe de ressources échoue (« deployment group create »)
+#     FAUX_SORTIE_ILLISIBLE     nom d'une sortie du déploiement complet (« deployment sub show ») dont la lecture échoue
 #     FAUX_REDIRECTIONS         URI de redirection déjà déclarées sur l'inscription, une par ligne (vide : aucune)
 #     FAUX_REDIRECTIONS_EN_ECHEC=1   la lecture de ces URI échoue (compte ou tenant différent, erreur passagère)
 #     FAUX_ARGUMENTS            fichier qui reçoit en plus chaque argument sur sa propre ligne (un argument contenant
@@ -48,11 +56,16 @@ case "$args" in
         if [ -n "${FAUX_OPERATION_EN_COURS:-}" ] && { [ -z "${FAUX_OPERATION_FIN_APRES:-}" ] || [ "$lectures" -le "$FAUX_OPERATION_FIN_APRES" ]; }; then
           echo "$FAUX_OPERATION_EN_COURS"
         fi ;;
-      *customDomains*) echo "[]" ;;
+      *customDomains*)
+        if [ "${FAUX_DOMAINES_EN_ECHEC:-0}" = "1" ]; then echo "ERROR: (TooManyRequests) erreur passagère" >&2; exit 1; fi
+        echo "${FAUX_DOMAINES-[]}" ;;
       *"=='web-dev'"*) echo "${FAUX_IMAGE_DEV:-}" ;;
       *"=='web'"*) echo "${FAUX_IMAGE_PROD:-}" ;;
     esac ;;
-  "group show"*) [ "${FAUX_GROUPE_ABSENT:-0}" = "1" ] && exit 3 ;;
+  "group show"*)
+    if [ "${FAUX_GROUPE_ILLISIBLE:-0}" = "1" ]; then echo "ERROR: (TooManyRequests) erreur passagère" >&2; exit 1; fi
+    if [ "${FAUX_GROUPE_ABSENT:-0}" = "message" ]; then echo "ERROR: (ResourceGroupNotFound) Resource group 'rg-essai' could not be found." >&2; exit 1; fi
+    [ "${FAUX_GROUPE_ABSENT:-0}" = "1" ] && exit 3 ;;
   "deployment group create"*) [ "${FAUX_DEPLOIEMENT_ECHEC:-0}" = "1" ] && exit 1 ;;
   # Sorties d'infra/dev-only.bicep (deploy.sh --infra-dev) ; Azure CLI modifie la casse des noms de sorties
   "deployment group show"*)
@@ -74,6 +87,7 @@ case "$args" in
           AZURE_CONTAINER_APP_NAME AZURE_MANAGED_IDENTITY_NAME AZURE_MANAGED_IDENTITY_CLIENT_ID WEB_URI POSTGRES_SERVER \
           POSTGRES_SERVER_NAME POSTGRES_DATABASE AZURE_KEY_VAULT_NAME AZURE_CONTAINER_APP_DEV_NAME DEV_WEB_URI POSTGRES_DATABASE_DEV ;;
       *)
+        case "$args" in *"outputs.\"${FAUX_SORTIE_ILLISIBLE:-aucune-sortie}\""*) echo "ERROR: (TooManyRequests) erreur passagère" >&2; exit 1 ;; esac
         case "$(printf '%s' "$args" | sed -n 's/.*outputs\."\([A-Za-z_]*\)".*/\1/p')" in
           AZURE_RESOURCE_GROUP) echo "rg-essai" ;;
           AZURE_CONTAINER_REGISTRY_ENDPOINT) echo "acressai.azurecr.io" ;;
@@ -110,7 +124,10 @@ case "$args" in
     esac ;;
   "containerapp revision list"*) printf '%s' "${FAUX_REVISIONS:-}" ;;
   "keyvault show"*) echo "/subscriptions/0/resourceGroups/rg-essai/providers/Microsoft.KeyVault/vaults/kv-essai" ;;
-  "resource show"*) [ "${FAUX_SECRET_ABSENT:-0}" = "1" ] && exit 3 ;;
+  "resource show"*)
+    if [ "${FAUX_SECRET_ILLISIBLE:-0}" = "1" ]; then echo "ERROR: (TooManyRequests) erreur passagère" >&2; exit 1; fi
+    if [ "${FAUX_SECRET_ABSENT:-0}" = "message" ]; then echo "ERROR: (ResourceNotFound) The Resource was not found." >&2; exit 1; fi
+    [ "${FAUX_SECRET_ABSENT:-0}" = "1" ] && exit 3 ;;
   "postgres flexible-server show"*) [ "${FAUX_SERVEUR_ABSENT:-0}" = "1" ] && exit 3 ;;
   "postgres flexible-server db create"*) [ "${FAUX_DB_CREATE_ECHEC:-0}" = "1" ] && exit 1 ;;
   "lock list"*) [ -n "${FAUX_VERROU:-}" ] && echo "$FAUX_VERROU" ;;

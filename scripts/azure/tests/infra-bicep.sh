@@ -58,15 +58,23 @@ RICHE=(environmentName=essai location=westeurope entraTenantId=tenant-riche tena
   devEnabled=true devImageName=acressai.azurecr.io/gestion-association:v0.1.65-20261201-101500-def5678
   devAdmins=essayeur@riche.exemple.invalid devMailTo=boite-dev@riche.exemple.invalid "devSharePointRootFolder=Essais/Dev riche")
 # Ce que deploy.sh transmet quand .env.azure ne règle rien de facultatif, puis l'identité d'une association
-SANS_REGLAGE=(orgName= orgShortName= orgAppName= orgSince= orgWelcome= orgStartEmpty=false orgSourceUrl=)
+SANS_REGLAGE=(orgName= orgShortName= orgAppName= orgSince= orgWelcome= orgStartEmpty=false orgSourceUrl=
+  sharePointUrl= backupSharePointFolder= sharePointPhotosFolder=)
+# Lien « SharePoint » du menu, dossier des sauvegardes, dossier des photos (ORG_SHAREPOINT_URL,
+# ORG_BACKUP_SHAREPOINT_FOLDER, ORG_SHAREPOINT_PHOTOS_FOLDER)
+SHAREPOINT_AUTRE=(sharePointUrl=https://cne.exemple.invalid/sites/accueil "backupSharePointFolder=Sauvegardes de l'Étang"
+  sharePointPhotosFolder=Médias/Photos)
 AUTRE=("orgName=Club nautique de l'Étang" orgShortName=CNE "orgAppName=CNE Agenda" orgSince=1902
-  "orgWelcome=Club nautique de l'Étang. Bienvenue à bord !" orgStartEmpty=true orgSourceUrl=https://code.exemple.invalid/cne/agenda)
+  "orgWelcome=Club nautique de l'Étang. Bienvenue à bord !" orgStartEmpty=true orgSourceUrl=https://code.exemple.invalid/cne/agenda
+  "${SHAREPOINT_AUTRE[@]}")
 
 evalue() { python3 "$EVALUE" "$@"; }
 # Lignes des variables facultatives de l'association (orgEnv) parmi celles d'un conteneur, sur une ligne
-FACULTATIVES='^ORG_(NAME|SHORT_NAME|APP_NAME|SINCE|WELCOME|START_EMPTY|SOURCE_URL)='
+FACULTATIVES='^ORG_(NAME|SHORT_NAME|APP_NAME|SINCE|WELCOME|START_EMPTY|SOURCE_URL|SHAREPOINT_URL|BACKUP_SHAREPOINT_FOLDER|SHAREPOINT_PHOTOS_FOLDER)='
 org_de() { grep -E "$FACULTATIVES" "$1" | tr '\n' '|'; }
 ATTENDU_AUTRE="ORG_NAME=Club nautique de l'Étang|ORG_SHORT_NAME=CNE|ORG_APP_NAME=CNE Agenda|ORG_SINCE=1902|ORG_WELCOME=Club nautique de l'Étang. Bienvenue à bord !|ORG_START_EMPTY=true|ORG_SOURCE_URL=https://code.exemple.invalid/cne/agenda|"
+ATTENDU_SHAREPOINT="ORG_SHAREPOINT_URL=https://cne.exemple.invalid/sites/accueil|ORG_BACKUP_SHAREPOINT_FOLDER=Sauvegardes de l'Étang|ORG_SHAREPOINT_PHOTOS_FOLDER=Médias/Photos|"
+ATTENDU_AUTRE="$ATTENDU_AUTRE$ATTENDU_SHAREPOINT"
 JETON='toLower(uniqueString(subscription().id, "essai", "francecentral"))'
 
 # ------------------------------------------------------------------------------------------------
@@ -184,13 +192,24 @@ evalue ressources "$ACTUEL" "${RICHE[@]}" > "$TMP/defauts.json"
 verifie "   de même quand ces paramètres ne sont pas transmis du tout (valeurs par défaut du Bicep)" cmp -s "$TMP/sans.json" "$TMP/defauts.json"
 evalue env prod "$ACTUEL" "${RICHE[@]}" "${AUTRE[@]}" > "$TMP/env-prod-autre"
 evalue env dev "$ACTUEL" "${RICHE[@]}" "${AUTRE[@]}" > "$TMP/env-dev-autre"
-verifie "identité d'une association — production : les sept variables" [ "$(org_de "$TMP/env-prod-autre")" = "$ATTENDU_AUTRE" ]
+verifie "identité d'une association, lien SharePoint, dossiers des sauvegardes et des photos — production : les dix variables" [ "$(org_de "$TMP/env-prod-autre")" = "$ATTENDU_AUTRE" ]
 verifie "dev : les mêmes" [ "$(org_de "$TMP/env-dev-autre")" = "$ATTENDU_AUTRE" ]
 verifie "les autres variables des deux conteneurs sont inchangées" \
   eval 'cmp -s "$TMP/env-prod" <(grep -Ev "$FACULTATIVES" "$TMP/env-prod-autre") && cmp -s "$TMP/env-dev" <(grep -Ev "$FACULTATIVES" "$TMP/env-dev-autre")'
 evalue ressources "$ACTUEL" "${RICHE[@]}" "${AUTRE[@]}" > "$TMP/autre.json"
-verifie "hors de ces variables, le modèle entier est le même (14 lignes ajoutées = 7 variables × 2 conteneurs)" \
-  eval '[ "$(diff "$TMP/sans.json" "$TMP/autre.json" | grep -c "^<")" = "0" ] && [ "$(diff "$TMP/sans.json" "$TMP/autre.json" | grep -c "\"name\": \"ORG_")" = "14" ]'
+verifie "hors de ces variables, le modèle entier est le même (20 lignes ajoutées = 10 variables × 2 conteneurs)" \
+  eval '[ "$(diff "$TMP/sans.json" "$TMP/autre.json" | grep -c "^<")" = "0" ] && [ "$(diff "$TMP/sans.json" "$TMP/autre.json" | grep -c "\"name\": \"ORG_")" = "20" ]'
+evalue env prod "$ACTUEL" "${RICHE[@]}" "${SHAREPOINT_AUTRE[@]}" > "$TMP/env-prod-sharepoint"
+evalue env dev "$ACTUEL" "${RICHE[@]}" "${SHAREPOINT_AUTRE[@]}" > "$TMP/env-dev-sharepoint"
+verifie "lien SharePoint, dossier des sauvegardes et dossier des photos seuls : ces trois variables s'ajoutent aux deux conteneurs" \
+  eval '[ "$(org_de "$TMP/env-prod-sharepoint")" = "$ATTENDU_SHAREPOINT" ] && [ "$(org_de "$TMP/env-dev-sharepoint")" = "$ATTENDU_SHAREPOINT" ]'
+verifie "   les autres variables des deux conteneurs sont inchangées" \
+  eval 'cmp -s "$TMP/env-prod" <(grep -Ev "$FACULTATIVES" "$TMP/env-prod-sharepoint") && cmp -s "$TMP/env-dev" <(grep -Ev "$FACULTATIVES" "$TMP/env-dev-sharepoint")'
+evalue ressources "$ACTUEL" "${RICHE[@]}" "${SHAREPOINT_AUTRE[@]}" > "$TMP/sharepoint.json"
+verifie "   hors de ces variables, le modèle entier est le même (6 lignes ajoutées = 3 variables × 2 conteneurs)" \
+  eval '[ "$(diff "$TMP/sans.json" "$TMP/sharepoint.json" | grep -c "^<")" = "0" ] && [ "$(diff "$TMP/sans.json" "$TMP/sharepoint.json" | grep -c "\"name\": \"ORG_")" = "6" ]'
+evalue env prod "$ACTUEL" "${MINIMAL[@]}" backupSharePointFolder=Sauvegardes > "$TMP/env-une"
+verifie "un seul des trois (ORG_BACKUP_SHAREPOINT_FOLDER=Sauvegardes) : une seule variable ajoutée" [ "$(org_de "$TMP/env-une")" = "ORG_BACKUP_SHAREPOINT_FOLDER=Sauvegardes|" ]
 evalue env prod "$ACTUEL" "${MINIMAL[@]}" orgSince=1902 > "$TMP/env-une"
 verifie "un seul réglage (ORG_SINCE=1902) : une seule variable ajoutée ; ORG_SINCE vide : aucune (année non affichée)" \
   eval '[ "$(org_de "$TMP/env-une")" = "ORG_SINCE=1902|" ] && [ -z "$(evalue env prod "$ACTUEL" "${MINIMAL[@]}" orgSince= | grep -E "$FACULTATIVES")" ]'
@@ -297,6 +316,6 @@ verifie "   l'expression des variables facultatives (orgEnv) est la même, mot p
   python3 -c 'import json, sys
 seul = json.load(open(sys.argv[1]))["variables"]["orgEnv"]
 complet = [r for r in json.load(open(sys.argv[2]))["resources"] if r.get("name") == "resources"][0]["properties"]["template"]["variables"]["orgEnv"]
-sys.exit(0 if seul == complet and "ORG_SOURCE_URL" in seul else 1)' "$DEV_SEUL" "$ACTUEL"
+sys.exit(0 if seul == complet and "ORG_SOURCE_URL" in seul and "ORG_SHAREPOINT_PHOTOS_FOLDER" in seul else 1)' "$DEV_SEUL" "$ACTUEL"
 
 bilan

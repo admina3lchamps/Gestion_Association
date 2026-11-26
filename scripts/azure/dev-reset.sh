@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Remet à zéro la base de l'environnement de DÉVELOPPEMENT (README « Environnement de développement ») : la base de dev
-# est supprimée puis recréée vide, et l'application de dev la reconstruit à son démarrage (schéma et données d'exemple,
-# comme une installation neuve). Tout le contenu de la base de dev est perdu.
+# est supprimée puis recréée vide, et l'application de dev la reconstruit à son démarrage (schéma, et données d'exemple
+# sauf si ORG_START_EMPTY=true, comme une installation neuve). Tout le contenu de la base de dev est perdu.
 #
 #   ./scripts/azure/dev-reset.sh [--yes]
 #
@@ -93,7 +93,7 @@ fi
 az postgres flexible-server db create --resource-group "$RG" --server-name "$SERVER" --database-name "$DATABASE" \
   --charset UTF8 --collation en_US.utf8 --output none
 
-info "Redémarrage de l'application de dev : elle recrée le schéma et les données d'exemple"
+info "Redémarrage de l'application de dev : elle recrée le schéma et, sauf si ORG_START_EMPTY=true, les données d'exemple"
 relance
 ARRETEE=0
 if wait_for_health "$URI"; then

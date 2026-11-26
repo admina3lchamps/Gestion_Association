@@ -1,6 +1,5 @@
 package asso.gestion.mail;
 
-import asso.gestion.CleanDatabaseTestConfig;
 import asso.gestion.settings.SettingsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @ActiveProfiles("test")
 @TestPropertySource(properties = "asso.mail.app-url=https://planning.association.example/")
-@Import({CleanDatabaseTestConfig.class, MailDigestTests.FakeMailConfig.class})
+@Import(MailDigestTests.FakeMailConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class MailDigestLinksTests {
@@ -55,7 +54,7 @@ class MailDigestLinksTests {
         settings.updateFlags(null, true, null);
         jdbc.update("INSERT INTO app_users (username, display_name, external_email, external_email_source, mail_frequency, "
                 + "last_digest_at) VALUES ('monique.dupont@association.example', 'Monique Dupont', 'monique@courriel.example', "
-                + "'user', 'DAILY', ?)", Timestamp.valueOf(NOW.minusDays(1)));
+                + "'admin', 'DAILY', ?)", Timestamp.valueOf(NOW.minusDays(1)));
         jdbc.update("INSERT INTO association_events (season_id, name, datej, display_order, track_attendance) VALUES (1, 'Tombola', ?, 99, TRUE)",
                 Date.valueOf(TODAY.plusDays(3)));
         long eventId = jdbc.queryForObject("SELECT MAX(id) FROM association_events", Long.class);
@@ -80,8 +79,7 @@ class MailDigestLinksTests {
         String taskLink = "href=\"" + APP + "?ouvrir=tache&amp;id=" + taskId + "\"";
         assertEquals(2, html.split(java.util.regex.Pattern.quote(taskLink), -1).length - 1);
         assertTrue(html.contains("href=\"" + APP + "\""), "bouton « Ouvrir Asso App »");
-        assertTrue(html.contains(">Ouvrir Asso App</a>"), "libellé du bouton mis à jour");
-        assertFalse(html.contains("Ouvrir Asso Planning"));
+        assertTrue(html.contains(">Ouvrir Asso App</a>"), "libellé du bouton");
     }
 
     /**

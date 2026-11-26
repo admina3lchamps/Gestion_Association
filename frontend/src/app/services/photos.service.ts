@@ -709,7 +709,7 @@ export class PhotosService {
     });
   }
 
-  // ---------------------------------------------------------------- relecture de SharePoint (bureau)
+  // ---------------------------------------------------------------- relecture de SharePoint (administrateurs)
 
   rescanning = false;
 
@@ -765,7 +765,7 @@ export class PhotosService {
       },
       error: (e: HttpErrorResponse) => {
         this.rescanning = false;
-        this.state.onWriteError(e);
+        this.state.onReadError(e);
       }
     });
   }

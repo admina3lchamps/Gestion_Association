@@ -8,7 +8,7 @@ import { Poll, PollOption } from '../models/planning.models';
 
 /**
  * Onglet « Sondages » : choix rapide d'une date de réunion ou vote d'équipe en un clic.
- * Posé sur <section class="panel" app-polls-tab>.
+ * Posé sur <section class="panel bare" app-polls-tab>.
  */
 @Component({
   selector: 'section[app-polls-tab]',
@@ -51,9 +51,6 @@ export class PollsTabComponent {
   }
 
   isLeading(poll: Poll, opt: PollOption): boolean {
-    if (poll.closed) {
-      return poll.winningOptionId === opt.id;
-    }
     return opt.yesCount > 0 && this.polls.bestOptionId(poll) === opt.id;
   }
 }

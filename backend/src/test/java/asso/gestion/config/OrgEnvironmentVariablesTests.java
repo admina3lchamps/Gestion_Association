@@ -201,7 +201,6 @@ class OrgEnvironmentVariablesTests {
             ConfigurableEnvironment environment = context.getEnvironment();
             expected.forEach((property, value) -> assertEquals(value, environment.getProperty(property), property));
             OrgSecurityProperties security = Binder.get(environment).bind("asso.security", OrgSecurityProperties.class).get();
-            assertEquals("11111111-2222-3333-4444-555555555555", security.getTenantId());
             assertEquals("cne.example", security.getTenantDomain());
             assertEquals("adherents@cne.example", security.getMembersGroup());
             assertEquals("bureau@cne.example", security.getBureauGroup());

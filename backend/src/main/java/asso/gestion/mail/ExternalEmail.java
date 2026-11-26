@@ -9,8 +9,8 @@ public final class ExternalEmail {
     /** Longueur maximale d'une adresse mail (limite usuelle : 64 caractères avant « @ », 255 après). */
     public static final int MAX_LENGTH = 320;
     /**
-     * Origine de l'adresse (colonne app_users.external_email_source) : la personne ou un administrateur
-     * (« entra », écrit par AuthController : adresse reprise de Microsoft 365).
+     * Origine de l'adresse (colonne app_users.external_email_source) : un administrateur ; « entra », écrit par
+     * AuthController : adresse reprise de Microsoft 365.
      */
     public static final String SOURCE_ADMIN = "admin";
 
@@ -26,7 +26,7 @@ public final class ExternalEmail {
     }
 
     /**
-     * Adresse saisie (utilisateur ou administrateur) : null si vide (adresse effacée), sinon adresse validée
+     * Adresse saisie par un administrateur : null si vide (adresse effacée), sinon adresse validée
      * et mise en minuscules ; {@link IllegalArgumentException} (message en français) si elle est invalide.
      */
     public static String validate(String email, String tenantDomain) {

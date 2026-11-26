@@ -2,7 +2,6 @@ package asso.gestion.admin;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import asso.gestion.CleanDatabaseTestConfig;
 import asso.gestion.crypto.PasswordCipher;
 import asso.gestion.crypto.PasswordEncryptionMigration;
 import asso.gestion.repository.AdminAccountRepository;
@@ -10,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -29,7 +27,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Onglet « Administratif » : droits du propriétaire, du bureau et des administrateurs, chiffrement des anciens mots de passe. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class AdminEntryRightsTests {

@@ -4,7 +4,8 @@ import { MyTasksService } from '../services/my-tasks.service';
 
 /**
  * Case « Mes tâches » (Planning, À venir, À faire) : uniquement les tâches dont la personne connectée est responsable
- * (MyTasksService.onlyMine, mémorisé sur l'appareil). Posé sur <label class="toggle-gantt only-mine" app-only-mine>.
+ * (MyTasksService.onlyMine, décochée à chaque arrivée sur un écran).
+ * Posé sur <label class="toggle-gantt only-mine" app-only-mine>.
  */
 @Component({
   selector: 'label[app-only-mine]',

@@ -217,10 +217,10 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** Directives CSP envoyées avec chaque réponse (voir le commentaire de {@code headers} ci-dessus). */
     /** Page HTML « Accès refusé » (AuthController), pour les adresses hors API */
     static final String ACCESS_DENIED_PAGE = "/acces-refuse";
 
+    /** Directives CSP envoyées avec chaque réponse (voir le commentaire de {@code headers} ci-dessus). */
     static final String CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             + "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; "
             + "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; "

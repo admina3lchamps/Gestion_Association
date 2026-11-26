@@ -74,6 +74,15 @@ param orgStartEmpty string = 'false'
 @description('Adresse du code source de l\'application, proposée aux utilisateurs dans « À propos » (licence AGPL-3.0) ; vide = celle du projet Gestion Association, connue de l\'application')
 param orgSourceUrl string = ''
 
+@description('Adresse https:// du lien « SharePoint » du menu Microsoft ; vide = accueil du SharePoint qui héberge le site des documents')
+param sharePointUrl string = ''
+
+@description('Dossier des sauvegardes de l\'application, à la racine de la bibliothèque SharePoint ; vide = valeur par défaut de l\'application')
+param backupSharePointFolder string = ''
+
+@description('Dossier des photos dans SharePoint tant que les administrateurs n\'en ont pas choisi un autre dans l\'application ; vide = « Photos »')
+param sharePointPhotosFolder string = ''
+
 @description('Taille du serveur PostgreSQL (Burstable, suffisant pour une association)')
 param postgresSkuName string = 'Standard_B1ms'
 
@@ -283,8 +292,9 @@ resource containerAppsEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
-// Variables facultatives de l'association (identité, texte d'accueil, base neuve vide, adresse du code source), pour
-// les conteneurs de production et de dev. Elles ne sont posées QUE si elles sont réglées : une variable absente vaut
+// Variables facultatives de l'association (identité, texte d'accueil, base neuve vide, adresse du code source, lien
+// SharePoint du menu, dossiers des sauvegardes et des photos), pour les conteneurs de production et de dev.
+// Elles ne sont posées QUE si elles sont réglées : une variable absente vaut
 // sa valeur par défaut dans l'application (application.yml) — nom « Mon association », sigle « Asso », année de
 // création non affichée, ORG_START_EMPTY=false. ORG_START_EMPTY n'est lue qu'au tout premier démarrage sur une base
 // neuve (dans le dev : après chaque dev-reset.sh).
@@ -329,6 +339,24 @@ var orgEnv = concat(
     {
       name: 'ORG_SOURCE_URL'
       value: orgSourceUrl
+    }
+  ],
+  empty(sharePointUrl) ? [] : [
+    {
+      name: 'ORG_SHAREPOINT_URL'
+      value: sharePointUrl
+    }
+  ],
+  empty(backupSharePointFolder) ? [] : [
+    {
+      name: 'ORG_BACKUP_SHAREPOINT_FOLDER'
+      value: backupSharePointFolder
+    }
+  ],
+  empty(sharePointPhotosFolder) ? [] : [
+    {
+      name: 'ORG_SHAREPOINT_PHOTOS_FOLDER'
+      value: sharePointPhotosFolder
     }
   ]
 )

@@ -169,12 +169,6 @@ public class Organization {
         return label.isEmpty() ? DEFAULT_SHORT_NAME : label;
     }
 
-    /** Nom et sigle par défaut : les pages statiques, écrites avec eux, sont servies telles quelles. */
-    public boolean isDefault() {
-        View view = view();
-        return view.name().equals(DEFAULT_NAME) && view.shortName().equals(DEFAULT_SHORT_NAME);
-    }
-
     /** Numéro du logo choisi par les administrateurs (paramètre « v » des adresses d'images) ; 0 : logo par défaut. */
     public long logoVersion() {
         return view().logoVersion();
@@ -192,13 +186,6 @@ public class Organization {
     /** Réglages des administrateurs en vigueur. */
     public Custom custom() {
         return current().custom();
-    }
-
-    /** Les administrateurs ont réglé un texte ou choisi un logo. */
-    public boolean customized() {
-        Custom custom = custom();
-        return custom.logoVersion() != 0 || custom.sinceHidden()
-                || !(custom.name() + custom.shortName() + custom.appName() + custom.since() + custom.welcome()).isEmpty();
     }
 
     /** Relit tout de suite les réglages des administrateurs (après leur enregistrement, ou l'import d'une sauvegarde). */

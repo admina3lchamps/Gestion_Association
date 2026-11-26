@@ -60,7 +60,7 @@
     <summary>Ajouter un compte qui ne s'est pas encore connecté</summary>
     <div class="form-row">
       <label>Identifiant Microsoft 365</label>
-      <input type="email" [(ngModel)]="newLink.username" placeholder="prenom.nom@{{ state.org.tenantDomain }}" />
+      <input type="email" [(ngModel)]="newLink.username" [placeholder]="'prenom.nom@' + (state.org.tenantDomain || 'domaine.example')" />
     </div>
     <div class="form-grid-2 keep-2">
       <div class="form-row">

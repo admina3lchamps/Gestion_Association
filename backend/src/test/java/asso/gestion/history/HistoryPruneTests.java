@@ -1,10 +1,8 @@
 package asso.gestion.history;
 
-import asso.gestion.CleanDatabaseTestConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -18,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 /** Historique : seules les 100 dernières modifications de chaque personne sont conservées. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class HistoryPruneTests {
 

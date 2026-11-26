@@ -6,7 +6,6 @@ import asso.gestion.service.PlanningService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -14,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Démarrage de l'application et données initiales chargées par les migrations Flyway. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 class GestionAssociationApplicationTests {
 
     @Autowired

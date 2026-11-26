@@ -6,10 +6,10 @@
  * s'occupe de la mise en page.
  *
  * Conventions :
- *  - thème sombre : règles « html.dark … » (classe dark sur <html>), en général juste après le bloc concerné
- *    ou regroupées dans le bloc « Thème sombre » ;
+ *  - thème sombre : aucune règle « html.dark » dans ce fichier ; les couleurs sont les jetons de styles.css
+ *    (var(--surface), var(--text)…), redéfinis sous la classe dark de <html> ;
  *  - densité : classes .compact / .comfort sur .app-shell (Paramètres › Thème › Affichage) ;
- *  - smartphone : @media (max-width: 768px) ; disposition Launcher : classe .launcher-mode sur .app-shell ;
+ *  - smartphone : @media (max-width: 768px) ;
  *  - « :not(:where(app-date-input *)) » (et autres composants de components/) : la règle ne touche pas les éléments
  *    internes de ces composants ; :where() n'ajoute aucune spécificité.
  *
@@ -20,10 +20,10 @@
  * .toolbar », « app-icon.win-icon ») : ils gardent l'ordre de priorité qu'ils avaient avant le passage en styles
  * globaux ; ne pas les simplifier.
  *
- * Grandes parties (dans l'ordre) : base et bandeau ; onglets et panneaux ; tableaux ; boutons ;
- * Présences ; fenêtres ; Historique ; Paramètres ; Planning en cartes (smartphone) ; ajustements smartphone ;
- * densité « Compact » ; verrous ; thème sombre ; puis blocs par fonctionnalité ajoutés au fil du temps
- * (Administratif, Messages, fiches, CR, « Mes tâches », À faire, Comptes et membres, Launcher, menu du compte…).
+ * Grandes parties (dans l'ordre) : base et panneaux ; tableaux ; boutons ; Présences ; fenêtres ; Historique ;
+ * ajustements smartphone ; densité « Compact » ; verrous ; puis blocs par fonctionnalité ajoutés au fil du temps
+ * (Administratif, Messages, fiches, CR, « Mes tâches », À faire, Comptes et membres, Notes, Stocks, Sondages,
+ * Adhérents, Gym…).
  */
 
 /* ===================== Base : élément racine (app-root) et coquille de l'application ===================== */
@@ -40,10 +40,6 @@ app-root {
   flex-direction: column;
   min-height: 100vh;
 }
-
-/* ===================== Bandeau (barre supérieure) ===================== */
-
-/* ===================== Barre d'onglets ===================== */
 
 /* ===================== Contenu principal : panneaux, barre d'outils et filtres ===================== */
 
@@ -157,13 +153,6 @@ app-root {
 }
 
 /* ===================== Planning : lignes d'activité, champs modifiables et statuts ===================== */
-
-.chevron {
-  display: inline-block;
-  width: 1rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
 
 .ev-pill {
   display: inline-block;
@@ -359,28 +348,7 @@ app-root {
   font-weight: 700;
 }
 
-/* ===================== Message temporaire (toast) et fenêtres (modal) ===================== */
-.toast:not(.show) {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.toast {
-  transition: opacity 0.2s ease;
-  position: fixed;
-  bottom: 1.25rem;
-  right: 1.25rem;
-  background: var(--tooltip);
-  color: #ffffff;
-  padding: 0.7rem 1.2rem;
-  border-radius: 8px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  z-index: 1000;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
+/* ===================== Fenêtres (modal) ===================== */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -426,12 +394,6 @@ app-root {
   border: 1px solid var(--border);
   border-radius: 6px;
   font-size: 0.88rem;
-}
-
-.form-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.85rem;
 }
 
 .modal-actions {
@@ -559,36 +521,7 @@ select:disabled {
   white-space: nowrap;
 }
 
-/* ===================== Menus du bandeau : saison, paramètres, SharePoint, croix de fermeture ===================== */
-/* Choix de l'année (saison) et fenêtre des paramètres */
-.settings {
-  position: relative;
-}
-
-.settings-menu {
-  position: absolute;
-  max-height: calc(100vh - 5rem);
-  overflow-y: auto;
-  right: 0;
-  top: calc(100% + 0.5rem);
-  z-index: 600;
-  width: 290px;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
-  padding: 0.85rem;
-}
-
-.settings-menu h4 {
-  margin: 0 0 0.5rem;
-  font-size: 0.9rem;
-}
-
-/* Lien SharePoint dans le bandeau */
-
-/* Croix de fermeture : paramètres et fiches */
+/* ===================== Croix de fermeture des fenêtres ===================== */
 .modal-close {
   position: absolute;
   top: 0.45rem;
@@ -608,7 +541,6 @@ select:disabled {
   color: var(--text);
 }
 
-.settings-menu h4:first-of-type,
 .detail-card h3 {
   padding-right: 2rem;
 }
@@ -641,31 +573,8 @@ select:disabled {
   z-index: 3;
 }
 
-/* ===================== Smartphone : Planning en cartes ===================== */
-
 /* ===================== Smartphone (≤ 768 px) : ajustements généraux ===================== */
 @media (max-width: 768px) {
-  /* Pastille du compte (.settings) sur la même ligne que le lien SharePoint */
-  .settings {
-    order: 5;
-  }
-
-  .settings-menu {
-    position: fixed;
-    top: 3.5rem;
-    left: 0.5rem;
-    right: 0.5rem;
-    width: auto;
-    /* Défilement dans la fenêtre (et non de la page derrière) jusqu'en bas */
-    max-height: calc(100dvh - 4rem);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  /* Menu Paramètres ou saison ouvert : le bandeau passe au-dessus du fond qui ferme le menu
-     (sinon le menu, contenu dans le bandeau figé, restait dessous et chaque toucher le fermait) */
-
   /* Bandeau (logo, SharePoint, thème…) toujours visible pendant le défilement */
 
   .panel {
@@ -708,10 +617,6 @@ select:disabled {
     justify-content: flex-end;
   }
 
-  .table-scroll-container {
-    max-height: none;
-  }
-
   .data-table {
     font-size: 0.8rem;
   }
@@ -721,17 +626,6 @@ select:disabled {
     max-height: 90vh;
     overflow-y: auto;
     padding: 1rem;
-  }
-
-  .form-grid-2 {
-    grid-template-columns: 1fr;
-  }
-
-  .toast {
-    left: 0.75rem;
-    right: 0.75rem;
-    bottom: 0.75rem;
-    text-align: center;
   }
 }
 
@@ -1042,19 +936,6 @@ td.member-name {
   background: var(--surface-2);
 }
 
-/* ===================== Interrupteur « Thème sombre » ===================== */
-
-/* ===================== Thème sombre ===================== */
-
-/* Champs de saisie */
-
-/* Statuts et présences : couleurs franches (vert / bleu / rouge / jaune),
-   prioritaires sur le style générique des listes déroulantes (select.xxx) */
-
-/* Boutons */
-
-/* Saison du bandeau : cliquer pour choisir l'année */
-
 /* Événements (ordinateur) : nom modifiable affiché comme la pastille de Planning / À venir */
 .inline-input.ev-pill-input,
 .inline-input.ev-pill-input:hover,
@@ -1115,11 +996,6 @@ td.member-name {
   overflow-wrap: anywhere;
 }
 
-.pre-wrap {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
 .owner-cell,
 .owner-text {
   color: var(--muted);
@@ -1127,8 +1003,6 @@ td.member-name {
 }
 
 /* ===================== Messages aux utilisateurs ===================== */
-
-/* Message épinglé sous le bandeau */
 
 /* Fenêtre à l'ouverture */
 .message-backdrop {
@@ -1279,8 +1153,6 @@ td.member-name {
   font-weight: 400;
   color: var(--muted);
 }
-
-/* ===================== Paramètres : sauvegarde ===================== */
 
 /* ===================== Onglet CR ===================== */
 .cr-form {
@@ -1655,8 +1527,6 @@ td.member-name {
   }
 }
 
-/* Planning : unité du décalage centrée */
-
 /* ===================== À faire ===================== */
 .todo-show-done {
   margin: 0;
@@ -1709,8 +1579,6 @@ td.member-name {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
-
-/* ===================== Commentaires (Administratif) ===================== */
 
 /* ===================== Smartphone : barre d'outils figée, filtres repliables ===================== */
 .filters-toggle {
@@ -2048,21 +1916,6 @@ td.member-name {
   white-space: nowrap;
 }
 
-@media (max-width: 768px) {
-  .toolbar-btns {
-    gap: 0.25rem;
-  }
-}
-
-/* ===================== Paramètres › Thème (apparence) ===================== */
-
-/* ===================== Disposition « Launcher » (smartphone) ===================== */
-/* Disposition Launcher : seul le bouton thème reste dans le bandeau, à gauche de l'image du compte */
-
-/* Fond d'écran : dégradé aux couleurs du thème ; icônes carrées, 3 par ligne, la page défile s'il y en a davantage */
-
-/* Toujours 3 icônes par ligne (la dernière ligne peut en avoir moins, centrées) ; - 1px : marge contre les arrondis */
-
 /* ===================== Smartphone : retour en haut ===================== */
 
 /* Paramètres › Launcher : icônes du launcher (ordre, activation) */
@@ -2122,21 +1975,6 @@ td.member-name {
   left: 0.55rem;
 }
 
-/* ===================== Bandeau : menu de l'utilisateur ===================== */
-
-/* Smartphone : image du compte glissée vers le bas pour changer de compte (elle suit le doigt, anneau vert au seuil) */
-
-@keyframes avatarSwitchIn {
-  0% {
-    transform: translateY(-10px) scale(0.9);
-    opacity: 0.45;
-  }
-  100% {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-  }
-}
-
 .warn-hint {
   color: var(--warning) !important;
 }
@@ -2171,8 +2009,6 @@ td.member-name {
   flex: 1;
   min-width: 0;
 }
-
-/* Disposition Launcher : croix translucide en bas de l'écran */
 
 /* Fenêtres : jamais plus hautes que l'écran ; fiche administrative plus large sur ordinateur (deux colonnes) */
 .modal-card {
@@ -2216,14 +2052,6 @@ td.member-name {
   margin: 0;
 }
 
-@media (max-width: 768px) {
-  /* Ligne 1 : logo, saison, image du compte (à droite) ; ligne 2 : Messages, SharePoint, thème */
-  .settings {
-    order: 3;
-    margin-left: auto;
-  }
-}
-
 /* Affichage « Confort » sur smartphone : barre d'outils figée alignée sur les marges plus larges du panneau */
 @media (max-width: 768px) {
   .app-shell.comfort .toolbar.m-sticky {
@@ -2231,9 +2059,6 @@ td.member-name {
     padding: 0.5rem 0.75rem;
   }
 }
-
-/* Smartphone : le bandeau garde ses dimensions compactes en affichage « Confort » ; en disposition Launcher, logo, saison,
-   thème et image du compte restent toujours sur une seule ligne (la saison se raccourcit si besoin) */
 
 /* Fiche d'une tâche : date recalculée dès que le décalage ou l'unité change */
 .date-changed {
@@ -2412,8 +2237,7 @@ app-icon.win-icon {
   flex-wrap: wrap;
 }
 
-.notes-sections-left,
-.notes-section-tabs {
+.notes-sections-left {
   display: flex;
   align-items: center;
   gap: 0.35rem;
@@ -2488,10 +2312,6 @@ app-icon.win-icon {
   background: var(--primary-soft);
   border-color: var(--primary);
   border-left-width: 4px;
-}
-
-.notes-editor-pane {
-  min-width: 0;
 }
 
 .notes-editor-card {
@@ -2732,15 +2552,6 @@ app-icon.win-icon {
   font-weight: 700;
   line-height: 1.35;
   overflow-wrap: anywhere;
-}
-
-.stock-card-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-wrap: wrap;
-  font-size: 0.84rem;
-  color: var(--muted);
 }
 
 .stock-step-btn {
@@ -3233,12 +3044,6 @@ app-icon.win-icon {
   margin: 0.3rem 0;
 }
 
-.font-scale-value {
-  min-width: 3.5rem;
-  text-align: center;
-  font-weight: 600;
-}
-
 .font-preview {
   padding: 0.5rem 0.65rem;
   border: 1px dashed rgba(128, 128, 128, 0.5);
@@ -3304,8 +3109,6 @@ app-icon.win-icon {
     padding-right: 6.5rem;
   }
 }
-
-/* ===================== Déplacement des icônes au doigt (TileReorderDirective) ===================== */
 
 /* ===================== Onglet Adhérents ===================== */
 .adherents-header {
@@ -3441,8 +3244,6 @@ app-icon.win-icon {
   cursor: pointer;
 }
 
-/* Barre titre des écrans Messages / Documents : même fond que la barre des onglets du launcher */
-
 /* ===================== Smartphone : fiches avec flèches « sur les côtés » ===================== */
 /* La fiche est rétrécie à gauche et à droite : les grandes flèches restent à côté d'elle, sans la recouvrir */
 @media (max-width: 768px) {
@@ -3458,8 +3259,7 @@ app-icon.win-icon {
 
 /* ===================== Fenêtres superposées (classe overlay-under posée par markStackedOverlays()) ===================== */
 /* La fenêtre du dessous est floutée et figée : un geste vertical ne fait défiler que la fenêtre du dessus */
-.modal-backdrop.overlay-under > *,
-.settings-menu.overlay-under {
+.modal-backdrop.overlay-under > * {
   filter: blur(3px);
   overflow: hidden !important;
   touch-action: none;
@@ -3471,8 +3271,7 @@ app-icon.win-icon {
 }
 
 /* Le défilement d'une fenêtre ne se propage jamais à la fenêtre ou à la page du dessous */
-.modal-card,
-.settings-menu {
+.modal-card {
   overscroll-behavior: contain;
 }
 
@@ -3496,11 +3295,6 @@ app-icon.win-icon {
   font-weight: 600;
   opacity: 1;
 }
-
-/* Paramètres ouverts en disposition Launcher (classe settings-over posée par markStackedOverlays()) :
-   l'écran du dessous (icônes ou onglet) est flouté et figé */
-
-/* Adhérents : statut à côté du nom (« Membre », « Bureau · Président·e ») */
 
 /* ===================== Administratif : catégories (sous-onglets) ===================== */
 /* Ordinateur : petits onglets arrondis « Toutes | Contacts | … » avec le nombre d'entrées */
@@ -3543,10 +3337,6 @@ app-icon.win-icon {
   font-size: 0.72rem;
   font-weight: 700;
   text-align: center;
-}
-
-.admin-cat.active .admin-cat-count {
-  background: rgba(15, 23, 42, 0.35);
 }
 
 /* Fenêtre « Catégories » (bureau) */
@@ -3596,29 +3386,19 @@ app-icon.win-icon {
 
 /* ===================== Accessibilité (audit UX) ===================== */
 
-/* Mode sombre : couleurs d'alerte éclaircies pour rester lisibles sur fond sombre (contraste WCAG AA ≥ 4,5) */
-
 /* La fenêtre reçoit le focus à son ouverture (AppComponent.moveFocusToTopOverlay) : pas de cadre autour d'elle */
-.modal-card:focus,
-.settings-menu:focus {
+.modal-card:focus {
   outline: none;
-}
-
-/* Bandeau sur écran moyen (tablette, téléphone en paysage) : libellés masqués pour que la pastille du compte reste
-   sur la première ligne (sinon la fenêtre Paramètres, placée sous elle, sortait de l'écran) */
-
-.settings-menu {
-  max-width: calc(100vw - 1rem);
 }
 
 /* Zones tactiles (smartphone et tablette) : hauteur minimale des boutons, listes et champs.
    Affichage compact : 32 px ; affichage confort : 44 px (recommandation Apple / Google). */
 @media (max-width: 768px) {
-  .app-shell :where(button, select, .btn, .sp-btn, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], .di-picker)):not(:where(.cp-panel *, .my-task, .status, .chip, .seg *, .bare-select, .tl *, .side *, .bnav *, .check-btn, .cat-head, .ev-toggle, .link)) {
+  .app-shell :where(button, select, .btn, .sp-btn, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], .di-picker)):not(:where(.cp-panel *, .my-task, .status, .chip, .seg *, .tl *, .side *, .bnav *, .check-btn, .cat-head, .ev-toggle, .link)) {
     min-height: 32px;
   }
 
-  .app-shell.comfort :where(button, select, .btn, .sp-btn, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], .di-picker)):not(:where(.cp-panel *, .my-task, .status, .chip, .seg *, .bare-select, .tl *, .side *, .bnav *, .check-btn, .cat-head, .ev-toggle, .link)) {
+  .app-shell.comfort :where(button, select, .btn, .sp-btn, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], .di-picker)):not(:where(.cp-panel *, .my-task, .status, .chip, .seg *, .tl *, .side *, .bnav *, .check-btn, .cat-head, .ev-toggle, .link)) {
     min-height: 44px;
   }
 
@@ -3629,8 +3409,6 @@ app-icon.win-icon {
   .app-shell.comfort :where(.di-btn, .modal-close, .step-btn, .tile-move, .detail-nav button) {
     min-width: 44px;
   }
-
-  /* Boutons ronds (initiales du compte, retour en haut) : largeur et hauteur toujours identiques pour rester circulaires */
 
   /* Lignes qui ouvrent une fiche */
   .app-shell :where(tr.tappable > td, td.tappable) {
@@ -3658,7 +3436,7 @@ app-icon.win-icon {
     min-height: 32px;
   }
 
-  .app-shell label:has(> input[type='checkbox']):not(.ms-option, .check-row, .tile-check) {
+  .app-shell label:has(> input[type='checkbox']):not(.ms-option, .check-row) {
     display: inline-flex;
   }
 
@@ -3670,7 +3448,7 @@ app-icon.win-icon {
 /* Tablette ou téléphone en paysage (écran tactile large, disposition « ordinateur ») : boutons, listes et champs
    assez hauts pour le doigt */
 @media (min-width: 769px) and (pointer: coarse) {
-  .app-shell :where(button, select, .btn, .sp-btn, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], .di-picker)):not(:where(.cp-panel *, .my-task, .status, .chip, .seg *, .bare-select, .tl *, .side *, .bnav *, .check-btn, .cat-head, .ev-toggle, .link)) {
+  .app-shell :where(button, select, .btn, .sp-btn, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], .di-picker)):not(:where(.cp-panel *, .my-task, .status, .chip, .seg *, .tl *, .side *, .bnav *, .check-btn, .cat-head, .ev-toggle, .link)) {
     min-height: 36px;
   }
 
@@ -4021,10 +3799,6 @@ app-icon.win-icon {
     flex-wrap: nowrap;
     -webkit-overflow-scrolling: touch;
   }
-
-  .note-rte-group {
-    flex-shrink: 0;
-  }
 }
 
 /* ===================== Onglet Gym (participants, séances, compte) ===================== */
@@ -4351,8 +4125,6 @@ html.reorder-dragging * {
   font: inherit;
   font-size: 0.95rem;
 }
-
-/* ===================== Planning : catégories de tâches dépliables ===================== */
 
 /* ===================== Présences : présentation aérée en lignes-cartes ===================== */
 .table-scroll-container.attendance-scroll {

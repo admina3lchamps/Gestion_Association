@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -46,7 +47,8 @@ import java.util.regex.Pattern;
 /**
  * Notifications de l'application Android : nouvelle tâche attribuée, désignation comme responsable global d'un
  * événement, nouveau sondage, nouveau message du bureau, tâche à faire dans les sept jours, nouveau commentaire sur une
- * de ses tâches, nouveau compte rendu, élément « À faire » arrivé à échéance sans être fait.
+ * de ses tâches ou un de ses éléments « À faire », nouveau compte rendu, élément « À faire » arrivé à échéance sans être
+ * fait, nouveau message dans la messagerie, commentaire ou réaction sur une de ses photos.
  * <p>
  * Fonctionnement : l'application Android vient chercher ses notifications ({@link #feed}) avec le jeton de l'appareil,
  * enregistré par la personne connectée à chaque ouverture de l'application ({@link #registerDevice}). Dès qu'une
@@ -137,18 +139,20 @@ public class DeviceNotificationService implements ChangeListener {
     private final PlanningService planning;
     private final SeasonService seasons;
     private final PushSender push;
+    private final TransactionTemplate tx;
     private final Executor pushExecutor;
     private final ReentrantLock dispatchLock = new ReentrantLock();
 
     public DeviceNotificationService(JdbcTemplate jdbc, CurrentUserService currentUser, @Lazy MyTasksService myTasks,
                                      @Lazy PlanningService planning, @Lazy SeasonService seasons, PushSender push,
-                                     @Value("${asso.push.async:true}") boolean asyncPush) {
+                                     TransactionTemplate tx, @Value("${asso.push.async:true}") boolean asyncPush) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.myTasks = myTasks;
         this.planning = planning;
         this.seasons = seasons;
         this.push = push;
+        this.tx = tx;
         // Toujours hors du fil de l'écriture (connexion distincte) ; asso.push.async=false (tests) : l'écriture attend l'envoi
         this.pushExecutor = asyncPush
                 ? Executors.newSingleThreadExecutor(r -> {
@@ -174,8 +178,9 @@ public class DeviceNotificationService implements ChangeListener {
      * {@code switcherHash} : empreinte du cookie des comptes mémorisés présenté par la requête, ou null. Elle remplace
      * la précédente à chaque enregistrement (cookie renouvelé, déconnexion suivie d'une autre connexion) et n'est
      * retenue que si la personne figure elle-même parmi les comptes mémorisés sous ce cookie.
+     * <p>
+     * Deux transactions : l'appareil, puis les rappels d'échéance. Si les rappels échouent, l'appareil reste enregistré.
      */
-    @Transactional
     public Preferences registerDevice(String username, String token, String label, String switcherHash) {
         String user = key(username);
         String hash = hash(requireToken(token));
@@ -183,16 +188,18 @@ public class DeviceNotificationService implements ChangeListener {
         String switcher = switcherHash != null && count("SELECT COUNT(*) FROM device_accounts WHERE switcher_hash = ? AND username = ? "
                 + "AND membre = TRUE", switcherHash, user) > 0 ? switcherHash : null;
         Timestamp now = now();
-        if (jdbc.update("UPDATE user_devices SET username = ?, label = ?, last_seen_at = ?, switcher_hash = ? WHERE token_hash = ?",
-                user, name, now, switcher, hash) == 0) {
-            jdbc.update("INSERT INTO user_devices (username, token_hash, label, created_at, last_seen_at, switcher_hash) VALUES (?, ?, ?, ?, ?, ?)",
-                    user, hash, name, now, now, switcher);
-        }
-        // Au-delà de la limite, les appareils les plus anciens sont oubliés
-        List<Long> ids = jdbc.queryForList("SELECT id FROM user_devices WHERE username = ? ORDER BY last_seen_at DESC, id DESC", Long.class, user);
-        ids.stream().skip(MAX_DEVICES_PER_USER).forEach(id -> jdbc.update("DELETE FROM user_devices WHERE id = ?", id));
+        tx.executeWithoutResult(status -> {
+            if (jdbc.update("UPDATE user_devices SET username = ?, label = ?, last_seen_at = ?, switcher_hash = ? WHERE token_hash = ?",
+                    user, name, now, switcher, hash) == 0) {
+                jdbc.update("INSERT INTO user_devices (username, token_hash, label, created_at, last_seen_at, switcher_hash) VALUES (?, ?, ?, ?, ?, ?)",
+                        user, hash, name, now, now, switcher);
+            }
+            // Au-delà de la limite, les appareils les plus anciens sont oubliés
+            List<Long> ids = jdbc.queryForList("SELECT id FROM user_devices WHERE username = ? ORDER BY last_seen_at DESC, id DESC", Long.class, user);
+            ids.stream().skip(MAX_DEVICES_PER_USER).forEach(id -> jdbc.update("DELETE FROM user_devices WHERE id = ?", id));
+        });
         try {
-            createDueTaskNotifications(Set.of(user));
+            tx.executeWithoutResult(status -> createDueTaskNotifications(Set.of(user)));
         } catch (RuntimeException e) {
             log.warn("Notifications d'échéance non créées à l'enregistrement de l'appareil de {}", user, e);
         }
@@ -612,6 +619,7 @@ public class DeviceNotificationService implements ChangeListener {
                 now(), username, "CHAT_NEW:" + conversationId);
     }
 
+    /** Messagerie : termine la notification de la conversation s'il n'y reste aucun message d'autrui non lu. */
     public void dismissChatIfRead(String username, long conversationId) {
         jdbc.update("""
                 UPDATE user_notifications SET dismissed_at = ?

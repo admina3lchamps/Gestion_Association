@@ -2,7 +2,6 @@ package asso.gestion.stock;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import asso.gestion.CleanDatabaseTestConfig;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.mail.BureauMailService;
 import asso.gestion.mail.MailSender;
@@ -14,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
@@ -35,7 +33,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class StocksAndPollsTests {
@@ -61,7 +58,7 @@ class StocksAndPollsTests {
     }
 
     @Test
-    void stocksCrudStepLoanPermissionsAndUndoWork() throws Exception {
+    void stocksCrudLoanPermissionsAndUndoWork() throws Exception {
         // Articles initiaux créés par V24 (dont un en alerte stock bas)
         JsonNode initial = json.readTree(mvc.perform(get("/api/stocks").with(membre("alice")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());

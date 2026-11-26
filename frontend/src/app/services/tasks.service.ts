@@ -10,7 +10,7 @@ import { OTHER_TASK_CATEGORY, sortTaskCategories, TASK_CATEGORIES, taskCategoryI
 
 /** Planning : une catégorie de tâches d'une activité (dépliable). */
 export interface TaskCategoryGroup {
-  /** Identifiant stable de la catégorie dans son activité (état déplié mémorisé sur l'appareil) */
+  /** Identifiant stable de la catégorie dans son activité (clé de l'état déplié, le temps de l'écran) */
   key: string;
   name: string;
   icon: string;

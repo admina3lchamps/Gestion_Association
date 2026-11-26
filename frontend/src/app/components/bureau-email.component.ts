@@ -13,12 +13,12 @@ const MAX_BYTES = 3 * 1024 * 1024;
 /** Nombre maximal de pièces jointes (appareil + SharePoint). */
 const MAX_FILES = 10;
 
-/**
- * Messages › E-mail (bureau) : e-mail à tous les membres ayant une adresse personnelle (copie cachée), avec pièces
- * jointes de l'appareil ou de la bibliothèque SharePoint. Les réponses vont à la personne qui envoie.
- */
 import { RichEditorComponent } from './rich-editor.component';
 
+/**
+ * Espace bureau › E-mail groupé : e-mail à tous les membres ayant une adresse personnelle (copie cachée), avec pièces
+ * jointes de l'appareil ou de la bibliothèque SharePoint. Les réponses vont à la personne qui envoie.
+ */
 @Component({
   selector: 'app-bureau-email',
   standalone: true,
@@ -35,12 +35,12 @@ import { RichEditorComponent } from './rich-editor.component';
       <label class="be-label">Objet
         <input type="text" [(ngModel)]="subject" maxlength="200" placeholder="Ex. : Assemblée générale le 12 décembre" />
       </label>
-      <div class="be-label"><span id="be-msg">Message</span>
+      <div class="be-label"><span>Message</span>
         <app-rich-editor [(html)]="body" ariaLabel="Message" placeholder="Votre message…"></app-rich-editor>
       </div>
 
       <div class="be-files">
-        <span class="be-label-text">Pièces jointes et liens SharePoint <small *ngIf="files.length">({{ size(totalBytes) }} / 3 Mo)</small></span>
+        <span class="be-label-text">Pièces jointes et liens SharePoint <small *ngIf="files.length">({{ size(deviceBytes) }} / 3 Mo)</small></span>
         <ul *ngIf="files.length || spFiles.length">
           <li *ngFor="let f of files; let i = index">📎 {{ f.name }} <small>{{ size(f.size) }}</small>
             <button type="button" (click)="files.splice(i, 1)" title="Retirer" aria-label="Retirer">✕</button></li>
@@ -130,12 +130,8 @@ export class BureauEmailComponent implements OnInit {
     return this.files.length + this.spFiles.length;
   }
 
-  private get deviceBytes(): number {
+  get deviceBytes(): number {
     return this.files.reduce((t, f) => t + f.size, 0);
-  }
-
-  get totalBytes(): number {
-    return this.deviceBytes;
   }
 
   addFiles(input: HTMLInputElement): void {

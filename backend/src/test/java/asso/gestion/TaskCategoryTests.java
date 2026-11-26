@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
@@ -27,7 +26,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Catégories de tâches du planning : classement initial (V32), choix dans la fiche, création réservée au bureau. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class TaskCategoryTests {
@@ -83,7 +81,6 @@ class TaskCategoryTests {
         int total = jdbc.queryForObject("SELECT COUNT(*) FROM planning_tasks WHERE dayjtask = FALSE", Integer.class);
         List<String> others = jdbc.queryForList("SELECT DISTINCT description FROM planning_tasks WHERE dayjtask = FALSE AND category IS NULL ORDER BY 1", String.class);
         int unclassified = jdbc.queryForObject("SELECT COUNT(*) FROM planning_tasks WHERE dayjtask = FALSE AND category IS NULL", Integer.class);
-        System.out.println("AUTRES " + unclassified + "/" + total + " : " + others);
         assertTrue(unclassified * 5 < total, "moins d'une tâche sur cinq reste dans « Autres » : " + others);
     }
 

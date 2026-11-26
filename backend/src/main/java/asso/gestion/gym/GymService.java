@@ -161,7 +161,7 @@ public class GymService {
         if (payload == null) {
             throw new IllegalArgumentException("Paiement manquant");
         }
-        BigDecimal amount = amount(payload.amount(), "Montant du paiement", false);
+        BigDecimal amount = amount(payload.amount(), "Montant du paiement");
         if (amount.signum() == 0) {
             throw new IllegalArgumentException("Le montant du paiement est obligatoire");
         }
@@ -383,18 +383,18 @@ public class GymService {
         return new ParticipantPayload(p.seasonId(), lastName, orEmpty(text(p.firstName(), 100, "Prénom")),
                 text(p.phone(), 40, "Téléphone"), email, text(p.address(), 200, "Adresse"), text(p.city(), 120, "Commune"),
                 p.birthDate(), Boolean.TRUE.equals(p.registrationForm()), certificate,
-                certificate ? p.certificateDate() : null, amount(p.feeDue(), "Cotisation", false),
-                amount(p.insuranceAmount(), "Assurance", false), Boolean.TRUE.equals(p.coach()),
+                certificate ? p.certificateDate() : null, amount(p.feeDue(), "Cotisation"),
+                amount(p.insuranceAmount(), "Assurance"), Boolean.TRUE.equals(p.coach()),
                 text(p.comment(), 2000, "Commentaire"));
     }
 
 
-    private static BigDecimal amount(BigDecimal value, String field, boolean negativeAllowed) {
+    private static BigDecimal amount(BigDecimal value, String field) {
         if (value == null) {
             return BigDecimal.ZERO;
         }
         BigDecimal rounded = value.setScale(2, RoundingMode.HALF_UP);
-        if ((!negativeAllowed && rounded.signum() < 0) || rounded.abs().compareTo(MAX_AMOUNT) > 0) {
+        if (rounded.signum() < 0 || rounded.compareTo(MAX_AMOUNT) > 0) {
             throw new IllegalArgumentException(field + " : montant incorrect");
         }
         return rounded;

@@ -83,7 +83,7 @@ public class PlanningService {
 
     /**
      * Toutes les données d'une saison pour l'interface (par défaut : la saison en cours) : activités, tâches avec leurs
-     * commentaires, matrice des présences, entrées administratives et semaines du diagramme de Gantt.
+     * commentaires, matrice des présences et entrées administratives.
      */
     @Transactional(readOnly = true)
     public DashboardResponseDto getFullDashboard(Long seasonId) {

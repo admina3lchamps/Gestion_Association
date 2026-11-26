@@ -3,6 +3,7 @@
 #
 # - Crée le secret UNE SEULE FOIS, avec une clé aléatoire de 256 bits, s'il n'existe pas encore. Un secret existant
 #   n'est jamais remplacé : sans la clé d'origine, les mots de passe déjà enregistrés seraient perdus.
+#   Si la vérification échoue sans établir que le secret est absent (erreur passagère), le script s'arrête sans rien créer.
 # - Le secret est créé par le plan de contrôle Azure (droits « Propriétaire » ou « Contributeur » sur le groupe de
 #   ressources) : la personne qui déploie n'a pas besoin de droits de lecture des secrets du coffre.
 # - L'application ne fait que LIRE la clé (rôle « Key Vault Secrets User », infra/resources.bicep). Ce script ne lit ni
@@ -24,8 +25,15 @@ SECRET_NAME="${3:-admin-passwords-key}"
 VAULT_ID="$(az keyvault show --name "$VAULT" --resource-group "$RG" --query id -o tsv)"
 SECRET_ID="$VAULT_ID/secrets/$SECRET_NAME"
 
-if az resource show --ids "$SECRET_ID" --api-version 2023-07-01 --output none 2>/dev/null; then
+# Le secret n'est créé que si son absence est CERTAINE : Azure répond « introuvable » (code 3 d'Azure CLI, ou erreur
+# ResourceNotFound / SecretNotFound). Tout autre échec de la vérification (limitation de débit, coupure réseau, jeton
+# expiré) arrête le script : pris pour une absence, il ferait remplacer la clé existante.
+ERREUR="$(az resource show --ids "$SECRET_ID" --api-version 2023-07-01 --output none 2>&1)" && LECTURE=0 || LECTURE=$?
+if [ "$LECTURE" = "0" ]; then
   info "Clé de chiffrement des mots de passe : secret $SECRET_NAME déjà présent dans $VAULT (conservé)"
+elif [ "$LECTURE" != "3" ] && ! printf '%s' "$ERREUR" | grep -qwE 'ResourceNotFound|SecretNotFound'; then
+  fail "Vérification de la clé de chiffrement impossible (secret $SECRET_NAME du coffre $VAULT) : aucune clé n'a été créée
+   ni remplacée. Relancez la commande. Message d'Azure : ${ERREUR:-aucun (code $LECTURE)}"
 else
   info "Création de la clé de chiffrement des mots de passe (secret $SECRET_NAME du coffre $VAULT)"
   # Corps de la requête dans un fichier temporaire lisible par vous seul (la clé n'apparaît pas dans la ligne de commande)

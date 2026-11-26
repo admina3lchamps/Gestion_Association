@@ -11,7 +11,8 @@
 
 <div class="loading-box" *ngIf="todos.todosLoading && todos.items.length === 0">Chargement…</div>
 <p class="hint up-empty" *ngIf="!todos.todosLoading && todos.visibleTodos.length === 0">
-  {{ todos.items.length === 0 ? 'Rien à faire pour le moment.' : 'Tout est fait 🎉' }}
+  <!-- Liste vide alors qu'il reste des choses à faire : elles sont confiées à d'autres (case « Mes tâches ») -->
+  {{ todos.items.length === 0 ? 'Rien à faire pour le moment.' : todos.doneTodoCount === todos.items.length ? 'Tout est fait 🎉' : 'Rien à faire pour vous.' }}
 </p>
 
 <!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre la fiche -->

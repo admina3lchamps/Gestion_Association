@@ -94,10 +94,18 @@ export function parseDateFr(value: string): string | null {
   const v = value.trim();
   let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(v);
   if (m) {
-    return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    return isoDate(m[3], m[2], m[1]);
   }
   m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+  return m ? isoDate(m[1], m[2], m[3]) : null;
+}
+
+/** AAAA-MM-JJ si ce jour existe au calendrier (pas de 31 février ni de mois 13), sinon null. */
+function isoDate(year: string, month: string, day: string): string | null {
+  const [y, mo, d] = [Number(year), Number(month), Number(day)];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
+    ? `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}` : null;
 }
 
 /** Montant lu dans un fichier (« 15 », « 15,50 », « 15.50 € ») ; null si vide ou invalide. */

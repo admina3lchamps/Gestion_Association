@@ -88,7 +88,7 @@ construit_image() {
     --file "$ORG_ROOT/Dockerfile" "$ORG_ROOT" --output none
 }
 
-# Prochaine version : 0.1.0 → 0.1.1 (à committer avec le fichier VERSION)
+# Prochaine version : 1.1.0 → 1.1.1 (à committer avec le fichier VERSION)
 incremente_version() {
   local current next
   current="$(app_version)"
@@ -126,6 +126,39 @@ valide_reglages() {
     *) fail_source_url ;;
   esac
   case "${ORG_SOURCE_URL:-}" in *[[:space:]]*) fail_source_url ;; esac
+  # Lien « SharePoint » du menu, dossier des sauvegardes et dossier des photos : de même, l'application refuse de
+  # démarrer avec une valeur qu'elle n'accepte pas (settings/SettingsService, sharepoint/SharePointService).
+  case "${ORG_SHAREPOINT_URL:-}" in
+    ""|https://[!/[:space:]]*) ;;
+    *) fail_sharepoint_url ;;
+  esac
+  case "${ORG_SHAREPOINT_URL:-}" in *[[:space:]]*) fail_sharepoint_url ;; esac
+  case "${ORG_BACKUP_SHAREPOINT_FOLDER:-}" in
+    .|..|*[\"*:\<\>?/\\\|]*) fail "ORG_BACKUP_SHAREPOINT_FOLDER : un seul nom de dossier attendu, sans / ni \" * : < > ? \\ |
+   (exemple : Sauvegardes), ou vide pour le dossier par défaut de l'application. Rien n'a été provisionné." ;;
+  esac
+  dossier_photos_valide "${ORG_SHAREPOINT_PHOTOS_FOLDER:-}" \
+    || fail "ORG_SHAREPOINT_PHOTOS_FOLDER : nom de dossier ou chemin relatif de quatre dossiers au plus attendu, sans / initial,
+   ni « .. », ni \" * : < > ? \\ | (exemple : Médias/Photos), ou vide pour « Photos ». Rien n'a été provisionné."
+}
+# Mêmes règles que l'application (settings/SettingsService : photosFolderPath) : un à quatre dossiers, 200 caractères
+# au plus, aucun nom vide, « . », « .. », terminé par un point ou commençant par « ~ »
+dossier_photos_valide() {
+  local chemin="$1" dossier dossiers
+  [ -n "$chemin" ] || return 0
+  while [ "${chemin%/}" != "$chemin" ]; do chemin="${chemin%/}"; done
+  case "$chemin" in ""|/*|*//*|*[\"*:\<\>?\\\|]*) return 1 ;; esac
+  [ "${#chemin}" -le 200 ] || return 1
+  IFS=/ read -r -a dossiers <<< "$chemin"
+  [ "${#dossiers[@]}" -le 4 ] || return 1
+  for dossier in "${dossiers[@]}"; do
+    case "$dossier" in .|..|*.|"~"*) return 1 ;; esac
+    case "$dossier" in *[![:space:]]*) ;; *) return 1 ;; esac
+  done
+}
+fail_sharepoint_url() {
+  fail "ORG_SHAREPOINT_URL : adresse https:// complète attendue, sans espace (exemple : https://mon-association.sharepoint.com/sites/accueil),
+   ou vide pour l'accueil du SharePoint qui héberge les documents. Rien n'a été provisionné."
 }
 fail_source_url() {
   fail "ORG_SOURCE_URL : adresse https:// complète attendue, sans espace (exemple : https://github.com/mon-association/planning),
@@ -272,7 +305,9 @@ if [ "$MODE" = "infra-dev" ]; then
                  devImageName="$CURRENT_DEV_IMAGE"
                  orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}"
                  orgSince="${ORG_SINCE:-}"
-                 orgWelcome="${ORG_WELCOME:-}" orgStartEmpty="$START_EMPTY" orgSourceUrl="${ORG_SOURCE_URL:-}")
+                 orgWelcome="${ORG_WELCOME:-}" orgStartEmpty="$START_EMPTY" orgSourceUrl="${ORG_SOURCE_URL:-}"
+                 sharePointUrl="${ORG_SHAREPOINT_URL:-}" backupSharePointFolder="${ORG_BACKUP_SHAREPOINT_FOLDER:-}"
+                 sharePointPhotosFolder="${ORG_SHAREPOINT_PHOTOS_FOLDER:-}")
 
   if [ "$WHAT_IF" = "1" ]; then
     info "Aperçu (what-if) de l'infrastructure du dev dans $RG : rien n'est modifié"
@@ -364,9 +399,16 @@ fi
 
 # Conserve les images actuellement déployées (production et dev) lors d'un nouveau provisionnement. Une lecture en
 # échec arrête tout : provisionner sans connaître l'image en place remettrait l'image provisoire d'Azure.
+# Le groupe de ressources n'est tenu pour absent (premier déploiement : rien à conserver) que si Azure le dit (code 3
+# d'Azure CLI, ou erreur ResourceGroupNotFound) : tout autre échec de sa lecture arrête tout, lui aussi.
 CURRENT_IMAGE=""
 CURRENT_DEV_IMAGE=""
-if az group show --name "$RG" >/dev/null 2>&1; then
+ERREUR="$(az group show --name "$RG" 2>&1 >/dev/null)" && GROUPE=0 || GROUPE=$?
+if [ "$GROUPE" != "0" ] && [ "$GROUPE" != "3" ] && ! printf '%s' "$ERREUR" | grep -qw 'ResourceGroupNotFound'; then
+  fail "Lecture du groupe de ressources $RG impossible : rien n'a été provisionné, relancez la commande.
+   Message d'Azure : ${ERREUR:-aucun (code $GROUPE)}"
+fi
+if [ "$GROUPE" = "0" ]; then
   CURRENT_IMAGE="$(az containerapp list -g "$RG" --query "[?tags.\"azd-service-name\"=='web'].properties.template.containers[0].image | [0]" -o tsv)" \
     || fail "Lecture de l'image de production impossible : rien n'a été provisionné, relancez la commande"
   case "$CURRENT_IMAGE" in *containerapps-helloworld*) CURRENT_IMAGE="";; esac
@@ -380,9 +422,11 @@ fi
 # ORG_CUSTOM_DOMAINS (facultatif, séparés par des virgules) : domaines à lier avec leur certificat géré déjà présent
 # dans l'environnement Container Apps (cas d'un domaine retiré par un ancien déploiement).
 CUSTOM_DOMAINS="[]"
-if [ -n "$CURRENT_IMAGE" ] || az group show --name "$RG" >/dev/null 2>&1; then
-  CUSTOM_DOMAINS="$(az containerapp list -g "$RG" --query "[?tags.\"azd-service-name\"=='web'].properties.configuration.ingress.customDomains | [0]" -o json 2>/dev/null || true)"
-  case "$CUSTOM_DOMAINS" in ""|null|"null") CUSTOM_DOMAINS="[]";; esac
+if [ "$GROUPE" = "0" ]; then
+  # Une lecture en échec arrête tout, comme pour les images : prise pour « aucun domaine », elle les ferait retirer
+  CUSTOM_DOMAINS="$(az containerapp list -g "$RG" --query "[?tags.\"azd-service-name\"=='web'].properties.configuration.ingress.customDomains | [0]" -o json)" \
+    || fail "Lecture des domaines personnalisés impossible : rien n'a été provisionné, relancez la commande"
+  case "$CUSTOM_DOMAINS" in ""|null) CUSTOM_DOMAINS="[]";; esac
   CUSTOM_DOMAINS="$(echo "$CUSTOM_DOMAINS" | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin), separators=(",", ":")))')"
   if [ -n "${ORG_CUSTOM_DOMAINS:-}" ]; then
     CAE_NAME="$(az containerapp env list -g "$RG" --query "[0].name" -o tsv 2>/dev/null || true)"
@@ -438,10 +482,15 @@ az deployment sub create --name "$DEPLOYMENT" --location "$AZURE_LOCATION" \
                orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}" \
                orgSince="${ORG_SINCE:-}" \
                orgWelcome="${ORG_WELCOME:-}" orgStartEmpty="$START_EMPTY" orgSourceUrl="${ORG_SOURCE_URL:-}" \
+               sharePointUrl="${ORG_SHAREPOINT_URL:-}" backupSharePointFolder="${ORG_BACKUP_SHAREPOINT_FOLDER:-}" \
+               sharePointPhotosFolder="${ORG_SHAREPOINT_PHOTOS_FOLDER:-}" \
   --output none
 
 # Azure CLI modifie la casse des noms de sorties (ex. AZURE_LOCATION → azurE_LOCATION) : recherche insensible à la casse
-OUTPUT_KEYS="$(az deployment sub show --name "$DEPLOYMENT" --query "keys(properties.outputs)" -o tsv)"
+sorties_illisibles() {
+  fail "Sorties du déploiement $DEPLOYMENT illisibles : .env.azure n'a pas été modifié, relancez la commande${1:+ (sortie « $1 »)}"
+}
+OUTPUT_KEYS="$(az deployment sub show --name "$DEPLOYMENT" --query "keys(properties.outputs)" -o tsv)" || sorties_illisibles
 output() {
   local key wanted
   wanted="$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
@@ -451,24 +500,35 @@ output() {
   [ -n "$key" ] || fail "Sortie « $1 » absente du déploiement $DEPLOYMENT"
   az deployment sub show --name "$DEPLOYMENT" --query "properties.outputs.\"$key\".value" -o tsv
 }
-ACR_NAME="$(output AZURE_CONTAINER_REGISTRY_NAME)"
-ACR_ENDPOINT="$(output AZURE_CONTAINER_REGISTRY_ENDPOINT)"
-APP_NAME="$(output AZURE_CONTAINER_APP_NAME)"
-WEB_URI="$(output WEB_URI)"
-POSTGRES_SERVER="$(output POSTGRES_SERVER)"
-POSTGRES_DATABASE="$(output POSTGRES_DATABASE)"
-# Les trois dernières sont vides tant que l'environnement de développement n'est pas activé
-for key in AZURE_RESOURCE_GROUP WEB_URI POSTGRES_SERVER POSTGRES_SERVER_NAME POSTGRES_DATABASE AZURE_CONTAINER_APP_NAME \
-           AZURE_CONTAINER_REGISTRY_NAME AZURE_CONTAINER_REGISTRY_ENDPOINT \
-           AZURE_CONTAINER_APP_DEV_NAME DEV_WEB_URI POSTGRES_DATABASE_DEV; do
-  persist_var "$key" "$(output "$key")"
+# Toutes les sorties sont lues, puis vérifiées, avant d'en enregistrer une (comme --infra-dev) : une lecture en échec
+# arrête tout, .env.azure ne reçoit aucune valeur vide et ne reste pas à moitié écrit. Seules les trois sorties du dev
+# peuvent être vides : elles le sont tant que l'environnement de développement n'est pas activé.
+SORTIES_ENREGISTREES=(AZURE_RESOURCE_GROUP WEB_URI POSTGRES_SERVER POSTGRES_SERVER_NAME POSTGRES_DATABASE AZURE_CONTAINER_APP_NAME
+                      AZURE_CONTAINER_REGISTRY_NAME AZURE_CONTAINER_REGISTRY_ENDPOINT
+                      AZURE_CONTAINER_APP_DEV_NAME DEV_WEB_URI POSTGRES_DATABASE_DEV)
+declare -A SORTIES
+for key in "${SORTIES_ENREGISTREES[@]}" AZURE_KEY_VAULT_NAME; do
+  SORTIES[$key]="$(output "$key")" || sorties_illisibles "$key"
+  case "$key" in
+    AZURE_CONTAINER_APP_DEV_NAME|DEV_WEB_URI|POSTGRES_DATABASE_DEV) ;;
+    *) [ -n "${SORTIES[$key]}" ] || sorties_illisibles "$key" ;;
+  esac
+done
+ACR_NAME="${SORTIES[AZURE_CONTAINER_REGISTRY_NAME]}"
+ACR_ENDPOINT="${SORTIES[AZURE_CONTAINER_REGISTRY_ENDPOINT]}"
+APP_NAME="${SORTIES[AZURE_CONTAINER_APP_NAME]}"
+WEB_URI="${SORTIES[WEB_URI]}"
+POSTGRES_SERVER="${SORTIES[POSTGRES_SERVER]}"
+POSTGRES_DATABASE="${SORTIES[POSTGRES_DATABASE]}"
+for key in "${SORTIES_ENREGISTREES[@]}"; do
+  persist_var "$key" "${SORTIES[$key]}"
 done
 
 # Clé de chiffrement des mots de passe « Administratif » : créée une seule fois dans le coffre (jamais remplacée) ;
 # l'application n'a que le droit de la lire. Le dev a sa propre clé.
-"$ORG_ROOT/scripts/azure/keyvault-key.sh" "$RG" "$(output AZURE_KEY_VAULT_NAME)"
+"$ORG_ROOT/scripts/azure/keyvault-key.sh" "$RG" "${SORTIES[AZURE_KEY_VAULT_NAME]}"
 if [ "$DEV_ENABLED" = "true" ]; then
-  "$ORG_ROOT/scripts/azure/keyvault-key.sh" "$RG" "$(output AZURE_KEY_VAULT_NAME)" admin-passwords-key-dev
+  "$ORG_ROOT/scripts/azure/keyvault-key.sh" "$RG" "${SORTIES[AZURE_KEY_VAULT_NAME]}" admin-passwords-key-dev
 fi
 
 # URI de redirection : adresse Azure, domaines personnalisés liés à l'application, et adresse du dev

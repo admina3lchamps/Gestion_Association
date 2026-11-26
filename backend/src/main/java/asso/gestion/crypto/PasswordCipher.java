@@ -114,8 +114,8 @@ public class PasswordCipher {
 
     /**
      * Déchiffre une valeur (null → null). Une valeur sans préfixe (ancien mot de passe en clair) est rendue telle
-     * quelle. Valeur altérée ou chiffrée avec une autre clé : {@link IllegalStateException} ; clé indisponible :
-     * {@link IllegalArgumentException} (message affichable).
+     * quelle. Valeur altérée ou chiffrée avec une autre clé : {@link IllegalStateException} ; clé indisponible ou
+     * aucune clé configurée : {@link IllegalArgumentException} (message affichable).
      */
     public String decrypt(String value) {
         if (!isEncrypted(value)) {
@@ -123,6 +123,10 @@ public class PasswordCipher {
         }
         SecretKey k = loadKey();
         if (k == null) {
+            if (disabled) {
+                throw new IllegalArgumentException("Ce mot de passe est chiffré, mais aucune clé de chiffrement n'est "
+                        + "configurée sur ce serveur (ORG_PASSWORD_KEY ou ORG_KEY_VAULT_URI).");
+            }
             throw unavailable();
         }
         try {

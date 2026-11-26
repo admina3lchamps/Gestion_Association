@@ -41,7 +41,7 @@ import { relativeDayLabel, todayIso } from '../utils/dates';
           <div class="tx"><b>{{ unpaid.length }} cotisation(s) en attente</b><small>{{ unpaidNames }}</small></div>
           <button type="button" class="btn" (click)="adherents.showList('unpaid')">Voir</button></div>
         <div class="todo-item" *ngIf="tasks.unassignedCount > 0"><span class="ti tone-danger"><app-icon class="sm" name="user"></app-icon></span>
-          <div class="tx"><b>{{ tasks.unassignedCount }} tâche(s) sans responsable</b><small>à attribuer dans le Planning</small></div>
+          <div class="tx"><b>{{ tasks.unassignedCount }} tâche(s) sans responsable</b><small>à attribuer dans {{ nav.pathLabel('planning', 'list') }}</small></div>
           <button type="button" class="btn" (click)="showUnassigned()">Attribuer</button></div>
         <div class="todo-item" *ngIf="tasks.lateCount > 0"><span class="ti tone-danger"><app-icon class="sm" name="alert"></app-icon></span>
           <div class="tx"><b>{{ tasks.lateCount }} tâche(s) en retard</b><small>tous responsables</small></div>
@@ -56,7 +56,7 @@ import { relativeDayLabel, todayIso } from '../utils/dates';
       </div></section>
       <div class="stack">
         <section class="card"><div class="card-head"><h3>Équipe du bureau</h3>
-          <button type="button" class="link" (click)="adherents.showList()">Adhérents <app-icon class="sm" name="arrow"></app-icon></button></div>
+          <button type="button" class="link" (click)="adherents.showList()">{{ nav.pathLabel('bureau', 'adherents') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
           <div class="card-body">
             <p class="muted" *ngIf="team.length === 0">Indiquez le statut « Bureau » dans la fiche des adhérents concernés.</p>
             <div class="team" *ngFor="let m of team"><app-person [name]="adherents.adherentName(m)" [compact]="true"></app-person>

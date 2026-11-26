@@ -228,8 +228,7 @@ public class MailDigestService {
         LocalDateTime now = now();
         LocalDateTime since = since(r, frequency, now);
         DashboardResponseDto dashboard = currentDashboard();
-        Digest digest = build(new Recipient(r.username(), r.displayName(), r.email(), frequency, r.lastDigestAt()),
-                since, now.toLocalDate(), dashboard.tasks(), dashboard.memberMatrix(), dashboard.events());
+        Digest digest = build(r, since, now.toLocalDate(), dashboard.tasks(), dashboard.memberMatrix(), dashboard.events());
         if (digest.relevant()) {
             mailSender.send(r.email(), digest.subject(), digest.html());
         } else {
@@ -292,7 +291,8 @@ public class MailDigestService {
                  List<AssociationEvent> events) {
         // Membre de l'association relié au compte (« Je suis : … ») : sans lui, pas de prochaines tâches personnelles
         Optional<String> member = myTasks.memberOf(r.username(), r.displayName());
-        LocalDate horizon = today.plusDays(r.frequency().horizonDays);
+        // Fréquence « Jamais » (e-mail demandé depuis les paramètres) : horizon d'un récapitulatif hebdomadaire
+        LocalDate horizon = today.plusDays((r.frequency() == Frequency.NEVER ? Frequency.WEEKLY : r.frequency()).horizonDays);
 
         List<UserMessage> activeMessages = messages.findAllByOrderByIdDesc().stream().filter(m -> m.isActiveOn(today)).toList();
         List<TaskLine> tasks = member.map(name -> taskLines(name, allTasks, today, horizon)).orElse(List.of());
@@ -626,14 +626,21 @@ public class MailDigestService {
                     .append("\" style=\"background:#2563eb;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:6px;"
                             + "display:inline-block\">Ouvrir ").append(esc(organization.shortName())).append(" App</a></p>");
         }
-        sb.append("<p style=\"color:#64748b;font-size:12px;margin-top:20px;padding-top:16px;border-top:1px solid #e2e8f0\">Vous recevez ce récapitulatif ")
-                .append(switch (r.frequency()) {
-                    case DAILY -> "chaque jour";
-                    case MONTHLY -> "chaque mois";
-                    default -> "chaque semaine";
-                })
-                .append(" à l'adresse ").append(esc(r.email()))
-                .append(". Pour changer la fréquence ou ne plus le recevoir : ");
+        sb.append("<p style=\"color:#64748b;font-size:12px;margin-top:20px;padding-top:16px;border-top:1px solid #e2e8f0\">");
+        if (r.frequency() == Frequency.NEVER) {
+            // E-mail demandé depuis les paramètres par une personne qui ne reçoit pas de récapitulatif
+            sb.append("Vous ne recevez pas ce récapitulatif automatiquement : cet e-mail a été envoyé à votre demande à l'adresse ")
+                    .append(esc(r.email())).append(". Pour le recevoir régulièrement : ");
+        } else {
+            sb.append("Vous recevez ce récapitulatif ")
+                    .append(switch (r.frequency()) {
+                        case DAILY -> "chaque jour";
+                        case MONTHLY -> "chaque mois";
+                        default -> "chaque semaine";
+                    })
+                    .append(" à l'adresse ").append(esc(r.email()))
+                    .append(". Pour changer la fréquence ou ne plus le recevoir : ");
+        }
         // Lien direct vers Paramètres › Notifications (sans asso.mail.app-url : simple indication du chemin)
         String settingsLink = link("emails", null);
         if (settingsLink == null) {

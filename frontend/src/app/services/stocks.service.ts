@@ -291,7 +291,7 @@ export class StocksService {
       },
       error: (e: HttpErrorResponse) => {
         this.loading = false;
-        this.state.onWriteError(e);
+        this.state.onReadError(e);
       }
     });
   }

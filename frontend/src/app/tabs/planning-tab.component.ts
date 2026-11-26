@@ -8,11 +8,12 @@ import { DetailService } from '../services/detail.service';
 
 /**
  * Planning › Liste : activités et tâches regroupées par catégorie.
- * Posé sur <section class="panel" app-planning-tab> (app.component.html). Données et actions : TasksService
+ * Posé sur <section class="panel bare" app-planning-tab> (app.component.html). Données et actions : TasksService
  * (PUT /api/tasks/{id} pour les modifications directes), EventsService (responsable global, PUT /api/events/{id}) ;
  * clic sur une tâche : fiche détaillée (DetailService).
  */
 import { PlanningToolbarComponent } from './planning-toolbar.component';
+import { PlanningEmptyComponent } from './planning-empty.component';
 import { IconComponent } from '../components/icon.component';
 import { StatusChipComponent } from '../components/status-chip.component';
 import { MenuOption, MenuSelectComponent } from '../components/menu-select.component';
@@ -22,7 +23,7 @@ import { relativeDayLabel, todayIso } from '../utils/dates';
 @Component({
   selector: 'section[app-planning-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, PlanningToolbarComponent, IconComponent, StatusChipComponent, MenuSelectComponent],
+  imports: [CommonModule, FormsModule, PlanningToolbarComponent, PlanningEmptyComponent, IconComponent, StatusChipComponent, MenuSelectComponent],
   templateUrl: './planning-tab.component.html'
 })
 export class PlanningTabComponent {

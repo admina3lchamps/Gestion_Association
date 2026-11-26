@@ -50,7 +50,8 @@ export class HomePageComponent implements OnInit {
   protected readonly today = todayIso();
 
   ngOnInit(): void {
-    if (this.state.isAdmin && this.history.changes.length === 0) {
+    // Relu à chaque arrivée sur l'Accueil, comme « À faire » : « Activité récente » montre les dernières modifications
+    if (this.state.isAdmin) {
       this.history.loadChanges();
     }
     if (this.showTodos) {

@@ -29,7 +29,7 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
   template: `
     <section class="card set-card bureau-team">
       <div class="card-head"><h3>Composition du bureau</h3><span class="muted head-note">saison {{ state.seasonLabel }}</span></div>
-      <div class="hint-box"><app-icon class="sm" name="briefcase"></app-icon><span>Les membres du bureau et leur fonction sont visibles de tous
+      <div class="hint-box"><app-icon class="sm" name="briefcase"></app-icon><span>Les membres du bureau et leur fonction sont visibles du bureau
         (fiches adhérents, {{ nav.pathLabel('bureau', 'overview') }}). Cette liste ne donne <b>aucun droit</b> dans l'application : les droits viennent des
         groupes Microsoft 365.</span></div>
       <div class="hint-box warn" *ngIf="!canEdit"><app-icon class="sm" name="lock"></app-icon><span>Saison en consultation seule : la composition
@@ -63,7 +63,7 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
           <button type="button" class="btn primary" [disabled]="newId === null || saving" (click)="add()"><app-icon class="sm" name="plus"></app-icon>Ajouter</button>
         </div>
         <p class="hint" *ngIf="canEdit">La personne n'est pas dans la liste ?
-          <button type="button" class="link" (click)="nav.go('bureau', 'adherents')">Créez d'abord sa fiche dans Adhérents <app-icon class="sm" name="arrow"></app-icon></button></p>
+          <button type="button" class="link" (click)="nav.go('bureau', 'adherents')">Créez d'abord sa fiche dans {{ nav.pathLabel('bureau', 'adherents') }} <app-icon class="sm" name="arrow"></app-icon></button></p>
         <datalist id="bureau-functions"><option *ngFor="let f of functions" [value]="f"></option></datalist>
       </div>
     </section>`

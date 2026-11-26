@@ -8,9 +8,11 @@ plugins {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Réglages de construction (scripts/android/build-apk.sh les transmet ; tableau complet dans le README).
-// Chaque réglage est une propriété Gradle -PORG_X. Seule l'adresse du site (-PORG_APP_URL) est obligatoire : elle est
-// propre à chaque association. Les autres ont une valeur par défaut neutre (nom « Asso », identifiant asso.gestion.app).
+// Réglages de construction (scripts/android/build-apk.sh les transmet ; variables du terminal : tableau du README).
+// Chaque réglage est une propriété Gradle -PORG_X : APP_URL, VARIANT, START_PATH, SHORT_NAME, ANDROID_APP_ID,
+// GOOGLE_SERVICES. La clé de signature, elle, ne se lit que dans l'environnement (ORG_KEYSTORE_FILE… : voir
+// signingConfigs), jamais comme propriété. Seule l'adresse du site (-PORG_APP_URL) est obligatoire : elle est propre à
+// chaque association. Les autres ont une valeur par défaut neutre (nom « Asso », identifiant asso.gestion.app).
 // ---------------------------------------------------------------------------------------------------------------
 val defaultShortName = "Asso"
 /** Identifiant par défaut ; une association qui distribue sa propre application choisit le sien (-PORG_ANDROID_APP_ID). */
@@ -59,7 +61,10 @@ val localTest = variant == "local"
 // Hôte de l'application, tiré de son adresse : seuls ses liens sont proposés à cette variante (AndroidManifest.xml)
 val appHost = runCatching { URI(appUrl).host }.getOrNull()
     ?: throw GradleException("ORG_APP_URL : adresse de l'application incorrecte (« $appUrl »)")
-val startPath = setting("START_PATH")?.takeIf { it.startsWith("/") } ?: "/?source=android"
+val startPath = setting("START_PATH") ?: "/?source=android"
+if (!startPath.startsWith("/")) {
+    throw GradleException("ORG_START_PATH : « $startPath » doit commencer par « / » (exemple : /dev-login?as=admin)")
+}
 
 // Nom affiché sous l'icône : le sigle de l'association (-PORG_SHORT_NAME), suivi de la variante
 val shortName = setting("SHORT_NAME") ?: defaultShortName

@@ -2,7 +2,6 @@ package asso.gestion.safety;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import asso.gestion.CleanDatabaseTestConfig;
 import asso.gestion.mail.MailSender;
 import asso.gestion.security.Roles;
 import org.junit.jupiter.api.Test;
@@ -15,14 +14,17 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +37,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,7 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = "asso.limits.notes-total-chars=20000")
 @ActiveProfiles("test")
-@Import({CleanDatabaseTestConfig.class, MemberSafetyTests.MailConfig.class})
+@Import(MemberSafetyTests.MailConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class MemberSafetyTests {
@@ -181,6 +184,17 @@ class MemberSafetyTests {
         // « Je suis : … » n'existe plus : un membre ne se relie pas lui-même à un nom (votes et e-mails signés de ce nom)
         send(put("/api/me/member"), membre("bob"), "{\"memberName\":\"Patrice\"}").andExpect(status().is4xxClientError());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM user_member_links", Integer.class));
+
+        // Compte sans nom affiché (colonne facultative, ex. sauvegarde importée) : même refus, et l'alerte part quand même
+        jdbc.update("INSERT INTO app_users (username, display_name) VALUES ('zoe', NULL)");
+        for (int i = 0; i < 5; i++) {
+            send(post("/api/polls"), membre("zoe"), poll.formatted(10 + i)).andExpect(status().isOk());
+        }
+        send(post("/api/polls"), membre("zoe"), poll.formatted(16)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").exists());
+        List<Mail> alerts = alerts("(zoe)", 1);
+        assertEquals(1, alerts.size(), mails.sent.toString());
+        assertTrue(alerts.get(0).html().contains("<strong>zoe</strong>"), alerts.get(0).html());
     }
 
     @Test
@@ -313,5 +327,68 @@ class MemberSafetyTests {
         }
         Thread.sleep(300);
         assertTrue(mails.sent.stream().noneMatch(m -> m.html().contains("yann")), mails.sent.toString());
+    }
+
+    /** Appels de l'interface pour un fichier « depuis l'appareil » : POST /api/sharepoint/folders?path= puis /upload?path=. */
+    private ResultActions sharePointFolder(RequestPostProcessor who, String path, String name) throws Exception {
+        return mvc.perform(post("/api/sharepoint/folders").queryParam("path", path).with(who).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("name", name))));
+    }
+
+    private ResultActions sharePointUpload(RequestPostProcessor who, String path) throws Exception {
+        return mvc.perform(multipart("/api/sharepoint/upload")
+                .file(new MockMultipartFile("file", "essai.txt", "text/plain", "essai".getBytes(StandardCharsets.UTF_8)))
+                .queryParam("path", path).with(who).with(csrf()));
+    }
+
+    @Test
+    void hiddenDocumentsStillAcceptTheFilesOfTheChatAndOfTheMinutes() throws Exception {
+        // La demande atteint le service (bibliothèque absente des tests) ou est arrêtée par le filtre des rubriques masquées
+        ResultMatcher reached = jsonPath("$.message").value(org.hamcrest.Matchers.containsString("non configurée"));
+        ResultMatcher masked = jsonPath("$.message").value(org.hamcrest.Matchers.containsString("masquée"));
+        String mask = "{\"navMask\":{\"device\":\"%s\",\"key\":\"%s\",\"hidden\":%s}}";
+        sharePointFolder(membre("alice"), "Dossier", "Sous-dossier").andExpect(reached);
+
+        send(put("/api/settings"), admin(), mask.formatted("desktop", "resources:docs", true)).andExpect(status().isOk());
+        send(put("/api/settings"), admin(), mask.formatted("mobile", "resources:docs", true)).andExpect(status().isOk());
+
+        // Messagerie affichée : son fichier joint (dossier « Messagerie » de la racine) n'est pas une écriture de Documents
+        sharePointFolder(membre("alice"), "", "Messagerie").andExpect(reached);
+        sharePointUpload(membre("alice"), "Messagerie").andExpect(reached);
+        // Comptes rendus affichés : le fichier d'un compte rendu (dossier « Comptes rendus »), pour qui peut en ajouter un
+        sharePointFolder(bureau(), "", "Comptes rendus").andExpect(reached);
+        sharePointUpload(bureau(), "Comptes rendus").andExpect(reached);
+        sharePointUpload(membre("alice"), "Comptes rendus").andExpect(status().isForbidden()).andExpect(masked);
+
+        // L'onglet masqué reste refusé : tout autre dossier, tout autre dépôt
+        sharePointFolder(membre("alice"), "", "Autre").andExpect(status().isForbidden()).andExpect(masked);
+        sharePointFolder(membre("alice"), "Messagerie", "Messagerie").andExpect(status().isForbidden()).andExpect(masked);
+        sharePointFolder(bureau(), "Dossier", "Sous-dossier").andExpect(status().isForbidden()).andExpect(masked);
+        sharePointUpload(membre("alice"), "").andExpect(status().isForbidden()).andExpect(masked);
+        sharePointUpload(membre("bob"), "Messagerie/Sous-dossier").andExpect(status().isForbidden()).andExpect(masked);
+        sharePointUpload(bureau(), "Autre").andExpect(status().isForbidden()).andExpect(masked);
+        mvc.perform(post("/api/sharepoint/folders").with(membre("bob")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Messagerie\",\"suite\":\"" + "x".repeat(5000) + "\"}")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/sharepoint/folders").with(membre("bob")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("Messagerie")).andExpect(status().isForbidden());
+        sharePointFolder(admin(), "Dossier", "Sous-dossier").andExpect(reached);
+
+        // Ces écrans masqués à leur tour (ou messagerie désactivée) : plus rien n'appelle ces routes, tout est refusé
+        send(put("/api/settings"), admin(), "{\"chatEnabled\":false}").andExpect(status().isOk());
+        sharePointUpload(membre("chloe"), "Messagerie").andExpect(status().isForbidden()).andExpect(masked);
+        send(put("/api/settings"), admin(), "{\"chatEnabled\":true}").andExpect(status().isOk());
+        sharePointUpload(membre("chloe"), "Messagerie").andExpect(reached);
+        for (String key : List.of("comms:chat", "resources:cr")) {
+            send(put("/api/settings"), admin(), mask.formatted("desktop", key, true)).andExpect(status().isOk());
+            send(put("/api/settings"), admin(), mask.formatted("mobile", key, true)).andExpect(status().isOk());
+        }
+        sharePointFolder(membre("chloe"), "", "Messagerie").andExpect(status().isForbidden()).andExpect(masked);
+        sharePointUpload(membre("chloe"), "Messagerie").andExpect(status().isForbidden()).andExpect(masked);
+        sharePointUpload(bureau(), "Comptes rendus").andExpect(status().isForbidden()).andExpect(masked);
+
+        // Documents réaffiché sur un appareil : plus aucun refus
+        send(put("/api/settings"), admin(), mask.formatted("mobile", "resources:docs", false)).andExpect(status().isOk());
+        sharePointFolder(membre("chloe"), "Dossier", "Sous-dossier").andExpect(reached);
+        sharePointUpload(membre("chloe"), "Autre").andExpect(reached);
     }
 }

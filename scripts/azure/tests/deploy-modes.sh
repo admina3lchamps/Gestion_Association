@@ -21,7 +21,9 @@ verifie "point de restauration affiché" sortie_contient "Point de restauration"
 verifie "identité de l'association non renseignée : tout est transmis vide (valeurs par défaut de l'application, année non affichée)" \
   journal_contient "orgName= orgShortName= orgAppName= orgSince= "
 verifie "accueil, base neuve et code source non renseignés : texte et adresse vides, données d'exemple conservées" \
-  journal_contient " orgWelcome= orgStartEmpty=false orgSourceUrl= --output none"
+  journal_contient " orgWelcome= orgStartEmpty=false orgSourceUrl= "
+verifie "lien SharePoint du menu, dossiers des sauvegardes et des photos non réglés : transmis vides (Bicep ne pose alors aucune variable : infra-bicep.sh)" \
+  journal_contient " orgSourceUrl= sharePointUrl= backupSharePointFolder= sharePointPhotosFolder= --output none"
 verifie "réglages obligatoires transmis tels que .env.azure les donne (tenant, domaine, groupes, administrateurs, expéditeur)" \
   eval 'journal_contient " entraTenantId=tenant-essai tenantDomain=essai.invalid " && journal_contient " membersGroup=membres@essai.invalid bureauGroup=bureau@essai.invalid admins=admin@essai.invalid " && journal_contient " mailSender=contact@essai.invalid "'
 verifie "base de production par défaut : gestion_association ; déploiement nommé gestion-association-essai" \
@@ -100,6 +102,47 @@ done
 sed -i "s#^ORG_SOURCE_URL=.*#ORG_SOURCE_URL=https://code.exemple.invalid/cne/agenda#" "$ORG_ENV_FILE"; : > "$FAUX_ARGUMENTS"
 lance deploy.sh --infra
 verifie "ORG_SOURCE_URL en https:// : acceptée et transmise ($CODE)" eval '[ "$CODE" = "0" ] && grep -qx "orgSourceUrl=https://code.exemple.invalid/cne/agenda" "$FAUX_ARGUMENTS"'
+
+echo "— --infra : lien SharePoint du menu, dossier des sauvegardes et dossier des photos transmis à Bicep"
+verifie "non réglés : les trois paramètres sont transmis vides" \
+  eval 'grep -qx "sharePointUrl=" "$FAUX_ARGUMENTS" && grep -qx "backupSharePointFolder=" "$FAUX_ARGUMENTS" && grep -qx "sharePointPhotosFolder=" "$FAUX_ARGUMENTS"'
+cat >> "$ORG_ENV_FILE" <<'ENV'
+ORG_SHAREPOINT_URL=https://cne.exemple.invalid/sites/accueil
+ORG_BACKUP_SHAREPOINT_FOLDER="Sauvegardes de l'Étang"
+ORG_SHAREPOINT_PHOTOS_FOLDER=Médias/Photos
+ENV
+: > "$FAUX_ARGUMENTS"
+lance deploy.sh --infra
+verifie "réglés : code de retour 0 ($CODE)" [ "$CODE" = "0" ]
+verifie "ORG_SHAREPOINT_URL transmise" grep -qx "sharePointUrl=https://cne.exemple.invalid/sites/accueil" "$FAUX_ARGUMENTS"
+verifie "ORG_BACKUP_SHAREPOINT_FOLDER (espaces, apostrophe, accent) transmise telle quelle, en un seul argument" \
+  grep -qx "backupSharePointFolder=Sauvegardes de l'Étang" "$FAUX_ARGUMENTS"
+verifie "ORG_SHAREPOINT_PHOTOS_FOLDER (chemin de deux dossiers) transmise" grep -qx "sharePointPhotosFolder=Médias/Photos" "$FAUX_ARGUMENTS"
+# refus_reglage <variable> <valeur correcte> <valeurs refusées, telles qu'écrites dans .env.azure…>
+refus_reglage() {
+  local variable="$1" correcte="$2" valeur; shift 2
+  for valeur in "$@"; do
+    sed -i "s#^$variable=.*#$variable=$valeur#" "$ORG_ENV_FILE"
+    lance deploy.sh --infra
+    verifie "$variable=$valeur : refus ($CODE) qui nomme la variable, aucune écriture, aucun provisionnement" \
+      eval '[ "$CODE" != "0" ] && sortie_contient "$variable" && sortie_contient "Rien n'"'"'a été provisionné" && sans_ecriture && journal_sans "deployment sub create"'
+  done
+  sed -i "s#^$variable=.*#$variable=$correcte#" "$ORG_ENV_FILE"
+}
+refus_reglage ORG_SHAREPOINT_URL https://cne.exemple.invalid/sites/accueil http://cne.exemple.invalid/sites/accueil cne.exemple.invalid \
+  "'https://cne.exemple.invalid/mon site'" https://
+refus_reglage ORG_BACKUP_SHAREPOINT_FOLDER Sauvegardes Sauvegardes/2026 "'Sauvegardes: 2026'" .. "'Sauvegardes?'"
+refus_reglage ORG_SHAREPOINT_PHOTOS_FOLDER Médias/Photos /Photos Photos/../Secrets "'Photos|2026'" .. Photos//2026 Photos/./2026 \
+  un/deux/trois/quatre/cinq Photos. "'~Photos'"
+sed -i "s#^ORG_SHAREPOINT_PHOTOS_FOLDER=.*#ORG_SHAREPOINT_PHOTOS_FOLDER='Médias/Photos du club/2026/Été/'#" "$ORG_ENV_FILE"; : > "$FAUX_ARGUMENTS"
+lance deploy.sh --infra
+verifie "ORG_SHAREPOINT_PHOTOS_FOLDER de quatre dossiers, avec espaces et / final : acceptée et transmise ($CODE)" \
+  eval '[ "$CODE" = "0" ] && grep -qx "sharePointPhotosFolder=Médias/Photos du club/2026/Été/" "$FAUX_ARGUMENTS"'
+sed -i "s#^ORG_SHAREPOINT_PHOTOS_FOLDER=.*#ORG_SHAREPOINT_PHOTOS_FOLDER=Médias/Photos#" "$ORG_ENV_FILE"
+: > "$FAUX_ARGUMENTS"
+lance deploy.sh --infra
+verifie "valeurs correctes rétablies : acceptées et transmises ($CODE)" \
+  eval '[ "$CODE" = "0" ] && grep -qx "backupSharePointFolder=Sauvegardes" "$FAUX_ARGUMENTS" && grep -qx "sharePointPhotosFolder=Médias/Photos" "$FAUX_ARGUMENTS"'
 unset FAUX_ARGUMENTS
 
 echo "— --dev : uniquement l'application de dev"

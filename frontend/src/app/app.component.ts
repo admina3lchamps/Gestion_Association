@@ -877,7 +877,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
   }
 
   /**
-   * Début d'un glissement (smartphone) : mémorisé s'il peut fermer une fenêtre ou un onglet du launcher
+   * Début d'un glissement (smartphone) : mémorisé s'il peut fermer la fenêtre du dessus
    * (pas sur un champ, un tableau défilant ou une liste ouverte).
    */
   @HostListener('document:touchstart', ['$event'])

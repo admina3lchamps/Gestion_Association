@@ -56,10 +56,6 @@ public class InMemoryPhotoStore implements PhotoStore {
         return new ArrayList<>(items.values());
     }
 
-    public synchronized Entry item(String id) {
-        return items.get(id);
-    }
-
     /** Fichier glissé directement dans SharePoint, sans passer par l'application. */
     public synchronized String addExternal(List<String> folders, String name, byte[] bytes, String modifiedBy) {
         String id = "ext" + sequence.incrementAndGet();

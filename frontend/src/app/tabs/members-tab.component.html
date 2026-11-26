@@ -19,7 +19,7 @@
       </tr>
     </thead>
     <tbody>
-      <!-- Membres de l'association (lignes 4 à 19 du classeur) -->
+      <!-- Membres de l'association -->
       <tr *ngFor="let m of state.regularMembers; trackBy: state.trackById" [class.locked-row]="state.lockedBy('member', m.id)">
         <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><strong>{{ m.name }}</strong><span class="m-chevron">›</span>
           <span class="lock-badge" *ngIf="state.lockedBy('member', m.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span></td>
@@ -66,7 +66,7 @@
         <td></td>
       </tr>
 
-      <!-- Bénévoles / Renforts (lignes 25+ du classeur) -->
+      <!-- Bénévoles / Renforts -->
       <tr class="section-divider-row" *ngIf="state.volunteerMembers.length > 0">
         <td [attr.colspan]="dashboard.memberMatrix.events.length + 2">
           <span class="divider-sticky">Participants supplémentaires</span>

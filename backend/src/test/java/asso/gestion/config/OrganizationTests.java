@@ -40,7 +40,6 @@ class OrganizationTests {
             assertEquals("", byDefault.mailSender());
             assertEquals("", byDefault.tenantDomain());
             assertEquals("Asso", byDefault.fileLabel());
-            assertTrue(byDefault.isDefault());
         }
 
         // Nom de l'application : le sigle tant qu'il n'est pas donné
@@ -83,8 +82,6 @@ class OrganizationTests {
                 "cne.example", "Bon vent !", 0), club.view());
         assertEquals(new Organization.View("Club nautique de l'Étang", "CNE", "CNE", null, "contact@cne.example",
                 "cne.example", "Club nautique de l'Étang. Bienvenue !", 0), bare.view());
-        assertTrue(byDefault.isDefault() && !byDefault.customized());
-        assertFalse(club.isDefault() || club.customized());
 
         // Tout est réglé par un administrateur : son choix l'emporte partout, quelle que soit la configuration
         chosen[0] = new Organization.Custom("Les Voiles", "LV", "Régates", "1999", false, "Hissez haut !", 7, 300, 150);
@@ -92,8 +89,6 @@ class OrganizationTests {
             o.refresh();
             assertEquals("Les Voiles|LV|Régates|1999|Hissez haut !|7", o.name() + "|" + o.shortName() + "|" + o.appName() + "|"
                     + o.since() + "|" + o.welcome() + "|" + o.logoVersion());
-            assertFalse(o.isDefault());
-            assertTrue(o.customized());
         }
 
         // Un seul champ réglé : les autres gardent la configuration ; ce qui découle du nom et du sigle les suit
@@ -120,12 +115,11 @@ class OrganizationTests {
         chosen[0] = new Organization.Custom("", "", "", "", true, "", 0, 0, 0);
         club.refresh();
         assertNull(club.since());
-        assertTrue(club.customized());
 
         // Logo choisi seul : le nom et le sigle restent ceux par défaut
         chosen[0] = new Organization.Custom("", "", "", "", false, "", 3, 64, 64);
         byDefault.refresh();
-        assertTrue(byDefault.isDefault() && byDefault.customized());
+        assertEquals("Mon association|Asso", byDefault.name() + "|" + byDefault.shortName());
         assertEquals(3, byDefault.logoVersion());
 
         // Tout est vidé : retour exact à la configuration, sinon aux valeurs par défaut
@@ -134,7 +128,6 @@ class OrganizationTests {
             o.refresh();
         }
         assertEquals("Mon association. Bienvenue !", byDefault.welcome());
-        assertTrue(byDefault.isDefault() && !byDefault.customized());
         assertEquals(new Organization.View("Club nautique de l'Étang", "CNE", "CNE Planning", 2004, "contact@cne.example",
                 "cne.example", "Bon vent !", 0), club.view());
         assertNull(bare.since());

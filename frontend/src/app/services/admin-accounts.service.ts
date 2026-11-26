@@ -11,7 +11,7 @@ import { AdminAccount, AdminCategory, OwnerOption } from '../models/planning.mod
  *  - fenêtre « Nouvelle entrée » (AddAdminDialogComponent, POST /api/admin-accounts) et suppression
  *    (DELETE /api/admin-accounts/{id}). La modification se fait dans la fiche (DetailService) ;
  *  - catégories (sous-onglets « Toutes | Contacts | Administratif | IT | Gestion association… », GET /api/admin-categories,
- *    rechargées avec les données) : la catégorie choisie (selectedCategoryId, mémorisée sur l'appareil) filtre
+ *    rechargées avec les données) : la catégorie choisie (selectedCategoryId, « Toutes » à chaque arrivée sur l'écran) filtre
  *    sortedAdminAccounts, donc aussi les flèches précédent / suivant de la fiche ; bureau : fenêtre « Catégories »
  *    (AdminCategoriesDialogComponent : ajout, renommage, ordre, suppression d'une catégorie vide).
  */

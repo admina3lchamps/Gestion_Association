@@ -198,8 +198,16 @@ export class DetailService {
         this.detailLock = { type, id };
         this.detailLockTimer = setInterval(() => this.api.acquireLock(type, id).subscribe({
           error: (e: HttpErrorResponse) => {
-            if (e.status === 409) {
-              this.detailLockedBy = e.error?.lockedBy ?? 'une autre personne';
+            if (e.status !== 409) {
+              return;
+            }
+            if (e.error?.lockedBy) {
+              this.detailLockedBy = e.error.lockedBy;
+            } else if (seq === this.detailSeq) {
+              // 409 sans « lockedBy » : saison terminée entre-temps, personne n'édite la ligne
+              clearInterval(this.detailLockTimer);
+              this.detailLockTimer = undefined;
+              this.state.onWriteError(e);
             }
           }
         }), AppStateService.LOCK_RENEW_MS);
@@ -219,9 +227,12 @@ export class DetailService {
         if (seq !== this.detailSeq) {
           return;
         }
-        if (e.status === 409) {
-          this.detailLockedBy = e.error?.lockedBy ?? 'une autre personne';
+        if (e.status === 409 && e.error?.lockedBy) {
+          this.detailLockedBy = e.error.lockedBy;
           this.state.otherLocks = { ...this.state.otherLocks, [`${type}:${id}`]: this.detailLockedBy };
+        } else if (e.status === 409) {
+          // 409 sans « lockedBy » : saison terminée (message du serveur) ; la relecture passe la fiche en consultation seule
+          this.state.onWriteError(e);
         } else {
           console.error(e);
         }
@@ -707,11 +718,12 @@ export class DetailService {
     }
   }
 
-  /** Erreur renvoyée par CommentsComponent : message adapté (403, 409). */
+  /** Erreur renvoyée par CommentsComponent : message du serveur, sinon message adapté (403, 409). */
   onCommentError(e: HttpErrorResponse): void {
-    this.state.showToast(e.status === 403 ? 'Action non autorisée pour ce commentaire'
-      : e.status === 409 ? 'Élément en cours de modification par une autre personne'
-      : e.error?.message ?? "Erreur lors de l'enregistrement du commentaire");
+    this.state.showToast(this.state.serverMessage(e)
+      || (e.status === 403 ? 'Action non autorisée pour ce commentaire'
+      : e.status === 409 && e.error?.lockedBy ? 'Élément en cours de modification par une autre personne'
+      : "Erreur lors de l'enregistrement du commentaire"));
   }
 
   // ===== « Mes tâches » : fiche ouverte depuis la fenêtre, puis retour à la liste =====
@@ -725,7 +737,6 @@ export class DetailService {
     this.pendingMyTaskReturn = returnToList;
     const inDashboard = this.state.dashboard?.tasks.find((t) => t.id === task.id);
     if (inDashboard) {
-      this.state.activeTab = this.state.activeTab === 'upcoming' ? 'upcoming' : 'planning';
       this.openTaskDetail(inDashboard);
       this.myTasksReturn = returnToList;
       return;
@@ -745,7 +756,6 @@ export class DetailService {
     this.pendingMyTaskId = undefined;
     const task = id === undefined ? undefined : this.state.dashboard?.tasks.find((t) => t.id === id);
     if (task) {
-      this.state.activeTab = this.state.activeTab === 'upcoming' ? 'upcoming' : 'planning';
       this.openTaskDetail(task);
       this.myTasksReturn = this.pendingMyTaskReturn;
     } else if (id !== undefined && this.pendingMyTaskReturn) {

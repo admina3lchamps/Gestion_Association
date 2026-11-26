@@ -18,7 +18,7 @@ export interface Appearance {
   subNav: UiSubNav;
 }
 
-/** Tailles du texte proposées (Paramètres › Thème), en % de la taille normale */
+/** Tailles du texte proposées (Paramètres › Apparence), en % de la taille normale */
 const FONT_SCALES = [85, 100, 110, 120, 135, 150];
 
 /** Tailles des vignettes de la galerie photos (curseur de l'écran Photos), de la plus petite à la plus grande */
@@ -163,7 +163,7 @@ export class AppearanceService {
     });
   }
 
-  // ===== Apparence (Paramètres › Thème) : par défaut pour tous, ou choix personnel par appareil =====
+  // ===== Apparence (Paramètres › Apparence) : par défaut pour tous, ou choix personnel par appareil =====
 
   /** Libellés des modes de fermeture des fenêtres (smartphone) */
   readonly closeModeLabels: { [m in UiCloseMode]: string } = {
@@ -312,7 +312,7 @@ export class AppearanceService {
     this.persistCurrentDevice();
   }
 
-  /** Paramètres › Thème : modifie et enregistre uniquement le thème de l'appareil courant (ordinateur ou smartphone). */
+  /** Paramètres › Apparence : modifie et enregistre uniquement le thème de l'appareil courant (ordinateur ou smartphone). */
   setPersonalAppearance(change: Partial<Appearance>): void {
     if (this.isMobile) {
       this.mobilePersonal = { ...this.mobilePersonal, ...change };
@@ -324,7 +324,7 @@ export class AppearanceService {
     this.applyAppearance();
   }
 
-  /** Thème (classe sur <html>, styles.css), pack d'icônes, taille du texte et densité. */
+  /** Classe `android-app` sur <html>, taille du texte (`--font-scale`) et couleur de la barre d'état du téléphone. */
   applyAppearance(): void {
     const root = document.documentElement.classList;
     root.toggle('android-app', isAndroidApp());

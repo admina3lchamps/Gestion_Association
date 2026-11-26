@@ -40,7 +40,8 @@ import java.util.stream.Stream;
  * L'import remplace toutes ces données par celles du fichier, dans une seule transaction (rien n'est modifié en
  * cas d'erreur), et est enregistré dans l'Historique : il peut donc être annulé. Les mots de passe « Administratif »,
  * chiffrés en base, figurent en clair dans le fichier (sauvegarde portable) et sont chiffrés de nouveau à l'import.
- * L'historique lui-même, le journal des ouvertures (rapport hebdomadaire), les verrous d'édition, le lien SharePoint
+ * L'historique lui-même, le journal des ouvertures (rapport hebdomadaire), la messagerie (voulu), les notifications,
+ * les appareils enregistrés, le suivi d'activité (limites et alertes), les verrous d'édition, le lien SharePoint
  * (configuration), l'état de la sauvegarde quotidienne dans SharePoint et le marqueur « base déjà mise en service »
  * ne font pas partie de la sauvegarde.
  * <p>

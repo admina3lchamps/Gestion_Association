@@ -79,7 +79,7 @@ require_entra_tenant() {
   fi
 }
 
-# Fichier de version (0.1.53) : lu pour l'étiquette de l'image, incrémenté après une mise en production réussie
+# Fichier de version (1.1.0) : lu pour l'étiquette de l'image, incrémenté après une mise en production réussie
 ORG_VERSION_FILE="${ORG_VERSION_FILE:-$ORG_ROOT/VERSION}"
 
 app_version() {

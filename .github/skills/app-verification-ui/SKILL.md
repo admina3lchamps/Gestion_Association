@@ -70,7 +70,8 @@ Le modèle fournit : `session(as, viewport)` (un contexte de navigateur par comp
 5. une capture d'écran par écran nouveau, **regardée** (alignements, textes coupés, éléments recouverts) ;
 6. thème sombre quand des couleurs sont ajoutées : le thème d'un compte neuf est « Auto », il suffit donc de
    `await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }])` puis de recharger ; contrôler que
-   le fond calculé de `body` est bien sombre avant de conclure (il n'existe pas de clé `localStorage` pour le thème) ;
+   le fond calculé de `body` est bien sombre avant de conclure (un choix clair / sombre est gardé par le navigateur,
+   champ `dark` de la clé `localStorage` `org.appearance.desktop` ou `.mobile` : un navigateur neuf n'en a pas) ;
 7. **Firefox** (`puppeteer.launch({ browser: 'firefox', executablePath: '/usr/bin/firefox' })`) dès qu'un `*ngFor` produit
    des boutons, cases ou lignes cliquables ; utiliser alors de vrais clics (`page.click`, `elementHandle.click()`), pas
    `element.click()` dans `evaluate`, qui ne reproduit pas la séquence mousedown / mouseup.

@@ -23,14 +23,14 @@ import java.util.*;
  * présentées dans une fenêtre à l'ouverture de l'application (après les messages du bureau).
  * <p>
  * Le compte Microsoft 365 est relié à un nom de membre (colonne « Responsable ») : lien deviné à partir du nom
- * affiché ou de l'identifiant (prénom, nom complet), puis confirmé ou corrigé par l'utilisateur et mémorisé.
+ * affiché ou de l'identifiant (prénom, nom complet), ou fixé par un administrateur et mémorisé.
  */
 @Service
 public class MyTasksService {
 
     /**
      * @param memberName nom de membre relié au compte (null : inconnu ou « pas dans la liste »)
-     * @param confirmed  lien choisi par l'utilisateur (sinon deviné automatiquement)
+     * @param confirmed  un lien est enregistré pour le compte (sinon deviné automatiquement)
      * @param members    noms des membres de la saison en cours
      * @param tasks      tâches non terminées du membre, par date croissante
      * @param startupWindow fenêtre « Mes tâches à venir » affichée à l'ouverture de l'application (réglage des administrateurs)
@@ -92,8 +92,8 @@ public class MyTasksService {
     }
 
     /**
-     * Membre relié à un compte quelconque (mail récapitulatif) : lien enregistré (confirmé par l'utilisateur ou un
-     * administrateur), sinon deviné à partir du nom affiché ou de l'identifiant.
+     * Membre relié à un compte quelconque (mail récapitulatif) : lien enregistré (fixé par un administrateur), sinon
+     * deviné à partir du nom affiché ou de l'identifiant.
      */
     @Transactional(readOnly = true)
     public Optional<String> memberOf(String username, String displayName) {
@@ -162,8 +162,9 @@ public class MyTasksService {
     static Optional<String> guess(CurrentUser user, List<String> members) {
         List<String> sources = new ArrayList<>();
         sources.add(normalize(user.displayName()));
-        String login = user.username() == null ? "" : user.username().split("@")[0];
-        sources.add(normalize(login.split("[._]")[0]));
+        // Avec une limite, split garde les éléments vides : « @ » ou « __ » donnent un premier élément vide, pas un tableau vide
+        String login = user.username() == null ? "" : user.username().split("@", 2)[0];
+        sources.add(normalize(login.split("[._]", 2)[0]));
         sources.add(normalize(login));
         sources.removeIf(String::isEmpty);
 

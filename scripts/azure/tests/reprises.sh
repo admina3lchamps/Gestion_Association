@@ -68,6 +68,113 @@ verifie "arrêt ($CODE)" [ "$CODE" != "0" ]
 verifie "aucun provisionnement" journal_sans "deployment sub create"
 export FAUX_LISTE_EN_ECHEC=0
 
+echo "— --infra : domaines personnalisés liés à la production"
+DOMAINE='[{"name":"planning.exemple.invalid","certificateId":"certificat-gere","bindingType":"SniEnabled"}]'
+fichier_env avec-dev; export FAUX_IMAGE_PROD="$A" FAUX_IMAGE_DEV="$B" FAUX_DEV_ACTIF=1 FAUX_DOMAINES="$DOMAINE"
+lance deploy.sh --infra
+verifie "domaine lié repris tel quel dans le provisionnement ($CODE)" eval '[ "$CODE" = "0" ] && journal_contient "customDomains=$DOMAINE"'
+export FAUX_DOMAINES=null
+lance deploy.sh --infra
+verifie "lecture réussie, aucun domaine : provisionnement sans domaine ($CODE)" eval '[ "$CODE" = "0" ] && journal_contient "customDomains=[]"'
+export FAUX_DOMAINES=""
+lance deploy.sh --infra
+verifie "lecture réussie, réponse vide (application pas encore créée) : provisionnement sans domaine ($CODE)" eval '[ "$CODE" = "0" ] && journal_contient "customDomains=[]"'
+
+echo "— --infra et production : lecture des domaines personnalisés en échec (elle seule)"
+export FAUX_DOMAINES="$DOMAINE" FAUX_DOMAINES_EN_ECHEC=1
+lance deploy.sh --infra
+verifie "--infra : arrêt ($CODE)" [ "$CODE" != "0" ]
+verifie "--infra : explication" sortie_contient "Lecture des domaines personnalisés impossible"
+verifie "--infra : aucun provisionnement (les domaines ne sont pas retirés)" journal_sans "deployment sub create"
+lance deploy.sh
+verifie "production : arrêt ($CODE)" [ "$CODE" != "0" ]
+verifie "production : aucun provisionnement" journal_sans "deployment sub create"
+verifie "production : aucune image construite ni déployée" eval 'journal_sans "acr build" && journal_sans "containerapp update"'
+verifie "production : VERSION inchangé" [ "$(version)" = "0.1.53" ]
+
+echo "— --infra et production : la lecture du groupe de ressources échoue sans dire s'il existe (erreur passagère)"
+export FAUX_DOMAINES_EN_ECHEC=0 FAUX_GROUPE_ILLISIBLE=1
+lance deploy.sh --infra
+verifie "--infra : arrêt ($CODE)" [ "$CODE" != "0" ]
+verifie "--infra : explication, avec le message d'Azure" eval 'sortie_contient "Lecture du groupe de ressources rg-essai impossible" && sortie_contient "TooManyRequests"'
+verifie "--infra : aucun provisionnement (ni l'image ni les domaines en place ne sont retirés)" journal_sans "deployment sub create"
+lance deploy.sh
+verifie "production : arrêt ($CODE)" [ "$CODE" != "0" ]
+verifie "production : aucun provisionnement" journal_sans "deployment sub create"
+verifie "production : aucune image construite ni déployée" eval 'journal_sans "acr build" && journal_sans "containerapp update"'
+verifie "production : VERSION inchangé" [ "$(version)" = "0.1.53" ]
+export FAUX_GROUPE_ILLISIBLE=0
+
+echo "— premier déploiement : le groupe de ressources n'existe pas encore (rien à conserver, rien n'est relu)"
+fichier_env; sed -i '/^AZURE_RESOURCE_GROUP=/d;/^AZURE_CONTAINER_/d;/^WEB_URI=/d;/^POSTGRES_/d' "$ORG_ENV_FILE" # rien n'a encore été provisionné
+export FAUX_IMAGE_PROD="" FAUX_IMAGE_DEV="" FAUX_DEV_ACTIF=0 FAUX_GROUPE_ABSENT=1 FAUX_DOMAINES_EN_ECHEC=1 FAUX_SECRET_ABSENT=1
+lance deploy.sh --infra
+verifie "--infra, groupe introuvable (code 3) : provisionnement sans image ni domaine ($CODE)" eval '[ "$CODE" = "0" ] && journal_contient "webImageName= customDomains=[] "'
+verifie "--infra : les domaines ne sont pas relus" journal_sans "customDomains |"
+verifie "--infra : clé de chiffrement créée (secret absent du coffre neuf)" journal_contient "rest --method put"
+export FAUX_GROUPE_ABSENT=message
+lance deploy.sh --infra
+verifie "--infra, groupe introuvable (message d'Azure) : provisionnement sans image ni domaine ($CODE)" eval '[ "$CODE" = "0" ] && journal_contient "webImageName= customDomains=[] "'
+fichier_env; sed -i '/^AZURE_RESOURCE_GROUP=/d;/^AZURE_CONTAINER_/d;/^WEB_URI=/d;/^POSTGRES_/d' "$ORG_ENV_FILE" # rien n'a encore été provisionné
+export FAUX_GROUPE_ABSENT=1
+lance deploy.sh
+verifie "production : premier déploiement mené à bien ($CODE)" eval '[ "$CODE" = "0" ] && journal_contient "webImageName= customDomains=[] " && journal_contient "acr build" && journal_contient "containerapp update"'
+verifie "production : clé de chiffrement créée, VERSION incrémenté" eval 'journal_contient "rest --method put" && [ "$(version)" = "0.1.54" ]'
+export FAUX_GROUPE_ABSENT=0 FAUX_DOMAINES_EN_ECHEC=0 FAUX_DOMAINES="" FAUX_SECRET_ABSENT=0
+fichier_env
+lance deploy.sh
+verifie "production : groupe créé, application pas encore (lectures réussies et vides) : mené à bien ($CODE)" eval '[ "$CODE" = "0" ] && journal_contient "webImageName= customDomains=[] " && [ "$(version)" = "0.1.54" ]'
+unset FAUX_DOMAINES FAUX_DOMAINES_EN_ECHEC FAUX_GROUPE_ABSENT FAUX_GROUPE_ILLISIBLE
+
+echo "— --infra : une sortie du déploiement est illisible (erreur passagère), ou vide"
+fichier_env avec-dev; export FAUX_IMAGE_PROD="$A" FAUX_IMAGE_DEV="$B" FAUX_DEV_ACTIF=1
+lance deploy.sh --infra # sorties lisibles : le fichier prend sa forme enregistrée (valeurs entre apostrophes)
+cp "$ORG_ENV_FILE" "$TMP/env-avant"
+for sortie in AZURE_RESOURCE_GROUP POSTGRES_DATABASE_DEV AZURE_KEY_VAULT_NAME; do
+  export FAUX_SORTIE_ILLISIBLE="$sortie"
+  lance deploy.sh --infra
+  verifie "$sortie illisible : arrêt ($CODE)" [ "$CODE" != "0" ]
+  verifie "$sortie illisible : explication" sortie_contient "illisibles : .env.azure n'a pas été modifié"
+  verifie "$sortie illisible : .env.azure intact" cmp -s "$ORG_ENV_FILE" "$TMP/env-avant"
+  verifie "$sortie illisible : ni clé de chiffrement ni URI de redirection" eval 'journal_sans "keyvault show" && journal_sans "ad app update"'
+done
+unset FAUX_SORTIE_ILLISIBLE
+FAUX_APP_PROD="" lance deploy.sh --infra
+verifie "nom de l'application de production vide : arrêt, .env.azure intact ($CODE)" eval '[ "$CODE" != "0" ] && cmp -s "$ORG_ENV_FILE" "$TMP/env-avant" && journal_sans "keyvault show"'
+lance deploy.sh --infra
+verifie "sorties lisibles : mené à bien, .env.azure inchangé ($CODE)" eval '[ "$CODE" = "0" ] && cmp -s "$ORG_ENV_FILE" "$TMP/env-avant"'
+
+echo "— clé de chiffrement : la vérification du secret échoue sans dire s'il existe (erreur passagère)"
+fichier_env avec-dev; export FAUX_IMAGE_PROD="$A" FAUX_IMAGE_DEV="$B" FAUX_DEV_ACTIF=1 FAUX_SECRET_ILLISIBLE=1
+lance keyvault-key.sh rg-essai kv-essai
+verifie "keyvault-key.sh : arrêt ($CODE)" [ "$CODE" != "0" ]
+verifie "keyvault-key.sh : explication, avec le message d'Azure" eval 'sortie_contient "Vérification de la clé de chiffrement impossible" && sortie_contient "TooManyRequests"'
+verifie "keyvault-key.sh : aucune clé créée ni remplacée" eval 'journal_sans "rest --method put" && sans_ecriture'
+lance deploy.sh --infra
+verifie "--infra : arrêt ($CODE)" [ "$CODE" != "0" ]
+verifie "--infra : aucune clé créée ni remplacée" journal_sans "rest --method put"
+lance deploy.sh --infra-dev
+verifie "--infra-dev : arrêt ($CODE)" [ "$CODE" != "0" ]
+verifie "--infra-dev : aucune clé créée ni remplacée" journal_sans "rest --method put"
+lance deploy.sh
+verifie "production : arrêt ($CODE)" [ "$CODE" != "0" ]
+verifie "production : aucune clé créée ni remplacée, aucune image construite ni déployée" eval 'journal_sans "rest --method put" && journal_sans "acr build" && journal_sans "containerapp update"'
+verifie "production : VERSION inchangé" [ "$(version)" = "0.1.53" ]
+export FAUX_SECRET_ILLISIBLE=0
+
+echo "— clé de chiffrement : créée seulement quand son absence est certaine"
+export FAUX_SECRET_ABSENT=1
+lance keyvault-key.sh rg-essai kv-essai
+verifie "secret introuvable (code 3) : clé créée ($CODE)" eval '[ "$CODE" = "0" ] && journal_contient "rest --method put --url https://management.azure.com/subscriptions/0/resourceGroups/rg-essai/providers/Microsoft.KeyVault/vaults/kv-essai/secrets/admin-passwords-key?"'
+export FAUX_SECRET_ABSENT=message
+lance keyvault-key.sh rg-essai kv-essai
+verifie "secret introuvable (message d'Azure) : clé créée ($CODE)" eval '[ "$CODE" = "0" ] && journal_contient "rest --method put"'
+export FAUX_SECRET_ABSENT=0
+lance keyvault-key.sh rg-essai kv-essai
+verifie "secret présent : conservé, jamais remplacé ($CODE)" eval '[ "$CODE" = "0" ] && sortie_contient "déjà présent" && journal_sans "rest --method put"'
+lance deploy.sh --infra
+verifie "--infra, secrets présents : provisionnement mené à bien, aucune clé créée ni remplacée ($CODE)" eval '[ "$CODE" = "0" ] && journal_sans "rest --method put"'
+
 echo "— production : l'application de dev a une opération en cours qui ne se termine pas"
 fichier_env avec-dev; export FAUX_IMAGE_PROD="$A" FAUX_IMAGE_DEV="$B" FAUX_DEV_ACTIF=1 FAUX_OPERATION_EN_COURS="$DEV"
 lance deploy.sh

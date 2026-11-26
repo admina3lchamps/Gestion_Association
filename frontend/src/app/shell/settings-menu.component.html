@@ -45,7 +45,7 @@
                                 (change)="appearance.setPersonalAppearance({ detailSwipe: $any($event.target).checked })" /></div>
       </div>
       <div class="set-row">
-        <div class="txt"><b>Onglets d'une rubrique</b><small>Liste, Chronologie… en barre défilante en haut de l'écran, ou dans un menu ouvert par le bouton ☰.</small></div>
+        <div class="txt"><b>Onglets d'une rubrique</b><small>En barre défilante en haut de l'écran, ou dans un menu ouvert par le bouton ☰.</small></div>
         <div class="ctl"><select class="input" [ngModel]="appearance.subNav" (ngModelChange)="appearance.setPersonalAppearance({ subNav: $event })" aria-label="Onglets d'une rubrique">
           <option value="tabs">Barre défilante</option>
           <option value="menu">Menu (☰)</option>
@@ -247,7 +247,7 @@
 <section class="card set-card" *ngIf="showSection('season')">
   <div class="card-head"><h3>Saison</h3></div>
   <div class="set-row">
-    <div class="txt"><b>Préparer la saison {{ state.nextSeasonLabel }}</b><small>Recopie les activités, tâches, membres, adhérents et participants de la Gym de la saison la plus récente,
+    <div class="txt"><b>Préparer la saison {{ state.nextSeasonLabel }}</b><small>Recopie les activités, tâches, membres, adhérents et participants de l'onglet « {{ nav.labelOfTab('gym') }} » de la saison la plus récente,
       remis à zéro (dates décalées d'un an, statuts, responsables, présences, paiements). Les années précédentes restent consultables,
       avec leurs comptes rendus et sondages.</small></div>
     <div class="ctl"><button class="btn primary" (click)="createNextSeason()"><app-icon class="sm" name="plus"></app-icon>Préparer</button></div>
@@ -266,8 +266,8 @@
         <app-icon class="sm" name="trash"></app-icon>Supprimer</button>
     </div>
   </div>
-  <div class="hint-box"><app-icon class="sm" name="alert"></app-icon><span>Supprimer une saison efface ses activités, tâches, présences, adhérents, données de la Gym,
-    comptes rendus et sondages. Le nom de la saison est demandé pour confirmer ; la suppression figure dans l'Historique et peut y être annulée.</span></div>
+  <div class="hint-box"><app-icon class="sm" name="alert"></app-icon><span>Supprimer une saison efface ses activités, tâches, présences, adhérents, données de l'onglet « {{ nav.labelOfTab('gym') }} »,
+    comptes rendus et sondages. Le nom de la saison est demandé pour confirmer ; la suppression figure dans l'onglet « {{ nav.labelOfTab('history') }} » et peut y être annulée.</span></div>
 </section>
 <section class="card set-card" *ngIf="showSection('thresholds')">
   <div class="card-head"><h3>Seuils de présence</h3></div>
@@ -293,14 +293,14 @@
 <section class="card set-card" *ngIf="showSection('backup')">
   <div class="card-head"><h3>Sauvegarde des données</h3></div>
   <div class="hint-box"><app-icon class="sm" name="cloud"></app-icon><span>Le fichier contient toutes les données : saisons, événements, tâches et commentaires,
-    À faire, membres, adhérents, présences, Administratif (avec les mots de passe : à conserver en lieu sûr), messages, comptes rendus, Notes, Stocks,
-    Sondages, Gym, comptes et paramètres. L'Historique n'est pas inclus.</span></div>
+    {{ nav.labelOfTab('todo') }}, membres, adhérents, présences, {{ nav.labelOfTab('admin') }} (avec les mots de passe : à conserver en lieu sûr), messages, comptes rendus,
+    {{ nav.labelOfTab('notes') }}, {{ nav.labelOfTab('stocks') }}, {{ nav.labelOfTab('polls') }}, {{ nav.labelOfTab('gym') }}, comptes et paramètres. L'onglet « {{ nav.labelOfTab('history') }} », la messagerie et les notifications ne sont pas inclus.</span></div>
   <div class="set-row">
     <div class="txt"><b>Exporter</b><small>Télécharge un fichier de sauvegarde.</small></div>
     <div class="ctl"><button type="button" class="btn" [disabled]="exportInProgress" (click)="exportBackup()"><app-icon class="sm" name="download"></app-icon>{{ exportInProgress ? 'Export en cours…' : 'Exporter toutes les données' }}</button></div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Importer</b><small>Remplace toutes les données actuelles ; l'import est enregistré dans l'Historique et peut être annulé.</small></div>
+    <div class="txt"><b>Importer</b><small>Remplace toutes les données actuelles ; l'import est enregistré dans l'onglet « {{ nav.labelOfTab('history') }} » et peut être annulé.</small></div>
     <div class="ctl"><label class="btn danger" [class.disabled]="importInProgress">
       <app-icon class="sm" name="upload"></app-icon>{{ importInProgress ? 'Import en cours…' : 'Importer une sauvegarde…' }}
       <input #backupFile type="file" accept="application/json,.json" hidden [disabled]="importInProgress" (change)="importBackupFile(backupFile)" />

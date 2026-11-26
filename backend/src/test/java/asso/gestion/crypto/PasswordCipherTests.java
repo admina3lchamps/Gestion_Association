@@ -55,6 +55,17 @@ class PasswordCipherTests {
     }
 
     @Test
+    void encryptedValueWithoutAnyKeySourceSaysThatNoKeyIsConfigured() {
+        String encrypted = cipher.encrypt("secret");
+        PasswordCipher none = new PasswordCipher("", "", "admin-passwords-key", "");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> none.decrypt(encrypted));
+        assertTrue(e.getMessage().contains("aucune clé de chiffrement n'est configurée"), e.getMessage());
+        assertFalse(e.getMessage().contains("Key Vault)"), e.getMessage());
+        assertFalse(e.getMessage().contains("réessayez"), e.getMessage());
+        assertNull(none.decryptOrNull(encrypted));
+    }
+
+    @Test
     void invalidKeyIsReported() {
         PasswordCipher shortKey = new PasswordCipher(Base64.getEncoder().encodeToString(new byte[16]), "", "s", "");
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> shortKey.encrypt("x"));

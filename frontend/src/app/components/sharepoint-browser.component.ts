@@ -121,7 +121,6 @@ export class SharePointBrowserComponent implements OnInit {
   @Input() pickMode = false;
   /** Fichier choisi en mode sélection (pickMode) */
   @Output() picked = new EventEmitter<SharePointItem>();
-  /** Le serveur a répondu 401 (accès SharePoint refusé ou session expirée) */
 
   /** Écran tactile (smartphone, tablette) */
   readonly touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;

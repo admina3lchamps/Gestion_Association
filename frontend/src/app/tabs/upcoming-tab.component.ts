@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
 import { TasksService } from '../services/tasks.service';
+import { MyTasksService } from '../services/my-tasks.service';
 import { DetailService } from '../services/detail.service';
 import { TaskFiltersComponent } from './task-filters.component';
 import { OnlyMineComponent } from './only-mine.component';
@@ -23,4 +24,13 @@ export class UpcomingTabComponent {
   protected readonly appearance = inject(AppearanceService);
   protected readonly tasks = inject(TasksService);
   protected readonly detail = inject(DetailService);
+  private readonly myTasks = inject(MyTasksService);
+
+  /** Fin du message de la liste vide : ce qui la vide (case « Mes tâches », filtres de la barre). */
+  get emptyFor(): string {
+    if (this.myTasks.onlyMine && this.myTasks.myMemberName) {
+      return this.tasks.hasActiveFilters ? ' pour vous avec ces filtres' : ' pour vous';
+    }
+    return this.tasks.hasActiveFilters ? ' pour ces filtres' : '';
+  }
 }

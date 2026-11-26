@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 /** Couleur du Jour J : même teinte que la couleur des tâches, plus foncée (même calcul que le serveur). */
-export function dayJColor(taskColor: string): string {
+function dayJColor(taskColor: string): string {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(taskColor ?? '');
   if (!m) {
     return taskColor;
@@ -73,7 +73,7 @@ const PALETTE: string[][] = (() => {
     <button #trigger type="button" class="cp-trigger" [class.compact]="compact" (click)="toggle()" [disabled]="disabled"
             [attr.aria-expanded]="open" aria-haspopup="dialog" title="Couleur des tâches et du Jour J">
       <span class="cp-swatch" [style.background]="value"></span>
-      <span class="cp-swatch cp-dayj" [style.background]="dayJ" *ngIf="showDayJ"></span>
+      <span class="cp-swatch cp-dayj" [style.background]="dayJ"></span>
     </button>
     <div class="cp-panel" *ngIf="open" role="dialog" aria-label="Choisir la couleur des tâches"
          [style.top.px]="panelTop" [style.left.px]="panelLeft" (click)="$event.stopPropagation()">
@@ -119,8 +119,6 @@ const PALETTE: string[][] = (() => {
 export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
   /** Affichage réduit (cellule de tableau) : pastilles seulement */
   @Input() compact = false;
-  /** Affiche aussi la pastille de la couleur du Jour J calculée */
-  @Input() showDayJ = true;
   /** Émis après un choix de l'utilisateur (équivalent de l'événement « change ») */
   @Output() colorChange = new EventEmitter<string>();
 

@@ -29,7 +29,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -46,7 +45,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
-import asso.gestion.CleanDatabaseTestConfig;
 
 /**
  * Photos dans SharePoint : Microsoft Graph est simulé par un serveur HTTP local qui tient un petit arbre de dossiers et
@@ -54,7 +52,6 @@ import asso.gestion.CleanDatabaseTestConfig;
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 class SharePointPhotoStoreTests {
 
     private record Call(String method, String path, String authorization) {}

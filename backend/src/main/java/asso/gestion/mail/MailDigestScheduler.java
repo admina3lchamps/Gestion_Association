@@ -7,10 +7,12 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /**
- * Envoi quotidien des mails récapitulatifs, à 7 h (heure de Paris).
- * Désactivable par configuration ({@code asso.mail.scheduler-enabled=false}), sans effet si l'envoi des mails
- * est désactivé dans les paramètres de l'application. Planifie aussi le rapport hebdomadaire aux administrateurs.
- * Les heures sont réglables ({@code asso.mail.cron}, {@code asso.mail.admin-report-cron}).
+ * Envoi quotidien des mails récapitulatifs, à 7 h (heure de Paris), sans effet si l'envoi des mails est désactivé
+ * dans les paramètres de l'application. Planifie aussi le rapport hebdomadaire aux administrateurs et les tâches des
+ * notifications Android (création quotidienne à 8 h, ménage, renvoi chaque minute des signaux « push » en attente).
+ * Désactivable par configuration ({@code asso.mail.scheduler-enabled=false}) : cela arrête les mails programmés ET
+ * ces tâches des notifications Android.
+ * Les heures sont réglables ({@code asso.mail.cron}, {@code asso.mail.admin-report-cron}, {@code asso.notifications.cron}).
  */
 @Configuration
 @EnableScheduling

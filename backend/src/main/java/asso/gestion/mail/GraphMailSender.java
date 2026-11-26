@@ -6,7 +6,6 @@ import asso.gestion.config.OrganizationLogo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -46,9 +45,10 @@ public class GraphMailSender implements MailSender {
     private final Supplier<byte[]> customLogo;
 
     @Autowired
-    public GraphMailSender(GraphAppTokenProvider tokens, @Value("${asso.mail.sender:}") String sender,
-                           MailEnvironmentGuard guard, Organization organization, OrganizationLogo logo) {
-        this(tokens, sender, guard, () -> {
+    public GraphMailSender(GraphAppTokenProvider tokens, MailEnvironmentGuard guard, Organization organization,
+                           OrganizationLogo logo) {
+        // Même boîte que celle que les textes de l'application annoncent (une seule lecture du réglage)
+        this(tokens, organization.mailSender(), guard, () -> {
             try {
                 return logo.png(organization.logoVersion());
             } catch (RuntimeException e) {
@@ -147,12 +147,9 @@ public class GraphMailSender implements MailSender {
     /**
      * Pièces jointes au format Graph : les logos de l'en-tête ({@link MailLayout}) référencés par le mail, affichés
      * dans le texte ({@code isInline}), puis les fichiers joints.
+     *
+     * @param customLogo logo choisi par les administrateurs (PNG), joint si l'en-tête du mail le montre
      */
-    static List<Map<String, Object>> graphAttachments(String html, List<Attachment> attachments) {
-        return graphAttachments(html, attachments, () -> null);
-    }
-
-    /** @param customLogo logo choisi par les administrateurs (PNG), joint si l'en-tête du mail le montre */
     static List<Map<String, Object>> graphAttachments(String html, List<Attachment> attachments, Supplier<byte[]> customLogo) {
         List<Map<String, Object>> files = new ArrayList<>();
         for (MailLayout.InlineImage image : MailLayout.inlineImages(html, customLogo)) {

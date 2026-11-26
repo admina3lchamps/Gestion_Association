@@ -5,10 +5,8 @@ import { LINE_ICONS } from '../icons/line-icons';
 /** Noms historiques (onglets) -> icône au trait de la maquette. */
 const ALIASES: { [name: string]: string } = {
   planning: 'calendar', members: 'check', adherents: 'users', cr: 'note', stocks: 'box', polls: 'poll', gym: 'dumbbell',
-  events: 'calendar', admin: 'key', history: 'history', sharepoint: 'cloud', messages: 'msg', settings: 'sliders',
-  user: 'user', lock: 'lock', bell: 'bell', plus: 'plus', alert: 'alert', mail: 'msg', notes: 'edit',
-  upcoming: 'clock', todo: 'list', docs: 'file', people: 'users', resources: 'folder', comms: 'chat', bureau: 'briefcase',
-  timeline: 'gantt'
+  events: 'calendar', admin: 'key', sharepoint: 'cloud', messages: 'msg', settings: 'sliders', mail: 'msg', notes: 'edit',
+  todo: 'list'
 };
 
 /**

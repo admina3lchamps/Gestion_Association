@@ -2,14 +2,12 @@ package asso.gestion.mytasks;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import asso.gestion.CleanDatabaseTestConfig;
 import asso.gestion.security.CurrentUserService.CurrentUser;
 import asso.gestion.security.CurrentUserService.Profile;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -29,10 +27,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** « Mes tâches » : membre deviné ou choisi (« Je suis : … »), lien confirmé par un administrateur. */
+/** « Mes tâches » : membre deviné à partir du nom, ou lien fixé par un administrateur. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class MyTasksTests {
@@ -62,6 +59,10 @@ class MyTasksTests {
         assertEquals(Optional.empty(), MyTasksService.guess(user("president@asso.example", "Président Asso"), members));
         // « Anne » seul ne correspond à aucun membre (« Anne-Laure » demande le nom complet)
         assertEquals(Optional.empty(), MyTasksService.guess(user("anne@asso.example", "Anne Dupuis"), members));
+        // Identifiant sans lettre ni chiffre (faute de frappe à l'ajout d'un compte) : rien à deviner, sans erreur
+        for (String login : List.of("__", "@", "._", ".", "_@")) {
+            assertEquals(Optional.empty(), MyTasksService.guess(user(login, login), members), login);
+        }
     }
 
     @Test
@@ -137,7 +138,7 @@ class MyTasksTests {
     }
 
     @Test
-    void adminConfirmsTheLinkAndTheUserIsNoLongerAsked() throws Exception {
+    void adminConfirmsTheLink() throws Exception {
         RequestPostProcessor monique = person("monique.dupont@association.example", "Monique Dupont");
         RequestPostProcessor admin = oidcLogin()
                 .idToken(t -> t.claim("preferred_username", "admin@association.example").claim("name", "Admin Asso"))
@@ -199,6 +200,17 @@ class MyTasksTests {
         mvc.perform(get("/api/me").with(monique)).andExpect(status().isOk());
         links = json.readTree(mvc.perform(get("/api/member-links").with(admin)).andReturn().getResponse().getContentAsString());
         assertEquals("guess", find(links, "monique.dupont@association.example").get("status").asText());
+
+        // Compte ajouté à la main avec un identifiant sans lettre ni chiffre : la liste reste lisible, il peut être retiré
+        String member = links.get("members").get(0).asText();
+        links = json.readTree(mvc.perform(put("/api/member-links/__").with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(java.util.Map.of("memberName", member, "displayName", "Essai"))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(member, find(links, "__").get("memberName").asText());
+        mvc.perform(get("/api/member-links").with(admin)).andExpect(status().isOk());
+        links = json.readTree(mvc.perform(delete("/api/member-links/__/account").with(admin).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertFalse(links.get("accounts").toString().contains("\"__\""));
     }
 
     private static JsonNode find(JsonNode links, String username) {

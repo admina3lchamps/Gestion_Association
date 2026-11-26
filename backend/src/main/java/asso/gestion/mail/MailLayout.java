@@ -61,11 +61,6 @@ public final class MailLayout {
                 + "</tr></table>";
     }
 
-    /** Logo par défaut, s'il est référencé par ce mail (rien si le mail n'utilise pas l'en-tête). */
-    static List<InlineImage> inlineImages(String html) {
-        return inlineImages(html, () -> null);
-    }
-
     /**
      * Images de l'en-tête référencées par ce mail : le logo par défaut ou celui choisi par les administrateurs.
      *

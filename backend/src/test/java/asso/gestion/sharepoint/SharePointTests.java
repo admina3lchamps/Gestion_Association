@@ -4,14 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import asso.gestion.CleanDatabaseTestConfig;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.GrantedAuthority;
@@ -46,7 +44,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Documents SharePoint : Microsoft Graph simulé par un serveur HTTP local, jeton délégué de l'utilisateur connecté. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @AutoConfigureMockMvc
 class SharePointTests {
 
@@ -103,7 +100,6 @@ class SharePointTests {
         mvc.perform(get("/api/sharepoint/config").with(marie()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.enabled").value(true))
-                .andExpect(jsonPath("$.libraryName").value("Documents"))
                 .andExpect(jsonPath("$.rootLabel").value("Partage"))
                 .andExpect(jsonPath("$.webUrl").value("https://contoso.sharepoint.com/sites/association/Shared%20Documents/Partage"));
     }
@@ -131,10 +127,8 @@ class SharePointTests {
         JsonNode ete = listing.get("items").get(1);
         assertTrue(ete.get("folder").asBoolean());
         assertEquals(3, ete.get("childCount").asInt());
-        assertTrue(ete.get("mimeType").isNull());
         JsonNode pdf = listing.get("items").get(4);
         assertEquals(1234, pdf.get("size").asLong());
-        assertEquals("application/pdf", pdf.get("mimeType").asText());
         assertEquals("Justine Masson", pdf.get("lastModifiedBy").asText());
         assertEquals("2026-10-01T10:00:00Z", pdf.get("lastModified").asText());
         assertEquals("Partage", listing.get("breadcrumb").get(0).get("name").asText());

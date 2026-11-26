@@ -26,7 +26,7 @@ export class TodosService {
     });
   }
 
-  /** Onglet « CR » : liens vers les comptes rendus */
+  /** Éléments de la liste « À faire » */
   items: TodoItem[] = [];
   /** Chargement de la liste en cours */
   todosLoading = false;
@@ -146,14 +146,14 @@ export class TodosService {
         this.loadTodos();
         this.state.showToast('Supprimé de la liste « À faire »');
       },
-      error: (e: HttpErrorResponse) => this.onTodoError(e)
+      error: (e: HttpErrorResponse) => this.onTodoError(e, 'Suppression réservée aux membres du bureau')
     });
   }
 
-  /** Erreur d'enregistrement « À faire » : message, puis liste relue. */
-  onTodoError(e: HttpErrorResponse): void {
-    this.state.showToast(e.status === 403 ? 'Suppression réservée aux membres du bureau'
-      : e.error?.message ?? "Erreur lors de l'enregistrement");
+  /** Erreur d'enregistrement « À faire » : message du serveur (sinon `forbidden` pour un refus 403), puis liste relue. */
+  onTodoError(e: HttpErrorResponse, forbidden = 'Action non autorisée'): void {
+    this.state.showToast(this.state.serverMessage(e)
+      || (e.status === 403 ? forbidden : "Erreur lors de l'enregistrement"));
     this.loadTodos();
   }
 }

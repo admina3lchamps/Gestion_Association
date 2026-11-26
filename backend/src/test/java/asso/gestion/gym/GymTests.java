@@ -2,7 +2,6 @@ package asso.gestion.gym;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import asso.gestion.CleanDatabaseTestConfig;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -11,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
@@ -30,10 +28,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Onglet « Gym » : accès réservé au bureau, participants et paiements, séances, compte, import Excel, sauvegarde. */
+/** Onglet « Gym » : accès réservé au bureau, participants et paiements, séances, import Excel, sauvegarde. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class GymTests {
@@ -63,7 +60,7 @@ class GymTests {
     }
 
     @Test
-    void gymIsReservedToBureauAndTracksParticipantsPaymentsSessionsAndLedger() throws Exception {
+    void gymIsReservedToBureauAndTracksParticipantsPaymentsAndSessions() throws Exception {
         // Données personnelles : même la lecture est refusée aux membres hors bureau
         mvc.perform(get("/api/gym").with(membre())).andExpect(status().isForbidden());
         mvc.perform(post("/api/gym/participants").with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -97,7 +94,7 @@ class GymTests {
 
         // Le compte de la Gym a été retiré de l'application (ses anciennes lignes restent en base et dans la sauvegarde)
         mvc.perform(post("/api/gym/ledger").with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"label\":\"Solde précédent\",\"credit\":562.63}")).andExpect(status().is4xxClientError());
+                .content("{\"label\":\"Solde précédent\",\"credit\":562.63}")).andExpect(status().isNotFound());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM gym_ledger_entries", Integer.class));
         assertFalse(overview.has("ledger"));
 
@@ -217,7 +214,7 @@ class GymTests {
 
     /**
      * Préparation de la saison suivante : participants de la Gym recopiés remis à zéro (ni paiement, ni certificat, ni
-     * bulletin, ni séance, ni compte) ; « À faire » faits et messages terminés supprimés ; comptes rendus et sondages
+     * bulletin, ni séance) ; « À faire » faits et messages terminés supprimés ; comptes rendus et sondages
      * conservés avec leur saison (la nouvelle saison démarre vide).
      */
     @Test
@@ -228,7 +225,6 @@ class GymTests {
         long participant = jdbc.queryForObject("SELECT id FROM gym_participants WHERE last_name = 'Durand'", Long.class);
         jdbc.update("INSERT INTO gym_payments (participant_id, paid_on, amount, mode) VALUES (?, DATE '2026-09-12', 120, 'CHEQUE')", participant);
         jdbc.update("INSERT INTO gym_sessions (season_id, session_date, label) VALUES (?, DATE '2026-09-15', 'Séance')", season);
-        jdbc.update("INSERT INTO gym_ledger_entries (season_id, label, credit, debit) VALUES (?, 'Affiliation', 0, 80)", season);
         jdbc.update("INSERT INTO todo_items (title, done) VALUES ('Fait', TRUE), ('À prévoir', FALSE)");
         jdbc.update("INSERT INTO user_messages (title, end_date, pinned) VALUES ('Terminé', DATE '2020-01-01', FALSE), "
                 + "('À venir', DATE '2099-01-01', FALSE), ('Sans fin', NULL, FALSE)");
@@ -249,7 +245,6 @@ class GymTests {
         assertEquals(120, copy.get("feeDue").asInt());
         assertEquals(0, copy.get("payments").size());
         assertEquals(0, gym.get("sessions").size());
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM gym_ledger_entries WHERE season_id = ?", Integer.class, next));
         // La saison précédente garde tout
         JsonNode before = send(get("/api/gym").param("seasonId", String.valueOf(season)), null);
         assertEquals(1, before.get("participants").get(0).get("payments").size());

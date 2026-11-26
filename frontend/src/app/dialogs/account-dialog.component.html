@@ -11,7 +11,7 @@
     <dt>Identifiant Microsoft</dt><dd class="wrap-any">{{ me.username }}</dd>
     <dt>Dernière connexion</dt><dd>{{ state.profile?.previousLogin ? (state.profile?.previousLogin | date:'dd/MM/yyyy à HH:mm') : 'Première connexion' }}</dd>
     <dt>Adresse e-mail personnelle</dt>
-    <dd>{{ state.notif?.externalEmail || 'Non renseignée (' + nav.pathLabel('settings', 'notifications') + ', par e-mail)' }}</dd>
+    <dd>{{ state.notif?.externalEmail || 'Non renseignée — contactez un administrateur' }}</dd>
   </dl>
   <div class="modal-actions">
     <button class="btn btn-primary" (click)="closed.emit()">OK</button>

@@ -5,7 +5,7 @@
  */
 
 /** Onglets d'origine possibles, dans l'ordre d'affichage du filtre. */
-export const CHANGE_TABS = ['Planning', 'À faire', 'Présences', 'Adhérents', 'Événements', 'Administratif', 'Stocks', 'Sondages', 'Gym', 'CR', 'Notes', 'Messagerie', 'Messages', 'Saisons', 'Données', 'Autre'] as const;
+export const CHANGE_TABS = ['Planning', 'À faire', 'Présences', 'Adhérents', 'Événements', 'Administratif', 'Stocks', 'Sondages', 'Gym', 'CR', 'Notes', 'Messagerie', 'Messages', 'Saisons', 'Réglages', 'Données', 'Autre'] as const;
 
 /**
  * Onglet d'origine d'une modification d'après son libellé ; les préfixes « Annulation : » (éventuellement répétés)
@@ -23,6 +23,8 @@ export function tabOfChangeLabel(label: string): string {
   if (l.startsWith('sondages :')) return 'Sondages';
   if (l.startsWith('notes :')) return 'Notes';
   if (l.startsWith('messagerie :')) return 'Messagerie';
+  // Mentions des réglages (SettingsService, OrganizationSettingsService) : avant les tests sur un mot du libellé
+  if (l.startsWith('menus') || /^identité de l['’]association/.test(l) || l.startsWith('logo ')) return 'Réglages';
   if (l.startsWith('à faire')) return 'À faire';
   if (l.startsWith('adhérents')) return 'Adhérents';
   if (/^(ajout|modification|suppression) de la tâche/.test(l)) return 'Planning';
@@ -35,6 +37,6 @@ export function tabOfChangeLabel(label: string): string {
   if (/^(ajout|modification|suppression) du compte rendu/.test(l)) return 'CR';
   if (/^(ajout|modification|suppression) du message/.test(l)) return 'Messages';
   if (l.startsWith('import des données')) return 'Données';
-  if (l.includes('saison')) return 'Saisons';
+  if (/^(création|suppression) de la saison/.test(l)) return 'Saisons';
   return 'Autre';
 }

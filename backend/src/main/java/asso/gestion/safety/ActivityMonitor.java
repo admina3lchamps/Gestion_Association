@@ -193,7 +193,7 @@ public class ActivityMonitor {
 
     private String html(String account, Signal signal, String detail, LocalDateTime when) {
         String name = jdbc.queryForList("SELECT display_name FROM app_users WHERE LOWER(username) = ?", String.class, account)
-                .stream().findFirst().orElse("");
+                .stream().filter(n -> n != null).findFirst().orElse("");
         String history = appUrl.isEmpty() ? "Administration › Historique"
                 : "<a href=\"" + HtmlUtils.htmlEscape(appUrl) + "/?ouvrir=historique\">Administration › Historique</a>";
         return "<h2>Alerte de sûreté</h2>"

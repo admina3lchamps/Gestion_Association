@@ -1,7 +1,6 @@
 package asso.gestion.config;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 import javax.imageio.ImageIO;
@@ -16,7 +15,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.Base64;
 import java.util.Iterator;
@@ -119,15 +117,6 @@ public class OrganizationLogo {
     /** Logo choisi (PNG), pour les e-mails ; null : logo d'origine. */
     public byte[] png(long version) {
         return file(LOGO_FILE, version);
-    }
-
-    /** Logo d'origine de l'application (fichier {@code static/logo.png}). */
-    public static byte[] original() {
-        try (InputStream in = new ClassPathResource("static/" + LOGO_FILE).getInputStream()) {
-            return in.readAllBytes();
-        } catch (IOException e) {
-            throw new UncheckedIOException("Logo d'origine introuvable", e);
-        }
     }
 
     /**

@@ -4,12 +4,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from '../services/planning-api.service';
-import { AppStateService } from '../services/app-state.service';
+import { AppStateService, TabId } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
-import { CrService } from '../services/cr.service';
-import { NotesService } from '../services/notes.service';
-import { StocksService } from '../services/stocks.service';
-import { PollsService } from '../services/polls.service';
 import { GymService } from '../services/gym.service';
 import { AndroidNotificationsService } from '../services/android-notifications.service';
 import { MessagesService } from '../services/messages.service';
@@ -35,10 +31,6 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
   protected readonly state = inject(AppStateService);
   protected readonly appearance = inject(AppearanceService);
   protected readonly nav = inject(NavService);
-  protected readonly cr = inject(CrService);
-  protected readonly notes = inject(NotesService);
-  protected readonly stocks = inject(StocksService);
-  protected readonly polls = inject(PollsService);
   protected readonly gym = inject(GymService);
   protected readonly push = inject(AndroidNotificationsService);
   protected readonly messages = inject(MessagesService);
@@ -49,13 +41,13 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     this.push.loadPreferences();
   }
 
-  /** Rubriques affichées (pages Administration et Paramètres) : appearance, notifications, push, identity, accounts, security, order, mail, season, thresholds, backup */
+  /** Cartes affichées (pages Administration et Paramètres) : appearance, notifications, push, identity, accounts, security, order, mail, season, seasons, thresholds, backup */
   @Input() embed: string[] = [];
 
   /** Bouton « Relier les comptes aux membres… » */
   @Output() readonly memberLinksOpen = new EventEmitter<void>();
 
-  /** Paramètres › Lecture seule, messagerie et e-mails : active ou désactive une option pour tous (PUT /api/settings). */
+  /** Administration (Accès et affichage, E-mails, Sauvegarde) : active ou désactive une option pour tous (PUT /api/settings). */
   setFlag(flag: 'readOnlyMode' | 'mailEnabled' | 'adminReportEnabled' | 'chatEnabled' | 'chatPrivateEnabled' | 'myTasksStartup'
     | 'backupSharepointEnabled', value: boolean): void {
     this.state.saveSettings({ [flag]: value }).subscribe({
@@ -108,7 +100,12 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     this.state.saveSettings({ uiDensity: a.uiDensity,
       uiCloseMode: a.closeMode, uiFontScale: a.fontScale, uiDetailNav: a.detailNav, uiDetailSwipe: a.detailSwipe }).subscribe({
       next: (settings) => {
-        this.appearance.forgetPersonalAppearance();
+        if (a.subNav === 'menu') {
+          // « Menu (☰) » n'a pas de réglage commun : ce choix reste personnel, seul le reste est oublié (un seul envoi).
+          a.setPersonalAppearance({ density: undefined, closeMode: undefined, fontScale: undefined, detailNav: undefined, detailSwipe: undefined });
+        } else {
+          a.forgetPersonalAppearance();
+        }
         this.state.applySettings(settings);
         this.state.showToast('Apparence définie par défaut pour tous');
       },
@@ -127,11 +124,12 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     });
   }
 
-  /**
-   * Paramètres › Saison (administrateurs) : POST /api/seasons/next après confirmation, puis affichage de la
-   * nouvelle saison.
-   */
-  // ===== Administration › Saisons : liste et suppression =====
+  // ===== Administration › Saison et seuils : liste, suppression et nouvelle saison =====
+
+  /** Nom affiché d'un onglet (les administrateurs peuvent le renommer), pour les textes de confirmation. */
+  private tab(id: TabId): string | undefined {
+    return this.nav.labelOfTab(id);
+  }
 
   /**
    * Supprime une saison après saisie de son nom. Tout ce qui lui est rattaché disparaît (activités, tâches, présences,
@@ -141,8 +139,8 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     const plain = season.label.replace(/[–—]/g, '-');
     const typed = window.prompt(
       `Supprimer la saison ${season.label} ?\n\n` +
-      `Ses activités, tâches et commentaires, présences, membres, adhérents, données de la Gym, comptes rendus et sondages ` +
-      `seront supprimés. Notes, Administratif, Stocks et comptes ne sont pas touchés.\n\n` +
+      `Ses activités, tâches et commentaires, présences, membres, adhérents, données de l'onglet « ${this.tab('gym')} », comptes rendus et sondages ` +
+      `seront supprimés. ${this.tab('notes')}, ${this.tab('admin')}, ${this.tab('stocks')} et comptes ne sont pas touchés.\n\n` +
       `Pour confirmer, saisissez le nom de la saison : ${plain}`);
     if (typed === null) {
       return;
@@ -165,16 +163,17 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     });
   }
 
+  /** POST /api/seasons/next après confirmation, puis affichage de la nouvelle saison. */
   createNextSeason(): void {
     const latest = this.state.seasons.find((s) => s.latest);
     if (!latest || !window.confirm(
       `Préparer la saison ${this.state.nextSeasonLabel} ?\n\n` +
       `Recopiés depuis ${latest.label} : activités et tâches (dates décalées d'un an, même jour de la semaine, statut ` +
       `« À faire », responsables « À définir », sans commentaires), membres (présences vides), adhérents (cotisation ` +
-      `non payée), participants de la Gym (sans paiement, certificat ni bulletin ; ni séances ni compte).\n\n` +
-      `La nouvelle saison démarre sans compte rendu ni sondage. Notes, Administratif, Stocks, préférences et ` +
-      `Historique ne changent pas.\n\n` +
-      `Supprimés : les actions « À faire » déjà faites et les messages dont la date de fin est passée.\n\n` +
+      `non payée), participants de l'onglet « ${this.tab('gym')} » (sans paiement, certificat ni bulletin ; ni séances ni compte).\n\n` +
+      `La nouvelle saison démarre sans compte rendu ni sondage. ${this.tab('notes')}, ${this.tab('admin')}, ${this.tab('stocks')}, préférences et ` +
+      `${this.tab('history')} ne changent pas.\n\n` +
+      `Supprimés : les actions « ${this.tab('todo')} » déjà faites et les messages dont la date de fin est passée.\n\n` +
       `La saison ${latest.label} reste entièrement consultable depuis le choix de la saison.`)) {
       return;
     }
@@ -188,7 +187,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     });
   }
 
-  /** Rubrique affichée : toutes à la suite (ordinateur), ou celle choisie (icônes). */
+  /** Carte affichée : demandée par `embed`, et réservée aux administrateurs pour les réglages communs. */
   showSection(id: string): boolean {
     if (!this.embed.includes(id)) {
       return false;
@@ -220,7 +219,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     });
   }
 
-  /** Paramètres (administrateurs) : import en cours */
+  /** Administration › Sauvegarde : import en cours */
   importInProgress = false;
 
   /** Export en cours (bouton désactivé) */
@@ -270,9 +269,9 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
       const when = (data.exportedAt ?? '?').replace('T', ' à ');
       if (!window.confirm(`Remplacer TOUTES les données actuelles par la sauvegarde du ${when}` +
           (data.exportedBy ? ` (${data.exportedBy})` : '') + ` ?\n\n` +
-          `Saisons, événements, tâches, À faire, membres, adhérents, présences, Administratif, messages, comptes rendus, ` +
-          `Notes, Stocks, Sondages, Gym, comptes (préférences, thèmes) et paramètres seront remplacés.\n` +
-          `L'opération est enregistrée dans l'Historique et peut être annulée.`)) {
+          `Saisons, événements, tâches, ${this.tab('todo')}, membres, adhérents, présences, ${this.tab('admin')}, messages, comptes rendus, ` +
+          `${this.tab('notes')}, ${this.tab('stocks')}, ${this.tab('polls')}, ${this.tab('gym')}, comptes (préférences, thèmes) et paramètres seront remplacés.\n` +
+          `L'opération est enregistrée dans l'onglet « ${this.tab('history')} » et peut être annulée.`)) {
         return;
       }
       this.importInProgress = true;
@@ -421,7 +420,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     });
   }
 
-  /** Paramètres › Seuils : vérifie les valeurs puis enregistre (PUT /api/settings). */
+  /** Administration › Saison et seuils : vérifie les valeurs puis enregistre (PUT /api/settings). */
   saveThresholds(): void {
     const d = this.thresholdsDraft;
     const values = [d.membersWarnPct, d.membersAlertPct, d.fdfWarnPct, d.fdfAlertPct];

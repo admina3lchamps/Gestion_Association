@@ -29,12 +29,12 @@ public class MailEnvironmentGuard {
         this.redirectTo = redirectTo == null ? "" : redirectTo.strip();
     }
 
-    /** Message à envoyer à la place de celui demandé ; {@code null} : ne rien envoyer. */
     /** Vrai quand les mails sont détournés vers la seule adresse du dev. */
     public boolean redirects() {
         return dev && !redirectTo.isEmpty();
     }
 
+    /** Message à envoyer à la place de celui demandé ; {@code null} : ne rien envoyer. */
     public Routed route(List<String> recipients, String subject, String html) {
         if (!dev) {
             return new Routed(recipients, subject, html);

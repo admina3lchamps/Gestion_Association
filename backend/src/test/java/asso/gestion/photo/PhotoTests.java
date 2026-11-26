@@ -51,13 +51,12 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import asso.gestion.CleanDatabaseTestConfig;
 import asso.gestion.security.Roles;
 
 /** Galerie photos : dépôt, fil, images relayées, droits, refus de SharePoint, relecture, limites. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import({CleanDatabaseTestConfig.class, InMemoryPhotoStore.Config.class})
+@Import(InMemoryPhotoStore.Config.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class PhotoTests {

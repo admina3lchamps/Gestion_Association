@@ -70,11 +70,11 @@
       <div class="card-head"><h3>Bureau · à traiter</h3><button type="button" class="link" (click)="nav.go('bureau')">{{ nav.labelOf('bureau') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
       <div class="card-body">
         <!-- Chaque ligne ouvre la liste correspondante, déjà filtrée -->
-        <button type="button" class="todo-item todo-link" (click)="openPlanning('unassigned')" title="Voir ces tâches dans le Planning">
+        <button type="button" class="todo-item todo-link" (click)="openPlanning('unassigned')" [title]="'Voir ces tâches dans ' + nav.pathLabel('planning', 'list')">
           <span class="ti tone-danger"><app-icon class="sm" name="user"></app-icon></span>
           <span class="tx"><b>{{ tasks.unassignedCount }} tâche(s) sans responsable</b><small>toutes activités</small></span>
           <app-icon class="sm todo-chev" name="chev-right"></app-icon></button>
-        <button type="button" class="todo-item todo-link" (click)="tasks.clearQuickFilters(); tasks.onlyLate = true; nav.goFiltered('planning', 'list')" title="Voir ces tâches dans le Planning">
+        <button type="button" class="todo-item todo-link" (click)="tasks.clearQuickFilters(); tasks.onlyLate = true; nav.goFiltered('planning', 'list')" [title]="'Voir ces tâches dans ' + nav.pathLabel('planning', 'list')">
           <span class="ti tone-warning"><app-icon class="sm" name="alert"></app-icon></span>
           <span class="tx"><b>{{ tasks.lateCount }} tâche(s) en retard</b><small>tous responsables</small></span>
           <app-icon class="sm todo-chev" name="chev-right"></app-icon></button>
@@ -90,7 +90,7 @@
       <div class="card-head"><h3>Mes événements</h3><span class="muted head-note">responsable global</span></div>
       <div class="card-body">
         <p class="muted" *ngIf="myEvents.length === 0">Vous n'êtes responsable global d'aucun événement à venir cette saison.</p>
-        <button type="button" class="next-ev" *ngFor="let u of myEvents" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" title="Voir les tâches de cet événement dans le Planning">
+        <button type="button" class="next-ev" *ngFor="let u of myEvents" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
           <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
           <span class="tx"><b>{{ u.event.name }}</b><small>{{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }} tâches</small>
             <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.background]="u.event.dayJColor"></span></span></span>
@@ -99,10 +99,10 @@
     </section>
 
     <section class="card">
-      <div class="card-head"><h3>Prochains événements</h3><button type="button" class="link" (click)="nav.go('planning', 'timeline')">Chronologie <app-icon class="sm" name="arrow"></app-icon></button></div>
+      <div class="card-head"><h3>Prochains événements</h3><button type="button" class="link" (click)="nav.go('planning', 'timeline')">{{ nav.pathLabel('planning', 'timeline') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
       <div class="card-body">
         <p class="muted" *ngIf="upcoming.length === 0">Aucun événement à venir cette saison.</p>
-        <button type="button" class="next-ev" *ngFor="let u of upcoming" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" title="Voir les tâches de cet événement dans le Planning">
+        <button type="button" class="next-ev" *ngFor="let u of upcoming" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
           <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
           <span class="tx"><b>{{ u.event.name }}</b><small>{{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }} tâches</small>
             <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.background]="u.event.dayJColor"></span></span></span>
@@ -111,7 +111,7 @@
     </section>
 
     <section class="card" *ngIf="state.isAdmin && history.changes.length > 0">
-      <div class="card-head"><h3>Activité récente</h3><button type="button" class="link" (click)="nav.go('admin', 'history')">Historique <app-icon class="sm" name="arrow"></app-icon></button></div>
+      <div class="card-head"><h3>Activité récente</h3><button type="button" class="link" (click)="nav.go('admin', 'history')">{{ nav.pathLabel('admin', 'history') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
       <div class="card-body">
         <div class="activity" *ngFor="let c of history.changes.slice(0, 5)">
           <app-person [name]="c.displayName" [compact]="true"></app-person>

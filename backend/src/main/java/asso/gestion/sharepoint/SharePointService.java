@@ -42,7 +42,7 @@ public class SharePointService {
 
     /** Fichier ou dossier ; {@code path} : chemin du dossier parent, relatif au dossier racine. */
     public record Item(String id, String name, boolean folder, Long size, String lastModified, String lastModifiedBy,
-                       String webUrl, Integer childCount, String mimeType, String path) {}
+                       String webUrl, Integer childCount, String path) {}
 
     /** Élément du fil d'Ariane (« Documents › Compta › 2026 »). */
     public record Crumb(String name, String path) {}
@@ -51,7 +51,7 @@ public class SharePointService {
 
     public record SearchResult(String query, List<Item> items) {}
 
-    public record Config(boolean enabled, String libraryName, String rootLabel, String webUrl) {}
+    public record Config(boolean enabled, String rootLabel, String webUrl) {}
 
     static final String NOT_CONFIGURED = "Bibliothèque SharePoint non configurée";
     static final String FOLDER_NOT_FOUND = "Dossier introuvable";
@@ -108,7 +108,7 @@ public class SharePointService {
     /** Configuration affichée par l'interface (onglet désactivé si aucun site n'est configuré). */
     public Config config() {
         if (!properties.isEnabled()) {
-            return new Config(false, null, null, null);
+            return new Config(false, null, null);
         }
         String webUrl = null;
         try {
@@ -116,7 +116,7 @@ public class SharePointService {
         } catch (SharePointException e) {
             log.debug("Adresse du dossier SharePoint indisponible : {}", e.getMessage());
         }
-        return new Config(true, properties.getLibrary(), rootLabel(), webUrl);
+        return new Config(true, rootLabel(), webUrl);
     }
 
     /** Contenu d'un dossier (dossiers d'abord, puis ordre alphabétique) et fil d'Ariane. */
@@ -747,7 +747,6 @@ public class SharePointService {
                 n.hasNonNull("size") ? n.get("size").asLong() : null,
                 text(n, "lastModifiedDateTime"), byName, text(n, "webUrl"),
                 folder && n.path("folder").hasNonNull("childCount") ? n.path("folder").get("childCount").asInt() : null,
-                folder ? null : text(n.path("file"), "mimeType"),
                 parentPath);
     }
 

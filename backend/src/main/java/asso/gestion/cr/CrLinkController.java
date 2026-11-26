@@ -17,7 +17,8 @@ import java.time.ZoneId;
 import java.util.List;
 
 /**
- * Onglet « CR » : liens vers les comptes rendus (SharePoint, OneDrive…), communs à toutes les saisons.
+ * Onglet « CR » : liens vers les comptes rendus (SharePoint, OneDrive…), rangés par saison (consultation seule
+ * sur une saison terminée).
  * Lecture par tous les membres ; ajout, modification (titre, date, lien) et suppression par le bureau et les
  * administrateurs (règles d'accès HTTP), enregistrés dans l'Historique.
  * <p>
@@ -99,11 +100,15 @@ public class CrLinkController {
         return list().stream().filter(l -> l.id().equals(id)).findFirst().orElseThrow();
     }
 
-    /** Modification du titre, du lien et de la date (bureau). */
+    /**
+     * Modification du titre, du lien et de la date (bureau). Un lien {@code http://} enregistré par une version
+     * précédente reste accepté tant qu'il n'est pas changé : son titre et sa date se corrigent.
+     */
     @PutMapping("/{id}")
     public CrLink update(@PathVariable Long id, @RequestBody CrLinkPayload payload) {
         String title = validateTitle(payload.title());
-        String url = validateUrl(payload.url());
+        String submitted = payload.url() == null ? "" : payload.url().strip();
+        String url = submitted.equals(urlOf(id)) ? submitted : validateUrl(submitted);
         requireEditableSeason(id);
         String previous = titleOf(id);
         changeLog.record("Modification du compte rendu « " + previous + " »", () -> {
@@ -136,6 +141,10 @@ public class CrLinkController {
                 .findFirst().orElse("#" + id);
     }
 
+    private String urlOf(Long id) {
+        return jdbc.query("SELECT url FROM cr_links WHERE id = ?", rs -> rs.next() ? rs.getString(1) : null, id);
+    }
+
     private static String validateTitle(String value) {
         String title = value == null ? "" : value.strip();
         if (title.isEmpty() || title.length() > MAX_TITLE_LENGTH) {
@@ -144,13 +153,13 @@ public class CrLinkController {
         return title;
     }
 
-    /** Liens http(s) uniquement (pas de javascript: ni de lien relatif). */
+    /** Liens https:// uniquement (pas de http:, de javascript: ni de lien relatif). */
     static String validateUrl(String url) {
         String value = url == null ? "" : url.strip();
         try {
             URI uri = new URI(value);
             String scheme = uri.getScheme();
-            if (scheme == null || !(scheme.equalsIgnoreCase("https") || scheme.equalsIgnoreCase("http"))
+            if (scheme == null || !scheme.equalsIgnoreCase("https")
                     || uri.getHost() == null || value.length() > MAX_URL_LENGTH) {
                 throw new IllegalArgumentException();
             }

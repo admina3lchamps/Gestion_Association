@@ -25,8 +25,8 @@ const SCREENS: { [name: string]: Screen } = {
 
 /**
  * Lien direct vers un écran : {@code /?ouvrir=presences}, {@code ?ouvrir=a-venir}, {@code ?ouvrir=a-faire},
- * {@code ?ouvrir=cr}, {@code ?ouvrir=messages} (fenêtre Messages), {@code ?ouvrir=tache&id=123} (fiche de la tâche),
- * {@code ?ouvrir=emails} (Paramètres › E-mails), {@code ?ouvrir=messagerie&id=4} (conversation de la messagerie),
+ * {@code ?ouvrir=cr}, {@code ?ouvrir=messages} (Échanges › Messages), {@code ?ouvrir=tache&id=123} (fiche de la tâche),
+ * {@code ?ouvrir=emails} (Paramètres › Notifications), {@code ?ouvrir=messagerie&id=4} (conversation de la messagerie),
  * {@code ?ouvrir=photos&id=12} (photo de la galerie)…
  *
  * Fonctionnement (appelé une fois au démarrage par AppComponent.ngOnInit) :
@@ -34,9 +34,8 @@ const SCREENS: { [name: string]: Screen } = {
  *     l'écran ; « continue », ajouté par Spring Security au retour de la connexion Microsoft, est retiré aussi ;
  *  2. la fenêtre « Mes tâches » du démarrage n'est pas affichée (elle recouvrirait l'écran demandé) ;
  *  3. on attend l'utilisateur (/api/me), les paramètres (onglets masqués) et les données (/api/dashboard) ;
- *  4. l'écran est ouvert comme un clic : onglet (disposition Onglets) ou icône du launcher (disposition Launcher,
- *     « retour » revient au launcher). Écran non autorisé ou masqué, tâche introuvable : rien de plus (Planning ou
- *     launcher affiché, avec un message si l'onglet est masqué ou réservé).
+ *  4. l'écran est ouvert comme un clic sur son onglet (`nav.goTab`). Écran non autorisé ou masqué, tâche introuvable :
+ *     rien de plus (l'écran déjà affiché reste en place, avec un message si l'onglet est masqué ou réservé).
  *
  * Connexion : un lien ouvert sans être connecté passe par Microsoft ; Spring Security mémorise la page demandée
  * (avec ses paramètres) et y revient après la connexion (voir MailDigestLinksTests côté serveur). Application installée
@@ -59,7 +58,7 @@ export class DeepLinkService {
 
   /**
    * Lit le lien de l'adresse et ouvre l'écran dès que les données sont chargées.
-   * @param openTab ouvre un onglet comme un clic (AppComponent : icône du launcher ou onglet)
+   * @param openTab ouvre un onglet comme un clic (AppComponent : `nav.goTab`)
    */
   start(openTab: (tab: TabId) => boolean): void {
     const link = this.readLink();
@@ -124,8 +123,8 @@ export class DeepLinkService {
         this.polls.focusPoll(id);
       }
     } else if (screen) {
-      // Onglet masqué ou réservé (Paramètres › Onglets, profil affiché) : le lien est signalé plutôt qu'ignoré
-      this.state.showToast(`Le lien ouvre « ${this.nav.labelOfTab(screen) ?? this.state.tabLabels[screen] ?? screen} », qui n'est pas disponible pour votre profil`);
+      // Onglet masqué ou réservé (Administration › Accès et affichage, profil affiché) : le lien est signalé plutôt qu'ignoré
+      this.state.showToast(`Le lien ouvre « ${this.nav.labelOfTab(screen) ?? screen} », qui n'est pas disponible pour votre profil`);
     }
   }
 

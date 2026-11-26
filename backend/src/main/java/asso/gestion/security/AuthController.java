@@ -99,7 +99,7 @@ public class AuthController {
         if (viewAs == null) {
             notePreviousLogin(session, u, startup);
             rememberAccount(u);
-            accountSwitch.rememberCurrent(u, auth, true, request, response);
+            accountSwitch.rememberCurrent(u, auth, request, response);
             noteAccess(u, resolveDeviceType(device, request));
         }
         UserAppearanceService.UserAppearances appearances = userAppearance.load(u.username());
@@ -341,7 +341,7 @@ public class AuthController {
                     <p>Cet <strong>environnement de développement</strong> est réservé à ses administrateurs : le compte
                     <strong>%s</strong> n'en fait pas partie. Les membres utilisent l'application habituelle de l'association.</p>
                     <p>Pour autoriser ce compte : l'ajouter à <code>ORG_DEV_ADMINS</code> dans <code>.env.azure</code>
-                    (comptes séparés par des virgules), lancer <code>./scripts/azure/deploy.sh --infra</code>, puis se reconnecter.</p>
+                    (comptes séparés par des virgules), lancer <code>./scripts/azure/deploy.sh --infra-dev</code>, puis se reconnecter.</p>
                     """.formatted(account);
         }
         return """

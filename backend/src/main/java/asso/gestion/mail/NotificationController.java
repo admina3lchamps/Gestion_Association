@@ -26,7 +26,7 @@ import java.util.Map;
 public class NotificationController {
 
     /**
-     * @param externalEmailSource {@code entra} (compte Microsoft 365), {@code user}, {@code admin} ou null
+     * @param externalEmailSource {@code entra} (compte Microsoft 365), {@code admin} ou null
      * @param mailEnabled         envoi des mails activé par les administrateurs (Paramètres)
      */
     public record NotificationsDto(String frequency, String externalEmail, String externalEmailSource, boolean mailEnabled,

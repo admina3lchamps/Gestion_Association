@@ -2,7 +2,6 @@ package asso.gestion.mail;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import asso.gestion.CleanDatabaseTestConfig;
 import asso.gestion.mail.MailDigestService.Frequency;
 import asso.gestion.mail.MailDigestService.RunResult;
 import org.junit.jupiter.api.Test;
@@ -39,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Mails récapitulatifs, mail du bureau à tous les membres et rapport hebdomadaire, avec un faux expéditeur. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import({CleanDatabaseTestConfig.class, MailDigestTests.FakeMailConfig.class})
+@Import(MailDigestTests.FakeMailConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class MailDigestTests {
@@ -167,7 +166,7 @@ class MailDigestTests {
 
     private void account(String username, String name, String email, String frequency, LocalDateTime lastDigest) {
         jdbc.update("INSERT INTO app_users (username, display_name, last_seen, external_email, external_email_source, "
-                        + "mail_frequency, last_digest_at) VALUES (?, ?, NULL, ?, 'user', ?, ?)", username, name, email, frequency,
+                        + "mail_frequency, last_digest_at) VALUES (?, ?, NULL, ?, 'admin', ?, ?)", username, name, email, frequency,
                 lastDigest == null ? null : Timestamp.valueOf(lastDigest));
     }
 
@@ -324,11 +323,11 @@ class MailDigestTests {
         assertEquals("Asso – Récapitulatif du 10/11/2026", mail.subject());
         String html = mail.html();
         // En-tête commun : nom en texte, logo joint au mail (affiché même si les images distantes sont bloquées)
-        var logos = GraphMailSender.graphAttachments(html, List.of());
+        var logos = GraphMailSender.graphAttachments(html, List.of(), () -> null);
         assertEquals(List.of("org-logo"), logos.stream().map(a -> a.get("contentId")).toList());
         assertTrue(html.contains(">Mon association</span>") && html.contains("alt=\"Logo Asso\""), "nom et sigle par défaut dans l'en-tête");
         assertTrue(logos.stream().allMatch(a -> Boolean.TRUE.equals(a.get("isInline"))));
-        assertTrue(GraphMailSender.graphAttachments("<p>sans en-tête</p>", List.of()).isEmpty());
+        assertTrue(GraphMailSender.graphAttachments("<p>sans en-tête</p>", List.of(), () -> null).isEmpty());
         assertTrue(html.contains("Réserver la salle"));
         assertTrue(html.contains("13/11/2026"));
         assertTrue(html.contains("Commander les sapins"), "au-delà de l'horizon, mais parmi les 5 prochaines tâches");
@@ -482,6 +481,17 @@ class MailDigestTests {
         // Expéditeur sans adresse personnelle : pas d'adresse de réponse, les réponses vont à la boîte contact@association.example
         assertNull(mail.replyTo());
         assertEquals("convocation.pdf", mail.attachments().get(0).name());
+        assertTrue(mail.html().contains("Répondre à ce mail écrit à la boîte de l'association"), mail.html());
+        assertFalse(mail.html().contains("écrit à Admin Asso"), mail.html());
+
+        // Expéditeur avec une adresse personnelle : les réponses lui parviennent, et le pied de page le dit
+        account("admin@association.example", "Admin Asso", "admin.perso@courriel.example", "NEVER", null);
+        mvc.perform(multipart("/api/messages/email").param("subject", "Rappel").param("body", "À bientôt")
+                .with(admin()).with(csrf())).andExpect(status().isOk());
+        mail = mails.bulk.get(1);
+        assertEquals("admin.perso@courriel.example", mail.replyTo());
+        assertTrue(mail.html().contains("Répondre à ce mail écrit à Admin Asso."), mail.html());
+        assertFalse(mail.html().contains("boîte de l'association"), mail.html());
     }
 
     @Autowired private AdminReportService reports;
@@ -559,6 +569,17 @@ class MailDigestTests {
                 Timestamp.class), "échec : sera retenté");
         assertNotNull(jdbc.queryForObject("SELECT last_digest_at FROM app_users WHERE username = 'monique.late@association.example'",
                 Timestamp.class));
+
+        // E-mail demandé par une personne réglée sur « Jamais » : ses tâches des 14 jours à venir, et un pied de page qui
+        // ne prétend pas qu'elle reçoit le récapitulatif chaque semaine
+        digests.sendTest("monique.never@association.example");
+        String html = mails.sent.get(mails.sent.size() - 1).html();
+        assertEquals("never@courriel.example", mails.sent.get(mails.sent.size() - 1).to());
+        assertTrue(html.contains("Réserver la salle"), html);
+        assertTrue(html.contains("Vous ne recevez pas ce récapitulatif automatiquement"), html);
+        assertFalse(html.contains("Vous recevez ce récapitulatif"), html);
+        digests.sendTest("monique.weekly@association.example");
+        assertTrue(mails.sent.get(mails.sent.size() - 1).html().contains("Vous recevez ce récapitulatif chaque semaine à l'adresse weekly@courriel.example"));
     }
 
     @Test

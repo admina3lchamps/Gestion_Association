@@ -348,7 +348,6 @@
   <!-- ===== Fenêtre : nouveau sondage ou modification (onglet Sondages, et « Sondage » de la messagerie) ===== -->
   <div class="modal-backdrop" *ngIf="polls.modalOpen" app-poll-edit-dialog (click)="polls.closeModal()"></div>
 
-  <!-- ===== Fenêtre : partager un sondage ou un message du bureau dans la messagerie ===== -->
   <!-- Galerie photos : visionneuse (plein écran) et fenêtre de dépôt -->
   @if (photos.current) {
     @defer (on immediate) {
@@ -378,6 +377,7 @@
       <div class="modal-backdrop" app-photo-upload-dialog></div>
     }
   }
+  <!-- ===== Fenêtre : partager un sondage ou un message du bureau dans la messagerie ===== -->
   <div class="modal-backdrop" *ngIf="chat.share" app-chat-share-dialog (click)="chat.share = undefined"></div>
 
   <!-- ===== Fenêtre : « Mes tâches » (à l'ouverture de l'application, après les messages du bureau) ===== -->

@@ -6,7 +6,8 @@ import { SharePointBrowserComponent } from '../components/sharepoint-browser.com
 
 /**
  * Ressources › Documents : explorateur de la bibliothèque SharePoint de l'association quand elle est configurée, sinon lien
- * vers le site SharePoint. Sur smartphone, le geste « retour » remonte d'abord au dossier parent (AppComponent).
+ * vers le site SharePoint (sans lien connu : l'écran dit que SharePoint n'est pas configuré). Sur smartphone, le geste
+ * « retour » remonte d'abord au dossier parent (AppComponent).
  */
 @Component({
   selector: 'section[app-docs-page]',
@@ -19,7 +20,8 @@ import { SharePointBrowserComponent } from '../components/sharepoint-browser.com
       <div class="empty">
         <div class="empty-ill"><app-icon name="cloud"></app-icon></div>
         <h3>Documents de l'association</h3>
-        <p>Les documents partagés sont rangés dans SharePoint.</p>
+        <p *ngIf="state.sharepointUrl">Les documents partagés sont rangés dans SharePoint.</p>
+        <p *ngIf="!state.sharepointUrl">Aucune bibliothèque de documents n'est reliée à l'application : SharePoint n'est pas configuré.</p>
         <a class="btn primary" *ngIf="state.sharepointUrl" [href]="state.sharepointUrl" target="_blank" rel="noopener"><app-icon class="sm" name="link"></app-icon>Ouvrir SharePoint</a>
       </div>
     </ng-template>`

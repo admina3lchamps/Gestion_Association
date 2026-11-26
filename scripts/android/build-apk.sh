@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Construit l'APK Android installable de l'application (distribution directe aux membres).
-# - Télécharge automatiquement dans /tmp/gestion-association-android-toolchain un JDK 21, Gradle 8.11.1 et le SDK
-#   Android 35 s'ils ne sont pas déjà installés sur la machine (aucun droit administrateur requis).
+# - Télécharge automatiquement dans /tmp/gestion-association-android-toolchain un JDK 21 et le SDK Android 35 s'ils ne
+#   sont pas déjà installés sur la machine (aucun droit administrateur requis). Gradle est celui du wrapper versionné
+#   (android/gradlew, version fixée par android/gradle/wrapper/gradle-wrapper.properties), qui le télécharge lui-même.
 # - Génère et réutilise une clé de signature dédiée dans ~/.config/gestion-association/android-release.jks afin que
 #   les mises à jour futures de l'APK puissent s'installer par-dessus la version précédente sans désinstallation.
 #   Si l'APK précédent est encore à sa place, le script dit en dernière ligne si le nouveau le mettra à jour sans
@@ -72,7 +73,7 @@ NOM_APPLI="${ORG_SHORT_NAME:-Asso}"
 TOOLCHAIN_DIR="${ORG_ANDROID_TOOLCHAIN:-/tmp/gestion-association-android-toolchain}"
 mkdir -p "$TOOLCHAIN_DIR"
 
-# 1. JDK 21 (Gradle 8.11 / AGP 8.7 requièrent Java 17 à 23)
+# 1. JDK 21, sauf si JAVA_HOME désigne déjà un Java 17 à 23 (Gradle du wrapper, AGP 8.7)
 need_jdk21=true
 if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then
   # Ligne « … version "21.0.1" » : pas forcément la première (« Picked up JAVA_TOOL_OPTIONS… » la précède parfois)
@@ -117,20 +118,7 @@ if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-too
   "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
 fi
 
-# 3. Gradle 8.11.1 (et initialisation du Gradle Wrapper si absent)
-GRADLE_VERSION="8.11.1"
-GRADLE_BIN="$TOOLCHAIN_DIR/gradle-$GRADLE_VERSION/bin/gradle"
-if [[ ! -x "$ANDROID_DIR/gradlew" ]]; then
-  if [[ ! -x "$GRADLE_BIN" ]]; then
-    echo "▶ Téléchargement de Gradle $GRADLE_VERSION…"
-    curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o "$TOOLCHAIN_DIR/gradle.zip"
-    unzip -q -o "$TOOLCHAIN_DIR/gradle.zip" -d "$TOOLCHAIN_DIR"
-    rm -f "$TOOLCHAIN_DIR/gradle.zip"
-  fi
-  (cd "$ANDROID_DIR" && "$GRADLE_BIN" wrapper --gradle-version "$GRADLE_VERSION" -q)
-fi
-
-# 4. Clé de signature persistante (hors dépôt Git) pour les mises à jour directes d'APK
+# 3. Clé de signature persistante (hors dépôt Git) pour les mises à jour directes d'APK
 # Champ du certificat de la clé : lettres sans accent, chiffres, espaces, « . » et « - » (keytool interprète la virgule,
 # le signe égal, les guillemets…) ; rien d'utilisable : la valeur par défaut. Ne sert qu'à la création de la clé.
 nom_certificat() {
@@ -172,7 +160,7 @@ for nom in KEYSTORE_FILE KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
   fi
 done
 
-# 5. Notifications push (Firebase Cloud Messaging) : google-services.json du projet Firebase, hors dépôt Git
+# 4. Notifications push (Firebase Cloud Messaging) : google-services.json du projet Firebase, hors dépôt Git
 #    (installé par scripts/android/setup-push.sh). Sans lui, l'APK interroge le serveur périodiquement (sans push).
 GOOGLE_SERVICES="${ORG_GOOGLE_SERVICES_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/gestion-association/google-services.json}"
 [[ -f "$GOOGLE_SERVICES" ]] || GOOGLE_SERVICES="$ANDROID_DIR/app/google-services.json"
@@ -188,13 +176,13 @@ else
   echo "⚠ Notifications push désactivées : aucun google-services.json (voir scripts/android/setup-push.sh)" >&2
 fi
 
-# 6. Identité de l'application : propriétés transmises seulement si la variable est renseignée (sinon Gradle garde ses
+# 5. Identité de l'application : propriétés transmises seulement si la variable est renseignée (sinon Gradle garde ses
 #    valeurs par défaut : android/app/build.gradle.kts)
 IDENTITE_ARGS=()
 [[ -z "${ORG_SHORT_NAME:-}" ]] || IDENTITE_ARGS+=(-PORG_SHORT_NAME="$ORG_SHORT_NAME")
 [[ -z "${ORG_ANDROID_APP_ID:-}" ]] || IDENTITE_ARGS+=(-PORG_ANDROID_APP_ID="$ORG_ANDROID_APP_ID")
 
-# 7. Compilation de l'APK release signé (dans un répertoire build hors dépôt pour garder git propre)
+# 6. Compilation de l'APK release signé (dans un répertoire build hors dépôt pour garder git propre)
 echo "▶ Compilation de l'APK Android « $NOM_APPLI » ($APP_URL)…"
 GRADLE_BUILD_ROOT="$TOOLCHAIN_DIR/build-cache"
 (
@@ -211,7 +199,7 @@ GRADLE_BUILD_ROOT="$TOOLCHAIN_DIR/build-cache"
 
 BUILT_APK="$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
 
-# 8. L'APK précédent est encore là (même fichier de sortie) : le nouveau se posera-t-il par-dessus l'application déjà
+# 7. L'APK précédent est encore là (même fichier de sortie) : le nouveau se posera-t-il par-dessus l'application déjà
 #    distribuée, sans désinstallation (même identifiant, même signature, version au moins égale) ? Le résultat est
 #    affiché en dernière ligne ; un refus n'empêche pas la construction. Sans les outils du SDK : pas de vérification.
 MISE_A_JOUR=""

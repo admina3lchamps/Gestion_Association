@@ -55,8 +55,8 @@ ne le reconstruire que si le code Kotlin, le manifeste ou les ressources Android
 ./scripts/android/build-apk.sh --dev [URL]                # → android/asso-dev.apk, application de dev Azure
 ```
 
-- La chaîne d'outils (JDK 21, Gradle, SDK Android) est téléchargée si besoin (`ORG_ANDROID_TOOLCHAIN` pour en
-  choisir le dossier) ; la clé de signature est dans `~/.config/gestion-association/` (ne jamais la
+- La chaîne d'outils (JDK 21, SDK Android) est téléchargée si besoin (`ORG_ANDROID_TOOLCHAIN` pour en
+  choisir le dossier), Gradle par le lanceur versionné `android/gradlew` ; la clé de signature est dans `~/.config/gestion-association/` (ne jamais la
   lire ni la copier). Vérifier sans cette clé : `cd android && ./gradlew testDebugUnitTest assembleDebug
   -PORG_APP_URL=https://association.example` (toute commande Gradle demande l'adresse du serveur ; APK de
   débogage, non distribuable), puis `aapt dump badging` sur l'APK (identifiant, version, nom).
@@ -77,15 +77,16 @@ ne le reconstruire que si le code Kotlin, le manifeste ou les ressources Android
 - Trois variantes installables côte à côte : production, `.local` (« Asso local ») et `.dev` (« Asso dev », environnement de
   développement Azure : sans push ni interrogation en arrière-plan, `BuildConfig.BACKGROUND_POLL` faux). L'hôte des liens
   ouverts par l'application est celui de sa variante (emplacement `appHost` du manifeste) : ne pas le remettre en dur.
-- APK local : identifiant suffixé `.local`, HTTP en clair autorisé, pas de push ; `adb reverse` relie le téléphone au
-  serveur de l'ordinateur. `ORG_START_PATH="/dev-login?as=admin"` (variable de `build-apk.sh`, transmise à Gradle par
-  `-PORG_START_PATH`) choisit le compte simulé.
+- APK local : identifiant suffixé `.local`, HTTP en clair autorisé (le lien d'une notification s'y ouvre en `http`), pas
+  de push ; `adb reverse` relie le téléphone au serveur de l'ordinateur. `ORG_START_PATH="/dev-login?as=admin"`
+  (variable de `build-apk.sh`, transmise à Gradle par `-PORG_START_PATH` ; la valeur commence par `/`, sinon la
+  construction s'arrête) choisit le compte simulé.
 - Chaque association construit la sienne : `ORG_SHORT_NAME`, `ORG_ANDROID_APP_ID`, `ORG_APP_URL` (variables du
   terminal, tableau du README « Générer l'APK installable ») ; icônes = fichiers `res/mipmap-*/ic_launcher*.png` et
   `res/drawable/logo.png` (neutres par défaut) à remplacer (`scripts/android/icones.sh <logo>` les refait tous). Ne jamais écrire en dur le nom, l'adresse ou l'identifiant
   d'une association dans le code.
-- `scripts/android/google-services.json` et `android/app/google-services.json` sont des fichiers de configuration
-  Firebase : ne pas les lire ni les versionner.
+- `google-services.json` (copié par `setup-push.sh` dans `~/.config/gestion-association/`, ou placé dans `android/app/`)
+  est le fichier de configuration Firebase : ne pas le lire ni le versionner.
 
 ## Limites à annoncer
 

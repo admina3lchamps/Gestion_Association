@@ -10,7 +10,7 @@
 </div>
 
 <p class="hint up-empty" *ngIf="tasks.upcomingTasks.length === 0">
-  Aucune tâche à venir ni en retard{{ tasks.hasActiveFilters ? ' pour ces filtres' : '' }}.
+  Aucune tâche à venir ni en retard{{ emptyFor }}.
 </p>
 
 <!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre la fiche -->

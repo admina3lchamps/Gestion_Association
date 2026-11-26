@@ -7,7 +7,6 @@ import asso.gestion.model.Member;
 import asso.gestion.model.Season;
 import asso.gestion.model.PlanningTask;
 import asso.gestion.repository.AssociationEventRepository;
-import asso.gestion.repository.MemberAttendanceRepository;
 import asso.gestion.repository.MemberRepository;
 import asso.gestion.repository.PlanningTaskRepository;
 import asso.gestion.repository.SeasonRepository;
@@ -19,7 +18,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -42,7 +40,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Règles d'accès par rôle (SecurityConfig), profils de visualisation, historique des modifications et annulation. */
 @SpringBootTest(properties = "asso.sharepoint-url=https://association.sharepoint.example/")
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class SecurityAndHistoryTests {
@@ -52,7 +49,6 @@ class SecurityAndHistoryTests {
     @Autowired private ObjectMapper json;
     @Autowired private PlanningTaskRepository taskRepository;
     @Autowired private MemberRepository memberRepository;
-    @Autowired private MemberAttendanceRepository attendanceRepository;
     @Autowired private AssociationEventRepository eventRepository;
     @Autowired private SeasonRepository seasonRepository;
 
@@ -211,7 +207,7 @@ class SecurityAndHistoryTests {
         jdbcTemplate.update("INSERT INTO member_attendances (member_id, event_id, status) VALUES (?, 4, 'Présent')", capucine.getId());
         jdbcTemplate.update("INSERT INTO member_attendances (member_id, event_id, status) VALUES (?, 5, 'Absent')", capucine.getId());
         long tasksBefore = taskRepository.findAll().stream().filter(t -> "Capucine".equals(t.getResponsible())).count();
-        long attendancesBefore = attendanceRepository.findByMemberId(capucine.getId()).size();
+        long attendancesBefore = attendancesOf(capucine.getId());
         assertTrue(tasksBefore == 2 && attendancesBefore == 2);
 
         mvc.perform(delete("/api/members/" + capucine.getId()).with(membre()).with(csrf()))
@@ -231,7 +227,72 @@ class SecurityAndHistoryTests {
 
         assertEquals("Capucine", memberRepository.findById(capucine.getId()).orElseThrow().getName());
         assertEquals(tasksBefore, taskRepository.findAll().stream().filter(t -> "Capucine".equals(t.getResponsible())).count());
-        assertEquals(attendancesBefore, attendanceRepository.findByMemberId(capucine.getId()).size());
+        assertEquals(attendancesBefore, attendancesOf(capucine.getId()));
+    }
+
+    private long attendancesOf(long memberId) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM member_attendances WHERE member_id = ?", Long.class, memberId);
+    }
+
+    /** Le lien « Je suis : … » d'un compte suit le renommage d'un membre, son annulation et son rétablissement. */
+    @Test
+    void undoingAMemberRenameAlsoRestoresTheAccountLink() throws Exception {
+        long season = dashboard(null).get("season").get("id").asLong();
+        List<Member> members = memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(season);
+        Member member = members.get(0);
+        String oldName = member.getName();
+        String otherName = members.get(1).getName();
+        jdbcTemplate.update("INSERT INTO user_member_links (username, member_name) VALUES ('compte', ?)", oldName);
+        jdbcTemplate.update("INSERT INTO user_member_links (username, member_name) VALUES ('autre', ?)", otherName);
+
+        mvc.perform(put("/api/members/" + member.getId()).with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Renommé Test\"}"))
+                .andExpect(status().isOk());
+        assertEquals("Renommé Test", memberLink("compte"));
+
+        // Annulation : le membre retrouve son nom, et le compte reste relié à lui
+        long rename = lastChange(admin()).get("id").asLong();
+        mvc.perform(post("/api/changes/" + rename + "/undo").with(admin()).with(csrf())).andExpect(status().isOk());
+        assertEquals(oldName, memberRepository.findById(member.getId()).orElseThrow().getName());
+        assertEquals(oldName, memberLink("compte"));
+        assertEquals(otherName, memberLink("autre"));
+
+        // L'annulation annulée : le nouveau nom revient, le lien aussi
+        long undo = lastChange(admin()).get("id").asLong();
+        mvc.perform(post("/api/changes/" + undo + "/undo").with(admin()).with(csrf())).andExpect(status().isOk());
+        assertEquals("Renommé Test", memberRepository.findById(member.getId()).orElseThrow().getName());
+        assertEquals("Renommé Test", memberLink("compte"));
+
+        // Un compte relié entre-temps à quelqu'un d'autre n'est pas touché
+        jdbcTemplate.update("UPDATE user_member_links SET member_name = ? WHERE username = 'compte'", otherName);
+        long redo = lastChange(admin()).get("id").asLong();
+        mvc.perform(post("/api/changes/" + redo + "/undo").with(admin()).with(csrf())).andExpect(status().isOk());
+        assertEquals(oldName, memberRepository.findById(member.getId()).orElseThrow().getName());
+        assertEquals(otherName, memberLink("compte"));
+        assertEquals(otherName, memberLink("autre"));
+
+        // Annulation forcée d'un renommage ancien, dont le nom a été repris depuis par un autre membre : le lien qui
+        // désigne cet autre membre n'est pas touché
+        renameMember(member.getId(), "Nom repris");
+        long first = lastChange(admin()).get("id").asLong();
+        renameMember(member.getId(), "Nom suivant");
+        renameMember(members.get(1).getId(), "Nom repris");
+        assertEquals("Nom repris", memberLink("autre"));
+        mvc.perform(post("/api/changes/" + first + "/undo").with(admin()).with(csrf())).andExpect(status().isConflict());
+        mvc.perform(post("/api/changes/" + first + "/undo").param("force", "true").with(admin()).with(csrf()))
+                .andExpect(status().isOk());
+        assertEquals(oldName, memberRepository.findById(member.getId()).orElseThrow().getName());
+        assertEquals("Nom repris", memberLink("autre"));
+    }
+
+    private void renameMember(long id, String name) throws Exception {
+        mvc.perform(put("/api/members/" + id).with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"" + name + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private String memberLink(String username) {
+        return jdbcTemplate.queryForObject("SELECT member_name FROM user_member_links WHERE username = ?", String.class, username);
     }
 
     @Test

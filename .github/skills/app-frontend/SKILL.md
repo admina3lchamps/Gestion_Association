@@ -67,7 +67,8 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   clique dessus pour le retour (sinon il faudrait reconstruire l'APK).
 - Glissement gauche / droite sur `<main>` = sous-rubrique voisine : exclure les zones qui défilent ou se saisissent dans
   le sélecteur `blocked` de `onPageSwipeStart`.
-- Le message temporaire s'affiche avec `state.showToast('…')` ; une erreur d'écriture avec `state.onWriteError(e)`.
+- Le message temporaire s'affiche avec `state.showToast('…')` ; une erreur d'écriture avec `state.onWriteError(e)`, une
+  lecture en échec avec `state.onReadError(e)`.
 
 ## Pièges connus
 

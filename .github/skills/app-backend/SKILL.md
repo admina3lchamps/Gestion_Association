@@ -76,6 +76,7 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
   `changeLog.note("Libellé")`, simple mention sans ligne métier, non annulable.
 - **Sauvegarde** : une nouvelle table métier s'ajoute à `BackupService.TABLES` (et `OPTIONAL_TABLES`, `IDENTITY_TABLES`
   si elle a un identifiant). Exception voulue : la messagerie (`chat_*`) n'est ni dans l'Historique ni dans la sauvegarde.
+  Ne sont pas sauvegardées non plus : `user_notifications`, `user_devices`, `device_accounts`, `member_activity`, `app_access`.
   **Sauvegarde quotidienne** (`backup/SharePointBackupService`, `BackupScheduler`, 3 h 15) : même fichier, déposé dans
   `Sauvegardes_Application` à la racine de la bibliothèque avec le **jeton d'application** (`config/GraphAppTokenProvider`,
   partagé avec l'envoi des e-mails), jamais avec le jeton d'un utilisateur. Ce dossier contient des mots de passe en
@@ -135,7 +136,9 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
 Deux listes, `hidden_nav` (ordinateur) et `hidden_nav_mobile` ; tant que la seconde n'existe pas, le smartphone suit la
 première. L'interface envoie un changement à la fois (`navMask` : appareil, clé, masqué ou non →
 `SettingsService.updateNavMask`, appliqué à la liste enregistrée) ; les listes entières (`hiddenNav`, `hiddenNavMobile`)
-restent acceptées. Masqué sur les deux appareils : écritures refusées par `HiddenNavFilter`.
+restent acceptées. Masqué sur les deux appareils : écritures refusées par `HiddenNavFilter`, sauf le fichier joint de
+la messagerie et d'un compte rendu quand Documents est masqué (`HiddenNavFilter.SHARED_FOLDERS` : ne rouvrir que ces
+appels, avec un test du refus du reste).
 
 ## Menus et onglets : libellés, ordre, onglet rangé dans un autre menu (`settings/`)
 
@@ -200,7 +203,6 @@ Modèle à reprendre (ex. `TodoTests`, `chat/ChatTests`) :
 ```java
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class MaFonctionTests {
@@ -220,9 +222,8 @@ class MaFonctionTests {
   PostgreSQL : `ORG_TEST_DB_URL`, `ORG_TEST_DB_USER`, `ORG_TEST_DB_PASSWORD`.
 - Une base vierge par contexte Spring : base H2 en mémoire par contexte ; sur PostgreSQL, un schéma `test_…` par
   contexte, créé puis supprimé par `TestDatabaseIsolation` (`src/test/resources/META-INF/spring.factories`, sans effet
-  sur H2 ni sur `DevUiApplication`). `CleanDatabaseTestConfig` est importée par chaque classe de test (modèle
-  ci-dessus). La suite doit être verte sur les deux bases ; sur PostgreSQL,
-  base créée en `en_US.utf8` comme la production (README « Tests automatisés »).
+  sur H2 ni sur `DevUiApplication`). La suite doit être verte sur les deux bases ; sur PostgreSQL, base créée en
+  `en_US.utf8` comme la production (README « Tests automatisés »).
 - Un test ne compare pas l'ordre d'un `ORDER BY` sur un texte accentué ou une colonne sans valeur : il diffère entre H2
   et PostgreSQL. Trier dans le test (Java), comparer sans ordre, ou trier sur une colonne sûre (`id`).
 - `DevUiApplication` (sources de test) : lanceur local avec `/dev-login`, jamais livré.

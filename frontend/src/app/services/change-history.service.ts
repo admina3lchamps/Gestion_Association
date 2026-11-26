@@ -63,7 +63,7 @@ export class ChangeHistoryService {
       },
       error: (e: HttpErrorResponse) => {
         this.changesLoading = false;
-        this.state.onWriteError(e);
+        this.state.onReadError(e);
       }
     });
   }
@@ -93,7 +93,7 @@ export class ChangeHistoryService {
       error: (e: HttpErrorResponse) => {
         this.changesLoading = false;
         this.changesRefreshing = false;
-        this.state.onWriteError(e);
+        this.state.onReadError(e);
       }
     });
   }
@@ -115,12 +115,12 @@ export class ChangeHistoryService {
     this.filterChangeTabs = this.filterChangeTabs.filter((t) => tabs.has(t));
   }
 
-  /** Annulation possible : pas déjà annulée, pas en lecture seule, droits suffisants et aucune annulation en cours. */
   /** Simple mention (message de la messagerie supprimé) : aucune donnée à restaurer. */
   isNote(c: ChangeEntry): boolean {
     return !c.revertOfId && c.inserts + c.updates + c.deletes === 0;
   }
 
+  /** Annulation possible : pas déjà annulée, pas en lecture seule, droits suffisants et aucune annulation en cours. */
   canUndo(c: ChangeEntry): boolean {
     return !c.revertedById
       && !this.isNote(c)

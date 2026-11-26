@@ -2,7 +2,7 @@ package asso.gestion.notification;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import asso.gestion.CleanDatabaseTestConfig;
+import asso.gestion.service.PlanningService;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
@@ -12,11 +12,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -32,6 +32,9 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -40,7 +43,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Notifications de l'application Android (jeton d'appareil, création, rappel, fin) et export Excel du stock. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(CleanDatabaseTestConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class DeviceNotificationTests {
@@ -81,6 +83,8 @@ class DeviceNotificationTests {
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DeviceNotificationService notifications;
+    /** Le vrai tableau de bord, sauf quand un test simule sa panne. */
+    @MockitoSpyBean private PlanningService planning;
 
     private static RequestPostProcessor monique() {
         return user("monique").roles("MEMBRE");
@@ -361,6 +365,29 @@ class DeviceNotificationTests {
         notifications.runDaily();
         assertEquals(0, feed().size());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM user_notifications WHERE kind = 'TASK_DUE'", Integer.class));
+    }
+
+    @Test
+    void deviceIsRegisteredEvenWhenDueTaskNotificationsFail() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("Europe/Paris"));
+        long soon = jdbc.queryForObject("SELECT MIN(id) FROM planning_tasks WHERE status <> 'Fait'", Long.class);
+        jdbc.update("UPDATE planning_tasks SET responsible = 'Monique', status = 'À faire', fixed_date = ? WHERE id = ?", Date.valueOf(today.plusDays(3)), soon);
+        jdbc.update("UPDATE planning_tasks SET fixed_date = ? WHERE id <> ? AND responsible = 'Monique'", Date.valueOf(today.plusDays(60)), soon);
+
+        // Tableau de bord en panne : les rappels d'échéance ne sont pas créés, l'appareil est enregistré quand même
+        doThrow(new IllegalStateException("panne simulée du tableau de bord")).when(planning).getFullDashboard(any());
+        JsonNode preferences = call(post("/api/me/notifications/devices"), monique(), "{\"token\":\"" + TOKEN + "\"}");
+        assertEquals(1, preferences.get("devices").asInt());
+        assertEquals(1, count("SELECT COUNT(*) FROM user_devices WHERE username = 'monique'"));
+        assertEquals(0, feed().size());
+
+        // Panne passée : l'ouverture suivante de l'application crée le rappel
+        reset(planning);
+        call(post("/api/me/notifications/devices"), monique(), "{\"token\":\"" + TOKEN + "\"}");
+        assertEquals(1, count("SELECT COUNT(*) FROM user_devices"));
+        JsonNode items = feed();
+        assertEquals(1, items.size(), items.toString());
+        assertEquals("TASK_DUE", items.get(0).get("kind").asText());
     }
 
     @Test

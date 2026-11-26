@@ -491,7 +491,7 @@ export class NavService {
 
   /** Ouvre l'écran correspondant à un ancien onglet (liens directs des e-mails, notifications). Faux s'il n'est pas disponible. */
   goTab(tab: TabId): boolean {
-    for (const menu of [...this.orderedPages(false), ...this.orderedPages(true), ...this.pages.filter((p) => p.hidden)]) {
+    for (const menu of [...this.orderedPages(false), ...this.orderedPages(true)]) {
       const visible = this.visibleSubs(menu.id);
       const sub = visible.find((s) => s.tab === tab);
       if (sub) {

@@ -33,7 +33,7 @@ import { AccountLink } from '../models/planning.models';
     </div>
     <div class="home-grid">
       <section class="card"><div class="card-head"><h3>Dernière connexion des membres</h3>
-        <button type="button" class="link" (click)="nav.go('admin', 'accounts')">Comptes <app-icon class="sm" name="arrow"></app-icon></button></div>
+        <button type="button" class="link" (click)="nav.go('admin', 'accounts')">{{ nav.pathLabel('admin', 'accounts') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
         <div class="last-seen-filters">
           <button type="button" class="chip" [class.on]="onlyNever" [attr.aria-pressed]="onlyNever" (click)="toggleNever()"
                   title="N'afficher que les comptes qui n'ont jamais ouvert l'application">Jamais connecté <span class="n">{{ never }}</span></button>
@@ -95,9 +95,8 @@ export class AdminOverviewComponent implements OnInit {
       },
       error: () => (this.loading = false)
     });
-    if (this.history.changes.length === 0) {
-      this.history.loadChanges();
-    }
+    // Relu à chaque arrivée : le chiffre « Modifications » suit ce qui vient d'être fait
+    this.history.loadChanges();
   }
 
   toggleNever(): void {

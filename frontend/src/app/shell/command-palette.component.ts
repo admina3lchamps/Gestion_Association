@@ -6,6 +6,7 @@ import { NavService } from '../services/nav.service';
 import { TasksService } from '../services/tasks.service';
 import { DetailService } from '../services/detail.service';
 import { AdherentsService } from '../services/adherents.service';
+import { Adherent } from '../models/planning.models';
 import { IconComponent } from '../components/icon.component';
 import { normalizeForSearch } from '../utils/text';
 import { formatDateFr } from '../utils/dates';
@@ -20,7 +21,7 @@ interface Entry {
 
 /**
  * Recherche globale (Ctrl K) : actions, rubriques, tâches, événements et personnes. ↑ ↓ pour choisir, Entrée pour ouvrir,
- * Échap pour fermer ; « N » (champ vide) : nouvelle tâche. Posé sur <div class="palette-wrap" app-command-palette>.
+ * Échap pour fermer ; Alt N : nouvelle tâche. Posé sur <div class="palette-wrap" app-command-palette>.
  */
 @Component({
   selector: 'div[app-command-palette]',
@@ -42,7 +43,7 @@ interface Entry {
         </ng-container>
       </div>
       <div class="palette-foot" aria-hidden="true"><span><span class="kbd">↑</span><span class="kbd">↓</span> choisir</span><span><span class="kbd">↵</span> ouvrir</span>
-        <span><span class="kbd">Échap</span> fermer</span><span *ngIf="state.canEditSeason"><span class="kbd">N</span> nouvelle tâche</span></div>
+        <span><span class="kbd">Échap</span> fermer</span><span *ngIf="state.canEditSeason"><span class="kbd">Alt</span><span class="kbd">N</span> nouvelle tâche</span></div>
     </div>`
 })
 export class CommandPaletteComponent implements AfterViewInit {
@@ -58,16 +59,24 @@ export class CommandPaletteComponent implements AfterViewInit {
   query = '';
   active = 0;
   private cacheKey?: string;
+  private cacheAdherents?: Adherent[];
   private cache: Entry[] = [];
 
   ngAfterViewInit(): void {
-    setTimeout(() => this.input?.nativeElement.focus());
+    setTimeout(() => {
+      this.input?.nativeElement.focus();
+      // Les adhérents ne sont lus que par quelques écrans : sans eux, la recherche ne trouverait que ceux déjà affichés
+      if (this.state.isBureau && this.nav.isVisible('bureau', 'adherents') && this.adherents.list.length === 0 && !this.adherents.adherentsLoading) {
+        this.adherents.loadAdherents();
+      }
+    });
   }
 
-  /** Résultats (tableau mis en cache tant que la recherche ne change pas). */
+  /** Résultats (tableau mis en cache tant que la recherche et la liste des adhérents ne changent pas). */
   get results(): Entry[] {
-    if (this.cacheKey !== this.query) {
+    if (this.cacheKey !== this.query || this.cacheAdherents !== this.adherents.list) {
       this.cacheKey = this.query;
+      this.cacheAdherents = this.adherents.list;
       this.cache = this.compute();
     }
     return this.cache;
@@ -108,14 +117,14 @@ export class CommandPaletteComponent implements AfterViewInit {
     const people = new Set<string>();
     for (const m of (d?.memberMatrix.rows ?? []).filter((x) => match(x.name)).slice(0, 6)) {
       people.add(m.name);
-      out.push({ group: 'Présences', icon: 'user', label: m.name, hint: 'Tâches de cette personne', run: () => {
+      out.push({ group: 'Personnes', icon: 'user', label: m.name, hint: 'Tâches de cette personne', run: () => {
         this.tasks.clearQuickFilters();
         this.tasks.filterResponsibles = [m.name];
         this.nav.goFiltered('planning', 'list');
       } });
     }
     for (const a of this.adherents.list.filter((x) => match(this.adherents.adherentName(x)) && !people.has(this.adherents.adherentName(x))).slice(0, 5)) {
-      out.push({ group: 'Présences', icon: 'users', label: this.adherents.adherentName(a), hint: 'Adhérent', run: () => {
+      out.push({ group: 'Personnes', icon: 'users', label: this.adherents.adherentName(a), hint: 'Adhérent', run: () => {
         this.nav.go('bureau', 'adherents');
         this.adherents.openAdherent(a);
       } });

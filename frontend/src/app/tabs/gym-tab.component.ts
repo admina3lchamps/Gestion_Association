@@ -7,8 +7,8 @@ import { IconComponent } from '../components/icon.component';
 import { DateInputComponent } from '../components/date-input.component';
 
 /**
- * Onglet « Gym » (bureau et administrateurs) : participants et paiements, calendrier des séances, compte de la
- * section. Posé sur <section class="panel" app-gym-tab> ; données et actions : GymService.
+ * Onglet « Gym » (bureau et administrateurs) : participants et paiements, calendrier des séances.
+ * Posé sur <section class="panel" app-gym-tab> ; données et actions : GymService.
  */
 @Component({
   selector: 'section[app-gym-tab]',

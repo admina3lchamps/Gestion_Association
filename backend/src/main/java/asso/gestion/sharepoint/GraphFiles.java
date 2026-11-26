@@ -41,7 +41,7 @@ public class GraphFiles {
 
     public record FileRef(String id, String name, long size) {}
 
-    public record Entry(String id, String name, boolean folder, long size, String mimeType, String modifiedBy, Instant modifiedAt) {}
+    public record Entry(String id, String name, boolean folder, long size, String modifiedBy, Instant modifiedAt) {}
 
     private static final Logger log = LoggerFactory.getLogger(GraphFiles.class);
     private static final Pattern ITEM_ID = Pattern.compile("[A-Za-z0-9!._-]{1,200}");
@@ -221,12 +221,10 @@ public class GraphFiles {
         stream(url, out);
     }
 
-    /** Contenu du fichier, copié en flux (jamais chargé en entier en mémoire). */
-    public void content(String itemId, OutputStream out) {
-        content(itemId, 0, null, out);
-    }
-
-    /** Octets {@code from} à {@code to} compris du fichier ({@code to} absent : jusqu'à la fin). */
+    /**
+     * Octets {@code from} à {@code to} compris du fichier ({@code to} absent : jusqu'à la fin), copiés en flux (jamais
+     * chargés en entier en mémoire).
+     */
     public void content(String itemId, long from, Long to, OutputStream out) {
         JsonNode item = sharePoint.call(HttpMethod.GET, items() + "/" + id(itemId), sharePoint.accessToken(), null, null,
                 FILE_NOT_FOUND, null);
@@ -245,12 +243,12 @@ public class GraphFiles {
     List<Entry> children(String token, String folderId) {
         List<Entry> entries = new ArrayList<>();
         String next = items(token) + "/" + id(folderId)
-                + "/children?$top=999&$select=id,name,size,folder,file,lastModifiedDateTime,lastModifiedBy";
+                + "/children?$top=999&$select=id,name,size,folder,lastModifiedDateTime,lastModifiedBy";
         for (int page = 0; next != null && page < MAX_PAGES; page++) {
             JsonNode body = sharePoint.call(HttpMethod.GET, next, token, null, null, SharePointService.FOLDER_NOT_FOUND, null);
             for (JsonNode n : body.path("value")) {
                 entries.add(new Entry(SharePointService.text(n, "id"), SharePointService.text(n, "name"), n.has("folder"),
-                        n.path("size").asLong(0), SharePointService.text(n.path("file"), "mimeType"),
+                        n.path("size").asLong(0),
                         SharePointService.text(n.path("lastModifiedBy").path("user"), "displayName"),
                         instant(SharePointService.text(n, "lastModifiedDateTime"))));
             }

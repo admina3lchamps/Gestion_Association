@@ -83,6 +83,15 @@ param orgStartEmpty string = 'false'
 @description('Adresse du code source de l\'application, proposée aux utilisateurs dans « À propos » (licence AGPL-3.0) ; vide = celle du projet Gestion Association, connue de l\'application')
 param orgSourceUrl string = ''
 
+@description('Adresse https:// du lien « SharePoint » du menu Microsoft ; vide = accueil du SharePoint qui héberge le site des documents')
+param sharePointUrl string = ''
+
+@description('Dossier des sauvegardes de l\'application, à la racine de la bibliothèque SharePoint ; vide = valeur par défaut de l\'application')
+param backupSharePointFolder string = ''
+
+@description('Dossier des photos dans SharePoint tant que les administrateurs n\'en ont pas choisi un autre dans l\'application ; vide = « Photos »')
+param sharePointPhotosFolder string = ''
+
 @description('Taille du serveur PostgreSQL Flexible Server (Burstable)')
 param postgresSkuName string = 'Standard_B1ms'
 
@@ -157,6 +166,9 @@ module resources 'resources.bicep' = {
     orgWelcome: orgWelcome
     orgStartEmpty: orgStartEmpty
     orgSourceUrl: orgSourceUrl
+    sharePointUrl: sharePointUrl
+    backupSharePointFolder: backupSharePointFolder
+    sharePointPhotosFolder: sharePointPhotosFolder
     postgresSkuName: postgresSkuName
     postgresDatabaseName: postgresDatabaseName
     webImageName: webImageName

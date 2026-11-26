@@ -28,8 +28,7 @@ public class NotesService {
     private static final int MAX_SECTION_NAME = 120;
     private static final int MAX_PAGE_TITLE = 200;
     private static final int MAX_PAGE_BODY = 3_000_000;
-    private static final List<String> ALLOWED_COLORS = List.of(
-            "#2563eb", "#059669", "#d97706", "#dc2626", "#7c3aed", "#0891b2", "#db2777", "#475569");
+    private static final String DEFAULT_COLOR = "#2563eb";
 
     public record NotePageDto(
             long id,
@@ -117,8 +116,7 @@ public class NotesService {
         return changeLog.record("Notes : ajout de la section « " + name + " »", () -> doCreateSection(name, color, payload.displayOrder()));
     }
 
-    @Transactional
-    protected NoteSectionDto doCreateSection(String name, String color, Integer order) {
+    private NoteSectionDto doCreateSection(String name, String color, Integer order) {
         CurrentUser u = currentUser.current();
         Timestamp now = Timestamp.valueOf(LocalDateTime.now(PARIS).withNano(0));
         int nextOrder = order != null ? order : nextOrder("note_sections", null);
@@ -195,8 +193,7 @@ public class NotesService {
         return created;
     }
 
-    @Transactional
-    protected NotePageDto doCreatePage(long sectionId, Long parentPageId, String title, String body, Integer order) {
+    private NotePageDto doCreatePage(long sectionId, Long parentPageId, String title, String body, Integer order) {
         CurrentUser u = currentUser.current();
         Timestamp now = Timestamp.valueOf(LocalDateTime.now(PARIS).withNano(0));
         int nextOrder = order != null ? order : nextOrder("note_pages", sectionId);
@@ -429,12 +426,12 @@ public class NotesService {
 
     private static String normalizeColor(String raw) {
         if (raw == null || raw.isBlank()) {
-            return ALLOWED_COLORS.get(0);
+            return DEFAULT_COLOR;
         }
         String c = raw.strip().toLowerCase(Locale.ROOT);
         if (c.matches("#[0-9a-f]{6}")) {
             return c;
         }
-        return ALLOWED_COLORS.get(0);
+        return DEFAULT_COLOR;
     }
 }
