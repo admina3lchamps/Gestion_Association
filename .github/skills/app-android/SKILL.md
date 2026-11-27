@@ -18,8 +18,8 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
 | `…/OrgNotifications.kt`, `NotificationWorker.kt`, `OrgPush.kt` | Notifications : lecture de `/api/device/notifications`, réveil par push (FCM, sans contenu) |
 | `…/OrgProtocol.kt` (test `app/src/test/…/OrgProtocolTest.kt`) | Noms annoncés au site et au serveur : agent utilisateur, pont, événements, en-tête de l'appareil |
 | `app/src/main/AndroidManifest.xml`, `res/xml/file_paths.xml` | Autorisations, `FileProvider`, `queries` |
-| `app/build.gradle.kts` | `versionCode` / `versionName` ; réglages de construction, propriétés `-PORG_…` : adresse du serveur (`ORG_APP_URL`, obligatoire), page de départ (`ORG_START_PATH`), variante (`ORG_VARIANT` : `prod`, `local`, `dev`), nom sous l'icône (`ORG_SHORT_NAME`), identifiant (`ORG_ANDROID_APP_ID`). Sans réglage : « Asso », identifiant `asso.gestion.app`. Tâche `:app:reglages` : affiche les réglages retenus |
-| `scripts/android/tests/reglages.sh` | Test des réglages avec le vrai Gradle (≈ 1 min, sans compiler) : valeurs par défaut, réglages d'une association, refus |
+| `app/build.gradle.kts` | `versionCode` / `versionName` ; réglages de construction, propriétés `-PORG_…` : adresse du serveur (`ORG_APP_URL`, obligatoire), page de départ (`ORG_START_PATH`), variante (`ORG_VARIANT` : `prod`, `local`, `dev`), nom sous l'icône (`ORG_SHORT_NAME`), identifiant (`ORG_ANDROID_APP_ID`) ; pour une application déjà distribuée sous d'autres noms : fichier de préférences des notifications (`ORG_ANDROID_PREFS_NAME`), canal de notification (`ORG_ANDROID_CHANNEL_ID`), dossier de ressources hors du dépôt (`ORG_ANDROID_BRANDING_DIR`, chemin absolu — un chemin relatif est refusé : `res/…` et, facultatif, un fragment `AndroidManifest.xml`, ajoutés aux constructions `debug` et `release`, où ils l'emportent sur ceux du dépôt — jamais à `main` : « Duplicate resources »). Sans réglage : « Asso », identifiant `asso.gestion.app`, préférences `org_notifications`, canal `org_rappels`, icônes et textes du dépôt. Tâche `:app:reglages` : affiche les réglages retenus |
+| `scripts/android/tests/reglages.sh` | Test des réglages avec le vrai Gradle (quelques minutes) : valeurs par défaut, réglages d'une association, refus, sans compiler ; puis un APK de débogage construit avec un faux dossier de ressources, et sans lui |
 | `scripts/android/tests/adresse.sh` | `build-apk.sh` sans adresse du serveur : refus immédiat, rien de téléchargé ni de créé (quelques secondes, sans outils Android) |
 | `scripts/android/emplacement-config.sh` (test `scripts/android/tests/emplacement-cle.sh`) | Où `build-apk.sh` et `setup-push.sh` trouvent la clé de signature, son mot de passe et `google-services.json` : `.config/gestion-association/` du dépôt, sinon `~/.config/gestion-association/`. Test à faux outils et fausses clés (quelques secondes) |
 | `scripts/android/icones.sh` | Icônes de lancement et `res/drawable/logo.png` produits à partir d'un logo (`<logo.png \| logo.svg>`, ImageMagick) |
@@ -101,7 +101,7 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
   `android/` ; `assembleRelease` signe avec la clé de débogage ; si `gradlew` ne peut pas télécharger Gradle à travers
   un mandataire, employer un Gradle de la même version téléchargé par `curl`), puis demander à l'utilisateur de
   lancer les commandes.
-- **Versions des outils** (version 1.5.1) : plugin Android Gradle 9.5 et Gradle 9.9 (lanceur
+- **Versions des outils** (version 1.5.2) : plugin Android Gradle 9.5 et Gradle 9.9 (lanceur
   `android/gradlew`), Kotlin 2.4, JDK 21, `compileSdk 37` (exigé par `androidx.core` 1.19 ; plate-forme
   `platforms;android-37.0`, build-tools 36.0.0), **`targetSdk 35` et `minSdk 26` inchangés** (monter `targetSdk` change
   le comportement sur le téléphone : à essayer sur un appareil). Depuis le plugin 9, Kotlin est compilé par le plugin

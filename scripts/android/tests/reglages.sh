@@ -8,8 +8,14 @@
 # 3. Variantes « dev » et « local » : identifiant suffixé, nom suivi de la variante, hôte tiré de l'adresse.
 # 4. Association qui choisit son sigle et son identifiant.
 # 5. Réglages incorrects : la construction s'arrête sur un message qui nomme le réglage.
+# 6. Noms retenus par les téléphones (fichier de préférences, canal de notification) : ceux de l'application par
+#    défaut, ou ceux qu'une association déjà installée reprend ; numéro de version.
+# 7. Dossier de ressources d'une association (ORG_ANDROID_BRANDING_DIR) : un APK de débogage, jamais signé d'une clé
+#    de distribution, est construit avec un faux dossier puis sans lui — icône, texte et fragment de manifeste du
+#    dossier sont dans le premier, ceux du dépôt dans le second.
 #
-# Usage : bash scripts/android/tests/reglages.sh        (≈ 1 min ; aucun téléchargement, aucun APK produit)
+# Usage : bash scripts/android/tests/reglages.sh        (quelques minutes ; aucun téléchargement ; seul APK produit :
+#         celui de débogage, dans android/app/build)
 # Outils : ceux de la machine (JAVA_HOME : JDK 17 à 23 ; ANDROID_HOME), sinon ceux que build-apk.sh a installés dans
 # ORG_ANDROID_TOOLCHAIN (défaut : /tmp/gestion-association-android-toolchain). Absents : le test s'arrête (code 2). Les
 # dépendances de Gradle doivent déjà être en cache (une construction faite au moins une fois sur cette machine).
@@ -35,7 +41,7 @@ for nom in KEYSTORE_FILE KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do unset "ORG
 TMP="$(mktemp -d)"
 # Dossiers que Gradle crée dans android/ : retirés à la fin s'ils n'existaient pas avant le test
 A_RETIRER=()
-for dossier in .gradle .kotlin build; do [[ -e "$ANDROID_DIR/$dossier" ]] || A_RETIRER+=("$ANDROID_DIR/$dossier"); done
+for dossier in .gradle .kotlin build app/build; do [[ -e "$ANDROID_DIR/$dossier" ]] || A_RETIRER+=("$ANDROID_DIR/$dossier"); done
 trap 'rm -rf "$TMP" ${A_RETIRER[@]+"${A_RETIRER[@]}"}' EXIT
 ECHECS=0
 verifie() { # verifie <libellé> <commande…>
@@ -44,11 +50,13 @@ verifie() { # verifie <libellé> <commande…>
 }
 
 # reglages [propriétés…] : remplit SORTIE (réglages retenus, sans ce qui dépend de la machine : push, signature,
-# version), MESSAGES (erreurs) et CODE. Le démon Gradle sert aux cas suivants puis s'arrête seul.
+# version), BRUT (tout ce que la tâche affiche), MESSAGES (erreurs) et CODE. Le démon Gradle sert aux cas suivants puis
+# s'arrête seul.
 reglages() {
   SORTIE="$(cd "$ANDROID_DIR" && ./gradlew :app:reglages "$@" --project-cache-dir "$TMP/cache" --console=plain \
     -Dorg.gradle.daemon.idletimeout=60000 2> "$TMP/messages")"; CODE=$?
   MESSAGES="$(cat "$TMP/messages")"
+  BRUT="$SORTIE"
   SORTIE="$(printf '%s\n' "$SORTIE" | grep -E '^(identifiant|nom|adresse|hote|variante|depart)=')"
 }
 retenus() { # retenus <identifiant> <nom> <adresse> <hôte> <variante> <départ>
@@ -108,6 +116,82 @@ refuse "variante dev avec une adresse en http://" "ORG_VARIANT" -PORG_VARIANT=de
 refuse "adresse sans hôte" "ORG_APP_URL" -PORG_APP_URL=https://
 refuse "sigle de plus de 30 caractères" "ORG_SHORT_NAME" "-PORG_SHORT_NAME=Association des amis du grand étang" "${URL_DEV[@]}"
 refuse "page de départ sans « / » initial" "ORG_START_PATH" '-PORG_START_PATH=dev-login?as=admin' "${URL_DEV[@]}"
+
+echo "— noms retenus par les téléphones et dossier de ressources"
+affiche() { grep -qxF -- "$1" <<< "$BRUT"; } # affiche <ligne> : la tâche « reglages » a affiché cette ligne, entière
+reglages -PORG_APP_URL=https://association.example
+verifie "sans réglage : preferences=org_notifications" affiche "preferences=org_notifications"
+verifie "sans réglage : canal=org_rappels" affiche "canal=org_rappels"
+verifie "sans réglage : habillage=aucun" affiche "habillage=aucun"
+verifie "numéro de version : version=1.5.2 (13)" affiche "version=1.5.2 (13)"
+reglages -PORG_APP_URL=https://association.example -PORG_ANDROID_PREFS_NAME=essai_notifications -PORG_ANDROID_CHANNEL_ID=essai_rappels
+verifie "préférences choisies : preferences=essai_notifications" affiche "preferences=essai_notifications"
+verifie "canal choisi : canal=essai_rappels" affiche "canal=essai_rappels"
+verifie "   le reste de l'application ne change pas" [ "$SORTIE" = "$DEFAUT" ]
+refuse "nom de préférences avec une espace" "ORG_ANDROID_PREFS_NAME" "-PORG_ANDROID_PREFS_NAME=a b" "${URL_DEV[@]}"
+refuse "identifiant de canal avec « / »" "ORG_ANDROID_CHANNEL_ID" "-PORG_ANDROID_CHANNEL_ID=x/y" "${URL_DEV[@]}"
+refuse "dossier de ressources introuvable" "ORG_ANDROID_BRANDING_DIR" "-PORG_ANDROID_BRANDING_DIR=$TMP/absent" "${URL_DEV[@]}"
+# « app » existe depuis android/, d'où Gradle est lancé, mais pas depuis android/app/, où il lirait les ressources
+refuse "dossier de ressources en chemin relatif" "ORG_ANDROID_BRANDING_DIR" "-PORG_ANDROID_BRANDING_DIR=app" "${URL_DEV[@]}"
+verifie "   le message demande un chemin absolu" grep -qF "chemin absolu" <<< "$MESSAGES"
+
+# Faux dossier de ressources : une icône d'une seule couleur, un texte, un fragment de manifeste
+HABILLAGE="$TMP/habillage"
+mkdir -p "$HABILLAGE/res/mipmap-mdpi" "$HABILLAGE/res/values"
+python3 - "$HABILLAGE/res/mipmap-mdpi/ic_launcher.png" <<'PNG'
+import struct, sys, zlib
+
+def bloc(nom, donnees):
+    return struct.pack(">I", len(donnees)) + nom + donnees + struct.pack(">I", zlib.crc32(nom + donnees))
+
+lignes = (b"\x00" + b"\x1f\x6f\xb5" * 48) * 48  # 48 × 48 points d'une seule couleur
+with open(sys.argv[1], "wb") as fichier:
+    fichier.write(b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", 48, 48, 8, 2, 0, 0, 0))
+                  + bloc(b"IDAT", zlib.compress(lignes)) + bloc(b"IEND", b""))
+PNG
+cat > "$HABILLAGE/res/values/strings.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_name">Canal d\'essai</string>
+</resources>
+XML
+cat > "$HABILLAGE/AndroidManifest.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <meta-data android:name="essai.habillage" android:value="oui" />
+    </application>
+</manifest>
+XML
+reglages -PORG_APP_URL=https://association.example "-PORG_ANDROID_BRANDING_DIR=$HABILLAGE"
+verifie "dossier de ressources donné : habillage=<dossier>" affiche "habillage=$HABILLAGE"
+
+AAPT="$(ls -d "$ANDROID_HOME"/build-tools/*/ 2>/dev/null | sort -V | tail -n 1)aapt"
+APK="$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
+empreinte() { sha256sum | cut -d' ' -f1; }
+construit() { # construit <libellé> [propriétés…] : APK de débogage, non distribuable
+  local libelle="$1"; shift
+  (cd "$ANDROID_DIR" && ./gradlew assembleDebug -PORG_APP_URL=https://association.example "$@" \
+    --project-cache-dir "$TMP/cache" --console=plain -Dorg.gradle.daemon.idletimeout=60000 > "$TMP/construction" 2>&1); CODE=$?
+  verifie "$libelle : APK de débogage construit (code $CODE)" eval '[ "$CODE" = "0" ] && [ -f "$APK" ]'
+  [ "$CODE" = "0" ] || grep -v '^Picked up' "$TMP/construction" | tail -n 20 | sed 's/^/      /'
+}
+icone_apk() { unzip -p "$APK" 'res/mipmap-mdpi*/ic_launcher.png' 2> /dev/null | empreinte; }
+texte_du_dossier() { "$AAPT" dump --values resources "$APK" 2> /dev/null | grep -qF "Canal d'essai"; }
+fragment_du_dossier() { "$AAPT" dump xmltree "$APK" AndroidManifest.xml 2> /dev/null | grep -qF "essai.habillage"; }
+
+rm -f "$APK"
+construit "avec le dossier de ressources" "-PORG_ANDROID_BRANDING_DIR=$HABILLAGE"
+verifie "   l'icône de l'APK est celle du dossier, octet pour octet" \
+  [ "$(icone_apk)" = "$(empreinte < "$HABILLAGE/res/mipmap-mdpi/ic_launcher.png")" ]
+verifie "   le texte du dossier remplace celui du dépôt (« Canal d'essai »)" texte_du_dossier
+verifie "   le fragment de manifeste du dossier est fusionné" fragment_du_dossier
+rm -f "$APK"
+construit "sans le dossier de ressources"
+verifie "   l'icône de l'APK est celle du dépôt" \
+  [ "$(icone_apk)" = "$(empreinte < "$ANDROID_DIR/app/src/main/res/mipmap-mdpi/ic_launcher.png")" ]
+verifie "   ni le texte ni le fragment du dossier n'y restent" \
+  eval '[ -f "$APK" ] && ! texte_du_dossier && ! fragment_du_dossier'
 
 echo
 if [ "$ECHECS" = "0" ]; then echo "✅ Réglages de l'application Android : tout est conforme"; else echo "❌ $ECHECS vérification(s) en échec"; fi

@@ -9,9 +9,10 @@ plugins {
 // ---------------------------------------------------------------------------------------------------------------
 // Réglages de construction (scripts/android/build-apk.sh les transmet ; variables du terminal : tableau du README).
 // Chaque réglage est une propriété Gradle -PORG_X : APP_URL, VARIANT, START_PATH, SHORT_NAME, ANDROID_APP_ID,
-// GOOGLE_SERVICES. La clé de signature, elle, ne se lit que dans l'environnement (ORG_KEYSTORE_FILE… : voir
-// signingConfigs), jamais comme propriété. Seule l'adresse du site (-PORG_APP_URL) est obligatoire : elle est propre à
-// chaque association. Les autres ont une valeur par défaut neutre (nom « Asso », identifiant asso.gestion.app).
+// GOOGLE_SERVICES, ANDROID_PREFS_NAME, ANDROID_CHANNEL_ID, ANDROID_BRANDING_DIR. La clé de signature, elle, ne se lit
+// que dans l'environnement (ORG_KEYSTORE_FILE… : voir signingConfigs), jamais comme propriété. Seule l'adresse du site
+// (-PORG_APP_URL) est obligatoire : elle est propre à chaque association. Les autres ont une valeur par défaut neutre
+// (nom « Asso », identifiant asso.gestion.app, préférences org_notifications, canal org_rappels, ressources du dépôt).
 // ---------------------------------------------------------------------------------------------------------------
 val defaultShortName = "Asso"
 /** Identifiant par défaut ; une association qui distribue sa propre application choisit le sien (-PORG_ANDROID_APP_ID). */
@@ -117,6 +118,22 @@ fun firebaseConfig(): Map<String, String> {
 
 val firebase = firebaseConfig()
 
+// Noms retenus par les téléphones (OrgNotifications.kt) : fichier de préférences des notifications
+// (-PORG_ANDROID_PREFS_NAME) et identifiant du canal de notification (-PORG_ANDROID_CHANNEL_ID). Ils ne se règlent que
+// pour une application déjà distribuée sous d'autres noms, qui les reprend tels quels : les changer ferait perdre aux
+// téléphones le jeton de l'appareil et les réglages du canal.
+val prefsName = setting("ANDROID_PREFS_NAME") ?: "org_notifications"
+val channelId = setting("ANDROID_CHANNEL_ID") ?: "org_rappels"
+for ((nom, valeur) in listOf("ORG_ANDROID_PREFS_NAME" to prefsName, "ORG_ANDROID_CHANNEL_ID" to channelId)) {
+    if (!valeur.matches(Regex("[A-Za-z0-9_.-]{1,60}"))) throw GradleException("$nom : « $valeur » incorrect (lettres, chiffres, « _ », « . », « - »)")
+}
+// Dossier de ressources de l'association (-PORG_ANDROID_BRANDING_DIR), hors du dépôt : res/… (icônes, logo, textes)
+// et, facultatif, un fragment AndroidManifest.xml. Absent : icônes et textes du dépôt. Chemin absolu exigé : un chemin
+// relatif serait contrôlé depuis le dossier d'où Gradle est lancé, puis lu depuis celui du module (android/app/).
+val brandingDir = setting("ANDROID_BRANDING_DIR")?.let { File(it) }
+if (brandingDir != null && !brandingDir.isAbsolute) throw GradleException("ORG_ANDROID_BRANDING_DIR : chemin absolu attendu (« $brandingDir »)")
+if (brandingDir != null && !brandingDir.isDirectory) throw GradleException("ORG_ANDROID_BRANDING_DIR : dossier introuvable ($brandingDir)")
+
 android {
     namespace = sourcePackage
     compileSdk = 37
@@ -125,8 +142,10 @@ android {
         applicationId = fullApplicationId
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.5.1"
+        versionCode = 13
+        versionName = "1.5.2"
+        buildConfigField("String", "PREFS_NAME", javaText(prefsName))
+        buildConfigField("String", "CHANNEL_ID", javaText(channelId))
 
         buildConfigField("String", "APP_URL", javaText(appUrl))
         buildConfigField("String", "START_PATH", javaText(startPath))
@@ -142,6 +161,17 @@ android {
         // Vides : pas de push
         for (key in listOf("FCM_APP_ID", "FCM_API_KEY", "FCM_PROJECT_ID", "FCM_SENDER_ID")) {
             buildConfigField("String", key, "\"${firebase[key].orEmpty().replace("\\", "").replace("\"", "")}\"")
+        }
+    }
+
+    if (brandingDir != null) {
+        // Les ressources d'un type de construction l'emportent sur celles de main (un second dossier dans main
+        // ferait échouer la fusion : « Duplicate resources »)
+        for (type in listOf("debug", "release")) {
+            sourceSets.getByName(type) {
+                res.srcDir(File(brandingDir, "res"))
+                File(brandingDir, "AndroidManifest.xml").takeIf { it.isFile }?.let { manifest.srcFile(it) }
+            }
         }
     }
 
@@ -212,6 +242,9 @@ tasks.register("reglages") {
         "hote=$appHost",
         "variante=$variant",
         "depart=$startPath",
+        "preferences=$prefsName",
+        "canal=$channelId",
+        "habillage=${brandingDir ?: "aucun"}",
         "push=${firebase.isNotEmpty()}",
         "signature=${if (android.signingConfigs.findByName("release") != null) "fournie" else "debogage"}",
         "version=${android.defaultConfig.versionName} (${android.defaultConfig.versionCode})"

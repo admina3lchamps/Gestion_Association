@@ -49,14 +49,14 @@ object OrgNotifications {
     // par WorkManager), NotificationActionReceiver et MainActivity (notifications affichées, icône de l'écran d'accueil),
     // donc du paquet asso.gestion.app. Ces noms sont propres à chaque application installée : deux
     // associations sur le même téléphone (identifiants d'application différents) ne se gênent pas.
-    const val CHANNEL_ID = "org_rappels"
+    const val CHANNEL_ID = BuildConfig.CHANNEL_ID
     const val EXTRA_NOTIFICATION_ID = "org_notification_id"
     const val ACTION_DISMISS = "asso.gestion.app.NOTIFICATION_DISMISS"
     const val ACTION_SNOOZE = "asso.gestion.app.NOTIFICATION_SNOOZE"
     const val KEY_ID = "id"
     const val KEY_ACTION = "action"
 
-    internal const val PREFS = "org_notifications"
+    internal const val PREFS = BuildConfig.PREFS_NAME
     private const val KEY_TOKEN = "device_token"
     private const val KEY_SHOWN = "shown"
     private const val KEY_ASKED = "permission_asked"
