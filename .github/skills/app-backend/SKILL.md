@@ -115,9 +115,11 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
   d'écrire (jamais garder `organization.name()` dans un champ) ; relue en base toutes les 5 s, et tout de suite après
   un enregistrement ou un import (`refresh()`). Logo :
   `config/OrganizationLogo` (PNG ou JPEG par signature, ré-encodé en PNG, carrés des icônes) ; l'en-tête des e-mails
-  joint le logo (`cid:org-logo` par défaut, `cid:org-choix-logo` s'il a été choisi) et écrit toujours le nom de
-  l'association en texte. Tests : `config/OrganizationIdentityTests`,
-  `ConfiguredOrganizationIdentityTests`, `mail/OrganizationLogoMailTests`.
+  joint le logo (`cid:org-logo` par défaut, `cid:org-choix-logo` s'il a été choisi) et écrit le nom de
+  l'association en texte — sauf si l'installation apporte une bannière (`static/banniere.png`, facultative ;
+  `cid:org-banniere`), montrée à sa place tant qu'aucun logo n'est choisi et que le nom est celui de la configuration
+  (nom saisi vide, ou égal à `ORG_NAME`) ; largeurs lues dans les fichiers (`MailLayout.Images`). Tests :
+  `config/OrganizationIdentityTests`, `ConfiguredOrganizationIdentityTests`, `mail/OrganizationLogoMailTests`.
 - Variables d'environnement : `ORG_X`, lue dans `application.yml` par une propriété `asso.…` (`${ORG_X:défaut}`) ;
   une nouvelle variable suit ce modèle (test `config/OrgEnvironmentVariablesTests`). **Ce qui est propre à une
   installation n'a pas de valeur par défaut** — `ORG_ENTRA_TENANT_ID`, `ORG_TENANT_DOMAIN`, `ORG_MEMBERS_GROUP`,

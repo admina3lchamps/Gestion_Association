@@ -3,14 +3,19 @@ package asso.gestion.mail;
 import tools.jackson.databind.ObjectMapper;
 import asso.gestion.config.Organization;
 import asso.gestion.security.Roles;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
@@ -22,7 +27,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +49,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * E-mail écrit par l'application puis mis en forme pour Microsoft Graph par le véritable {@link GraphMailSender} :
  * le logo choisi par un administrateur y est joint à la place du logo d'origine, qui revient avec le retour au logo
- * d'origine.
+ * d'origine. En-tête d'une installation qui apporte ses propres images ({@code static/logo.png},
+ * {@code static/banniere.png}) : la bannière y remplace le nom tant que ni logo ni autre nom ne sont choisis.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -85,6 +93,14 @@ class OrganizationLogoMailTests {
         return user("admin").roles("MEMBRE", "BUREAU", "ADMIN").authorities(new SimpleGrantedAuthority("ROLE_MEMBRE"),
                 new SimpleGrantedAuthority("ROLE_BUREAU"), new SimpleGrantedAuthority("ROLE_ADMIN"),
                 new SimpleGrantedAuthority(Roles.ADMIN_ACCOUNT_AUTHORITY));
+    }
+
+    /** Les tests partagent leur base : chacun la rend avec le nom et le logo d'origine, même s'il échoue en route. */
+    @AfterEach
+    void restoreTheOriginalIdentity() throws Exception {
+        mvc.perform(put("/api/settings/organization").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"\"}")).andExpect(status().isOk());
+        mvc.perform(delete("/api/settings/organization/logo").with(admin()).with(csrf())).andExpect(status().isOk());
     }
 
     @Test
@@ -130,6 +146,159 @@ class OrganizationLogoMailTests {
         assertEquals(0, organization.logoVersion());
     }
 
+    @Test
+    void theBannerReplacesTheNameOnlyWhileNeitherLogoNorNameIsChosen() throws Exception {
+        byte[] logo = png(256, 208);
+        byte[] banner = png(200, 57);
+        MailLayout.Images withBanner = MailLayout.Images.of(logo, banner);
+        String nameAsText = ">Mon association</span>";
+
+        // Rien de choisi en base : la bannière tient lieu de nom, le logo garde ses proportions
+        String header = MailLayout.header(organization, withBanner);
+        String bannerTag = img(header, "org-banniere");
+        assertTrue(bannerTag.contains(" alt=\"Mon association\" ") && bannerTag.contains(" width=\"154\" height=\"44\" "), header);
+        assertTrue(img(header, "org-logo").contains(" width=\"64\" height=\"52\" "), header);
+        assertFalse(header.contains(nameAsText), header);
+        List<MailLayout.InlineImage> joined = MailLayout.inlineImages(header, () -> null, withBanner);
+        assertEquals(List.of("org-banniere", "org-logo"), joined.stream().map(MailLayout.InlineImage::contentId).toList());
+        assertArrayEquals(banner, joined.get(0).content());
+        assertArrayEquals(logo, joined.get(1).content());
+
+        // Installation sans bannière : le nom est écrit en texte
+        MailLayout.Images withoutBanner = MailLayout.Images.of(logo, null);
+        String plain = MailLayout.header(organization, withoutBanner);
+        assertTrue(plain.contains(nameAsText) && img(plain, "org-logo").contains(" width=\"64\" height=\"52\" "), plain);
+        assertFalse(plain.contains("cid:org-banniere"), plain);
+        assertEquals(List.of("org-logo"), MailLayout.inlineImages(plain, () -> null, withoutBanner).stream()
+                .map(MailLayout.InlineImage::contentId).toList());
+
+        // Un administrateur saisit un nom : la bannière, dessinée pour un autre nom, n'est plus montrée
+        mvc.perform(put("/api/settings/organization").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Les Voiles\"}")).andExpect(status().isOk());
+        String named = MailLayout.header(organization, withBanner);
+        assertTrue(named.contains(">Les Voiles</span>") && named.contains("cid:org-logo\""), named);
+        assertFalse(named.contains("cid:org-banniere"), named);
+        mvc.perform(put("/api/settings/organization").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"\"}")).andExpect(status().isOk());
+        assertEquals(header, MailLayout.header(organization, withBanner), "nom d'origine : la bannière revient");
+
+        // Un administrateur choisit un logo : ni bannière ni logo de l'installation, le nom est écrit en texte
+        mvc.perform(multipart("/api/settings/organization/logo").file(new MockMultipartFile("file", "logo.png", "image/png", png(200, 100)))
+                .with(admin()).with(csrf())).andExpect(status().isOk());
+        String chosen = MailLayout.header(organization, withBanner);
+        assertTrue(chosen.contains("cid:org-choix-logo") && chosen.contains(nameAsText), chosen);
+        assertFalse(chosen.contains("cid:org-banniere") || chosen.contains("cid:org-logo\""), chosen);
+        mvc.perform(delete("/api/settings/organization/logo").with(admin()).with(csrf())).andExpect(status().isOk());
+        assertEquals(header, MailLayout.header(organization, withBanner), "logo d'origine : la bannière revient");
+
+        // Logo neutre du dépôt (256 × 226), sans bannière : l'en-tête d'avant, au caractère près
+        byte[] neutral = new ClassPathResource("static/logo.png").getContentAsByteArray();
+        String original = MailLayout.header(organization, MailLayout.Images.of(neutral, null));
+        assertEquals("<img src=\"cid:org-logo\" alt=\"Logo Asso\" width=\"59\" height=\"52\" style=\"display:inline-block;border:0\">",
+                img(original, "org-logo"));
+        assertTrue(original.contains(nameAsText), original);
+        assertEquals(original, MailLayout.header(organization), "le dépôt n'apporte pas de bannière");
+    }
+
+    @Test
+    void theBannerStaysWhileTheChosenNameIsTheConfiguredName() throws Exception {
+        MailLayout.Images withBanner = MailLayout.Images.of(png(256, 208), png(200, 57));
+        String nameAsText = ">Mon association</span>";
+        String header = MailLayout.header(organization, withBanner);
+        assertTrue(header.contains("cid:org-banniere") && !header.contains(nameAsText), header);
+
+        // Nom saisi égal à celui de la configuration, avec ou sans espaces de bord : c'est toujours le nom de la bannière
+        for (String same : List.of("Mon association", "  Mon association \t")) {
+            chooseName(same);
+            assertEquals("Mon association", organization.custom().name(), "le nom saisi est bien enregistré");
+            assertEquals(header, MailLayout.header(organization, withBanner), "nom saisi « " + same + " »");
+        }
+
+        // … mais un logo choisi la retire, comme avec un nom laissé vide
+        mvc.perform(multipart("/api/settings/organization/logo").file(new MockMultipartFile("file", "logo.png", "image/png", png(200, 100)))
+                .with(admin()).with(csrf())).andExpect(status().isOk());
+        String chosen = MailLayout.header(organization, withBanner);
+        assertTrue(chosen.contains("cid:org-choix-logo") && chosen.contains(nameAsText), chosen);
+        assertFalse(chosen.contains("cid:org-banniere"), chosen);
+        mvc.perform(delete("/api/settings/organization/logo").with(admin()).with(csrf())).andExpect(status().isOk());
+        assertEquals(header, MailLayout.header(organization, withBanner), "logo d'origine : la bannière revient");
+
+        // Nom saisi différent : pas de bannière, le nom est écrit en texte
+        chooseName("Mon association sportive");
+        String named = MailLayout.header(organization, withBanner);
+        assertTrue(named.contains(">Mon association sportive</span>") && named.contains("cid:org-logo\""), named);
+        assertFalse(named.contains("cid:org-banniere"), named);
+
+        // Nom vidé : la bannière revient
+        chooseName("");
+        assertEquals(header, MailLayout.header(organization, withBanner), "nom laissé vide");
+
+        // Installation qui donne son nom par la configuration (ORG_NAME) : c'est à ce nom-là que le nom lu en base est comparé
+        String[] stored = {""};
+        Organization.Source source = () -> new Organization.Custom(stored[0], "", "", "", false, "", 0, 0, 0);
+        Organization club = new Organization("Club des Dunes", "", "", "", "", "", "", source);
+        String clubHeader = MailLayout.header(club, withBanner);
+        assertTrue(img(clubHeader, "org-banniere").contains(" alt=\"Club des Dunes\" "), clubHeader);
+        assertFalse(clubHeader.contains(">Club des Dunes</span>"), clubHeader);
+        for (String same : List.of("Club des Dunes", " Club des Dunes  ")) {
+            stored[0] = same;
+            club.refresh();
+            assertEquals(clubHeader, MailLayout.header(club, withBanner), "nom en base « " + same + " »");
+        }
+        stored[0] = "Mon association";
+        club.refresh();
+        String other = MailLayout.header(club, withBanner);
+        assertTrue(other.contains(nameAsText), other);
+        assertFalse(other.contains("cid:org-banniere"), other);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void anUnreadableImageNeverBreaksTheHeader(CapturedOutput output) throws Exception {
+        byte[] notAnImage = "ceci n'est pas une image".getBytes(StandardCharsets.UTF_8);
+        byte[] cutShort = Arrays.copyOf(png(256, 208), 40);
+        String nameAsText = ">Mon association</span>";
+        String defaultLogo = "<img src=\"cid:org-logo\" alt=\"Logo Asso\" width=\"59\" height=\"52\" style=\"display:inline-block;border:0\">";
+
+        for (byte[] unreadable : List.of(notAnImage, cutShort)) {
+            // Logo illisible : il est joint tel quel, à la largeur d'avant
+            MailLayout.Images badLogo = MailLayout.Images.of(unreadable, null);
+            String header = MailLayout.header(organization, badLogo);
+            assertEquals(defaultLogo, img(header, "org-logo"));
+            assertTrue(header.contains(nameAsText), header);
+            List<MailLayout.InlineImage> joined = MailLayout.inlineImages(header, () -> null, badLogo);
+            assertEquals(List.of("org-logo"), joined.stream().map(MailLayout.InlineImage::contentId).toList());
+            assertArrayEquals(unreadable, joined.get(0).content());
+
+            // Bannière illisible : comme si l'installation n'en apportait pas
+            MailLayout.Images badBanner = MailLayout.Images.of(png(256, 208), unreadable);
+            header = MailLayout.header(organization, badBanner);
+            assertTrue(header.contains(nameAsText) && img(header, "org-logo").contains(" width=\"64\" height=\"52\" "), header);
+            assertFalse(header.contains("cid:org-banniere"), header);
+            assertEquals(List.of("org-logo"), MailLayout.inlineImages(header, () -> null, badBanner).stream()
+                    .map(MailLayout.InlineImage::contentId).toList());
+
+            // Les deux à la fois
+            header = MailLayout.header(organization, MailLayout.Images.of(unreadable, unreadable));
+            assertEquals(defaultLogo, img(header, "org-logo"));
+            assertTrue(header.contains(nameAsText), header);
+            assertFalse(header.contains("cid:org-banniere"), header);
+        }
+
+        // Le journal le dit, sans rien d'autre que le nom du fichier
+        assertTrue(output.getOut().lines().anyMatch(l -> l.contains("WARN") && l.contains("static/logo.png") && l.contains("illisible")),
+                "avertissement pour le logo");
+        assertTrue(output.getOut().lines().anyMatch(l -> l.contains("WARN") && l.contains("static/banniere.png") && l.contains("illisible")),
+                "avertissement pour la bannière");
+        assertFalse(output.getOut().contains("Mon association"), "pas de nom d'association au journal");
+    }
+
+    /** Nom complet saisi par un administrateur dans Administration › Identité (vide : retour à la configuration). */
+    private void chooseName(String name) throws Exception {
+        mvc.perform(put("/api/settings/organization").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("name", name)))).andExpect(status().isOk());
+    }
+
     /** E-mail groupé du bureau, tel que l'application l'écrit. */
     private String groupMail() throws Exception {
         mvc.perform(multipart("/api/messages/email").param("subject", "Assemblée générale").param("body", "Bonjour à tous")
@@ -147,5 +316,18 @@ class OrganizationLogoMailTests {
 
     private static List<Object> contentIds(List<Map<String, Object>> files) {
         return files.stream().map(f -> f.get("contentId")).toList();
+    }
+
+    private static byte[] png(int width, int height) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", out);
+        return out.toByteArray();
+    }
+
+    /** Balise de l'image de l'en-tête jointe sous cet identifiant. */
+    private static String img(String header, String contentId) {
+        int start = header.indexOf("<img src=\"cid:" + contentId + "\"");
+        assertTrue(start >= 0, "image " + contentId + " absente : " + header);
+        return header.substring(start, header.indexOf('>', start) + 1);
     }
 }
