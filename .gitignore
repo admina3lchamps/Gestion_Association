@@ -16,6 +16,9 @@ backend/data/
 *.pem
 *.p12
 *.pfx
+*.key
+*.crt
+*.cer
 
 # Application Android : projet Firebase des notifications push (cf. scripts/android/setup-push.sh)
 google-services.json
@@ -23,11 +26,17 @@ google-services.json
 # APK (signés : jamais dans le dépôt, même renommés — asso.apk, asso-local.apk, asso-dev.apk, « asso.apk_ancien »…)
 # et clés de signature
 *.apk*
+*.aab
 *.jks
 *.keystore
+android/keystore.properties
 
 # Magasin local de pnpm
 .pnpm-store/
+
+# Copies de travail (clones et essais d'une demande en cours) et outils locaux
+.wt/
+.outils/
 
 # Comptes de service (notifications push) et sauvegardes exportées : données sensibles, jamais dans le dépôt
 *firebase-adminsdk*.json

@@ -5,6 +5,11 @@ param location string
 @minLength(2)
 param resourceToken string
 
+@minLength(1)
+@maxLength(7)
+@description('Préfixe des noms de l\'application, de l\'application de dev et du coffre de clés (ca-<préfixe>-<jeton>, ca-<préfixe>-dev-<jeton>, kv-<préfixe>-<jeton> ; variable ORG_RESOURCE_PREFIX). À ne plus changer une fois l\'installation créée : Azure créerait une seconde installation.')
+param resourcePrefix string = 'asso'
+
 @description('Tags appliqués aux ressources Azure')
 param tags object = {}
 
@@ -101,6 +106,9 @@ param postgresServerName string = ''
 @description('Environnement de développement : base gestion_association_dev sur le même serveur et seconde Container App (README « Environnement de développement »)')
 param devEnabled bool = false
 
+@description('Nom de la base de données de l\'environnement de développement (variable ORG_POSTGRES_DEV_DATABASE). À ne plus changer une fois le dev créé : une seconde base, vide, serait créée.')
+param devDatabaseName string = 'gestion_association_dev'
+
 @description('Administrateurs du dev (seuls comptes qui y ont accès) ; vide = les administrateurs de la production')
 param devAdmins string = ''
 
@@ -112,8 +120,6 @@ param devSharePointRootFolder string = ''
 
 @description('Image déjà déployée dans l\'application de dev ; vide = image provisoire')
 param devImageName string = ''
-
-var devDatabaseName = 'gestion_association_dev'
 
 // 1. Log Analytics Workspace pour le suivi et l'observabilité Azure Monitor
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
@@ -164,7 +170,7 @@ resource acrPullRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 // Azure Key Vault : clé de chiffrement des mots de passe « Administratif » (secret admin-passwords-key, créé une seule
 // fois par scripts/azure/keyvault-key.sh au déploiement). Autorisation RBAC ; l'identité managée ne peut que lire.
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: 'kv-asso-${resourceToken}'
+  name: 'kv-${resourcePrefix}-${resourceToken}'
   location: location
   tags: tags
   properties: {
@@ -363,7 +369,7 @@ var orgEnv = concat(
 
 // 6. Azure Container App hébergeant le backend Spring Boot + frontend Angular (port 8080)
 resource webApp 'Microsoft.App/containerApps@2024-03-01' = {
-  name: 'ca-asso-${resourceToken}'
+  name: 'ca-${resourcePrefix}-${resourceToken}'
   location: location
   tags: union(tags, { 'azd-service-name': 'web' })
   identity: {
@@ -534,7 +540,7 @@ module devApp 'dev-app.bicep' = if (devEnabled) {
   params: {
     location: location
     tags: tags
-    name: 'ca-asso-dev-${resourceToken}'
+    name: 'ca-${resourcePrefix}-dev-${resourceToken}'
     managedEnvironmentId: containerAppsEnv.id
     identityId: userIdentity.id
     identityClientId: userIdentity.properties.clientId

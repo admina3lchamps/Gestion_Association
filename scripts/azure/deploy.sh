@@ -109,10 +109,28 @@ exige_dev() {
   exige_dev_distinct
 }
 
-# Réglages de .env.azure transmis à Bicep, vérifiés avant tout provisionnement ; renseigne DEV_ENABLED et START_EMPTY
+# Réglages de .env.azure transmis à Bicep, vérifiés avant tout provisionnement ; renseigne DEV_ENABLED, START_EMPTY,
+# PREFIXE et BASE_DEV_VOULUE
 valide_reglages() {
   DEV_ENABLED=false
   case "${ORG_DEV_ENABLED:-false}" in true|TRUE|True|1|oui) DEV_ENABLED=true ;; esac
+  # Préfixe des noms de l'application, de l'application de dev et du coffre de clés (ca-<préfixe>-…, kv-<préfixe>-…) :
+  # ^[a-z][a-z0-9]{0,6}$, lettres énumérées car « [a-z] » accepte les lettres accentuées selon la langue du terminal
+  PREFIXE="${ORG_RESOURCE_PREFIX:-asso}"
+  case "$PREFIXE" in
+    [!abcdefghijklmnopqrstuvwxyz]*|*[!abcdefghijklmnopqrstuvwxyz0123456789]*|????????*)
+      fail "ORG_RESOURCE_PREFIX : valeur « $PREFIXE » refusée. Attendu : une lettre minuscule, puis des lettres minuscules
+   ou des chiffres, sans accent, 7 caractères au plus (exemple : asso). Rien n'a été provisionné." ;;
+  esac
+  # Base du dev : jamais celle de la production, et reconnaissable à son nom
+  BASE_DEV_VOULUE="${ORG_POSTGRES_DEV_DATABASE:-gestion_association_dev}"
+  case "$BASE_DEV_VOULUE" in
+    *_dev) ;;
+    *) fail "ORG_POSTGRES_DEV_DATABASE : valeur « $BASE_DEV_VOULUE » refusée. Le nom de la base de dev se termine par « _dev »
+   (exemple : gestion_association_dev). Rien n'a été provisionné." ;;
+  esac
+  [ "$BASE_DEV_VOULUE" != "${ORG_POSTGRES_DATABASE:-gestion_association}" ] || fail "ORG_POSTGRES_DEV_DATABASE : « $BASE_DEV_VOULUE » est la base de PRODUCTION (ORG_POSTGRES_DATABASE).
+   Le dev a sa propre base (exemple : gestion_association_dev). Rien n'a été provisionné."
   # Base neuve sans les données d'exemple : une faute de frappe ne doit pas les charger à la place d'une base vide
   case "${ORG_START_EMPTY:-false}" in
     true|TRUE|True|1|oui) START_EMPTY=true ;;
@@ -155,6 +173,29 @@ dossier_photos_valide() {
     case "$dossier" in .|..|*.|"~"*) return 1 ;; esac
     case "$dossier" in *[![:space:]]*) ;; *) return 1 ;; esac
   done
+}
+# exige_prefixe <variable de .env.azure> <début attendu> : garde-fou contre une seconde installation. Une application
+# déjà connue de .env.azure (écrite par un provisionnement précédent) porte le préfixe réglé ; sinon le provisionnement
+# créerait, sous d'autres noms, une application et un coffre de clés à côté de ceux qui existent. À appeler après
+# valide_reglages, avant tout appel à Azure.
+exige_prefixe() {
+  local variable="$1" debut="$2" connu="${!1:-}"
+  case "$connu" in ""|"$debut"*) return 0 ;; esac
+  fail "$variable ($connu) ne commence pas par « $debut » : le préfixe des noms de ressources
+   (ORG_RESOURCE_PREFIX, ici « $PREFIXE ») a changé depuis le dernier déploiement ? Azure créerait une seconde installation
+   à côté de celle qui existe. Corrigez ORG_RESOURCE_PREFIX dans .env.azure : c'est le préfixe de l'installation en
+   place, celui que porte $variable. Rien n'a été provisionné."
+}
+# exige_base <variable de .env.azure> <base qui serait provisionnée> <réglage> : même garde-fou pour les bases. Une
+# base déjà connue de .env.azure est celle que ce provisionnement demande ; sinon Azure créerait une seconde base,
+# vide, et y brancherait l'application.
+exige_base() {
+  local variable="$1" voulue="$2" reglage="$3" connue="${!1:-}"
+  if [ -z "$connue" ] || [ "$connue" = "$voulue" ]; then return 0; fi
+  fail "$variable ($connue) n'est pas la base que ce provisionnement demanderait (« $voulue », d'après $reglage) :
+   le nom de la base a changé depuis le dernier déploiement ? Azure créerait une seconde base, vide, et y brancherait
+   l'application. Corrigez $reglage dans .env.azure : c'est la base de l'installation en place, celle que porte
+   $variable. Rien n'a été provisionné."
 }
 fail_sharepoint_url() {
   fail "ORG_SHAREPOINT_URL : adresse https:// complète attendue, sans espace (exemple : https://mon-association.sharepoint.com/sites/accueil),
@@ -244,6 +285,10 @@ if [ "$MODE" = "infra-dev" ]; then
   AZURE_LOCATION="${AZURE_LOCATION:-francecentral}"
   valide_reglages
   exige_reglages_installation
+  exige_prefixe AZURE_CONTAINER_APP_DEV_NAME "ca-$PREFIXE-dev-"
+  # Dev pas encore créé : seule l'application de production dit le préfixe de l'installation en place
+  exige_prefixe AZURE_CONTAINER_APP_NAME "ca-$PREFIXE-"
+  exige_base POSTGRES_DATABASE_DEV "$BASE_DEV_VOULUE" ORG_POSTGRES_DEV_DATABASE
   [ "$DEV_ENABLED" = "true" ] || fail "L'environnement de développement n'est pas activé : mettez ORG_DEV_ENABLED=true dans .env.azure,
    puis relancez ./scripts/azure/deploy.sh --infra-dev. Rien n'a été provisionné."
   # Le gabarit ne fait que référencer l'infrastructure partagée : elle doit avoir été créée par un déploiement complet
@@ -303,6 +348,7 @@ if [ "$MODE" = "infra-dev" ]; then
                  sharePointSite="${ORG_SHAREPOINT_SITE:-}" sharePointLibrary="${ORG_SHAREPOINT_LIBRARY:-Documents}"
                  devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}"
                  devImageName="$CURRENT_DEV_IMAGE"
+                 resourcePrefix="$PREFIXE" devDatabaseName="$BASE_DEV_VOULUE"
                  orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}"
                  orgSince="${ORG_SINCE:-}"
                  orgWelcome="${ORG_WELCOME:-}" orgStartEmpty="$START_EMPTY" orgSourceUrl="${ORG_SOURCE_URL:-}"
@@ -312,7 +358,7 @@ if [ "$MODE" = "infra-dev" ]; then
   if [ "$WHAT_IF" = "1" ]; then
     info "Aperçu (what-if) de l'infrastructure du dev dans $RG : rien n'est modifié"
     az deployment group what-if "${GABARIT_DEV[@]}"
-    info "À y lire : seules la base gestion_association_dev et l'application de dev (ca-asso-dev-…) peuvent être créées (+) ou
+    info "À y lire : seules la base $BASE_DEV_VOULUE et l'application de dev (ca-$PREFIXE-dev-…) peuvent être créées (+) ou
    modifiées (~) ; aucune suppression (-) ; les autres ressources du groupe, dont l'application de production,
    sont ignorées (*) ou absentes. Azure peut ne pas détailler l'application de dev (module dont les paramètres
    se lisent sur les ressources existantes) : il le signale alors par un diagnostic."
@@ -369,6 +415,10 @@ fi
 AZURE_LOCATION="${AZURE_LOCATION:-francecentral}"
 valide_reglages
 exige_reglages_installation
+exige_prefixe AZURE_CONTAINER_APP_NAME "ca-$PREFIXE-"
+exige_base POSTGRES_DATABASE "${ORG_POSTGRES_DATABASE:-gestion_association}" ORG_POSTGRES_DATABASE
+# La base de dev n'est provisionnée que si le dev est activé
+[ "$DEV_ENABLED" != "true" ] || exige_base POSTGRES_DATABASE_DEV "$BASE_DEV_VOULUE" ORG_POSTGRES_DEV_DATABASE
 require_az_login
 
 "$ORG_ROOT/scripts/azure/entra-app.sh"
@@ -479,6 +529,7 @@ az deployment sub create --name "$DEPLOYMENT" --location "$AZURE_LOCATION" \
                devEnabled="$DEV_ENABLED" devImageName="$CURRENT_DEV_IMAGE" \
                devAdmins="${ORG_DEV_ADMINS:-}" devMailTo="${ORG_DEV_MAIL_TO:-}" \
                devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}" \
+               resourcePrefix="$PREFIXE" devDatabaseName="$BASE_DEV_VOULUE" \
                orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}" \
                orgSince="${ORG_SINCE:-}" \
                orgWelcome="${ORG_WELCOME:-}" orgStartEmpty="$START_EMPTY" orgSourceUrl="${ORG_SOURCE_URL:-}" \

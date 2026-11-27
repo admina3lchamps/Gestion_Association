@@ -21,6 +21,7 @@
 #     FAUX_TENANT               tenant du compte connecté (« account show --query tenantId »)
 #     FAUX_PERMISSIONS          permissions Microsoft Graph déjà déclarées sur l'inscription (vide : lecture impossible)
 #     FAUX_INSCRIPTION          identifiant d'une inscription d'application existante, trouvée par son nom (vide : aucune)
+#     FAUX_BASE_DEV             base de dev rendue par les sorties POSTGRES_DATABASE_DEV (absent : gestion_association_dev)
 #     FAUX_GROUPE_ABSENT=1      le groupe de ressources n'existe pas (« group show », code 3 d'Azure CLI) ;
 #                               =message : même absence, dite par le seul message d'Azure (« ResourceGroupNotFound », code 1)
 #     FAUX_GROUPE_ILLISIBLE=1   la lecture du groupe de ressources échoue sans dire s'il existe (erreur passagère)
@@ -76,7 +77,7 @@ case "$args" in
         case "$(printf '%s' "$args" | sed -n 's/.*outputs\."\([A-Za-z_]*\)".*/\1/p')" in
           azurE_CONTAINER_APP_DEV_NAME) echo "${FAUX_APP_DEV:-}" ;;
           deV_WEB_URI) echo "https://dev.exemple.invalid" ;;
-          postgreS_DATABASE_DEV) echo "gestion_association_dev" ;;
+          postgreS_DATABASE_DEV) echo "${FAUX_BASE_DEV:-gestion_association_dev}" ;;
           azurE_KEY_VAULT_NAME) echo "kv-essai" ;;
         esac ;;
     esac ;;
@@ -101,7 +102,7 @@ case "$args" in
           AZURE_KEY_VAULT_NAME) echo "kv-essai" ;;
           AZURE_CONTAINER_APP_DEV_NAME) [ "${FAUX_DEV_ACTIF:-0}" = "1" ] && echo "${FAUX_APP_DEV:-}" ;;
           DEV_WEB_URI) [ "${FAUX_DEV_ACTIF:-0}" = "1" ] && echo "https://dev.exemple.invalid" ;;
-          POSTGRES_DATABASE_DEV) [ "${FAUX_DEV_ACTIF:-0}" = "1" ] && echo "gestion_association_dev" ;;
+          POSTGRES_DATABASE_DEV) [ "${FAUX_DEV_ACTIF:-0}" = "1" ] && echo "${FAUX_BASE_DEV:-gestion_association_dev}" ;;
           *) echo "valeur-essai" ;;
         esac ;;
     esac ;;

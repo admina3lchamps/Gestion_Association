@@ -18,6 +18,9 @@
 #    exactement ce que demande main.bicep : mêmes noms de ressources (identité, registre, coffre, serveur PostgreSQL,
 #    environnement Container Apps), mêmes réglages, mêmes paramètres et valeurs par défaut. Les deux gabarits ne
 #    peuvent donc pas diverger en silence.
+# 6. Préfixe des noms de ressources (ORG_RESOURCE_PREFIX) et nom de la base de dev (ORG_POSTGRES_DEV_DATABASE) : sans
+#    réglage, rien ne change ; réglés, seuls changent les trois noms (application, application de dev, coffre de clés)
+#    ou la base de dev et l'adresse JDBC du dev — dans les deux gabarits ; le préfixe est déclaré de 1 à 7 caractères.
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/commun.sh"
 RACINE="$(cd "$SCRIPTS_DIR/../.." && pwd)"
@@ -59,7 +62,8 @@ RICHE=(environmentName=essai location=westeurope entraTenantId=tenant-riche tena
   devAdmins=essayeur@riche.exemple.invalid devMailTo=boite-dev@riche.exemple.invalid "devSharePointRootFolder=Essais/Dev riche")
 # Ce que deploy.sh transmet quand .env.azure ne règle rien de facultatif, puis l'identité d'une association
 SANS_REGLAGE=(orgName= orgShortName= orgAppName= orgSince= orgWelcome= orgStartEmpty=false orgSourceUrl=
-  sharePointUrl= backupSharePointFolder= sharePointPhotosFolder=)
+  sharePointUrl= backupSharePointFolder= sharePointPhotosFolder=
+  resourcePrefix=asso devDatabaseName=gestion_association_dev)
 # Lien « SharePoint » du menu, dossier des sauvegardes, dossier des photos (ORG_SHAREPOINT_URL,
 # ORG_BACKUP_SHAREPOINT_FOLDER, ORG_SHAREPOINT_PHOTOS_FOLDER)
 SHAREPOINT_AUTRE=(sharePointUrl=https://cne.exemple.invalid/sites/accueil "backupSharePointFolder=Sauvegardes de l'Étang"
@@ -253,8 +257,13 @@ def variable(texte, nom):
 for nom in ('resourceToken', 'tags'):
     if variable(seul, nom) is None or variable(seul, nom) != variable(principal, nom):
         ecarts.append(f'variable {nom} : différente de celle de main.bicep')
-if variable(seul, 'devDatabaseName') is None or variable(seul, 'devDatabaseName') != variable(complet, 'devDatabaseName'):
-    ecarts.append('variable devDatabaseName : différente de celle de resources.bicep')
+# Préfixe des noms et base de dev : paramètres déclarés comme dans resources.bicep (type, valeur par défaut, longueurs)
+def parametre(texte, nom):
+    m = re.search(rf'^((?:@.*\n)*)(param {nom} .*)$', texte, re.M)
+    return None if m is None else [l for l in m.group(1).splitlines() if not l.startswith('@description(')] + [m.group(2)]
+for nom in ('resourcePrefix', 'devDatabaseName'):
+    if parametre(seul, nom) is None or parametre(seul, nom) != parametre(complet, nom):
+        ecarts.append(f'paramètre {nom} : déclaration différente de celle de resources.bicep')
 print(' '.join(sorted(existantes)))
 print('; '.join(ecarts))
 PYTHON
@@ -317,5 +326,50 @@ verifie "   l'expression des variables facultatives (orgEnv) est la même, mot p
 seul = json.load(open(sys.argv[1]))["variables"]["orgEnv"]
 complet = [r for r in json.load(open(sys.argv[2]))["resources"] if r.get("name") == "resources"][0]["properties"]["template"]["variables"]["orgEnv"]
 sys.exit(0 if seul == complet and "ORG_SOURCE_URL" in seul and "ORG_SHAREPOINT_PHOTOS_FOLDER" in seul else 1)' "$DEV_SEUL" "$ACTUEL"
+
+# ------------------------------------------------------------------------------------------------
+echo "— préfixe des ressources et base de dev réglables"
+AVEC_DEV=("${MINIMAL[@]/devEnabled=false/devEnabled=true}")
+pour_dev "${AVEC_DEV[@]}"
+evalue ressources "$DEV_SEUL" "${DEV_PARAMS[@]}" > "$TMP/minimal-seul.json"
+evalue env prod "$ACTUEL" "${AVEC_DEV[@]}" > "$TMP/env-prod-minimal"
+evalue env dev "$ACTUEL" "${AVEC_DEV[@]}" > "$TMP/env-dev-minimal"
+evalue env dev "$DEV_SEUL" "${DEV_PARAMS[@]}" > "$TMP/env-dev-minimal-seul"
+# reglable <gabarit> <modèle> <modèle évalué sans réglage> <variables du dev sans réglage> <paramètres…>
+reglable() {
+  local gabarit="$1" modele="$2" reference="$3" env_dev="$4"; shift 4
+  evalue ressources "$modele" "$@" resourcePrefix=xyz > "$TMP/prefixe.json" 2> "$TMP/erreurs" || cat "$TMP/erreurs"
+  evalue declare "$modele" "$@" resourcePrefix=xyz > "$TMP/prefixe-declarees" 2> /dev/null
+  verifie "$gabarit, resourcePrefix=xyz : hors de « -xyz- » à la place de « -asso- », le modèle entier est le même ; plus aucun nom en « -asso- »" \
+    eval '[ -s "$reference" ] && [ -s "$TMP/prefixe.json" ] && cmp -s "$reference" <(sed "s/-xyz-/-asso-/g" "$TMP/prefixe.json") && ! grep -q -- "-asso-" "$TMP/prefixe.json"'
+  evalue ressources "$modele" "$@" devDatabaseName=autre_dev > "$TMP/base.json" 2> "$TMP/erreurs" || cat "$TMP/erreurs"
+  evalue declare "$modele" "$@" devDatabaseName=autre_dev > "$TMP/base-declarees" 2> /dev/null
+  evalue env dev "$modele" "$@" devDatabaseName=autre_dev > "$TMP/base-env-dev" 2> /dev/null
+  verifie "$gabarit, devDatabaseName=autre_dev : hors de ce nom, le modèle entier est le même ; base de dev psql-<jeton>/autre_dev" \
+    eval '[ -s "$TMP/base.json" ] && cmp -s "$reference" <(sed "s/autre_dev/gestion_association_dev/g" "$TMP/base.json") && grep -q "flexibleServers/databases psql-$JETON/autre_dev\$" "$TMP/base-declarees" && ! grep -q "gestion_association_dev" "$TMP/base.json"'
+  verifie "   variables du conteneur de dev : seule SPRING_DATASOURCE_URL change (…:5432/autre_dev)" \
+    eval '[ "$(diff "$env_dev" "$TMP/base-env-dev" | grep "^[<>]" | cut -d= -f1 | tr "\n" " ")" = "< SPRING_DATASOURCE_URL > SPRING_DATASOURCE_URL " ] && grep -q "^SPRING_DATASOURCE_URL=.*:5432/autre_dev?" "$TMP/base-env-dev"'
+}
+reglable main.bicep "$ACTUEL" "$TMP/minimal.json" "$TMP/env-dev-minimal" "${AVEC_DEV[@]}"
+verifie "   noms : ca-xyz-<jeton>, ca-xyz-dev-<jeton>, kv-xyz-<jeton>" \
+  eval 'evalue declare "$ACTUEL" "${AVEC_DEV[@]}" resourcePrefix=xyz > "$TMP/prefixe-declarees" 2> /dev/null; grep -qx "  Microsoft.App/containerApps ca-xyz-$JETON" "$TMP/prefixe-declarees" && grep -qx "    Microsoft.App/containerApps ca-xyz-dev-$JETON" "$TMP/prefixe-declarees" && grep -qx "  Microsoft.KeyVault/vaults kv-xyz-$JETON" "$TMP/prefixe-declarees"'
+evalue ressources "$ACTUEL" "${AVEC_DEV[@]}" devDatabaseName=autre_dev > "$TMP/base.json" 2> /dev/null
+evalue env prod "$ACTUEL" "${AVEC_DEV[@]}" devDatabaseName=autre_dev > "$TMP/base-env-prod" 2> /dev/null
+verifie "   devDatabaseName=autre_dev : la production (variables du conteneur, base gestion_association) n'est pas touchée ; sortie devDatabaseName=autre_dev du module (POSTGRES_DATABASE_DEV)" \
+  eval '[ -s "$TMP/base-env-prod" ] && cmp -s "$TMP/env-prod-minimal" "$TMP/base-env-prod" && grep -q "^SPRING_DATASOURCE_URL=.*:5432/gestion_association?" "$TMP/base-env-prod" && grep -q "^ *\"devDatabaseName\": \"autre_dev\"" "$TMP/base.json"'
+reglable dev-only.bicep "$DEV_SEUL" "$TMP/minimal-seul.json" "$TMP/env-dev-minimal-seul" "${DEV_PARAMS[@]}"
+verifie "   noms : ca-xyz-dev-<jeton> déclarée, coffre kv-xyz-<jeton> référencé ; sortie POSTGRES_DATABASE_DEV=autre_dev" \
+  eval 'evalue declare "$DEV_SEUL" "${DEV_PARAMS[@]}" resourcePrefix=xyz > "$TMP/prefixe-declarees" 2> /dev/null; grep -qx "  Microsoft.App/containerApps ca-xyz-dev-$JETON" "$TMP/prefixe-declarees" && grep -q "^ *\"AZURE_KEY_VAULT_NAME\": \"kv-xyz-" "$TMP/prefixe.json" && grep -q "\"POSTGRES_DATABASE_DEV\": \"autre_dev\"" "$TMP/base.json"'
+meme_dev "préfixe xyz" "${AVEC_DEV[@]}" resourcePrefix=xyz
+# Bornes du préfixe : lues dans la déclaration des modèles compilés (Azure refuse le déploiement hors de ces bornes ;
+# le refus par deploy.sh, avant tout appel, est vérifié par deploy-modes.sh)
+for gabarit in main dev-only; do
+  verifie "$gabarit.bicep, déclaration : resourcePrefix de 1 à 7 caractères, « asso » par défaut ; devDatabaseName « gestion_association_dev » par défaut" \
+    python3 -c 'import json, sys
+p = json.load(open(sys.argv[1], encoding="utf-8"))["parameters"]
+prefixe, base = p.get("resourcePrefix", {}), p.get("devDatabaseName", {})
+sys.exit(0 if prefixe.get("type") == "string" and prefixe.get("minLength") == 1 and prefixe.get("maxLength") == 7
+         and prefixe.get("defaultValue") == "asso" and base.get("defaultValue") == "gestion_association_dev" else 1)' "$TMP/modeles/$gabarit.json"
+done
 
 bilan

@@ -9,6 +9,11 @@ param environmentName string
 @description('Région Azure principale pour le déploiement (ex: francecentral)')
 param location string = 'francecentral'
 
+@minLength(1)
+@maxLength(7)
+@description('Préfixe des noms de l\'application, de l\'application de dev et du coffre de clés (ca-<préfixe>-<jeton>, ca-<préfixe>-dev-<jeton>, kv-<préfixe>-<jeton> ; variable ORG_RESOURCE_PREFIX). À ne plus changer une fois l\'installation créée : Azure créerait une seconde installation.')
+param resourcePrefix string = 'asso'
+
 // Les six paramètres sans valeur par défaut ci-dessous (entraTenantId, tenantDomain, membersGroup, bureauGroup, admins,
 // mailSender) sont propres à chaque association : scripts/azure/deploy.sh les exige avant tout appel à Azure.
 @minLength(1)
@@ -111,6 +116,9 @@ param postgresServerName string = ''
 ])
 param devEnabled string = 'false'
 
+@description('Nom de la base de données de l\'environnement de développement (variable ORG_POSTGRES_DEV_DATABASE). À ne plus changer une fois le dev créé : une seconde base, vide, serait créée.')
+param devDatabaseName string = 'gestion_association_dev'
+
 @description('Administrateurs du dev (seuls comptes qui y ont accès) ; vide = ceux de la production')
 param devAdmins string = ''
 
@@ -144,6 +152,7 @@ module resources 'resources.bicep' = {
   params: {
     location: location
     resourceToken: resourceToken
+    resourcePrefix: resourcePrefix
     tags: tags
     customDomains: customDomains
     entraTenantId: entraTenantId
@@ -174,6 +183,7 @@ module resources 'resources.bicep' = {
     webImageName: webImageName
     postgresServerName: postgresServerName
     devEnabled: devEnabled == 'true'
+    devDatabaseName: devDatabaseName
     devAdmins: devAdmins
     devMailTo: devMailTo
     devSharePointRootFolder: devSharePointRootFolder

@@ -298,6 +298,100 @@ verifie "aucun appel ne nomme la production" sans_production
 unset FAUX_ARGUMENTS
 
 # ------------------------------------------------------------------------------------------------
+echo "— préfixe des noms de ressources (ORG_RESOURCE_PREFIX) et base de dev (ORG_POSTGRES_DEV_DATABASE)"
+etat_neutre; fichier_env avec-dev; printf 'ORG_RESOURCE_PREFIX=xyz\n' >> "$ORG_ENV_FILE"; garde_env
+for options in "--infra-dev" "--infra-dev --what-if"; do
+  # shellcheck disable=SC2086
+  lance deploy.sh $options
+  verifie "$options, ORG_RESOURCE_PREFIX=xyz alors que l'application de dev connue est $DEV : refus ($CODE) avant tout appel à az, .env.azure intact" \
+    eval '[ "$CODE" = "1" ] && aucun_appel && env_intact'
+  verifie "   le message nomme AZURE_CONTAINER_APP_DEV_NAME, sa valeur, ORG_RESOURCE_PREFIX et le début attendu (ca-xyz-dev-)" \
+    eval 'sortie_contient "AZURE_CONTAINER_APP_DEV_NAME" && sortie_contient "$DEV" && sortie_contient "ORG_RESOURCE_PREFIX" && sortie_contient "ca-xyz-dev-" && sortie_contient "seconde installation"'
+done
+fichier_env avec-dev; sed -i 's/^AZURE_CONTAINER_APP_DEV_NAME=.*/AZURE_CONTAINER_APP_DEV_NAME=ca-xyz-dev-essai/' "$ORG_ENV_FILE"; garde_env
+lance deploy.sh --infra-dev
+verifie "application de dev ca-xyz-dev-essai connue et ORG_RESOURCE_PREFIX absent (.env.azure mal converti) : refus ($CODE), aucun appel, .env.azure intact" \
+  eval '[ "$CODE" = "1" ] && sortie_contient "ORG_RESOURCE_PREFIX" && sortie_contient "AZURE_CONTAINER_APP_DEV_NAME" && sortie_contient "ca-asso-dev-" && aucun_appel && env_intact'
+# Dev jamais créé : seule l'application de PRODUCTION est connue de .env.azure, et le garde-fou la contrôle aussi
+export FAUX_APP_PROD="ca-xyz-prodessai" FAUX_APP_DEV="ca-xyz-dev-essai" FAUX_IMAGE_DEV="" FAUX_SECRET_ABSENT=1
+for options in "--infra-dev" "--infra-dev --what-if"; do
+  # Réglage absent (préfixe par défaut, asso), puis réglé sur un autre préfixe que celui de l'installation
+  for attendu in asso abc; do
+    fichier_env; printf 'ORG_DEV_ENABLED=true\n' >> "$ORG_ENV_FILE"
+    [ "$attendu" = "asso" ] || printf 'ORG_RESOURCE_PREFIX=%s\n' "$attendu" >> "$ORG_ENV_FILE"
+    garde_env
+    # shellcheck disable=SC2086
+    lance deploy.sh $options
+    verifie "$options, production ca-xyz-prodessai connue, dev jamais créé, préfixe $attendu : refus ($CODE) avant tout appel à az, .env.azure intact" \
+      eval '[ "$CODE" = "1" ] && aucun_appel && env_intact'
+    verifie "   le message nomme AZURE_CONTAINER_APP_NAME, sa valeur, ORG_RESOURCE_PREFIX et le début attendu (ca-$attendu-)" \
+      eval 'sortie_contient "AZURE_CONTAINER_APP_NAME (ca-xyz-prodessai)" && sortie_contient "ORG_RESOURCE_PREFIX" && sortie_contient "« ca-$attendu- »" && sortie_contient "seconde installation"'
+  done
+  fichier_env; printf 'ORG_DEV_ENABLED=true\nORG_RESOURCE_PREFIX=xyz\n' >> "$ORG_ENV_FILE"
+  # shellcheck disable=SC2086
+  lance deploy.sh $options
+  verifie "   témoin, ORG_RESOURCE_PREFIX=xyz : le garde-fou se tait, le script continue ($CODE) et transmet resourcePrefix=xyz" \
+    eval '[ "$CODE" = "0" ] && ! sortie_contient "seconde installation" && grep -Eq "^deployment group (create|what-if) .* resourcePrefix=xyz " "$JOURNAL"'
+done
+export FAUX_APP_PROD="$PROD" FAUX_APP_DEV="$DEV"; etat_neutre
+fichier_env; printf 'ORG_DEV_ENABLED=true\nORG_RESOURCE_PREFIX=Asso\n' >> "$ORG_ENV_FILE"; garde_env
+lance deploy.sh --infra-dev
+verifie "ORG_RESOURCE_PREFIX=Asso (majuscule), aucune application de dev connue : refus ($CODE) qui nomme la variable, aucun appel" \
+  eval '[ "$CODE" = "1" ] && sortie_contient "ORG_RESOURCE_PREFIX" && aucun_appel && env_intact'
+fichier_env avec-dev; printf 'ORG_POSTGRES_DEV_DATABASE=gestion_association\n' >> "$ORG_ENV_FILE"; garde_env
+lance deploy.sh --infra-dev
+verifie "ORG_POSTGRES_DEV_DATABASE=gestion_association, la base de production : refus ($CODE) qui nomme la variable, aucun appel" \
+  eval '[ "$CODE" = "1" ] && sortie_contient "ORG_POSTGRES_DEV_DATABASE" && aucun_appel && env_intact'
+# Installation en ca-xyz-… : le préfixe et la base de dev arrivent au gabarit, comme par --infra
+export FAUX_APP_PROD="ca-xyz-prodessai" FAUX_APP_DEV="ca-xyz-dev-essai" FAUX_BASE_DEV=autre_dev FAUX_ARGUMENTS="$TMP/arguments"
+reglages_xyz() {
+  fichier_env avec-dev; sed -i '/^POSTGRES_DATABASE_DEV=/d' "$ORG_ENV_FILE"
+  printf 'ORG_RESOURCE_PREFIX=xyz\nORG_POSTGRES_DEV_DATABASE=autre_dev\n' >> "$ORG_ENV_FILE"
+}
+reglages_xyz
+: > "$FAUX_ARGUMENTS"; lance deploy.sh --infra; parametres "$FAUX_ARGUMENTS" > "$TMP/parametres-infra"
+reglages_xyz; garde_env
+: > "$FAUX_ARGUMENTS"; lance deploy.sh --infra-dev; parametres "$FAUX_ARGUMENTS" > "$TMP/parametres-infra-dev"
+verifie "ORG_RESOURCE_PREFIX=xyz, application de dev ca-xyz-dev-essai, ORG_POSTGRES_DEV_DATABASE=autre_dev : accepté ($CODE)" [ "$CODE" = "0" ]
+verifie "   resourcePrefix=xyz et devDatabaseName=autre_dev transmis à dev-only.bicep, un argument chacun, comme --infra à main.bicep" \
+  eval 'grep -qx "resourcePrefix=xyz" "$TMP/parametres-infra-dev" && grep -qx "devDatabaseName=autre_dev" "$TMP/parametres-infra-dev" && grep -qx "resourcePrefix=xyz" "$TMP/parametres-infra" && grep -qx "devDatabaseName=autre_dev" "$TMP/parametres-infra"'
+verifie "   .env.azure : POSTGRES_DATABASE_DEV=autre_dev enregistré, seules les variables du dev modifiées ; base annoncée" \
+  eval 'grep -qx "POSTGRES_DATABASE_DEV='"'autre_dev'"'" "$ORG_ENV_FILE" && seules_variables_dev_modifiees && sortie_contient "(base autre_dev)"'
+reglages_xyz; garde_env
+lance deploy.sh --infra-dev --what-if
+verifie "--what-if : l'aperçu cite la base autre_dev et l'application ca-xyz-dev-… dans sa phrase « À y lire » ($CODE)" \
+  eval '[ "$CODE" = "0" ] && sortie_contient "À y lire : seules la base autre_dev et l'"'"'application de dev (ca-xyz-dev-…)" && env_intact'
+export FAUX_APP_PROD="$PROD" FAUX_APP_DEV="$DEV"; unset FAUX_ARGUMENTS FAUX_BASE_DEV
+etat_neutre; fichier_env avec-dev; garde_env
+lance deploy.sh --infra-dev --what-if
+verifie "--what-if sans réglage : la phrase cite toujours gestion_association_dev et ca-asso-dev-… ($CODE)" \
+  eval '[ "$CODE" = "0" ] && sortie_contient "À y lire : seules la base gestion_association_dev et l'"'"'application de dev (ca-asso-dev-…)" && env_intact'
+
+echo "— garde-fou : la base de dev ne correspond pas à celle que connaît .env.azure (une seconde base de dev, vide, serait créée)"
+etat_neutre; export FAUX_BASE_DEV=autre_base_dev
+base_dev_connue() { fichier_env avec-dev; sed -i 's/^POSTGRES_DATABASE_DEV=.*/POSTGRES_DATABASE_DEV=autre_base_dev/' "$ORG_ENV_FILE"; }
+for options in "--infra-dev" "--infra-dev --what-if"; do
+  # Base de dev connue sans réglage (ORG_POSTGRES_DEV_DATABASE oublié), puis avec un réglage qui en désigne une autre
+  for voulue in gestion_association_dev encore_une_dev; do
+    base_dev_connue
+    [ "$voulue" = "gestion_association_dev" ] || printf 'ORG_POSTGRES_DEV_DATABASE=%s\n' "$voulue" >> "$ORG_ENV_FILE"
+    garde_env
+    # shellcheck disable=SC2086
+    lance deploy.sh $options
+    verifie "$options, base de dev autre_base_dev connue (POSTGRES_DATABASE_DEV), base demandée $voulue : refus ($CODE) avant tout appel à az, .env.azure intact" \
+      eval '[ "$CODE" = "1" ] && aucun_appel && env_intact'
+    verifie "   le message nomme POSTGRES_DATABASE_DEV et sa valeur, ORG_POSTGRES_DEV_DATABASE et la base demandée" \
+      eval 'sortie_contient "POSTGRES_DATABASE_DEV (autre_base_dev)" && sortie_contient "ORG_POSTGRES_DEV_DATABASE" && sortie_contient "« $voulue »" && sortie_contient "seconde base" && sortie_contient "Rien n'"'"'a été provisionné"'
+  done
+  base_dev_connue; printf 'ORG_POSTGRES_DEV_DATABASE=autre_base_dev\n' >> "$ORG_ENV_FILE"
+  # shellcheck disable=SC2086
+  lance deploy.sh $options
+  verifie "   témoin, ORG_POSTGRES_DEV_DATABASE=autre_base_dev : le garde-fou se tait, le script continue ($CODE) et transmet devDatabaseName=autre_base_dev" \
+    eval '[ "$CODE" = "0" ] && ! sortie_contient "seconde base" && grep -Eq "^deployment group (create|what-if) .* devDatabaseName=autre_base_dev " "$JOURNAL"'
+done
+unset FAUX_BASE_DEV; etat_neutre
+
+# ------------------------------------------------------------------------------------------------
 echo "— réglage obligatoire absent de .env.azure : refus avant tout appel à Azure"
 etat_neutre
 for variable in ORG_ENTRA_TENANT_ID ORG_TENANT_DOMAIN ORG_MEMBERS_GROUP ORG_BUREAU_GROUP ORG_ADMINS ORG_MAIL_SENDER; do

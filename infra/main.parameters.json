@@ -35,6 +35,8 @@
     "devAdmins": { "value": "${ORG_DEV_ADMINS=}" },
     "devMailTo": { "value": "${ORG_DEV_MAIL_TO=}" },
     "devSharePointRootFolder": { "value": "${ORG_DEV_SHAREPOINT_ROOT_FOLDER=}" },
-    "devImageName": { "value": "${SERVICE_WEB_DEV_IMAGE_NAME=}" }
+    "devImageName": { "value": "${SERVICE_WEB_DEV_IMAGE_NAME=}" },
+    "resourcePrefix": { "value": "${ORG_RESOURCE_PREFIX=asso}" },
+    "devDatabaseName": { "value": "${ORG_POSTGRES_DEV_DATABASE=gestion_association_dev}" }
   }
 }

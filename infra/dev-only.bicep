@@ -26,6 +26,14 @@ param environmentName string
 @description('Région Azure du déploiement complet (AZURE_LOCATION), dont dépend le nom des ressources')
 param location string = 'francecentral'
 
+@minLength(1)
+@maxLength(7)
+@description('Préfixe des noms de l\'application, de l\'application de dev et du coffre de clés (ca-<préfixe>-<jeton>, ca-<préfixe>-dev-<jeton>, kv-<préfixe>-<jeton> ; variable ORG_RESOURCE_PREFIX). À ne plus changer une fois l\'installation créée : Azure créerait une seconde installation.')
+param resourcePrefix string = 'asso'
+
+@description('Nom de la base de données de l\'environnement de développement (variable ORG_POSTGRES_DEV_DATABASE). À ne plus changer une fois le dev créé : une seconde base, vide, serait créée.')
+param devDatabaseName string = 'gestion_association_dev'
+
 @description('Nom du serveur PostgreSQL utilisé par la production ; vide = nom habituel (psql-<jeton>). Le même que pour le déploiement complet (ORG_POSTGRES_SERVER_NAME).')
 param postgresServerName string = ''
 
@@ -104,13 +112,12 @@ param backupSharePointFolder string = ''
 @description('Dossier des photos dans SharePoint tant que les administrateurs n\'en ont pas choisi un autre dans l\'application ; vide = « Photos »')
 param sharePointPhotosFolder string = ''
 
-// Mêmes expressions que main.bicep (resourceToken, tags) et resources.bicep (devDatabaseName, orgEnv)
+// Mêmes expressions que main.bicep (resourceToken, tags) et resources.bicep (orgEnv)
 var resourceToken = toLower(uniqueString(subscription().id, environmentName, location))
 var tags = {
   'azd-env-name': environmentName
   application: 'Gestion-Association'
 }
-var devDatabaseName = 'gestion_association_dev'
 
 // ------------------------------------------------------------------------------------------------
 // Ressources partagées avec la production : RÉFÉRENCÉES seulement, sous les noms que leur donne resources.bicep
@@ -124,7 +131,7 @@ resource acr 'Microsoft.ContainerRegistry/registries@2023-11-01-preview' existin
 }
 
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' existing = {
-  name: 'kv-asso-${resourceToken}'
+  name: 'kv-${resourcePrefix}-${resourceToken}'
 }
 
 resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' existing = {
@@ -219,7 +226,7 @@ module devApp 'dev-app.bicep' = {
   params: {
     location: location
     tags: tags
-    name: 'ca-asso-dev-${resourceToken}'
+    name: 'ca-${resourcePrefix}-dev-${resourceToken}'
     managedEnvironmentId: containerAppsEnv.id
     identityId: userIdentity.id
     identityClientId: userIdentity.properties.clientId

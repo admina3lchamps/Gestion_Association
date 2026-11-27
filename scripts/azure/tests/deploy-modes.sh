@@ -7,6 +7,9 @@ PROD="$FAUX_APP_PROD"; DEV="$FAUX_APP_DEV"
 NOUVELLE="acressai.azurecr.io/gestion-association:v0.1.54-20261201-101500-abc1234"
 ANCIENNE="acressai.azurecr.io/gestion-association:20261120-093000"
 PROVISOIRE="mcr.microsoft.com/azuredocs/containerapps-helloworld:latest"
+aucun_appel() { [ ! -s "$JOURNAL" ]; }
+garde_env() { cp "$ORG_ENV_FILE" "$TMP/env-avant"; }
+env_intact() { cmp -s "$ORG_ENV_FILE" "$TMP/env-avant"; }
 
 echo "— sans option, dev non activé : déploiement de production inchangé"
 fichier_env; export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="" FAUX_DEV_ACTIF=0
@@ -200,6 +203,125 @@ fichier_env
 lance deploy.sh --promote
 verifie "refus ($CODE)" [ "$CODE" != "0" ]
 verifie "aucune écriture" sans_ecriture
+
+# ------------------------------------------------------------------------------------------------
+echo "— préfixe des noms de ressources (ORG_RESOURCE_PREFIX) et base de dev (ORG_POSTGRES_DEV_DATABASE)"
+export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="" FAUX_DEV_ACTIF=0 FAUX_ARGUMENTS="$TMP/arguments"
+for mode in "" "--infra"; do
+  fichier_env; : > "$FAUX_ARGUMENTS"
+  # shellcheck disable=SC2086
+  lance deploy.sh $mode
+  verifie "deploy.sh ${mode:-(sans option)}, aucun des deux réglages, application $PROD connue de .env.azure : accepté ($CODE), garde-fou muet" \
+    eval '[ "$CODE" = "0" ] && ! sortie_contient "ORG_RESOURCE_PREFIX" && journal_contient "deployment sub create"'
+  verifie "   valeurs par défaut transmises : resourcePrefix=asso, devDatabaseName=gestion_association_dev" \
+    eval 'grep -qx "resourcePrefix=asso" "$FAUX_ARGUMENTS" && grep -qx "devDatabaseName=gestion_association_dev" "$FAUX_ARGUMENTS"'
+done
+fichier_env; printf 'ORG_RESOURCE_PREFIX=\nORG_POSTGRES_DEV_DATABASE=\n' >> "$ORG_ENV_FILE"; : > "$FAUX_ARGUMENTS"
+lance deploy.sh --infra
+verifie "les deux réglages présents mais vides : valeurs par défaut ($CODE)" \
+  eval '[ "$CODE" = "0" ] && grep -qx "resourcePrefix=asso" "$FAUX_ARGUMENTS" && grep -qx "devDatabaseName=gestion_association_dev" "$FAUX_ARGUMENTS"'
+export FAUX_APP_PROD="ca-xyz-prodessai" FAUX_APP_DEV="ca-xyz-dev-essai" FAUX_DEV_ACTIF=1 FAUX_BASE_DEV=autre_dev
+fichier_env; printf 'ORG_RESOURCE_PREFIX=xyz\nORG_POSTGRES_DEV_DATABASE=autre_dev\nORG_DEV_ENABLED=true\n' >> "$ORG_ENV_FILE"; : > "$FAUX_ARGUMENTS"
+lance deploy.sh --infra
+verifie "ORG_RESOURCE_PREFIX=xyz, application ca-xyz-prodessai connue : accepté ($CODE), resourcePrefix=xyz transmis" \
+  eval '[ "$CODE" = "0" ] && grep -qx "resourcePrefix=xyz" "$FAUX_ARGUMENTS"'
+verifie "ORG_POSTGRES_DEV_DATABASE=autre_dev : devDatabaseName=autre_dev transmis, POSTGRES_DATABASE_DEV enregistrée, base annoncée" \
+  eval 'grep -qx "devDatabaseName=autre_dev" "$FAUX_ARGUMENTS" && grep -qx "POSTGRES_DATABASE_DEV='"'autre_dev'"'" "$ORG_ENV_FILE" && sortie_contient "(base autre_dev)"'
+verifie "   les deux s'insèrent avant orgName= : la fin de la liste des paramètres ne change pas" \
+  journal_contient " resourcePrefix=xyz devDatabaseName=autre_dev orgName= orgShortName= "
+unset FAUX_BASE_DEV; export FAUX_DEV_ACTIF=0
+# refus <libellé> [mode] : la commande s'arrête avant tout appel à Azure, en nommant $VARIABLE
+refus() {
+  garde_env
+  # shellcheck disable=SC2086
+  lance deploy.sh ${2:-}
+  verifie "$1 : refus ($CODE) qui nomme $VARIABLE, aucun appel à az, aucun provisionnement, .env.azure et VERSION intacts" \
+    eval '[ "$CODE" != "0" ] && sortie_contient "$VARIABLE" && sortie_contient "Rien n'"'"'a été provisionné" && sans_ecriture && journal_sans "deployment sub create" && aucun_appel && env_intact && [ "$(version)" = "0.1.53" ]'
+}
+VARIABLE=ORG_RESOURCE_PREFIX
+for valeur in Asso 1abc huitcars a-b assé "'x y'"; do
+  for mode in "" "--infra"; do
+    # Aucune application connue (première installation) : le garde-fou n'a rien à dire, seule la valeur est en cause
+    fichier_env; sed -i '/^AZURE_CONTAINER_APP_NAME=/d' "$ORG_ENV_FILE"; printf 'ORG_RESOURCE_PREFIX=%s\n' "$valeur" >> "$ORG_ENV_FILE"
+    refus "deploy.sh ${mode:-(sans option)}, ORG_RESOURCE_PREFIX=$valeur (minuscules et chiffres, une lettre d'abord, 7 caractères au plus)" "$mode"
+  done
+done
+fichier_env; printf 'ORG_RESOURCE_PREFIX=septcar\n' >> "$ORG_ENV_FILE"; sed -i 's/^AZURE_CONTAINER_APP_NAME=.*/AZURE_CONTAINER_APP_NAME=ca-septcar-prodessai/' "$ORG_ENV_FILE"; : > "$FAUX_ARGUMENTS"
+lance deploy.sh --infra
+verifie "ORG_RESOURCE_PREFIX=septcar (7 caractères) : accepté ($CODE)" eval '[ "$CODE" = "0" ] && grep -qx "resourcePrefix=septcar" "$FAUX_ARGUMENTS"'
+VARIABLE=ORG_POSTGRES_DEV_DATABASE
+fichier_env; printf 'ORG_RESOURCE_PREFIX=xyz\nORG_POSTGRES_DEV_DATABASE=essai\n' >> "$ORG_ENV_FILE"
+refus "ORG_POSTGRES_DEV_DATABASE=essai (ne finit pas par _dev)" --infra
+fichier_env; printf 'ORG_RESOURCE_PREFIX=xyz\nORG_POSTGRES_DATABASE=gestion_association\nORG_POSTGRES_DEV_DATABASE=gestion_association\n' >> "$ORG_ENV_FILE"
+refus "ORG_POSTGRES_DEV_DATABASE=gestion_association, la base de production (ORG_POSTGRES_DATABASE)" --infra
+fichier_env; printf 'ORG_RESOURCE_PREFIX=xyz\nORG_POSTGRES_DATABASE=essai_dev\nORG_POSTGRES_DEV_DATABASE=essai_dev\n' >> "$ORG_ENV_FILE"
+refus "ORG_POSTGRES_DEV_DATABASE=essai_dev alors que la base de production s'appelle aussi essai_dev" --infra
+fichier_env; printf 'ORG_RESOURCE_PREFIX=xyz\nORG_POSTGRES_DEV_DATABASE=gestion_association\n' >> "$ORG_ENV_FILE"
+refus "ORG_POSTGRES_DEV_DATABASE=gestion_association, base de production par défaut (ORG_POSTGRES_DATABASE absente)"
+
+echo "— garde-fou : le préfixe ne correspond pas à l'installation connue de .env.azure (une seconde installation serait créée)"
+VARIABLE=ORG_RESOURCE_PREFIX
+for mode in "" "--infra"; do
+  # .env.azure d'une installation en ca-xyz-… où ORG_RESOURCE_PREFIX a été oublié
+  fichier_env; garde_env
+  # shellcheck disable=SC2086
+  lance deploy.sh $mode
+  verifie "deploy.sh ${mode:-(sans option)}, application ca-xyz-prodessai connue et ORG_RESOURCE_PREFIX absent : refus ($CODE) avant tout appel à az, .env.azure intact" \
+    eval '[ "$CODE" = "1" ] && sortie_contient "ORG_RESOURCE_PREFIX" && [ ! -s "$JOURNAL" ] && env_intact'
+  verifie "   le message nomme l'application connue, sa variable et le début attendu ; VERSION inchangé" \
+    eval 'sortie_contient "ca-xyz-prodessai" && sortie_contient "AZURE_CONTAINER_APP_NAME" && sortie_contient "ca-asso-" && sortie_contient "seconde installation" && [ "$(version)" = "0.1.53" ]'
+done
+export FAUX_APP_PROD="$PROD" FAUX_APP_DEV="$DEV" FAUX_DEV_ACTIF=0
+fichier_env; printf 'ORG_RESOURCE_PREFIX=xyz\n' >> "$ORG_ENV_FILE"
+refus "application $PROD connue et ORG_RESOURCE_PREFIX=xyz"
+fichier_env avec-dev; sed -i 's/^AZURE_CONTAINER_APP_NAME=.*/AZURE_CONTAINER_APP_NAME=ca-xyz-prodessai/' "$ORG_ENV_FILE"
+export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="$NOUVELLE"
+lance deploy.sh --promote
+verifie "les commandes qui ne provisionnent pas ne sont pas concernées : --promote accepté ($CODE)" \
+  eval '[ "$CODE" = "0" ] && ! sortie_contient "ORG_RESOURCE_PREFIX" && journal_contient "containerapp update --name ca-xyz-prodessai "'
+
+echo "— garde-fou : la base ne correspond pas à celle que connaît .env.azure (une seconde base, vide, serait créée)"
+export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="" FAUX_DEV_ACTIF=0
+for mode in "" "--infra"; do
+  # .env.azure d'une installation dont la base s'appelle autre_base, où ORG_POSTGRES_DATABASE a été oublié
+  fichier_env; sed -i 's/^POSTGRES_DATABASE=.*/POSTGRES_DATABASE=autre_base/' "$ORG_ENV_FILE"
+  VARIABLE=ORG_POSTGRES_DATABASE
+  refus "deploy.sh ${mode:-(sans option)}, base autre_base connue (POSTGRES_DATABASE) et ORG_POSTGRES_DATABASE absent" "$mode"
+  verifie "   le message nomme POSTGRES_DATABASE et sa valeur, ORG_POSTGRES_DATABASE et la base qui serait provisionnée" \
+    eval 'sortie_contient "POSTGRES_DATABASE (autre_base)" && sortie_contient "« gestion_association »" && sortie_contient "seconde base"'
+  printf 'ORG_POSTGRES_DATABASE=autre_base\n' >> "$ORG_ENV_FILE"
+  # shellcheck disable=SC2086
+  lance deploy.sh $mode
+  verifie "   témoin, ORG_POSTGRES_DATABASE=autre_base : le garde-fou se tait, le script continue ($CODE) et transmet postgresDatabaseName=autre_base" \
+    eval '[ "$CODE" = "0" ] && ! sortie_contient "seconde base" && journal_contient " postgresDatabaseName=autre_base "'
+done
+fichier_env; sed -i 's/^POSTGRES_DATABASE=.*/POSTGRES_DATABASE=autre_base/' "$ORG_ENV_FILE"; printf 'ORG_POSTGRES_DATABASE=encore_une\n' >> "$ORG_ENV_FILE"
+refus "base autre_base connue et ORG_POSTGRES_DATABASE=encore_une" --infra
+# Partie dev du provisionnement complet : même contrôle sur la base de dev
+export FAUX_DEV_ACTIF=1 FAUX_BASE_DEV=autre_base_dev
+base_dev_connue() { fichier_env avec-dev; sed -i 's/^POSTGRES_DATABASE_DEV=.*/POSTGRES_DATABASE_DEV=autre_base_dev/' "$ORG_ENV_FILE"; }
+for mode in "" "--infra"; do
+  base_dev_connue
+  VARIABLE=ORG_POSTGRES_DEV_DATABASE
+  refus "deploy.sh ${mode:-(sans option)}, dev activé, base de dev autre_base_dev connue (POSTGRES_DATABASE_DEV) et ORG_POSTGRES_DEV_DATABASE absent" "$mode"
+  verifie "   le message nomme POSTGRES_DATABASE_DEV et sa valeur, ORG_POSTGRES_DEV_DATABASE et la base qui serait provisionnée" \
+    eval 'sortie_contient "POSTGRES_DATABASE_DEV (autre_base_dev)" && sortie_contient "« gestion_association_dev »" && sortie_contient "seconde base"'
+done
+base_dev_connue; printf 'ORG_POSTGRES_DEV_DATABASE=autre_base_dev\n' >> "$ORG_ENV_FILE"
+lance deploy.sh --infra
+verifie "   témoin, ORG_POSTGRES_DEV_DATABASE=autre_base_dev : le script continue ($CODE) et transmet devDatabaseName=autre_base_dev" \
+  eval '[ "$CODE" = "0" ] && ! sortie_contient "seconde base" && journal_contient " devDatabaseName=autre_base_dev "'
+export FAUX_DEV_ACTIF=0; unset FAUX_BASE_DEV
+base_dev_connue; sed -i 's/^ORG_DEV_ENABLED=.*/ORG_DEV_ENABLED=false/' "$ORG_ENV_FILE"
+lance deploy.sh --infra
+verifie "   dev désactivé (ORG_DEV_ENABLED=false) : aucune base de dev n'est provisionnée, le script continue ($CODE)" \
+  eval '[ "$CODE" = "0" ] && ! sortie_contient "seconde base" && journal_contient " devEnabled=false "'
+fichier_env avec-dev
+lance deploy.sh --infra
+verifie "installation aux noms par défaut (gestion_association, gestion_association_dev), aucun réglage : garde-fou muet ($CODE)" \
+  eval '[ "$CODE" = "0" ] && ! sortie_contient "seconde base" && journal_contient " devDatabaseName=gestion_association_dev orgName= "'
+export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="$NOUVELLE"
+unset FAUX_ARGUMENTS
 
 echo "— option inconnue"
 fichier_env

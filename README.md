@@ -707,6 +707,7 @@ Modèle complet et commenté : [`.env.azure.example`](.env.azure.example). Les v
 | `AZURE_ENV_NAME` | *(voir `.env.azure.example`)* | Nom de l'environnement (groupe `rg-<nom>`), par exemple `asso-prod` |
 | `AZURE_LOCATION` | `francecentral` | Région Azure |
 | `AZURE_SUBSCRIPTION_ID` | abonnement courant | Abonnement Azure |
+| `ORG_RESOURCE_PREFIX` | `asso` | Préfixe des noms de l'application, de l'application de dev et du coffre de clés (`ca-<préfixe>-…`, `ca-<préfixe>-dev-…`, `kv-<préfixe>-…`) : une lettre minuscule puis des minuscules ou des chiffres, sans accent, 7 caractères au plus. **À ne plus changer une fois l'installation créée** : Azure créerait une seconde installation — `deploy.sh` s'arrête, avant tout appel à Azure, si le préfixe n'est pas celui de l'application connue de `.env.azure` |
 | `ORG_NAME` | *(vide = « Mon association »)* | Nom complet de l'association (menu latéral, « À propos », pied des e-mails) |
 | `ORG_SHORT_NAME` | *(vide = « Asso »)* | Sigle (titre de l'onglet, objet des e-mails, icône de l'application installée) |
 | `ORG_APP_NAME` | *(vide = le sigle)* | Nom de l'application (« À propos », pages de connexion) |
@@ -724,7 +725,8 @@ Modèle complet et commenté : [`.env.azure.example`](.env.azure.example). Les v
 | `ORG_BUREAU_GROUP` | **obligatoire** | Groupe du bureau (exemple : `bureau@association.example`) |
 | `ORG_ADMINS` | **obligatoire** | Administrateurs, séparés par des virgules (exemple : `admin@association.example`) |
 | `ORG_POSTGRES_SKU` | `Standard_B1ms` | Taille du serveur PostgreSQL |
-| `ORG_POSTGRES_DATABASE` | `gestion_association` | Nom de la base |
+| `ORG_POSTGRES_DATABASE` | `gestion_association` | Nom de la base. **À ne plus changer une fois l'installation créée** : une seconde base, vide, serait créée et l'application y serait branchée — `deploy.sh` s'arrête, avant tout appel à Azure, si ce n'est pas la base connue de `.env.azure` (`POSTGRES_DATABASE`) |
+| `ORG_POSTGRES_DEV_DATABASE` | `gestion_association_dev` | Nom de la base de l'environnement de développement : il se termine par `_dev` et n'est jamais celui de la base de production (sinon `deploy.sh` s'arrête). **À ne plus changer une fois l'installation créée** : une seconde base de dev, vide, serait créée — `deploy.sh` s'arrête si ce n'est pas la base de dev connue de `.env.azure` (`POSTGRES_DATABASE_DEV`) |
 | `ORG_POSTGRES_SERVER_NAME` | *(vide = serveur habituel)* | Nom du serveur PostgreSQL à utiliser après une restauration de la base (« Revenir à la version précédente ») |
 | `ORG_DEV_ENABLED` | `false` | `true` : crée l'environnement de développement (base `gestion_association_dev` et seconde application), au prochain `deploy.sh --infra-dev` (le dev seul) ou `--infra` |
 | `ORG_DEV_ADMINS` | *(= `ORG_ADMINS`)* | Seuls comptes qui ont accès au dev |
