@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -14,6 +14,7 @@ import { PhotoTarget } from '../models/planning.models';
   selector: 'div[app-photo-upload-dialog]',
   standalone: true,
   imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="modal-card photo-upload" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Ajouter des photos">
       <button type="button" class="modal-close" (click)="photos.closeUpload()" title="Fermer" aria-label="Fermer">✕</button>

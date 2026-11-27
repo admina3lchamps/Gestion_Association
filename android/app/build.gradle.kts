@@ -4,7 +4,6 @@ import java.net.URI
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -120,14 +119,14 @@ val firebase = firebaseConfig()
 
 android {
     namespace = sourcePackage
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = fullApplicationId
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.5.0"
+        versionCode = 12
+        versionName = "1.5.1"
 
         buildConfigField("String", "APP_URL", javaText(appUrl))
         buildConfigField("String", "START_PATH", javaText(startPath))
@@ -177,27 +176,26 @@ android {
 
     buildFeatures {
         buildConfig = true
+        // Textes générés par resValue(…) ci-dessus : à demander depuis AGP 9 (désactivé par défaut)
+        resValues = true
     }
 
+    // Kotlin (compilé par le plugin Android) vise la même version de Java
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-ktx:1.9.3")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.activity:activity-ktx:1.13.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("androidx.webkit:webkit:1.18.0")
     // Interrogation du serveur pour les notifications (au signal push, et périodiquement en secours)
-    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     // Signal de réveil « push » (Firebase Cloud Messaging)
-    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-messaging")
     // Tests des noms du protocole (OrgProtocolTest) : ./gradlew testDebugUnitTest
     testImplementation("junit:junit:4.13.2")

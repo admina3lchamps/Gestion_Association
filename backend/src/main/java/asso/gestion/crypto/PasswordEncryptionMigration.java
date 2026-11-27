@@ -1,8 +1,9 @@
 package asso.gestion.crypto;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import asso.gestion.config.JsonValues;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -11,7 +12,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -109,13 +109,11 @@ public class PasswordEncryptionMigration implements ApplicationRunner {
         }
         boolean changed = false;
         List<String> fields = new ArrayList<>();
-        for (Iterator<String> it = object.fieldNames(); it.hasNext(); ) {
-            fields.add(it.next());
-        }
+        fields.addAll(object.propertyNames());
         for (String field : fields) {
             JsonNode value = object.get(field);
-            if (field.equalsIgnoreCase("password") && value.isTextual() && !PasswordCipher.isEncrypted(value.asText())) {
-                object.put(field, cipher.encrypt(value.asText()));
+            if (field.equalsIgnoreCase("password") && value.isString() && !PasswordCipher.isEncrypted(JsonValues.text(value))) {
+                object.put(field, cipher.encrypt(JsonValues.text(value)));
                 changed = true;
             }
         }

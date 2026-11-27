@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -22,6 +22,7 @@ type IdentityTexts = Pick<OrganizationCustom, 'name' | 'shortName' | 'appName' |
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './organization-identity.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   host: { class: 'card set-card org-identity' }
 })
 export class OrganizationIdentityComponent implements OnInit {

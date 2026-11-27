@@ -20,6 +20,9 @@
  * {@link asso.gestion.config.GraphAppTokenProvider} : jeton d'application Microsoft Graph (sans utilisateur
  * connecté), partagé par l'envoi des e-mails et la sauvegarde quotidienne dans SharePoint.
  * <p>
+ * {@link asso.gestion.config.JsonConfig} et {@link asso.gestion.config.JsonValues} : JSON écrit et relu comme
+ * avant le passage à Jackson 3 (réponses de l'API, sauvegarde, réponses de Microsoft Graph).
+ * <p>
  * La configuration de sécurité est dans {@link asso.gestion.security}.
  */
 package asso.gestion.config;

@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { IconComponent } from './icon.component';
 import { localPrefs } from '../utils/storage';
@@ -17,6 +17,7 @@ import { localPrefs } from '../utils/storage';
       <button type="button" class="icon-btn hint-x" (click)="close()" title="Ne plus afficher ce message" aria-label="Ne plus afficher ce message">
         <app-icon class="sm" name="x"></app-icon></button>
     </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`:host { display: block; flex: 1 1 100%; }`]
 })
 export class DismissibleHintComponent {

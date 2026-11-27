@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core';
+import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AppStateService } from '../services/app-state.service';
 import { TasksService } from '../services/tasks.service';
@@ -16,6 +16,7 @@ import { AppearanceService } from '../services/appearance.service';
   selector: 'div[app-planning-toolbar]',
   standalone: true,
   imports: [CommonModule, IconComponent, TaskFiltersComponent, OnlyMineComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="toolbar">
       <button type="button" class="filters-toggle" *ngIf="appearance.isMobile" (click)="tasks.filtersOpen = !tasks.filtersOpen"

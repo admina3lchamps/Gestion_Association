@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, inject } from '@angular/core';
+import { Component, Input, OnChanges, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -18,6 +18,7 @@ import { AutoGrowDirective } from '../components/auto-grow.directive';
   selector: 'section[app-messages-page]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, BureauEmailComponent, AutoGrowDirective],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './messages-page.component.html'
 })
 export class MessagesPageComponent implements OnChanges {

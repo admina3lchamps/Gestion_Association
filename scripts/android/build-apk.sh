@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 # Construit l'APK Android installable de l'application (distribution directe aux membres).
-# - Télécharge automatiquement dans /tmp/gestion-association-android-toolchain un JDK 21 et le SDK Android 35 s'ils ne
+# - Télécharge automatiquement dans /tmp/gestion-association-android-toolchain un JDK 21 et le SDK Android 37 s'ils ne
 #   sont pas déjà installés sur la machine (aucun droit administrateur requis). Gradle est celui du wrapper versionné
 #   (android/gradlew, version fixée par android/gradle/wrapper/gradle-wrapper.properties), qui le télécharge lui-même.
-# - Génère et réutilise une clé de signature dédiée dans ~/.config/gestion-association/android-release.jks afin que
-#   les mises à jour futures de l'APK puissent s'installer par-dessus la version précédente sans désinstallation.
+# - Signe l'APK avec la clé de signature de l'application, toujours la même, afin que les mises à jour s'installent
+#   par-dessus la version précédente sans désinstallation. La clé (android-release.jks) et son mot de passe
+#   (android-release.pass) sont cherchés dans le dossier du dépôt, .config/gestion-association/ (ignoré par git), sinon
+#   dans ~/.config/gestion-association/ (et, juste avant lui, dans $XDG_CONFIG_HOME/gestion-association/ si cette
+#   variable est définie) : scripts/android/emplacement-config.sh.
+#   La clé existe à plusieurs endroits et diffère, ou l'un des deux fichiers manque : le script s'arrête avant de
+#   télécharger ou de compiler quoi que ce soit. Une clé n'est créée que s'il n'y en a NULLE PART ; elle l'est dans
+#   .config/gestion-association/ du dépôt, et il faut alors la SAUVEGARDER ailleurs (« git clean -fdx » ou la
+#   suppression du dossier du dépôt l'emporterait ; sans elle, plus de mise à jour possible de l'application installée).
 #   Si l'APK précédent est encore à sa place, le script dit en dernière ligne si le nouveau le mettra à jour sans
 #   désinstallation (scripts/android/verifier-mise-a-jour.sh : même identifiant, même signature, version supérieure).
 #
@@ -32,10 +39,16 @@
 #                             présente sur le téléphone, sans reprendre sa connexion ni ses réglages, et ne la met pas à
 #                             jour. Ne le changez donc jamais pour une application déjà distribuée. Une mise à jour
 #                             exige le même identifiant ET la même clé de signature.
-#   ORG_KEYSTORE_FILE, ORG_KEYSTORE_PASSWORD, ORG_KEY_ALIAS, ORG_KEY_PASSWORD   clé de signature fournie (sinon : clé
-#                             créée une fois dans ~/.config/gestion-association/, à conserver précieusement).
+#   ORG_KEYSTORE_FILE, ORG_KEYSTORE_PASSWORD, ORG_KEY_ALIAS, ORG_KEY_PASSWORD   clé de signature fournie (sinon : celle
+#                             de .config/gestion-association/ dans le dépôt, sinon de ~/.config/gestion-association/ ;
+#                             à conserver précieusement, avec une sauvegarde hors du dépôt).
 #   ORG_GOOGLE_SERVICES_FILE  google-services.json du projet Firebase (push) ; il doit déclarer ORG_ANDROID_APP_ID.
+#                             Sinon : .config/gestion-association/ du dépôt, ~/.config/gestion-association/, puis
+#                             android/app/.
 #   ORG_APK_OUT, ORG_START_PATH, ORG_ANDROID_TOOLCHAIN   fichier produit, page de départ, dossier de la chaîne d'outils.
+# Outils téléchargés (ce ne sont pas des fichiers de configuration) : pour les garder dans le dossier du dépôt, par
+# exemple ORG_ANDROID_TOOLCHAIN="$PWD/.outils/android-toolchain" (JDK, SDK) et GRADLE_USER_HOME="$PWD/.outils/gradle-home"
+# (Gradle et ses dépendances ; par défaut ~/.gradle), après avoir ajouté « .outils/ » à .gitignore.
 # Les icônes et le logo de l'écran « Connexion impossible » se produisent à partir du logo de l'association, avant la
 # construction : ./scripts/android/icones.sh <logo.png | logo.svg>.
 # Exemple : ORG_SHORT_NAME=CNE ORG_ANDROID_APP_ID=org.exemple.cne ./scripts/android/build-apk.sh https://planning.cne.example
@@ -70,10 +83,22 @@ fi
 
 NOM_APPLI="${ORG_SHORT_NAME:-Asso}"
 
+# 0. Clé de signature : où est-elle ? Dossier du dépôt (.config/gestion-association/), sinon dossier personnel. Décidé
+#    avant tout téléchargement : deux clés différentes, ou une clé et un mot de passe dépareillés, arrêtent le script ici.
+# shellcheck source=emplacement-config.sh
+. "$REPO_ROOT/scripts/android/emplacement-config.sh"
+CLE_A_CREER=0
+if [[ -z "${ORG_KEYSTORE_FILE:-}" ]]; then
+  if ! cle_de_signature "$REPO_ROOT"; then
+    echo "  Rien n'a été téléchargé, compilé ni créé." >&2
+    exit 2
+  fi
+fi
+
 TOOLCHAIN_DIR="${ORG_ANDROID_TOOLCHAIN:-/tmp/gestion-association-android-toolchain}"
 mkdir -p "$TOOLCHAIN_DIR"
 
-# 1. JDK 21, sauf si JAVA_HOME désigne déjà un Java 17 à 23 (Gradle du wrapper, AGP 8.7)
+# 1. JDK 21, sauf si JAVA_HOME désigne déjà un Java 17 à 23 (Gradle du wrapper, AGP 9.5)
 need_jdk21=true
 if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then
   # Ligne « … version "21.0.1" » : pas forcément la première (« Picked up JAVA_TOOL_OPTIONS… » la précède parfois)
@@ -95,7 +120,7 @@ if $need_jdk21; then
 fi
 export PATH="$JAVA_HOME/bin:$PATH"
 
-# 2. Android SDK (commandlinetools + platform-35 + build-tools;35.0.0)
+# 2. Android SDK (commandlinetools + platforms;android-37.0 + build-tools;36.0.0, ceux qu'attend AGP 9.5)
 if [[ -z "${ANDROID_HOME:-}" || ! -d "${ANDROID_HOME:-}" ]]; then
   export ANDROID_HOME="$TOOLCHAIN_DIR/android-sdk"
 fi
@@ -112,13 +137,14 @@ if [[ ! -x "$SDKMANAGER" ]]; then
   mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
 fi
 
-if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-tools/35.0.0" ]]; then
-  echo "▶ Installation d'Android SDK 35 et Build-Tools 35.0.0…"
+if [[ ! -d "$ANDROID_HOME/platforms/android-37.0" || ! -d "$ANDROID_HOME/build-tools/36.0.0" ]]; then
+  echo "▶ Installation d'Android SDK 37 et Build-Tools 36.0.0…"
   yes | "$SDKMANAGER" --licenses >/dev/null || true
-  "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+  "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" >/dev/null
 fi
 
-# 3. Clé de signature persistante (hors dépôt Git) pour les mises à jour directes d'APK
+# 3. Clé de signature persistante pour les mises à jour directes d'APK : celle trouvée à l'étape 0, créée seulement
+#    s'il n'y en avait nulle part (dans le dossier du dépôt, ignoré par git)
 # Champ du certificat de la clé : lettres sans accent, chiffres, espaces, « . » et « - » (keytool interprète la virgule,
 # le signe égal, les guillemets…) ; rien d'utilisable : la valeur par défaut. Ne sert qu'à la création de la clé.
 nom_certificat() {
@@ -128,29 +154,47 @@ nom_certificat() {
   printf '%s' "${texte:-$2}"
 }
 if [[ -z "${ORG_KEYSTORE_FILE:-}" ]]; then
-  KEY_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/gestion-association"
-  mkdir -p "$KEY_DIR"
-  chmod 700 "$KEY_DIR"
-  ORG_KEYSTORE_FILE="$KEY_DIR/android-release.jks"
-  PASS_FILE="$KEY_DIR/android-release.pass"
-  if [[ ! -f "$PASS_FILE" ]]; then
-    head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24 > "$PASS_FILE"
-    chmod 600 "$PASS_FILE"
+  # Recherche refaite ici : une clé copiée pendant les téléchargements ci-dessus n'est ni écrasée ni doublée
+  if ! cle_de_signature "$REPO_ROOT"; then
+    echo "  Rien n'a été compilé ni créé." >&2
+    exit 2
   fi
-  KS_PASS="$(cat "$PASS_FILE")"
-  ORG_KEYSTORE_PASSWORD="$KS_PASS"
+  ORG_KEYSTORE_FILE="$CLE_DOSSIER/android-release.jks"
+  PASS_FILE="$CLE_DOSSIER/android-release.pass"
   ORG_KEY_ALIAS="gestionassociation"
-  ORG_KEY_PASSWORD="$KS_PASS"
-  if [[ ! -f "$ORG_KEYSTORE_FILE" ]]; then
+  if (( CLE_A_CREER )); then
     echo "▶ Création de la clé de signature Android dans $ORG_KEYSTORE_FILE…"
-    "$JAVA_HOME/bin/keytool" -genkeypair -v \
+    mkdir -p "$CLE_DOSSIER"
+    chmod 700 "$CLE_DOSSIER"
+    ( umask 077; head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24 > "$PASS_FILE" )
+  fi
+  ORG_KEYSTORE_PASSWORD="$(cat "$PASS_FILE")"
+  # shellcheck disable=SC2034  # exporté plus bas, avec les trois autres, pour Gradle
+  ORG_KEY_PASSWORD="$ORG_KEYSTORE_PASSWORD"
+  if (( CLE_A_CREER )); then
+    # Un échec ne laisse ni clé incomplète ni mot de passe sans clé (la construction suivante s'y arrêterait).
+    # Le mot de passe est lu par keytool dans son fichier : il ne passe pas sur la ligne de commande.
+    if ! "$JAVA_HOME/bin/keytool" -genkeypair -v \
       -keystore "$ORG_KEYSTORE_FILE" \
       -alias "$ORG_KEY_ALIAS" \
       -keyalg RSA -keysize 2048 -validity 10000 \
-      -storepass "$ORG_KEYSTORE_PASSWORD" \
-      -keypass "$ORG_KEY_PASSWORD" \
-      -dname "CN=$(nom_certificat "${ORG_SHORT_NAME:-}" "Asso"), O=$(nom_certificat "${ORG_NAME:-}" "Mon association"), C=FR" >/dev/null 2>&1
-    chmod 600 "$ORG_KEYSTORE_FILE"
+      -storepass:file "$PASS_FILE" \
+      -keypass:file "$PASS_FILE" \
+      -dname "CN=$(nom_certificat "${ORG_SHORT_NAME:-}" "Asso"), O=$(nom_certificat "${ORG_NAME:-}" "Mon association"), C=FR" >/dev/null 2>&1; then
+      rm -f "$ORG_KEYSTORE_FILE" "$PASS_FILE"
+      echo "✖ La clé de signature n'a pas pu être créée (keytool, $ORG_KEYSTORE_FILE) : rien n'a été compilé." >&2
+      exit 1
+    fi
+    chmod 600 "$ORG_KEYSTORE_FILE" "$PASS_FILE"
+    echo "⚠ SAUVEGARDEZ cette clé et son mot de passe HORS du dossier du dépôt (android-release.jks et" \
+         "android-release.pass de $CLE_DOSSIER) : un « git clean -fdx » ou la suppression du dossier du dépôt les" \
+         "emporterait, et sans eux plus aucune mise à jour de l'application installée n'est possible (il faudrait la" \
+         "désinstaller de chaque téléphone)." >&2
+  else
+    echo "▶ Clé de signature : $ORG_KEYSTORE_FILE"
+  fi
+  if [[ "$CLE_DOSSIER" == "$(config_depot "$REPO_ROOT")" ]]; then
+    config_avertit_git "$REPO_ROOT" "$PASS_FILE"
   fi
 fi
 # Gradle (android/app/build.gradle.kts) lit la clé de signature dans l'environnement
@@ -160,10 +204,12 @@ for nom in KEYSTORE_FILE KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
   fi
 done
 
-# 4. Notifications push (Firebase Cloud Messaging) : google-services.json du projet Firebase, hors dépôt Git
-#    (installé par scripts/android/setup-push.sh). Sans lui, l'APK interroge le serveur périodiquement (sans push).
-GOOGLE_SERVICES="${ORG_GOOGLE_SERVICES_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/gestion-association/google-services.json}"
-[[ -f "$GOOGLE_SERVICES" ]] || GOOGLE_SERVICES="$ANDROID_DIR/app/google-services.json"
+# 4. Notifications push (Firebase Cloud Messaging) : google-services.json du projet Firebase, jamais versionné
+#    (installé par scripts/android/setup-push.sh dans .config/gestion-association/ du dépôt ; cherché ensuite dans
+#    ~/.config/gestion-association/, puis dans android/app/). Sans lui, l'APK interroge le serveur périodiquement
+#    (sans push).
+projet_firebase "$REPO_ROOT"
+GOOGLE_SERVICES="$PROJET_FIREBASE"
 PUSH_ARGS=()
 if [[ "$VARIANT" == "dev" ]]; then
   echo "▶ Application « $NOM_APPLI dev » : sans notifications push ni interrogation en arrière-plan"

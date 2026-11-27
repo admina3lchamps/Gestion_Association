@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core';
+import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { PlanningTask } from '../models/planning.models';
 import { TasksService } from '../services/tasks.service';
 import { MenuOption, MenuSelectComponent } from './menu-select.component';
@@ -10,6 +10,7 @@ import { MenuOption, MenuSelectComponent } from './menu-select.component';
   imports: [MenuSelectComponent],
   template: `<app-menu-select kind="status" ariaLabel="Statut" [options]="statuses" [value]="task.status" [label]="label" [tone]="tone"
                               [disabled]="!tasks.canEdit(task)" (picked)="tasks.setStatus(task, $event)"></app-menu-select>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`:host { display: inline-flex; }`]
 })
 export class StatusChipComponent {

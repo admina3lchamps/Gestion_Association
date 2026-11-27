@@ -34,7 +34,7 @@
         <span class="poll-status-badge" [class.closed]="p.closed">{{ p.closed ? '🔒 Clôturé' : 'Ouvert' }}</span>
         <span class="poll-mode-hint">{{ p.allowMultiple ? 'Choix multiples' : '1 seul choix' }}</span>
       </div>
-      <h3 class="poll-title">{{ p.title }}</h3>
+      <h3 class="poll-title fav-end"><span class="fav-text">{{ p.title }}</span><app-favorite-star kind="poll" [id]="p.id" [label]="p.title"></app-favorite-star></h3>
       <p class="poll-desc" *ngIf="p.description">{{ p.description }}</p>
       <div class="poll-meta">
         <span *ngIf="p.createdBy">Proposé par <strong>{{ p.createdBy }}</strong></span>

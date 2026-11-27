@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, Output, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { formatDateFr, todayIso } from '../utils/dates';
@@ -79,6 +79,7 @@ import { localPrefs } from '../utils/storage';
     </div>
     <div #editor class="notes-rich-editor rich-editor-area" contenteditable="true" role="textbox" aria-multiline="true" [attr.aria-label]="ariaLabel"
          [attr.data-placeholder]="placeholder" (input)="onInput()" (keyup)="saveSelection()" (mouseup)="saveSelection()" (blur)="saveSelection()"></div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`:host { display: block; }`]
 })
 export class RichEditorComponent implements AfterViewInit, OnChanges {

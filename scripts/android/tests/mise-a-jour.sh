@@ -51,7 +51,8 @@ essai "même identifiant, même signature, version supérieure : mise à jour sa
 essai "    le message dit que la session et les réglages sont gardés" 0 "sans désinstallation" installe suivant
 essai "même version : réinstallation possible, numéro à augmenter avant de distribuer" 0 "versionCode" installe meme-version
 essai "signature différente : mise à jour impossible, le message nomme la clé de signature" 1 "clé de signature" installe autre-cle
-essai "    et cite le dossier de la clé à retrouver" 1 "~/.config/gestion-association/android-release.jks" installe autre-cle
+essai "    et cite la clé à retrouver, d'abord dans le dossier du dépôt" 1 " .config/gestion-association/android-release.jks et android-release.pass dans le dossier du dépôt" installe autre-cle
+essai "    puis dans le dossier personnel" 1 "fichiers dans ~/.config/gestion-association/" installe autre-cle
 essai "identifiant différent : une autre application, installée à côté" 1 "example.cne.app" installe autre-appli
 essai "version inférieure : Android refuse le retour en arrière" 1 "inférieure" installe plus-ancien
 essai "APK illisible : vérification impossible" 2 "illisible" installe illisible

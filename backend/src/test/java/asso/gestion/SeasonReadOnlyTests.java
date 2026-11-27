@@ -1,12 +1,12 @@
 package asso.gestion;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import asso.gestion.mail.MailSender;
 import asso.gestion.security.Roles;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +21,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -93,7 +94,7 @@ class SeasonReadOnlyTests {
     private static final List<String> ROLE_NAMES = List.of("membre", "bureau", "administrateur");
 
     /** Écriture tentée sur la saison terminée ; {@code minRole} : rôle exigé par SecurityConfig (en dessous : 403). */
-    private record Attempt(String label, int minRole, Supplier<MockHttpServletRequestBuilder> request) {}
+    private record Attempt(String label, int minRole, Supplier<AbstractMockHttpServletRequestBuilder<?>> request) {}
 
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
@@ -477,13 +478,13 @@ class SeasonReadOnlyTests {
         currentMember = jdbc.queryForObject("SELECT MIN(id) FROM members WHERE season_id = ?", Long.class, current);
     }
 
-    private static MockHttpServletRequestBuilder body(MockHttpServletRequestBuilder request, String content) {
+    private static AbstractMockHttpServletRequestBuilder<?> body(AbstractMockHttpServletRequestBuilder<?> request, String content) {
         return request.contentType(MediaType.APPLICATION_JSON).content(content);
     }
 
     /** Écriture attendue réussie (200) ; rend la réponse. */
-    private JsonNode ok(MockHttpServletRequestBuilder request, String content) throws Exception {
-        MockHttpServletRequestBuilder r = content == null ? request : body(request, content);
+    private JsonNode ok(AbstractMockHttpServletRequestBuilder<?> request, String content) throws Exception {
+        AbstractMockHttpServletRequestBuilder<?> r = content == null ? request : body(request, content);
         String response = mvc.perform(r.with(csrf())).andExpect(status().isOk()).andReturn().getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
         return json.readTree(response.isEmpty() ? "null" : response);

@@ -1,11 +1,12 @@
 import { TileReorderDirective } from '../components/tile-reorder.directive';
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
 import { StocksService } from '../services/stocks.service';
 import { IconComponent } from '../components/icon.component';
+import { FavoriteStarComponent } from '../components/favorite-star.component';
 import { DateInputComponent } from '../components/date-input.component';
 import { StockItem } from '../models/planning.models';
 
@@ -16,7 +17,8 @@ import { StockItem } from '../models/planning.models';
 @Component({
   selector: 'section[app-stocks-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, TileReorderDirective],
+  imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, TileReorderDirective],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './stocks-tab.component.html'
 })
 export class StocksTabComponent {

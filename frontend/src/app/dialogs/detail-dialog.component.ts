@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -10,6 +10,7 @@ import { TodosService } from '../services/todos.service';
 import { ChangeHistoryService } from '../services/change-history.service';
 import { DetailPanel, DetailService } from '../services/detail.service';
 import { IconComponent } from '../components/icon.component';
+import { FavoriteStarComponent } from '../components/favorite-star.component';
 import { DateInputComponent } from '../components/date-input.component';
 import { ColorPickerComponent } from '../components/color-picker.component';
 import { CommentsComponent } from '../components/comments.component';
@@ -25,7 +26,8 @@ import { AdminFieldsComponent } from './admin-fields.component';
 @Component({
   selector: 'div[app-detail-dialog]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, ColorPickerComponent, CommentsComponent, AutoGrowDirective, AdminFieldsComponent],
+  imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, ColorPickerComponent, CommentsComponent, AutoGrowDirective, AdminFieldsComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './detail-dialog.component.html'
 })
 export class DetailDialogComponent {

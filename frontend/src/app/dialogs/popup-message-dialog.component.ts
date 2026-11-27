@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MessagesService } from '../services/messages.service';
@@ -13,6 +13,7 @@ import { ActiveMessage } from '../models/planning.models';
   selector: 'div[app-popup-message-dialog]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './popup-message-dialog.component.html'
 })
 export class PopupMessageDialogComponent {

@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppearanceService } from '../services/appearance.service';
@@ -14,6 +14,7 @@ import { DateInputComponent } from '../components/date-input.component';
   selector: 'section[app-gym-tab]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, DateInputComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './gym-tab.component.html'
 })
 export class GymTabComponent {

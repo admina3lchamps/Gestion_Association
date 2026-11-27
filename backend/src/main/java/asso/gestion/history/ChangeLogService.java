@@ -1,8 +1,8 @@
 package asso.gestion.history;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.service.SeasonService;
 import jakarta.persistence.EntityManager;
@@ -791,7 +791,7 @@ public class ChangeLogService {
         if (row == null) return null;
         try {
             return objectMapper.writeValueAsString(row);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -801,7 +801,7 @@ public class ChangeLogService {
         try {
             Map<String, Object> raw = objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
             return normalizeRow(raw);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

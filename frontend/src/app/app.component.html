@@ -10,7 +10,12 @@
 -->
 <div class="app-shell shell" [class.rail]="railCollapsed" [class.compact]="appearance.uiDensity === 'compact'" [class.comfort]="appearance.uiDensity === 'comfort'">
   <!-- ==================== BARRE LATÉRALE ==================== -->
-  <aside class="side" aria-label="Navigation principale">
+  <!-- Sur ordinateur, chacun range SON menu : il glisse une ligne (souris, stylet) ou la déplace par Alt + ↑ / ↓
+       (shell/side-reorder.directive.ts, qui repère les lignes par data-nav-key ; NavService.arrange). -->
+  <aside class="side" aria-label="Navigation principale" appSideReorder (unfold)="openSideGroup($event)"
+         [attr.aria-describedby]="nav.canArrange ? 'side-reorder-help' : null">
+    <p class="visually-hidden" id="side-reorder-help">Pour ranger votre menu : sur une ligne, Alt + flèche haut ou bas la déplace ; à la souris, faites-la glisser.</p>
+    <div class="visually-hidden" aria-live="polite" aria-atomic="true" data-side-announce></div>
     <div class="side-brand">
       <img class="side-logo" [src]="state.logoUrl" alt="" />
       <div class="side-brand-text"><div class="side-name" [title]="state.org.shortName">{{ state.org.shortName }}</div><div class="side-sub" [title]="state.org.name">{{ state.org.name }}</div></div>
@@ -21,10 +26,10 @@
          Menu réduit aux icônes (bouton « Réduire le menu », écran étroit) : onglets absents, affichés en haut de la page. -->
     <ng-template #sideEntry let-p>
       <div class="side-row" [class.has-subs]="nav.visibleSubs(p.id).length > 1" [class.open]="isSideOpen(p.id)">
-        <button type="button" class="side-item" [class.active]="nav.menu === p.id" (click)="sideItemClick(p.id)"
-                [title]="p.label" [attr.aria-current]="nav.menu === p.id ? (nav.visibleSubs(p.id).length > 1 ? 'true' : 'page') : null">
+        <button type="button" class="side-item" [class.active]="!nav.arriving && nav.menu === p.id" (click)="sideItemClick(p.id)"
+                [attr.data-nav-key]="p.id" [attr.aria-keyshortcuts]="nav.canArrange ? 'Alt+ArrowUp Alt+ArrowDown' : null"
+                [title]="p.label" [attr.aria-current]="!nav.arriving && nav.menu === p.id ? (nav.visibleSubs(p.id).length > 1 ? 'true' : 'page') : null">
           <app-icon [name]="p.icon"></app-icon><span class="side-label">{{ p.label }}</span>
-          <span class="side-count" *ngIf="p.id === nav.menuOfKey('planning:list') && myOpenTaskCount > 0">{{ myOpenTaskCount }}<span class="visually-hidden"> tâche(s) à faire pour vous</span></span>
           <span class="side-count" *ngIf="p.id === nav.menuOfKey('comms:chat') && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span>
         </button>
         <button type="button" class="side-chev" *ngIf="nav.visibleSubs(p.id).length > 1" (click)="toggleSideGroup(p.id)"
@@ -35,6 +40,7 @@
         <button type="button" class="side-tab" *ngFor="let s of nav.visibleSubs(p.id)" [class.active]="nav.isCurrent(s)"
                 [class.masked]="nav.isMasked(s)" [attr.aria-current]="nav.isCurrent(s) ? 'page' : null"
                 [attr.title]="nav.isMasked(s) ? maskedTip : null"
+                [attr.data-nav-key]="s.key" [attr.data-nav-menu]="p.id" [attr.aria-keyshortcuts]="nav.canArrange ? 'Alt+ArrowUp Alt+ArrowDown' : null"
                 (click)="nav.go(s.page, s.id)"><span class="side-tab-label">{{ s.label }}</span>
           <span class="side-count" *ngIf="s.key === 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> non lu(s)</span></span></button>
       </div>
@@ -59,6 +65,11 @@
       <ng-container *ngFor="let p of nav.staffPages"><ng-container *ngTemplateOutlet="sideEntry; context: { $implicit: p }"></ng-container></ng-container>
     </ng-container>
     <div class="side-spacer"></div>
+    <!-- Proposé seulement à qui a rangé son menu : retour à l'organisation réglée par les administrateurs -->
+    <button type="button" class="side-item side-reset" *ngIf="nav.arranged && nav.canArrange" (click)="nav.resetArrangement()"
+            title="Rétablir mon menu : revenir à l'organisation proposée à tous">
+      <app-icon name="history"></app-icon><span class="side-label">Rétablir mon menu</span>
+    </button>
     <button type="button" class="side-item side-toggle" (click)="toggleRail()" [title]="railCollapsed ? 'Déplier le menu' : 'Réduire le menu'"
             [attr.aria-expanded]="!railCollapsed">
       <app-icon name="sidebar"></app-icon><span class="side-label">Réduire le menu</span>
@@ -73,7 +84,8 @@
       <ng-container *ngIf="nav.visibleSubs().length > 1 && nav.currentSub as sub; else onlyPage">
         <span class="crumb-section">{{ nav.currentMenu.label }}</span><span class="crumb-sep" aria-hidden="true">/</span><h1 class="crumb-page">{{ sub.label }}</h1>
       </ng-container>
-      <ng-template #onlyPage><h1 class="crumb-page">{{ nav.currentMenu.label }}</h1></ng-template>
+      <!-- Écran d'arrivée pas encore choisi (nav.arriving : rôle attendu) : pas de nom d'écran, il changerait aussitôt -->
+      <ng-template #onlyPage><h1 class="crumb-page">{{ nav.arriving ? '\u00a0' : nav.currentMenu.label }}</h1></ng-template>
     </div>
     <div class="pop-anchor">
       <button type="button" class="season-chip" (click)="toggleSeasonMenu()" [attr.aria-expanded]="state.showSeasonMenu" aria-haspopup="menu"
@@ -181,7 +193,9 @@
       <app-icon class="sm" name="folder"></app-icon><span>Saison {{ state.seasonLabel }} terminée : elle est conservée en consultation seule.</span>
     </div>
 
-    <ng-container *ngIf="state.dashboard && !state.loading; else loadingBox">
+    <!-- nav.arriving : écran d'arrivée pas encore choisi (rôle attendu) — l'Accueil n'est pas affiché pour être aussitôt remplacé ;
+         homeWaiting : favoris du démarrage pas encore reçus — l'Accueil n'est pas affiché pour grandir aussitôt -->
+    <ng-container *ngIf="state.dashboard && !state.loading && !nav.arriving && !homeWaiting; else loadingBox">
       <!-- ===== Accueil ===== -->
       <div class="page" *ngIf="nav.page === 'home'" app-home-page></div>
 
@@ -281,7 +295,7 @@
 
   <!-- ==================== SMARTPHONE : barre du bas et bouton flottant ==================== -->
   <nav class="bnav" aria-label="Navigation" [style.--bnav-n]="nav.mainPages.length">
-    <button type="button" *ngFor="let p of nav.mainPages" [class.active]="nav.menu === p.id" (click)="nav.go(p.id)" [attr.aria-current]="nav.menu === p.id ? 'page' : null">
+    <button type="button" *ngFor="let p of nav.mainPages" [class.active]="!nav.arriving && nav.menu === p.id" (click)="nav.go(p.id)" [attr.aria-current]="!nav.arriving && nav.menu === p.id ? 'page' : null">
       <span class="bnav-pill"><app-icon [name]="p.icon"></app-icon>
         <span class="bnav-badge" *ngIf="p.id === nav.menuOfKey('comms:chat') && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span></span><span class="bnav-label">{{ p.label }}</span>
     </button>
@@ -299,7 +313,7 @@
 
 <!-- Écran de chargement, ou erreur avec « Réessayer » -->
   <ng-template #loadingBox>
-    <div class="page" *ngIf="state.loading" aria-busy="true" aria-label="Chargement">
+    <div class="page" *ngIf="state.loading || ((nav.arriving || homeWaiting) && !state.errorMessage)" aria-busy="true" aria-label="Chargement">
       <div class="skeleton" style="height: 32px; width: 240px; margin-bottom: 24px"></div>
       <div class="skeleton" style="height: 38px; width: 60%; margin-bottom: 20px"></div>
       <div class="skeleton" style="height: 56px; margin-bottom: 12px" *ngFor="let i of [1, 2, 3, 4, 5]"></div>

@@ -21,7 +21,7 @@
 </p>
 <div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && todos.visibleTodos.length > 0"
      [appTileReorder]="todos.visibleIds" [reorderDisabled]="!state.canEditTodos" (reordered)="todos.reorderVisible($event)">
-  <div class="my-task entry-card tappable" *ngFor="let t of todos.visibleTodos; trackBy: state.trackById" [attr.data-tile-id]="t.id"
+  <div class="my-task entry-card fav-card tappable" *ngFor="let t of todos.visibleTodos; trackBy: state.trackById" [attr.data-tile-id]="t.id"
        [class.done-card]="t.done" [class.late]="todos.isTodoLate(t)" [class.locked-row]="state.lockedBy('todo', t.id)"
        [class.has-comment]="!!t.comments?.length" (click)="onTodoRowClick($event, t)">
     <span class="my-task-date">
@@ -29,6 +29,7 @@
       <span class="my-task-rel" *ngIf="todos.isTodoLate(t)">En retard</span>
       <span class="my-task-rel" *ngIf="!todos.isTodoLate(t) && !t.dueDate">Sans échéance</span>
     </span>
+    <app-favorite-star kind="todo" [id]="t.id" [label]="t.title"></app-favorite-star>
     <span class="my-task-main">
       <span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.background]="t.eventColor">{{ t.eventName }}</span>
       <span class="my-task-desc todo-title">{{ t.title }}</span>
@@ -66,8 +67,10 @@
           </div>
         </td>
         <td class="nowrap">{{ t.todoDate | date:'dd/MM/yyyy' }}</td>
-        <td class="todo-title" [class.has-comment]="!!t.comments?.length" [attr.title]="state.commentTip(t.comments)">{{ t.title }}
-          <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who">🔒 En cours d'édition par {{ who }}</span>
+        <td class="todo-title" [class.has-comment]="!!t.comments?.length" [attr.title]="state.commentTip(t.comments)">
+          <span class="fav-end"><span class="fav-text">{{ t.title }}
+            <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who">🔒 En cours d'édition par {{ who }}</span></span>
+            <app-favorite-star kind="todo" [id]="t.id" [label]="t.title"></app-favorite-star></span>
         </td>
         <td><span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.background]="t.eventColor">{{ t.eventName }}</span></td>
         <td class="nowrap todo-due">

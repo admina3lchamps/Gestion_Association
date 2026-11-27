@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AppStateService } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
@@ -14,6 +14,7 @@ import { MultiSelectComponent } from '../components/multi-select.component';
   selector: 'section[app-history-tab]',
   standalone: true,
   imports: [CommonModule, MultiSelectComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './history-tab.component.html'
 })
 export class HistoryTabComponent {

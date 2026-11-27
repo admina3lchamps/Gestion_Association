@@ -1544,8 +1544,14 @@ img.photo-full { cursor: zoom-in; }
    encore sous les yeux, fenêtre ouverte par-dessus ou onglet caché : lettres invisibles, ou animation suspendue).
    Chaque lettre part --pas (50 ms, moins pour un texte long) après la précédente ; 650 ms et une courbe ajustée sur un
    ressort amorti sans rebond (encore 31 px plus bas à 100 ms, 13 px à 200 ms, 5 px à 300 ms).
-   « Réduire les animations » : les lettres apparaissent à leur tour par un simple fondu, sans déplacement — la règle
-   générale de styles.css (durée des animations ramenée à zéro) est remplacée ici, pour ce titre seulement.
+   Fondu bleuté (home-wave-tint, seconde animation de même durée et de même départ : la montée reste confiée au
+   compositeur) : chaque lettre arrive teintée de la couleur d'accent (--primary) avec un léger halo, puis prend la
+   couleur du titre en finissant de monter — une traîne bleue qui avance avec la vague. L'arrivée (« to ») n'est pas
+   déclarée : c'est la couleur du titre lui-même, sans ombre ; une fois .wave-on retirée, il ne reste rien de l'effet.
+   Animations réduites (réglage « Animations » de Paramètres › Apparence ou réglage du système : styles.css et
+   utils/motion.ts) : les lettres apparaissent à leur tour par un simple fondu, sans déplacement, bleuté lui aussi (un
+   changement de couleur n'est pas un mouvement) mais sans halo — la règle générale de styles.css (durée des
+   animations ramenée à zéro) est remplacée ici, pour ce titre seulement.
    Le texte complet réservé aux lecteurs d'écran n'est ni sélectionné ni copié. */
 .page-head .home-greeting { min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .home-greeting .visually-hidden { user-select: none; }
@@ -1553,7 +1559,7 @@ img.photo-full { cursor: zoom-in; }
 .home-greeting .wave-word.wave-long { white-space: normal; }
 .home-greeting .wave-letter { display: inline-block; }
 .home-greeting.wave-on .wave-letter {
-  animation: home-wave 650ms cubic-bezier(0.32, 0.5, 0.04, 0.95) both;
+  animation: home-wave 650ms cubic-bezier(0.32, 0.5, 0.04, 0.95) both, home-wave-tint 650ms ease-in-out both;
   animation-delay: calc(var(--i) * var(--pas, 50ms));
 }
 .home-greeting.wave-on.wave-wait .wave-letter { animation-play-state: paused; }
@@ -1565,9 +1571,20 @@ img.photo-full { cursor: zoom-in; }
   from { opacity: 0; }
   to { opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .home-greeting.wave-on .wave-letter { animation-name: home-wave-fade; animation-duration: 400ms !important; }
+@keyframes home-wave-tint {
+  from, 35% {
+    color: var(--primary);
+    text-shadow: 0 0 0.45em var(--primary);
+    text-shadow: 0 0 0.45em color-mix(in srgb, var(--primary) 55%, transparent);
+  }
 }
+@keyframes home-wave-tint-fade {
+  from, 35% { color: var(--primary); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not(.motion-on) .home-greeting.wave-on .wave-letter { animation-name: home-wave-fade, home-wave-tint-fade; animation-duration: 400ms !important; }
+}
+html.motion-reduce .home-greeting.wave-on .wave-letter { animation-name: home-wave-fade, home-wave-tint-fade; animation-duration: 400ms !important; }
 
 /* ===== Administration › Identité : identité de l'association (nom, sigle, logo), administrateurs =====
    Champs de texte à droite de leur explication ; sur smartphone ils passent dessous, sur toute la largeur. */
@@ -1665,3 +1682,282 @@ img.photo-full { cursor: zoom-in; }
    Elle garde l'aspect d'une puce cochée, avec un cadenas ; un clic est sans effet (TasksService.toggleDoneEvents). */
 .chip.locked { cursor: default; }
 .chip.locked:hover { border-color: transparent; }
+
+/* ===== Paramètres › Apparence : réglage « Animations » (Automatique / Activées / Réduites ; utils/motion.ts) =====
+   Texte agrandi sur un écran étroit : les trois choix passent à la ligne plutôt que de sortir de la carte. */
+.seg.motion-seg { flex-wrap: wrap; max-width: 100%; }
+
+/* ===================== Accueil : blocs déplaçables (pages/home-page.component, utils/pointer-drag.ts) =====================
+   Chaque bloc est enveloppé d'un .home-block qui porte sa poignée, posée dans l'en-tête de la carte (à gauche du titre).
+   Pendant un glisser : le bloc saisi (.home-lifted) sort du flux et suit le pointeur ; un repère de sa hauteur
+   (.home-drop) tient la place où il se posera — la page ne saute pas. Aucune transition ici : le glissement final est
+   joué par le code, sauf animations réduites (utils/motion.ts).
+   Un bloc rendu par un composant (<app-home-favorites> : il rend lui-même sa .card) : son élément hôte ne fait pas de
+   boîte, la carte se comporte comme celle des autres blocs. */
+.home-block { position: relative; min-width: 0; }
+.home-block > :not(.card):not(.home-grip) { display: contents; }
+.home-block .card-head { padding-left: 44px; }
+/* Même hauteur d'en-tête pour tous les blocs, avec ou sans lien à droite (« Favoris » n'en a pas tant que la liste est
+   courte) : un étai invisible et sans largeur, de la hauteur d'un lien (.link : même taille de texte, mêmes 4 px de
+   marge intérieure) — le titre et la poignée sont à la même place dans chaque bloc, à toute taille de texte, et la
+   poignée de 44 px du smartphone tient dans l'en-tête. La marge négative annule l'espacement (gap) de l'en-tête. */
+.home-block .card-head::after { content: "\200B"; flex: none; width: 0; margin-left: -8px; padding: 4px 0; font-size: 0.81rem; font-weight: 600; }
+.app-shell .home-grip {
+  position: absolute; z-index: 1; top: 11px; left: 10px; width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0;
+  display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
+  cursor: grab; touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+}
+.app-shell .home-grip:hover, .app-shell .home-grip:focus-visible { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+.home-block.home-lifted { position: fixed; z-index: 60; margin: 0; pointer-events: none; }
+.home-block.home-lifted .card { height: 100%; overflow: hidden; border-color: var(--primary); box-shadow: var(--shadow-lg); }
+.home-block.home-lifted .home-grip { background: var(--primary-soft); border-color: var(--primary); color: var(--primary-text); }
+.home-drop { box-sizing: border-box; border: 2px dashed var(--primary); border-radius: var(--radius-lg); background: var(--primary-soft); }
+.home-reset { display: flex; justify-content: center; margin: 14px 0 0; }
+.home-reset .link { margin: 0; min-height: 32px; color: var(--muted); font-weight: 500; text-decoration: underline; }
+.home-reset .link:hover, .home-reset .link:focus-visible { color: var(--primary-text); }
+@media (max-width: 768px) {
+  /* Cible tactile de 44 px */
+  .home-block .card-head { padding-left: 46px; }
+  .app-shell .home-grip { top: 4px; left: 2px; width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  .home-reset .link { min-height: 44px; }
+}
+
+/* ===== menu12 — Menu latéral rangé par chacun, sur ordinateur (shell/side-reorder.directive.ts) =====
+   On glisse la ligne elle-même (souris, stylet) : ligne tenue estompée, étiquette qui suit le pointeur, trait à
+   l'endroit du dépôt, menu qui reçoit l'onglet encadré, dépôt interdit hachuré (et curseur « interdit »). */
+html.side-reordering, html.side-reordering * { cursor: grabbing !important; user-select: none !important; }
+html.side-reordering.side-drop-no, html.side-reordering.side-drop-no * { cursor: not-allowed !important; }
+.side-drag-src { opacity: .45; }
+.side-drag-ghost {
+  position: fixed; top: 0; left: 0; z-index: 400; pointer-events: none; max-width: 240px; padding: 6px 12px;
+  border-radius: var(--radius-sm); background: var(--surface); color: var(--text); border: 1px solid var(--primary);
+  box-shadow: var(--shadow); font-size: 0.875rem; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.side-drop-line {
+  position: absolute; height: 3px; border-radius: var(--radius-full); background: var(--primary); pointer-events: none; z-index: 2;
+}
+.side-drop-line::before {
+  content: ""; position: absolute; left: -3px; top: -3px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--primary); box-sizing: border-box;
+}
+.side-item.side-drop-into, .side-tab.side-drop-into { outline: 2px solid var(--primary); outline-offset: -2px; background: var(--primary-soft); color: var(--primary-text); }
+.side-item.side-drop-refused, .side-tab.side-drop-refused {
+  outline: 2px dashed var(--danger); outline-offset: -2px; color: var(--muted);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface-2) 6px 12px);
+}
+/* « Rétablir mon menu » : discret, au-dessus de « Réduire le menu » */
+.side-item.side-reset { font-weight: 500; font-size: 0.8125rem; min-height: 36px; padding-block: 6px; }
+
+/* ===================== Favoris personnels (favoris13) : étoile à bascule et bloc « Favoris » de l'Accueil =====================
+   Étoile (components/favorite-star) : petit bouton d'icône posé dans la ligne ou la fiche d'un élément, vide ou pleine
+   (jeton --warning). Elle ne prend pas la hauteur minimale des zones tactiles (elle alourdirait les lignes) : sur écran
+   tactile, la zone sensible est agrandie autour d'elle (44 px), comme pour les boutons ronds. */
+app-favorite-star { display: inline-flex; flex: none; vertical-align: middle; }
+.fav-star, .app-shell .fav-star {
+  position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; border: 0;
+  border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer; font-size: 1rem; line-height: 1;
+}
+.fav-star:hover { background: var(--surface-3); color: var(--text); }
+.fav-star.on, .fav-star.on:hover { color: var(--warning); }
+.fav-star.on svg { fill: currentColor; }
+@media (pointer: coarse) {
+  .fav-star::after { content: ""; position: absolute; inset: -8px; }
+}
+/* Dans le titre d'une fenêtre (fiches, article du stock).
+   Ordinateur et tablette : à droite du nom du type ; elle tient au dernier mot du titre (fav-keep, bloc en ligne) et
+   ses marges négatives lui donnent la hauteur d'une ligne de texte : le titre n'est pas plus haut qu'en son absence.
+   Smartphone : le titre partage sa ligne avec les flèches et la croix, il n'y reste aucune place (« Entrée
+   administrative » remplit la sienne ; texte agrandi : presque tous les titres) — l'étoile y prend la PLACE de l'icône
+   du type, en tête du titre : l'icône garde son emplacement sans se montrer, l'étoile est posée dessus, hors du flux.
+   Le titre a donc exactement la mise en page qu'il a sans étoile (mêmes retours à la ligne, même hauteur), à toute
+   taille de texte, et l'étoile n'est jamais seule sur une ligne. Sans étoile (élément pas encore enregistré, « Vue
+   comme une personne »), l'icône du type reste. */
+.detail-card h3 app-favorite-star { margin: -6px 0 -6px 8px; }
+.fav-keep { display: inline-block; }
+@media (max-width: 768px) {
+  .detail-card h3:has(app-favorite-star:not(:empty)) { position: relative; }
+  .detail-card h3:has(app-favorite-star:not(:empty)) > .win-icon { visibility: hidden; }
+  .detail-card h3 app-favorite-star {
+    --fav-size: max(28px, 1.25em); position: absolute; left: calc((1.25em - var(--fav-size)) / 2); top: calc((1.25em - var(--fav-size)) / 2); margin: 0;
+  }
+  .detail-card h3 .fav-star { width: var(--fav-size); height: var(--fav-size); font-size: 1em; }
+}
+@media (max-width: 768px) and (pointer: coarse) {
+  /* Zone sensible : vers le bord de la fenêtre plutôt que vers le texte du titre */
+  .detail-card h3 .fav-star::after { inset: -8px -6px -8px -10px; }
+}
+/* Espace bureau › Événements (tableau, ordinateur) : l'étoile est au bout de la cellule du nom, sur sa ligne, hors du
+   flux — elle ne compte pas dans la largeur de la colonne : la colonne « Événement » et « Période indicative » gardent
+   la largeur qu'elles ont sans étoile. Le nom le plus long, qui remplit la colonne, lui laisse sa place : son champ est
+   plus large que son texte. Sans étoile (« Vue comme une personne »), rien ne change. */
+.ev-name-fav { display: block; position: relative; white-space: nowrap; }
+.ev-name-fav > app-favorite-star { position: absolute; right: 0; top: 50%; margin-top: -14px; }
+td .ev-name-fav:has(.fav-star) .inline-input.ev-pill-input { max-width: calc(100% - 34px); }
+/* Bloc de l'Accueil (pages/home-favorites) : l'élément hôte s'efface, sa carte est un bloc de la colonne comme les autres */
+.home-favorites { display: contents; }
+.home-favorites .card { padding-bottom: 8px; }
+/* Favoris pas encore reçus : l'état vide occupe déjà sa place, sans se montrer (rien ne bouge dessous à leur arrivée) */
+.home-favorites .fav-waiting { visibility: hidden; }
+.fav-group {
+  display: flex; align-items: center; gap: 6px; margin: 0; padding: 10px 18px 4px; color: var(--muted); font-size: 0.72rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .05em;
+}
+.row.fav-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+.fav-row .row-rel { white-space: nowrap; }
+/* Élément ouvert depuis le bloc quand il n'a pas de fiche : sa carte est brièvement entourée */
+.fav-flash { outline: 2px solid transparent; outline-offset: -2px; animation: fav-flash 2.5s ease-out; }
+@keyframes fav-flash { from { outline-color: var(--primary); background-color: var(--primary-soft); } to { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { html:not(.motion-on) .fav-flash { outline-color: var(--primary); } }
+html.motion-reduce .fav-flash { outline-color: var(--primary); }
+/* Smartphone, texte agrandi (défauts d'avant l'étoile, relevés par le scénario des favoris) : dans la carte d'un
+   compte rendu, « Modifier » et « Supprimer » passent l'un sous l'autre ; dans celle d'un sondage, le libellé d'un
+   bouton d'action (« Partager dans la messagerie ») passe à la ligne — au lieu de sortir de la carte. */
+@media (max-width: 768px) {
+  .entry-card-side.cr-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .poll-card-footer .btn { max-width: 100%; white-space: normal; }
+}
+
+/* ===================== Place de l'étoile des favoris dans les lignes =====================
+   L'étoile n'est plus posée à la suite du nom (elle passait seule à la ligne quand le nom remplissait la sienne, elle
+   était plus haute que la ligne de texte : la ligne grandissait ; au doigt, sa zone sensible recouvrait le nom). Elle
+   a une place à elle, la même dans toutes les lignes d'un écran quelle que soit la longueur du nom, elle n'ajoute de
+   hauteur à aucune ligne (marges négatives : elle ne compte que pour la hauteur d'une ligne de texte), et sa zone
+   sensible (44 px au doigt) ne touche ni le nom ni un autre bouton.
+   - tâche (Planning › Liste) : ordinateur, dans le retrait à gauche du nom ; smartphone, au début de la deuxième
+     ligne, devant le responsable ;
+   - carte d'un événement (smartphone) : sur la ligne de la date, à droite, À LA PLACE du chevron de la carte (rien
+     n'est pris à la date ni au nom) ; carte d'une chose à faire (smartphone) : sur la ligne de la date, avant la case
+     « Fait » ;
+   - tableaux et cartes (« À faire » sur ordinateur, compte rendu, article du stock, sondage : fav-end) : au bout de
+     la zone du nom, à droite, sur sa première ligne — la seule place qui n'ajoute pas de hauteur dans ces cartes, où
+     rien n'est libre : le nom y dispose de 36 px de moins ;
+   - entrée administrative : au bout de la carte, À LA PLACE du chevron (rien n'est pris au nom) ; liste des pages de
+     notes : entre le titre et « + » ; page de notes ouverte : DANS le champ du titre, à son bout droit ;
+   - événement (tableau du bureau) : au bout de la cellule du nom, voir « ev-name-fav » plus haut.
+   - titre d'une fenêtre : voir « Dans le titre d'une fenêtre » plus haut (smartphone : à la place de l'icône du type).
+   Règle pour un nouvel écran : d'abord une place qui existe déjà sans rien prendre au texte (un chevron, une icône
+   décorative, un retrait, le bout d'un champ) — l'étoile s'y pose hors du flux ou avec des marges négatives, la mise
+   en page reste celle d'avant ; à défaut seulement, le bout de la zone du nom (fav-end), en le disant.
+   Sans étoile (« Vue comme une personne », élément pas encore enregistré), l'élément hôte ne prend aucune place. */
+app-favorite-star:empty { display: none; }
+/* Tâche. Ordinateur et tablette : dans le retrait à gauche du nom. */
+.ev-body .row { position: relative; }
+.ev-body .row > app-favorite-star { position: absolute; left: 74px; top: 50%; margin-top: -14px; }
+@media (max-width: 768px) {
+  /* Smartphone : au début de la deuxième ligne, devant le responsable (étoile alignée sur le début du nom) */
+  .ev-body .row > app-favorite-star { position: static; grid-column: 1; grid-row: 2; justify-self: start; align-self: center; margin: 0 0 0 -6px; }
+  .ev-body .row > app-favorite-star:not(:empty) ~ .row-person { margin-left: 30px; }
+  /* Carte d'un événement : l'étoile est posée sur le chevron de la carte, dans la même case de la grille, son dessin
+     calé à droite comme lui, à la hauteur de la première ligne de la date (la même place dans toutes les cartes, avec
+     ou sans période sous la date) ; marges négatives : elle ne compte ni en largeur ni en hauteur, le chevron garde son
+     emplacement sans se montrer — la carte a exactement la mise en page qu'elle a sans étoile, à toute taille de texte */
+  .my-task.fav-card > app-favorite-star:not(:empty) ~ .entry-chevron { grid-column: 2; grid-row: 1; visibility: hidden; }
+  .my-task.fav-card:has(> .entry-chevron) > app-favorite-star {
+    grid-column: 2; grid-row: 1; justify-self: end; align-self: start; margin: calc(0.53rem - 14px) -7px calc(-0.53rem - 14px) -21px;
+  }
+  /* Carte d'une chose à faire (pas de chevron, la case « Fait ») : date, étoile, case ; le nom garde toute la largeur dessous */
+  .my-task.fav-card:has(> .entry-check) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  /* Texte agrandi : date, étoile et case « Fait » ne tiennent plus sur une ligne — la date passe sur deux lignes au
+     lieu de pousser la case hors de la carte */
+  .my-task.fav-card:has(> .entry-check) > .my-task-date { white-space: normal; }
+  .my-task.fav-card:has(> .entry-check) > app-favorite-star { align-self: start; margin-block: -5px; }
+  .my-task.fav-card:has(> .entry-check) > app-favorite-star:empty ~ .entry-card-side { grid-column: 2 / 4; }
+}
+@media (pointer: coarse) {
+  /* Tâche : zone sensible décalée vers le bas de la ligne, elle ne remonte pas sur le nom (texte agrandi) */
+  .ev-body .row > app-favorite-star .fav-star::after { inset: -4px -8px -12px; }
+  /* Une zone ne prend jamais l'appui d'une AUTRE ligne ou carte, ni d'un bouton de la page. Au doigt, Chrome essaie
+     l'appui sur un carré d'environ 20 px autour du point et le donne au bouton le mieux placé de ce carré : une zone
+     qui passe à quelques pixels du voisin lui prend l'appui posé sur son bord. Elle reste donc dans sa carte du côté
+     où un voisin la touche presque, et s'arrête 9 px avant la ligne qui la suit quand les lignes sont collées. */
+  /* Carte « À faire » (ligne de la date) : la zone reste DANS la carte — de son bord haut jusque sous l'étoile, sans
+     atteindre le nom ; à droite elle s'arrête 2 px avant la case « Fait » (0,5 rem après l'étoile), le reste des 44 px
+     est pris à gauche, après la date */
+  .my-task.fav-card > app-favorite-star .fav-star::after { inset: -2px calc(2px - .5rem) -14px calc(.5rem - 18px); }
+  /* Carte d'un événement : vers le bord droit de la carte, elle ne revient pas sur la date. En haut, elle s'arrête au
+     bord de sa carte (l'étoile est à 1,03 rem − 13 px dessous) : « + Ajouter un événement » et la carte du dessus, à
+     0,5 rem, gardent l'appui posé sur leur bord. Les 44 px descendent sous l'étoile sans dépasser le haut du nom
+     (2,875 rem sous le bord de la carte) : 39 px de haut au plus petit texte (85 %), 44 px dès 100 % */
+  .my-task.fav-card:has(> .entry-chevron) > app-favorite-star .fav-star::after { inset: calc(13px - 1.03rem) -14px calc(1.03rem + 15px - min(44px, 2.875rem)) -2px; }
+  /* … et, dans une entrée administrative, vers le bord de la carte : elle ne revient pas sur le nom */
+  .admin-entry > app-favorite-star .fav-star::after { inset: -8px -12px -8px -4px; }
+  /* Carte d'un compte rendu : vers le bas, elle ne remonte pas sur « Modifier » et « Supprimer » (à 0,5 rem − 6 px
+     au-dessus de l'étoile : 1 px d'écart), ni sur le lien. Sous l'étoile, quand le nom tient sur une ligne, la carte
+     suivante est à 9 px (85 %), 12 px (100 %), 18 px (120 %) : la zone s'arrête 10 px avant elle (plus près, Chrome lui
+     donnait l'appui posé sur le haut de la carte du dessous), mais descend d'au moins 4,4 px sous l'étoile (2,5 px à
+     85 % : « Supprimer » de la carte du dessous est à 12 px de son bord, la zone doit en être plus loin que lui) —
+     44 px de large toujours ; de haut : 30 px à 85 %, 33 px à 100 %, 36 px à 120 %, 43 px à 150 % */
+  .my-task-main.fav-end > app-favorite-star .fav-star::after { inset: calc(7px - .5rem) -10px max(-15px, min(calc(14.9px - 1.04rem), max(-4.4px, calc(8.4px - .8rem)))) -6px; }
+  /* Liste des pages de notes : vers le bord de la carte, elle ne touche pas « + » */
+  .note-page-card > app-favorite-star .fav-star::after { inset: -8px -4px -8px -12px; }
+}
+@media (pointer: coarse) and (max-width: 768px) {
+  /* Tâche sur smartphone : les lignes sont collées. La zone part du nom (5 px au-dessus de l'étoile) et s'arrête 9 px
+     avant la ligne ou l'en-tête de catégorie qui suit (l'étoile finit 11 px au-dessus du bas de sa ligne) — plus bas,
+     Chrome lui donnait l'appui posé sur le haut de la ligne du dessous : 44 × 35 px ; à droite, 2 px avant
+     « Responsable » */
+  .ev-body .row > app-favorite-star .fav-star::after { inset: -5px -6px -2px -10px; }
+}
+@media (pointer: coarse) and (min-width: 769px) {
+  /* Tablette (présentation de l'ordinateur, au doigt) : une ligne y fait moins de 44 px de haut (37 px à 100 %). La zone
+     garde ses 44 px de large mais se limite, en hauteur, à ce que sa ligne lui offre : elle ne prend plus l'appui de
+     l'en-tête de catégorie ni de la ligne qui suit. Tâche : étoile centrée dans sa ligne, 4 px dessus et dessous */
+  .ev-body .row > app-favorite-star .fav-star::after { inset: -4px -8px; }
+  /* Tableau à lignes cliquables (« À faire ») : l'étoile est sur la première ligne du nom, au ras du haut de sa ligne —
+     deux étoiles qui se suivent ne sont séparées que de 8 à 9 px : 2 px au-dessus, 4 px au-dessous */
+  tr.tappable .fav-star::after { inset: -2px -8px -4px; }
+}
+/* Au doigt, Chrome donne à un bouton voisin l'appui tombé à quelques pixels de lui quand rien, sous le doigt, ne
+   réagit de plus près (la ligne entière, qui ouvre la fiche, ne compte pas : elle contient le bouton). Une règle
+   :active fait du nom une cible à part entière : l'appui posé sur le nom reste au nom, la fiche s'ouvre. */
+.ev-body .row > .row-desc:active, .fav-card > .my-task-main:active, .fav-end > .fav-text:active, .fav-end > .cr-link:active,
+.admin-entry > .stock-card-main:active, .note-page-card > .my-task-main:active { -webkit-tap-highlight-color: transparent; }
+/* Au bout de la zone du nom */
+.fav-end { display: flex; align-items: flex-start; gap: 8px; }
+.fav-end > .fav-text { flex: 1 1 auto; min-width: 0; }
+.fav-end > app-favorite-star { margin: -6px 0 -6px auto; }
+.my-task-main.fav-end { flex-wrap: nowrap; }
+/* Entrée administrative : l'étoile prend la place du chevron de la carte, son dessin exactement au même endroit et sur
+   la même largeur (1em, comme lui, à toute taille de texte) — le nom, sa catégorie et les coordonnées gardent toute
+   leur largeur. Sans étoile (« Vue comme une personne »), le chevron reste. */
+.admin-entry > app-favorite-star { flex: none; align-self: center; margin: -5px calc((1em - 28px) / 2); }
+.admin-entry > app-favorite-star:not(:empty) + .admin-entry-chev { display: none; }
+/* Liste des pages de notes : l'étoile a déjà sa place, entre le titre et « + » */
+.note-page-card > app-favorite-star { margin-block: -5px; }
+/* Page de notes ouverte : l'étoile est DANS le champ du titre, à son bout droit (comme l'étoile d'une barre d'adresse).
+   Sa marge gauche négative (sa largeur et l'écart de la ligne) fait qu'elle ne compte pas dans la ligne : celle-ci a
+   exactement la mise en page qu'elle a sans étoile (aucun sélecteur ne passe à la ligne plus tôt, à aucune largeur ni
+   taille de texte), et l'étoile est toujours sur la ligne du champ. Le texte du titre s'arrête avant elle.
+   Smartphone à texte agrandi : la largeur de départ du champ (14rem) dépasse alors celle de la ligne, et l'étoile
+   passait à la ligne suivante (dans la marge de la carte, puis seule sur sa ligne à 150 %) ; le champ ne part donc
+   jamais de plus large que la ligne, ce qui ne change rien à sa largeur finale ni à la place des sélecteurs. */
+.notes-title-row > app-favorite-star { margin: -6px 0 -6px calc(-28px - 0.5rem); }
+.notes-title-row:has(> app-favorite-star:not(:empty)) > .notes-title-input { padding-right: 30px; flex-basis: min(14rem, 100% - 1px); }
+@media (pointer: coarse) {
+  .notes-title-row:has(> app-favorite-star:not(:empty)) > .notes-title-input { padding-right: 40px; }
+  .notes-title-row > app-favorite-star .fav-star::after { inset: -8px -6px -8px -10px; }
+}
+
+/* ===================== Favoris : lecture en route, en échec ou abandonnée (fav15) =====================
+   Bloc « Favoris » de l'Accueil sans liste connue : la place de l'état vide est gardée (contenu invisible, qui donne la
+   hauteur — rien ne bouge dessous), et porte par-dessus, au centre, « Chargement… » puis, en cas d'échec, « Favoris
+   indisponibles pour le moment. » et « Réessayer ». Étoile d'un élément tant que les favoris ne sont pas connus : à sa
+   place, atténuée, ni pleine ni vide. */
+.home-favorites .empty { position: relative; }
+.home-favorites .fav-waiting > .fav-note {
+  visibility: visible; position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding: 0 16px;
+}
+.home-favorites .fav-note p:only-child { margin: 0; }
+@media (pointer: coarse) {
+  .app-shell .home-favorites .fav-note .btn { min-height: 44px; }
+}
+.fav-star.unknown, .fav-star.unknown:hover { opacity: .45; background: transparent; color: var(--muted); }
+.fav-star.unknown[aria-disabled="true"] { cursor: default; }
+/* Après un échec de lecture, l'étoile est ACTIVE (un clic relit les favoris) : au moins 3:1 avec son fond (WCAG 1.4.11 —
+   mesuré : 3,46:1 sur une carte ou une fenêtre et 3,26:1 sur une ligne survolée en thème clair, 4,72:1 et 4,47:1 en
+   sombre), en restant plus pâle qu'une étoile vide ordinaire (6:1, 7,4:1). L'étoile inerte du chargement (aria-disabled)
+   reste atténuée comme ci-dessus. (acces16) */
+.fav-star.unknown:not([aria-disabled="true"]), .fav-star.unknown:not([aria-disabled="true"]):hover { opacity: .75; }
+/* « Réessayer » pendant la relecture qu'il a demandée : gardé à sa place (le foyer du clavier y reste), inactif */
+.home-favorites .fav-note .btn[aria-disabled="true"] { opacity: .5; cursor: default; }

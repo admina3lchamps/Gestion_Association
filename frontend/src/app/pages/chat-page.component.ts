@@ -1,4 +1,4 @@
-import { AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -28,6 +28,7 @@ import { DOCUMENT_FILE_TYPES } from '../utils/files';
   selector: 'section[app-chat-page]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, SharePointBrowserComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './chat-page.component.html'
 })
 export class ChatPageComponent implements OnInit, AfterViewChecked, OnDestroy {

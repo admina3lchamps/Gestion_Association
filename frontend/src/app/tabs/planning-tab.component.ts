@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -15,6 +15,7 @@ import { DetailService } from '../services/detail.service';
 import { PlanningToolbarComponent } from './planning-toolbar.component';
 import { PlanningEmptyComponent } from './planning-empty.component';
 import { IconComponent } from '../components/icon.component';
+import { FavoriteStarComponent } from '../components/favorite-star.component';
 import { StatusChipComponent } from '../components/status-chip.component';
 import { MenuOption, MenuSelectComponent } from '../components/menu-select.component';
 import { EventTaskGroup } from '../services/tasks.service';
@@ -23,7 +24,8 @@ import { relativeDayLabel, todayIso } from '../utils/dates';
 @Component({
   selector: 'section[app-planning-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, PlanningToolbarComponent, PlanningEmptyComponent, IconComponent, StatusChipComponent, MenuSelectComponent],
+  imports: [FavoriteStarComponent, CommonModule, FormsModule, PlanningToolbarComponent, PlanningEmptyComponent, IconComponent, StatusChipComponent, MenuSelectComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './planning-tab.component.html'
 })
 export class PlanningTabComponent {

@@ -1,7 +1,9 @@
 import { Injectable } from '@angular/core';
-import { DeviceAppearance, PhotoSize, UiCloseMode, UiDensity, UiDetailNav, UiSubNav } from '../models/planning.models';
+import { HttpErrorResponse } from '@angular/common/http';
+import { DeviceAppearance, PhotoSize, UiCloseMode, UiDensity, UiDetailNav, UiMotion, UiSubNav } from '../models/planning.models';
 import { PlanningApiService } from './planning-api.service';
 import { isAndroidApp } from '../utils/android';
+import { applyMotion } from '../utils/motion';
 import { localPrefs } from '../utils/storage';
 
 /** Apparence : densité, taille du texte, flèches des fiches et fermeture des fenêtres (smartphone) */
@@ -101,6 +103,7 @@ export class AppearanceService {
     readOnlyView: boolean
   ): void {
     this.canSyncToServer = !readOnlyView;
+    this.left = false;
     if (desktop !== undefined) {
       this.desktopPersonal = desktop ? { ...desktop } : {};
       this.writeLocalDevice(AppearanceService.DESKTOP_STORAGE_KEY, this.desktopPersonal);
@@ -124,6 +127,7 @@ export class AppearanceService {
     const active = this.personal;
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     this.applyTheme(active.dark ?? prefersDark);
+    applyMotion(this.personalAppearance.motion);
     this.applyAppearance();
   }
 
@@ -215,6 +219,32 @@ export class AppearanceService {
     this.persistCurrentDevice();
   }
 
+  /**
+   * Animations : « auto » suit le réglage du système (« réduire les animations »), « on » les joue toujours,
+   * « reduced » les réduit toujours. Propre à l'appareil courant et, comme le thème, toujours au choix de chacun.
+   */
+  get motionMode(): 'auto' | UiMotion {
+    const m = this.personalAppearance.motion;
+    return m === 'on' || m === 'reduced' ? m : 'auto';
+  }
+
+  /** Paramètres › Apparence › Animations : appliqué aussitôt (classe sur <html>, `utils/motion.ts`) et enregistré pour le type d'appareil courant. */
+  setMotionMode(mode: 'auto' | UiMotion): void {
+    const current = { ...this.personalAppearance };
+    if (mode === 'auto') {
+      delete current.motion;
+    } else {
+      current.motion = mode;
+    }
+    if (this.isMobile) {
+      this.mobilePersonal = current;
+    } else {
+      this.desktopPersonal = current;
+    }
+    applyMotion(current.motion);
+    this.persistCurrentDevice();
+  }
+
   /** Compact (défaut) ou confort (plus d'espace autour des éléments) */
   get uiDensity(): UiDensity {
     return this.personal.density ?? this.appearanceDefaults.density;
@@ -297,12 +327,121 @@ export class AppearanceService {
     this.persistCurrentDevice();
   }
 
-  /** Réinitialise uniquement le thème de l'appareil courant (ordinateur ou smartphone) ; la taille des vignettes se règle dans Photos. */
+  /**
+   * Accueil : disposition des blocs choisie pour l'appareil courant (deux listes d'identifiants, `utils/home-layout.ts`),
+   * telle qu'elle est gardée — à normaliser avant emploi ; absente : disposition d'origine. Comme le thème, ce choix
+   * reste personnel même quand l'apparence est imposée à tous.
+   */
+  get homeLayout(): unknown {
+    return this.left ? undefined : this.personalAppearance.homeLayout;
+  }
+
+  /**
+   * Accueil : enregistre la disposition des blocs pour l'appareil courant (`undefined` : retour à celle d'origine).
+   * À la différence des autres réglages, un refus du serveur n'est pas ignoré : la disposition précédente est remise
+   * et `failed` est appelé (message habituel de l'application). En « Vue comme une personne », comme le thème, le
+   * choix n'est gardé que dans le navigateur.
+   */
+  setHomeLayout(layout: string[][] | undefined, failed: (e: HttpErrorResponse) => void): void {
+    if (this.left) {
+      return;
+    }
+    const device = this.activeDevice;
+    const previous = this.personalAppearance.homeLayout;
+    const apply = (value: string[][] | undefined): DeviceAppearance => {
+      const current = { ...(device === 'mobile' ? this.mobilePersonal : this.desktopPersonal) };
+      if (value) {
+        current.homeLayout = value;
+      } else {
+        delete current.homeLayout;
+      }
+      if (device === 'mobile') {
+        this.mobilePersonal = current;
+      } else {
+        this.desktopPersonal = current;
+      }
+      this.writeLocalDevice(device === 'mobile' ? AppearanceService.MOBILE_STORAGE_KEY : AppearanceService.DESKTOP_STORAGE_KEY, current);
+      return current;
+    };
+    const current = apply(layout);
+    if (this.canSyncToServer) {
+      this.api.setMyAppearance(device, Object.keys(current).length > 0 ? current : null).subscribe({
+        error: (e: HttpErrorResponse) => {
+          apply(previous);
+          failed(e);
+        }
+      });
+    }
+  }
+
+  // ===== Menu latéral rangé par la personne (ordinateur seulement ; calcul : NavService, utils/nav-personal.ts) =====
+
+  /** Le compte affiché est en train de changer : le menu rangé et les blocs du compte quitté ne sont plus appliqués ({@link leaveAccount}) */
+  private left = false;
+
+  /** Organisation personnelle du menu de l'ordinateur ; absente tant que la personne suit celle des administrateurs. */
+  get navLayout(): DeviceAppearance['navLayout'] {
+    return this.left ? undefined : this.desktopPersonal.navLayout;
+  }
+
+  /** Le menu peut être rangé ici : sur ordinateur, compte connu, hors « Vue comme un utilisateur » (lecture seule). */
+  get canArrangeNav(): boolean {
+    return this.canSyncToServer && !this.isMobile && !this.left;
+  }
+
+  /**
+   * Le compte affiché change (autre compte de l'appareil, ajout d'un compte, déconnexion) : ce que le compte quitté a
+   * rangé pour lui — son menu, les blocs de son Accueil — n'est plus appliqué, et sa copie dans le navigateur est
+   * retirée (ordinateur et smartphone) : le compte suivant ne doit pas le voir, même le temps que le serveur réponde ou
+   * que la page se recharge. Rien n'est écrit sur le serveur, et plus rien ne lui est envoyé d'ici là ; les préférences
+   * du compte affiché ensuite arrivent avec GET /api/me ({@link loadUserAppearances}). Appelé par
+   * `AppStateService.leaveAccount`, qui fait aussi oublier les favoris.
+   */
+  leaveAccount(): void {
+    this.left = true;
+    this.canSyncToServer = false;
+    const { navLayout: _menu, homeLayout: _blocks, ...desktop } = this.desktopPersonal;
+    this.writeLocalDevice(AppearanceService.DESKTOP_STORAGE_KEY, desktop);
+    const { homeLayout: _phoneBlocks, ...mobile } = this.mobilePersonal;
+    this.writeLocalDevice(AppearanceService.MOBILE_STORAGE_KEY, mobile);
+  }
+
+  /**
+   * Enregistre l'organisation personnelle du menu de l'ordinateur (null : la retire, « Rétablir mon menu »). Appliquée
+   * tout de suite ; si le serveur la refuse, l'organisation précédente est remise et `failed` reçoit l'erreur.
+   */
+  setNavLayout(layout: DeviceAppearance['navLayout'] | null, failed: (error: unknown) => void): void {
+    const before = this.desktopPersonal;
+    const { navLayout: _old, ...rest } = before;
+    this.desktopPersonal = layout ? { ...rest, navLayout: layout } : rest;
+    this.writeLocalDevice(AppearanceService.DESKTOP_STORAGE_KEY, this.desktopPersonal);
+    const sent = this.desktopPersonal;
+    this.api.setMyAppearance('desktop', Object.keys(sent).length > 0 ? sent : null).subscribe({
+      error: (error) => {
+        // Les autres préférences ont pu changer entre-temps : seul le menu revient en arrière
+        const { navLayout: _refused, ...current } = this.desktopPersonal;
+        this.desktopPersonal = before.navLayout ? { ...current, navLayout: before.navLayout } : current;
+        this.writeLocalDevice(AppearanceService.DESKTOP_STORAGE_KEY, this.desktopPersonal);
+        failed(error);
+      }
+    });
+  }
+
+  /** Réinitialise uniquement le thème de l'appareil courant (ordinateur ou smartphone) ; la taille des vignettes se règle dans Photos ; les animations, la disposition de l'Accueil et le menu rangé gardent leur réglage. */
   forgetPersonalAppearance(): void {
     const keepDark = this.personalAppearance.dark;
     const reset: DeviceAppearance = keepDark !== undefined ? { dark: keepDark } : {};
     if (this.personalAppearance.photoSize) {
       reset.photoSize = this.personalAppearance.photoSize;
+    }
+    if (this.personalAppearance.motion) {
+      reset.motion = this.personalAppearance.motion;
+    }
+    if (this.personalAppearance.homeLayout) {
+      reset.homeLayout = this.personalAppearance.homeLayout;
+    }
+    if (this.personalAppearance.navLayout) {
+      reset.navLayout = this.personalAppearance.navLayout;
     }
     if (this.isMobile) {
       this.mobilePersonal = reset;

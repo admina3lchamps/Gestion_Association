@@ -13,13 +13,14 @@
 
 <!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre la fiche -->
 <div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && events.visibleEvents.length > 0">
-  <div class="my-task entry-card tappable" *ngFor="let ev of events.visibleEvents; trackBy: state.trackById"
+  <div class="my-task entry-card fav-card tappable" *ngFor="let ev of events.visibleEvents; trackBy: state.trackById"
        [style.borderLeftColor]="ev.dayJColor" [class.locked-row]="state.lockedBy('event', ev.id)"
        (click)="detail.openEventDetail(ev)">
     <span class="my-task-date">
       {{ ev.dateJ ? (ev.dateJ | date:'EEE dd/MM/yyyy') : 'Date à définir' }}
       <span class="my-task-rel" *ngIf="ev.periodLabel">{{ ev.periodLabel }}</span>
     </span>
+    <app-favorite-star kind="event" [id]="ev.id" [label]="ev.name"></app-favorite-star>
     <span class="my-task-main">
       <span class="ev-pill ev-pill-wrap" [style.background]="ev.taskColor">{{ ev.name }}</span>
       <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(ev.globalResponsible)">Resp. global : {{ ev.globalResponsible }}</span>
@@ -47,10 +48,12 @@
         (click)="detail.onRowClick($event, 'event', ev)">
       <td [style.borderLeftColor]="ev.dayJColor">
         <span class="lock-badge" *ngIf="state.lockedBy('event', ev.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
-        <!-- Mêmes couleurs que dans Planning et À venir : pastille « Couleur tâches » -->
-        <input type="text" aria-label="Nom de l'événement" class="inline-input ev-pill ev-pill-input" [style.background]="ev.taskColor"
+        <!-- Mêmes couleurs que dans Planning et À venir : pastille « Couleur tâches ». ev-name-fav : l'étoile est au bout
+             de la cellule du nom, sans élargir la colonne (redesign.css) -->
+        <span class="ev-name-fav"><input type="text" aria-label="Nom de l'événement" class="inline-input ev-pill ev-pill-input" [style.background]="ev.taskColor"
                [size]="(ev.name.length || 8) + 2" [(ngModel)]="ev.name"
                [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (change)="events.onEventChange(ev)" />
+        <app-favorite-star kind="event" [id]="ev.id" [label]="ev.name"></app-favorite-star></span>
       </td>
       <td>
         <app-date-input appearance="inline" ariaLabel="Date (JJ/MM/AAAA)" [(ngModel)]="ev.dateJ" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (dateChange)="events.onEventChange(ev)"></app-date-input>

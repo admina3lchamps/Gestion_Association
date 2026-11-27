@@ -1,8 +1,8 @@
 package asso.gestion.chat;
 
 import asso.gestion.safety.ActivityMonitor;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import asso.gestion.crypto.PasswordCipher;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.notification.DeviceNotificationService;
@@ -830,7 +830,7 @@ public class ChatService {
     private String toJson(Attachment attachment) {
         try {
             return json.writeValueAsString(attachment);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -849,7 +849,7 @@ public class ChatService {
                         ? new Attachment(PHOTOS, null, attachment.title(), attachment.text(), null) : null;
             }
             return FILE.equals(attachment.kind()) ? new Attachment(FILE, null, attachment.title(), null, httpsUrl(attachment.url())) : attachment;
-        } catch (JsonProcessingException | IllegalArgumentException e) {
+        } catch (JacksonException | IllegalArgumentException e) {
             return null;
         }
     }

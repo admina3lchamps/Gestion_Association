@@ -14,6 +14,14 @@
       <button type="button" [class.on]="appearance.darkMode === 'auto'" [attr.aria-pressed]="appearance.darkMode === 'auto'" (click)="appearance.setDarkMode('auto')">Auto</button>
     </div></div>
   </div>
+  <div class="set-row">
+    <div class="txt"><b>Animations</b><small>« Automatique » suit le réglage de l'appareil (« réduire les animations »). « Activées » les joue toujours ; « Réduites » supprime déplacements et transitions.</small></div>
+    <div class="ctl"><div class="seg motion-seg" role="group" aria-label="Animations">
+      <button type="button" [class.on]="appearance.motionMode === 'auto'" [attr.aria-pressed]="appearance.motionMode === 'auto'" (click)="appearance.setMotionMode('auto')">Automatique</button>
+      <button type="button" [class.on]="appearance.motionMode === 'on'" [attr.aria-pressed]="appearance.motionMode === 'on'" (click)="appearance.setMotionMode('on')">Activées</button>
+      <button type="button" [class.on]="appearance.motionMode === 'reduced'" [attr.aria-pressed]="appearance.motionMode === 'reduced'" (click)="appearance.setMotionMode('reduced')">Réduites</button>
+    </div></div>
+  </div>
   <ng-container *ngIf="appearance.canChooseAppearance">
     <div class="set-row">
       <div class="txt"><b>Densité</b><small>Confort : plus d'espace, plus lisible. Compact : plus d'informations à l'écran.</small></div>

@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostBinding, NgZone, OnDestroy, ViewChild, inject } from '@angular/core';
+import { Component, ElementRef, HostBinding, NgZone, OnDestroy, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -21,6 +21,7 @@ const SIZE_LABELS: Record<PhotoSize, string> = { xsmall: 'Très petites', small:
   selector: 'section[app-photos-tab]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './photos-tab.component.html'
 })
 export class PhotosTabComponent implements OnDestroy {

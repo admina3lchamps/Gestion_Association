@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core';
+import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AppStateService } from '../services/app-state.service';
 import { TasksService } from '../services/tasks.service';
@@ -14,6 +14,7 @@ import { IconComponent } from '../components/icon.component';
   selector: 'div[app-planning-empty]',
   standalone: true,
   imports: [CommonModule, IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="empty-ill"><app-icon [name]="icon"></app-icon></div>
     <ng-container [ngSwitch]="reason">

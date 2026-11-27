@@ -32,21 +32,27 @@ function graphemes(text: string): string[] {
 }
 
 /**
- * Titre de l'Accueil : message d'accueil dont les lettres arrivent l'une après l'autre en montant, avec un fondu —
- * une vague qui parcourt la phrase — à l'ouverture de l'application. Posé sur
+ * Titre de l'Accueil : message d'accueil dont les lettres arrivent l'une après l'autre en montant, avec un fondu
+ * bleuté — une vague qui parcourt la phrase, suivie d'une traîne bleue — à l'ouverture de l'application. Posé sur
  * `<h2 class="page-title home-greeting" app-home-welcome [text]="…" [account]="…">`.
  *  - Le texte est découpé en mots (jamais coupés en fin de ligne, séparés par de vraies espaces : les retours à la
  *    ligne sont ceux du texte entier) et chaque mot en lettres. Tout le texte est dans le titre dès le départ : sa
  *    place est réservée, rien ne bouge dessous. Le découpage reste le même une fois l'animation finie.
  *  - L'animation est en CSS (bloc « Accueil : message d'accueil » de redesign.css) : chaque lettre porte son rang
- *    (`--i`) et part `--pas` après la précédente : aucun minuteur lettre par lettre. « Réduire les animations » :
- *    les lettres apparaissent à leur tour par un simple fondu, sans déplacement.
+ *    (`--i`) et part `--pas` après la précédente : aucun minuteur lettre par lettre. Chaque lettre joue deux
+ *    animations de même durée : la montée avec son fondu (`home-wave`) et la teinte (`home-wave-tint` : couleur
+ *    d'accent `--primary` et léger halo, qui s'effacent vers la couleur du titre). Animations réduites (réglage
+ *    « Animations » de Paramètres › Apparence, ou réglage du système en « Automatique » : `utils/motion.ts`) : les
+ *    lettres apparaissent à leur tour par un simple fondu, bleuté lui aussi, sans déplacement ni halo. Le composant
+ *    n'a rien à savoir de ce réglage : tout est dans la feuille de style.
  *  - Classes posées sur le titre : `wave-on` (animation à jouer ou en cours) et `wave-wait` (en attente : lettres
  *    invisibles, ou animation suspendue). La vague part quand l'Accueil est réellement sous les yeux : fenêtres
  *    d'ouverture décidées (`myTasks.startupDecided`), aucune fenêtre ouverte par-dessus, onglet visible. Une fenêtre
  *    ouverte ou l'onglet caché en cours de route la suspendent. Le texte ne reste jamais invisible : si la décision
  *    n'arrive pas (lecture restée sans réponse), la vague part au bout de 4 s — seul minuteur, annulé dès le départ.
- *  - Fin (`animationend` de la dernière lettre) : `welcome.finish()`, classes retirées, plus aucun écouteur ni minuteur.
+ *  - Fin (premier `animationend` de la dernière lettre : ses deux animations finissent ensemble) : `welcome.finish()`,
+ *    classes retirées — le titre retrouve exactement son état ordinaire, sans couleur ni ombre —, plus aucun écouteur
+ *    ni minuteur.
  *    `WelcomeService` retient que la vague a été jouée : au retour sur l'Accueil, le texte est affiché entier.
  *  - Lecteurs d'écran : le titre contient le texte complet, lu une seule fois (`visually-hidden` : du vrai texte, car
  *    certains lecteurs d'écran ignorent `aria-label` sur un titre) ; les lettres animées leur sont masquées.

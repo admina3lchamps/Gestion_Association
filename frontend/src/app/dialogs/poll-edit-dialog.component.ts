@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PollsService } from '../services/polls.service';
@@ -15,6 +15,7 @@ import { DateInputComponent } from '../components/date-input.component';
   selector: 'div[app-poll-edit-dialog]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, DateInputComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './poll-edit-dialog.component.html'
 })
 export class PollEditDialogComponent {

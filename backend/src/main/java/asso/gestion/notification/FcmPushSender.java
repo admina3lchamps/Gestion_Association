@@ -1,7 +1,8 @@
 package asso.gestion.notification;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import asso.gestion.config.JsonValues;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -133,12 +134,12 @@ public class FcmPushSender implements PushSender {
                 .body(form)
                 .retrieve()
                 .body(JsonNode.class);
-        String token = response == null ? null : response.path("access_token").asText(null);
+        String token = response == null ? null : JsonValues.text(response.path("access_token"), null);
         if (token == null || token.isBlank()) {
             throw new IllegalStateException("Jeton d'accès Firebase absent de la réponse de Google");
         }
         accessToken = token;
-        accessTokenExpiry = now.plusSeconds(Math.max(60, response.path("expires_in").asLong(3600) - 60));
+        accessTokenExpiry = now.plusSeconds(Math.max(60, JsonValues.asLong(response.path("expires_in"), 3600) - 60));
         return token;
     }
 
@@ -171,14 +172,14 @@ public class FcmPushSender implements PushSender {
                 text = new String(Base64.getMimeDecoder().decode(text), StandardCharsets.UTF_8);
             }
             JsonNode node = json.readTree(text);
-            String projectId = node.path("project_id").asText("");
-            String clientEmail = node.path("client_email").asText("");
-            PrivateKey key = PemContent.of(node.path("private_key").asText("")).getPrivateKey();
+            String projectId = JsonValues.text(node.path("project_id"), "");
+            String clientEmail = JsonValues.text(node.path("client_email"), "");
+            PrivateKey key = PemContent.of(JsonValues.text(node.path("private_key"), "")).getPrivateKey();
             if (projectId.isBlank() || clientEmail.isBlank() || key == null) {
                 throw new IllegalArgumentException("project_id, client_email ou private_key manquant");
             }
-            String tokenUri = node.path("token_uri").asText("");
-            return new Account(projectId, clientEmail, node.path("private_key_id").asText(null), key,
+            String tokenUri = JsonValues.text(node.path("token_uri"), "");
+            return new Account(projectId, clientEmail, JsonValues.text(node.path("private_key_id"), null), key,
                     tokenUri.isBlank() ? DEFAULT_TOKEN_URI : tokenUri);
         } catch (Exception e) {
             log.error("Notifications push désactivées : compte de service Firebase (ORG_FCM_SERVICE_ACCOUNT) illisible : {}", e.getMessage());

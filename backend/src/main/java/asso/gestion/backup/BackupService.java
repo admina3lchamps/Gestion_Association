@@ -1,14 +1,16 @@
 package asso.gestion.backup;
 
+import asso.gestion.config.JsonValues;
 import asso.gestion.config.Organization;
 import asso.gestion.config.OrganizationLogo;
 import asso.gestion.config.OrganizationStore;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import asso.gestion.admin.AdminCategoryService;
 import asso.gestion.crypto.PasswordCipher;
+import asso.gestion.favorite.FavoriteService;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.note.NoteHtmlSanitizer;
 import asso.gestion.security.CurrentUserService;
@@ -62,14 +64,14 @@ public class BackupService {
             "member_attendances", "user_messages", "user_message_dismissals", "cr_links", "todo_items", "comments",
             "note_sections", "note_pages", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
-            "photos", "photo_comments", "photo_reactions", "photo_favorites",
+            "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "app_users", "user_member_links", "app_settings", "org_logo");
 
     /** Tables apparues après les premières versions : absentes d'un ancien fichier = vides. */
     private static final Set<String> OPTIONAL_TABLES = Set.of("user_messages", "user_message_dismissals", "cr_links",
             "todo_items", "comments", "note_sections", "note_pages", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
-            "photos", "photo_comments", "photo_reactions", "photo_favorites",
+            "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "user_member_links", "adherents", "app_users", "admin_categories", "org_logo");
 
     /** Tables avec un identifiant auto-incrémenté, à recaler après l'import. */
@@ -174,7 +176,7 @@ public class BackupService {
             data.remove(LOGO_TABLE);
         }
         String label = "Import des données (sauvegarde du "
-                + Optional.ofNullable(file.get("exportedAt")).map(JsonNode::asText).map(s -> s.replace('T', ' ')).orElse("?")
+                + Optional.ofNullable(file.get("exportedAt")).map(JsonValues::text).map(s -> s.replace('T', ' ')).orElse("?")
                 + ")";
         Map<String, Long> previousMaxIds = maxIds();
         ImportSummary summary;
@@ -193,10 +195,10 @@ public class BackupService {
 
     /** Vérifie le format et renvoie les lignes de chaque table (table optionnelle absente = liste vide). */
     private Map<String, List<JsonNode>> validate(JsonNode file) {
-        if (file == null || !FORMAT.equals(file.path("format").asText()) || !file.path("tables").isObject()) {
+        if (file == null || !FORMAT.equals(JsonValues.text(file.path("format"))) || !file.path("tables").isObject()) {
             throw new IllegalArgumentException("Ce fichier n'est pas une sauvegarde " + organization.appName());
         }
-        if (file.path("version").asInt() > VERSION) {
+        if (JsonValues.asInt(file.path("version")) > VERSION) {
             throw new IllegalArgumentException("Sauvegarde produite par une version plus récente de l'application");
         }
         Map<String, List<JsonNode>> data = new LinkedHashMap<>();
@@ -234,6 +236,9 @@ public class BackupService {
                     : jdbc.queryForList("SELECT id, event_id FROM photos WHERE event_id IS NOT NULL");
             deleteAll(data.keySet());
             ImportSummary summary = new ImportSummary(insertAll(data));
+            // Favoris personnels : pas de clé étrangère vers leurs éléments ; ceux dont l'élément n'est pas dans le
+            // fichier sont retirés (les compteurs d'identifiants vont être recalés)
+            FavoriteService.purgeOrphans(jdbc);
             for (Map<String, Object> photo : photoEvents) {
                 jdbc.update("UPDATE photos SET event_id = ? WHERE id = ? AND EXISTS (SELECT 1 FROM association_events e WHERE e.id = ?)",
                         photo.get("event_id"), photo.get("id"), photo.get("event_id"));
@@ -281,7 +286,7 @@ public class BackupService {
             Map<String, Integer> types = columnTypes(table);
             int count = 0;
             for (JsonNode row : data.get(table)) {
-                if (table.equals("app_settings") && IGNORED_SETTINGS.contains(row.path("setting_key").asText())) {
+                if (table.equals("app_settings") && IGNORED_SETTINGS.contains(JsonValues.text(row.path("setting_key")))) {
                     continue;
                 }
                 if (table.equals(LOGO_TABLE)) {
@@ -305,18 +310,18 @@ public class BackupService {
      * à son envoi (PNG ou JPEG reconnus par leur signature) ; une image invalide fait refuser tout l'import.
      */
     private void insertLogo(JsonNode row) {
-        long version = row.path("version").asLong(0);
-        if (!row.isObject() || version <= 0 || !row.path("content").isTextual()) {
+        long version = JsonValues.asLong(row.path("version"), 0);
+        if (!row.isObject() || version <= 0 || !row.path("content").isString()) {
             throw new IllegalArgumentException("Sauvegarde invalide : Logo de l'association incorrect");
         }
         LocalDateTime updatedAt;
         try {
-            updatedAt = LocalDateTime.parse(row.path("updated_at").asText());
+            updatedAt = LocalDateTime.parse(JsonValues.text(row.path("updated_at")));
         } catch (RuntimeException e) {
             updatedAt = LocalDateTime.now();
         }
-        String updatedBy = row.path("updated_by").isTextual() ? row.path("updated_by").asText() : null;
-        organizationStore.restoreLogo(version, OrganizationLogo.normalizeBase64(row.path("content").asText()), updatedAt,
+        String updatedBy = row.path("updated_by").isString() ? JsonValues.text(row.path("updated_by")) : null;
+        organizationStore.restoreLogo(version, OrganizationLogo.normalizeBase64(JsonValues.text(row.path("content"))), updatedAt,
                 updatedBy == null || updatedBy.length() <= 255 ? updatedBy : updatedBy.substring(0, 255));
     }
 
@@ -327,7 +332,7 @@ public class BackupService {
         }
         List<String> columns = new ArrayList<>();
         List<Object> values = new ArrayList<>();
-        row.fields().forEachRemaining(f -> {
+        row.properties().forEach(f -> {
             String column = f.getKey().toLowerCase(Locale.ROOT);
             Integer type = types.get(column);
             // Colonnes inconnues (fichier d'une autre version) ignorées ; noms vérifiés contre le schéma
@@ -373,12 +378,12 @@ public class BackupService {
         }
         try {
             return switch (type) {
-                case Types.BIGINT, Types.INTEGER, Types.SMALLINT, Types.TINYINT -> v.asLong();
-                case Types.BOOLEAN, Types.BIT -> v.isBoolean() ? v.asBoolean() : Boolean.parseBoolean(v.asText());
-                case Types.DATE -> java.sql.Date.valueOf(LocalDate.parse(v.asText()));
-                case Types.TIMESTAMP, Types.TIMESTAMP_WITH_TIMEZONE -> Timestamp.valueOf(LocalDateTime.parse(v.asText()));
-                case Types.DECIMAL, Types.NUMERIC, Types.DOUBLE, Types.FLOAT, Types.REAL -> new BigDecimal(v.asText());
-                default -> v.isTextual() ? v.asText() : v.toString();
+                case Types.BIGINT, Types.INTEGER, Types.SMALLINT, Types.TINYINT -> JsonValues.asLong(v);
+                case Types.BOOLEAN, Types.BIT -> v.isBoolean() ? v.booleanValue() : Boolean.parseBoolean(JsonValues.text(v));
+                case Types.DATE -> java.sql.Date.valueOf(LocalDate.parse(JsonValues.text(v)));
+                case Types.TIMESTAMP, Types.TIMESTAMP_WITH_TIMEZONE -> Timestamp.valueOf(LocalDateTime.parse(JsonValues.text(v)));
+                case Types.DECIMAL, Types.NUMERIC, Types.DOUBLE, Types.FLOAT, Types.REAL -> new BigDecimal(JsonValues.text(v));
+                default -> v.isString() ? JsonValues.text(v) : v.toString();
             };
         } catch (RuntimeException e) {
             throw new IllegalArgumentException("Valeur invalide pour " + column + " : " + v);
@@ -409,6 +414,7 @@ public class BackupService {
             case "user_member_links", "app_users" -> " ORDER BY username";
             case "app_settings" -> " ORDER BY setting_key";
             case "photo_reactions", "photo_favorites" -> " ORDER BY photo_id, username";
+            case "favorites" -> " ORDER BY username, kind, item_id";
             default -> " ORDER BY id";
         };
     }

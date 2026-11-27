@@ -1,5 +1,5 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, DoCheck, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
+import { Component, DoCheck, EventEmitter, Input, OnInit, Output, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -25,6 +25,7 @@ import { OrganizationIdentityComponent } from './organization-identity.component
   selector: '[app-settings-menu]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './settings-menu.component.html'
 })
 export class SettingsMenuComponent implements OnInit, DoCheck {

@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -17,11 +17,13 @@ import { AdminCategoriesDialogComponent } from '../dialogs/admin-categories-dial
  */
 import { DismissibleHintComponent } from '../components/dismissible-hint.component';
 import { IconComponent } from '../components/icon.component';
+import { FavoriteStarComponent } from '../components/favorite-star.component';
 
 @Component({
   selector: 'section[app-admin-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, AdminCategoriesDialogComponent, DismissibleHintComponent, IconComponent],
+  imports: [FavoriteStarComponent, CommonModule, FormsModule, AdminCategoriesDialogComponent, DismissibleHintComponent, IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './admin-tab.component.html'
 })
 export class AdminTabComponent {

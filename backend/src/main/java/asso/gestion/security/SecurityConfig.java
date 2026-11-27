@@ -83,6 +83,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/me").authenticated()
                 // « Mon compte », « Thème » personnel par appareil et changement rapide entre comptes de l'appareil
                 .requestMatchers("/api/me/avatar", "/api/me/appearance", "/api/me/accounts/**").hasRole(Roles.MEMBRE)
+                // Favoris personnels (étoile d'une tâche, d'une note… et bloc « Favoris » de l'Accueil) : chacun les siens
+                .requestMatchers("/api/me/favorites", "/api/me/favorites/**").hasRole(Roles.MEMBRE)
                 // Mail récapitulatif : préférences de chacun ; envoi immédiat pour tous réservé aux administrateurs
                 .requestMatchers("/api/me/notifications", "/api/me/notifications/**").hasRole(Roles.MEMBRE)
                 .requestMatchers("/api/admin/mail/**", "/api/admin/report/**").hasRole(Roles.ADMIN)
@@ -177,6 +179,8 @@ public class SecurityConfig {
 
         // Connexion transparente : redirection directe vers Microsoft, avec le domaine du tenant
         // pour éviter l'écran de choix du compte / domaine (SSO si une session Microsoft 365 existe déjà).
+        // La demande porte une preuve PKCE (code_challenge, S256 : réglage par défaut de Spring Security 7) ; le secret
+        // correspondant reste dans la session et part avec l'échange du code (security/ProofKeyTests).
         DefaultOAuth2AuthorizationRequestResolver authorizationRequestResolver =
                 new DefaultOAuth2AuthorizationRequestResolver(registrations,
                         OAuth2AuthorizationRequestRedirectFilter.DEFAULT_AUTHORIZATION_REQUEST_BASE_URI);

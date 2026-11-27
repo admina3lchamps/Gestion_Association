@@ -1,9 +1,11 @@
 # ==============================================================================
 # Stage 1 : Build du frontend Angular
 # ==============================================================================
-FROM node:22-alpine AS frontend-build
+# Node 26 (LTS) : Angular 22 exige Node ^22.22.3, ^24.15.0 ou >=26. Corepack n'est plus livré avec Node depuis la
+# version 25 : pnpm s'installe par npm, à la version du champ « packageManager » de frontend/package.json.
+FROM node:26-alpine AS frontend-build
 WORKDIR /workspace/frontend
-RUN corepack enable && corepack prepare pnpm@12.17.0 --activate
+RUN npm install -g pnpm@12.23.0
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
@@ -12,7 +14,7 @@ RUN pnpm run build
 # ==============================================================================
 # Stage 2 : Build du backend Spring Boot (inclut le bundle Angular dans /static)
 # ==============================================================================
-FROM maven:3.9-eclipse-temurin-25 AS backend-build
+FROM maven:3.10-eclipse-temurin-25 AS backend-build
 WORKDIR /workspace/backend
 COPY backend/pom.xml ./
 RUN mvn dependency:go-offline -B

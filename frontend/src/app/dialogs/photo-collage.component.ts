@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, ViewChild, inject } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PhotosService } from '../services/photos.service';
@@ -54,6 +54,7 @@ const LAYOUTS: { [count: number]: Cell[][] } = {
   selector: 'div[app-photo-collage]',
   standalone: true,
   imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="modal-card photo-collage-card" *ngIf="photos.collage as chosen" (click)="$event.stopPropagation()" role="dialog"
          aria-modal="true" aria-label="Créer un collage">

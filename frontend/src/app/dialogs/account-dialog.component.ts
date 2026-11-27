@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Output, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from '../services/planning-api.service';
@@ -15,6 +15,7 @@ import { CurrentUser } from '../models/planning.models';
   selector: 'div[app-account-dialog]',
   standalone: true,
   imports: [CommonModule, IconComponent, AvatarCropperComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './account-dialog.component.html'
 })
 export class AccountDialogComponent {

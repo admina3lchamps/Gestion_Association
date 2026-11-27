@@ -10,25 +10,25 @@ sous sa propre licence. Les versions sont celles de `backend/pom.xml`, `frontend
 
 | Composant | Version | Licence | Avec l'AGPL-3.0 |
 |---|---|---|---|
-| Spring Boot, Spring Framework, Spring Security, Spring Data JPA | 3.5.16, 6.2.19, 6.5.11, 3.5.13 | Apache-2.0 | compatible |
-| Tomcat embarqué | 10.1.55 | Apache-2.0 | compatible |
-| Jackson, Micrometer, HikariCP, SnakeYAML, Byte Buddy, Netty (avec BoringSSL), Reactor, Nimbus JOSE + JWT et OAuth 2.0 SDK, Log4j API, Apache Commons, XMLBeans | 2.21.4, 1.15.12, 6.3.3, 2.4, 1.17.8, 4.1.135 et 4.2.19, 3.7.19, 9.37.4 et 9.43.6, 2.24.3, divers, 5.3.0 | Apache-2.0 | compatible |
-| Hibernate ORM | 6.6.53.Final | LGPL-2.1-or-later | compatible (bibliothèque non modifiée) |
-| Flyway (édition communautaire : `flyway-core`, `flyway-database-postgresql`) | 11.7.2 | Apache-2.0 | compatible |
-| Pilote JDBC PostgreSQL | 42.7.14 | BSD-2-Clause | compatible |
-| Apache POI (classeurs Excel), SparseBitSet | 5.4.1, 1.3 | Apache-2.0 | compatible |
+| Spring Boot, Spring Framework, Spring Security, Spring Data JPA | 4.2.0, 7.1.0, 7.2.0, 4.2.0 | Apache-2.0 | compatible |
+| Tomcat embarqué | 11.0.27 | Apache-2.0 | compatible |
+| Jackson, Micrometer, HikariCP, SnakeYAML, Byte Buddy, Netty (avec BoringSSL), Reactor, Nimbus JOSE + JWT et OAuth 2.0 SDK, Log4j API, Apache Commons, XMLBeans, JSpecify, JBoss Logging | 3.1.8 et 2.21.8, 1.18.0, 7.1.0, 2.7, 1.18.17, 4.2.20, 3.9.0, 10.9.1 et 11.38.2, 2.26.1, divers, 5.4.1, 1.0.1, 3.6.3 | Apache-2.0 | compatible |
+| Hibernate ORM, Hibernate Models | 7.4.15.Final, 1.1.2 | Apache-2.0 | compatible |
+| Flyway (édition communautaire : `flyway-core`, `flyway-database-postgresql`) | 12.11.0 | Apache-2.0 | compatible |
+| Pilote JDBC PostgreSQL | 42.7.15 | BSD-2-Clause | compatible |
+| Apache POI (classeurs Excel), SparseBitSet | 6.0.0, 1.3 | Apache-2.0 | compatible |
 | curvesapi (dépendance d'Apache POI) | 1.08 | BSD | compatible |
 | Azure SDK pour Java (`azure-identity`, `azure-identity-extensions`, `azure-security-keyvault-secrets`, `azure-core`), MSAL4J | 1.19.0, 1.3.1, 4.13.1, 1.61.0, 1.26.0 | MIT | compatible |
-| SLF4J, Checker Framework (annotations) | 2.0.18, 3.55.1 | MIT | compatible |
+| SLF4J, Checker Framework (annotations) | 2.0.20, 3.55.1 | MIT | compatible |
 | Reactive Streams | 1.0.4 | MIT-0 | compatible |
-| Logback | 1.5.34 | EPL-2.0 ou LGPL-2.1, au choix | compatible (au titre de la LGPL-2.1) |
+| Logback | 1.6.6 | EPL-2.0 ou LGPL-2.1, au choix | compatible (au titre de la LGPL-2.1) |
 | JNA | 5.13.0, 5.17.0 | LGPL-2.1-or-later ou Apache-2.0, au choix | compatible |
-| Jakarta Annotations, Jakarta Transactions | 2.1.1, 2.0.1 | EPL-2.0 ou GPL-2.0 avec l'exception « Classpath » | compatible (exception « Classpath ») |
-| Jakarta Persistence | 3.1.0 | EPL-2.0 ou EDL-1.0 (BSD-3-Clause), au choix | compatible (au titre de l'EDL-1.0) |
-| JAXB, Jakarta Activation, Angus Activation, istack | 4.0.9, 2.1.4, 2.0.3, 4.1.2 | EDL-1.0 (BSD-3-Clause) | compatible |
-| ANTLR (exécution), ASM | 4.13.2, 9.7.1 | BSD-3-Clause | compatible |
-| HdrHistogram, LatencyUtils | 2.2.2, 2.0.3 | CC0-1.0 (domaine public) ou BSD-2-Clause | compatible |
-| **AspectJ Weaver** (amené par `spring-aspects`, dépendance de `spring-boot-starter-data-jpa` ; l'application ne s'en sert pas) | 1.9.25.1 | EPL-2.0, sans licence secondaire | couvert par une permission additionnelle : voir ci-dessous |
+| Jakarta Annotations, Jakarta Transactions | 3.0.0, 2.0.1 | EPL-2.0 ou GPL-2.0 avec l'exception « Classpath » | compatible (exception « Classpath ») |
+| Jakarta Persistence | 3.2.0 | EPL-2.0 ou EDL-1.0 (BSD-3-Clause), au choix | compatible (au titre de l'EDL-1.0) |
+| JAXB (exécution 4.0.9, API 4.0.5), Jakarta Activation, Angus Activation, istack | 4.0.9, 2.1.4, 2.0.3, 4.1.2 | EDL-1.0 (BSD-3-Clause) | compatible |
+| ANTLR (exécution), ASM | 4.13.2, 9.11.1 | BSD-3-Clause | compatible |
+| HdrHistogram | 2.2.2 | CC0-1.0 (domaine public) ou BSD-2-Clause | compatible |
+| **AspectJ Weaver** (amené par `spring-aspects`, dépendance de `spring-boot-starter-data-jpa` ; l'application ne s'en sert pas) | 1.9.27 | EPL-2.0, sans licence secondaire | couvert par une permission additionnelle : voir ci-dessous |
 
 Non livrés (construction et tests seulement) : H2 Database (MPL-2.0 ou EPL-1.0 ; base locale et tests), JUnit,
 Mockito, AssertJ, Spring Test.
@@ -43,12 +43,13 @@ permission additionnelle (article 7 de l'AGPL) qui autorise à transmettre l'app
 
 | Composant | Version | Licence | Avec l'AGPL-3.0 |
 |---|---|---|---|
-| Angular (`@angular/common`, `compiler`, `core`, `forms`, `platform-browser`) | 19.2.25 | MIT | compatible |
-| zone.js | 0.15.1 | MIT | compatible |
+| Angular (`@angular/common`, `compiler`, `core`, `forms`, `platform-browser`) | 22.3.0 | MIT | compatible |
+| zone.js | 0.16.3 | MIT | compatible |
 | RxJS | 7.8.2 | Apache-2.0 | compatible |
 | tslib | 2.9.1 | 0BSD | compatible |
 
 Outils de construction, non livrés : Angular CLI et `@angular-devkit/build-angular` (MIT), TypeScript (Apache-2.0).
+`zod` et `@standard-schema/spec` (MIT), dépendances d'`@angular/forms`, ne sont pas dans le code livré.
 Aucune police de caractères ni feuille de style tierce n'est embarquée.
 
 **Icônes** (`frontend/src/app/icons/line-icons.ts`) : jeu de tracés au trait, dont plusieurs sont repris ou adaptés
@@ -100,9 +101,9 @@ SOFTWARE.
 
 | Composant | Version | Licence | Avec l'AGPL-3.0 |
 |---|---|---|---|
-| AndroidX (`core-ktx`, `activity-ktx`, `appcompat`, `webkit`, `work-runtime-ktx`) | 1.15.0, 1.9.3, 1.7.0, 1.12.1, 2.10.0 | Apache-2.0 | compatible |
-| Bibliothèque standard Kotlin | 2.0.21 | Apache-2.0 | compatible |
-| Firebase Cloud Messaging (`firebase-messaging` 24.1.0, par `firebase-bom`) | 33.7.0 | Apache-2.0 | compatible |
+| AndroidX (`core-ktx`, `activity-ktx`, `appcompat`, `webkit`, `work-runtime-ktx`) | 1.19.1, 1.13.0, 1.8.0, 1.18.0, 2.12.0 | Apache-2.0 | compatible |
+| Bibliothèque standard Kotlin | 2.4.21 | Apache-2.0 | compatible |
+| Firebase Cloud Messaging (`firebase-messaging` 26.0.2, par `firebase-bom`) | 35.2.0 | Apache-2.0 | compatible |
 | **Services Google Play** (`play-services-base`, `-basement`, `-tasks`, `-cloud-messaging`, `-stats`, `firebase-iid-interop`, `firebase-measurement-connector`), amenés par Firebase Cloud Messaging | 17.x à 19.x | Android Software Development Kit License (non libre) | couvert par une permission additionnelle : voir ci-dessous |
 
 **Services Google Play.** Ces bibliothèques ne sont pas libres. Sans `google-services.json` à la construction, elles

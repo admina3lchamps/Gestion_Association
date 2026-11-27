@@ -10,7 +10,8 @@
 # Usage :
 #   ./scripts/android/setup-push.sh <google-services.json> <compte-de-service.json>
 #
-# - google-services.json est copié hors dépôt Git (~/.config/gestion-association/), où build-apk.sh le lit ;
+# - google-services.json est copié dans le dossier du dépôt, .config/gestion-association/ (ignoré par git, jamais envoyé
+#   dans l'image Docker), où build-apk.sh le lit en premier (ensuite : ~/.config/gestion-association/, puis android/app/) ;
 # - le compte de service est enregistré (Base64) dans la variable de déploiement ORG_FCM_SERVICE_ACCOUNT
 #   (.env.azure, ou « azd env set » avec ORG_USE_AZD=1) : il devient un secret de la Container App au déploiement.
 # Ensuite : ./scripts/azure/deploy.sh puis ./scripts/android/build-apk.sh, et installer le nouvel APK.
@@ -20,6 +21,8 @@
 
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../azure/common.sh"
+# shellcheck source=emplacement-config.sh
+. "$(dirname "${BASH_SOURCE[0]}")/emplacement-config.sh"
 
 [[ $# -eq 2 ]] || fail "Usage : $0 <google-services.json> <compte-de-service.json>"
 GOOGLE_SERVICES="$1"
@@ -56,12 +59,20 @@ print(project)
 PY
 )" || fail "Fichiers Firebase refusés (voir le message ci-dessus)"
 
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/gestion-association"
+CONFIG_DIR="$(config_depot "$ORG_ROOT")"
 mkdir -p "$CONFIG_DIR"
 chmod 700 "$CONFIG_DIR"
 cp -f "$GOOGLE_SERVICES" "$CONFIG_DIR/google-services.json"
 chmod 600 "$CONFIG_DIR/google-services.json"
 info "Projet Firebase « $PROJECT » : google-services.json copié dans $CONFIG_DIR"
+config_avertit_git "$ORG_ROOT" "$CONFIG_DIR/google-services.json"
+config_dossiers "$ORG_ROOT"
+for ANCIEN_DOSSIER in "${CONFIG_DOSSIERS[@]:1}"; do
+  ANCIENNE_COPIE="$ANCIEN_DOSSIER/google-services.json"
+  if [[ -f "$ANCIENNE_COPIE" && ! "$ANCIENNE_COPIE" -ef "$CONFIG_DIR/google-services.json" ]]; then
+    info "L'ancienne copie $ANCIENNE_COPIE n'est plus lue (celle du dépôt passe avant) : vous pouvez la supprimer."
+  fi
+done
 
 persist_var ORG_FCM_SERVICE_ACCOUNT "$(base64 -w0 "$SERVICE_ACCOUNT")"
 info "Compte de service enregistré dans la variable de déploiement ORG_FCM_SERVICE_ACCOUNT"

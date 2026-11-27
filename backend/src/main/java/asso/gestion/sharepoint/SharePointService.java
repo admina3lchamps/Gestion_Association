@@ -1,7 +1,9 @@
 package asso.gestion.sharepoint;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import asso.gestion.config.JsonValues;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -651,7 +653,12 @@ public class SharePointService {
                 if (status >= 400) {
                     throw graphError(method, status, bytes, notFoundMessage, conflictMessage);
                 }
-                return bytes.length == 0 ? json.createObjectNode() : json.readTree(bytes);
+                try {
+                    return bytes.length == 0 ? json.createObjectNode() : json.readTree(bytes);
+                } catch (JacksonException e) {
+                    // Réponse illisible : traitée comme une erreur de lecture (nouvel essai d'une lecture, puis « injoignable »)
+                    throw new IOException(e);
+                }
             });
         } catch (SharePointException e) {
             throw e;
@@ -678,7 +685,7 @@ public class SharePointService {
             JsonNode error = json.readTree(body).path("error");
             code = text(error, "code");
             detail = text(error, "message");
-        } catch (IOException | RuntimeException ignored) {
+        } catch (RuntimeException ignored) {
             // corps non JSON
         }
         String shown = detail == null ? "" : detail.replaceAll("\\s+", " ");
@@ -744,15 +751,15 @@ public class SharePointService {
             byName = text(by.path("application"), "displayName");
         }
         return new Item(text(n, "id"), text(n, "name"), folder,
-                n.hasNonNull("size") ? n.get("size").asLong() : null,
+                n.hasNonNull("size") ? JsonValues.asLong(n.get("size")) : null,
                 text(n, "lastModifiedDateTime"), byName, text(n, "webUrl"),
-                folder && n.path("folder").hasNonNull("childCount") ? n.path("folder").get("childCount").asInt() : null,
+                folder && n.path("folder").hasNonNull("childCount") ? JsonValues.asInt(n.path("folder").get("childCount")) : null,
                 parentPath);
     }
 
     static String text(JsonNode n, String field) {
         JsonNode v = n == null ? null : n.get(field);
-        return v == null || v.isNull() ? null : v.asText();
+        return v == null || v.isNull() ? null : JsonValues.text(v);
     }
 
     /**

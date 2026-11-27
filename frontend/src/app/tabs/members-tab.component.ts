@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -17,6 +17,7 @@ import { DismissibleHintComponent } from '../components/dismissible-hint.compone
   selector: 'section[app-members-tab]',
   standalone: true,
   imports: [CommonModule, FormsModule, DismissibleHintComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './members-tab.component.html'
 })
 export class MembersTabComponent {

@@ -43,6 +43,8 @@
       <ng-container *ngIf="tasks.isCategoryOpen(cat)">
         <div class="row tappable" *ngFor="let task of cat.tasks; trackBy: state.trackById" [class.done]="task.status === 'Fait'"
              [class.locked-row]="state.lockedBy('task', task.id)" (click)="detail.onRowClick($event, 'task', task)" title="Ouvrir la fiche de la tâche">
+          <!-- L'étoile a sa place à elle, hors du nom (redesign.css, « Place de l'étoile dans les lignes ») -->
+          <app-favorite-star kind="task" [id]="task.id" [label]="task.description"></app-favorite-star>
           <span class="row-desc">{{ task.description }}
             <span class="row-comments" *ngIf="task.comments?.length" [attr.title]="state.commentTip(task.comments)">
               <app-icon class="sm" name="comment"></app-icon>{{ task.comments?.length }}</span>

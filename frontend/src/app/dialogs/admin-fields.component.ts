@@ -1,4 +1,4 @@
-import { Component, Input, inject } from '@angular/core';
+import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -16,6 +16,7 @@ import { AdminAccount } from '../models/planning.models';
   selector: 'div[app-admin-fields]',
   standalone: true,
   imports: [CommonModule, FormsModule, AutoGrowDirective],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './admin-fields.component.html'
 })
 export class AdminFieldsComponent {

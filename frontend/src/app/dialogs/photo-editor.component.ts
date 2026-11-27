@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewChild, inject } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PhotosService } from '../services/photos.service';
@@ -24,6 +24,7 @@ const MIN_SIZE = 0.05;
   selector: 'div[app-photo-editor]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="modal-card photo-editor-card" *ngIf="photos.editing as p" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
          aria-label="Retoucher la photo">

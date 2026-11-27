@@ -1,7 +1,8 @@
 package asso.gestion.sharepoint;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import asso.gestion.config.JsonValues;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import asso.gestion.config.GraphAppTokenProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,7 +11,6 @@ import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -102,12 +102,12 @@ public class SharePointBackupFolder {
             }
             List<String> names = new ArrayList<>();
             for (JsonNode role : roles) {
-                if (role.isTextual() && role.asText().matches("[A-Za-z0-9_.-]{1,60}") && names.size() < 30) {
-                    names.add(role.asText());
+                if (role.isString() && JsonValues.text(role).matches("[A-Za-z0-9_.-]{1,60}") && names.size() < 30) {
+                    names.add(JsonValues.text(role));
                 }
             }
             return names;
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             return null;
         }
     }

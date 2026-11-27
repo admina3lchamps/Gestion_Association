@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AppStateService } from '../services/app-state.service';
 import { NavService } from '../services/nav.service';
@@ -19,6 +19,7 @@ import { relativeDayLabel, todayIso } from '../utils/dates';
   selector: 'section[app-bureau-overview]',
   standalone: true,
   imports: [CommonModule, IconComponent, PersonComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="kpis">
       <button type="button" class="card kpi" [class.alert]="unpaid.length > 0" (click)="adherents.showList('unpaid')">

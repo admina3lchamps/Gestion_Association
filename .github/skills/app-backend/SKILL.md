@@ -188,6 +188,30 @@ le cite pas, il vient donc après les onglets cités de son menu, sans rien dép
   simule un refus) ; Graph simulé par un serveur HTTP local dans `SharePointPhotoStoreTests`. `DevUiApplication`
   branche le même double : la galerie fonctionne en local sans SharePoint.
 
+## Favoris personnels (`favorite/`)
+
+- Table `favorites` (V45 : `username`, `kind`, `item_id`, `created_at` ; clé primaire sur les trois premiers), routes
+  `/api/me/favorites` (`GET` : `keys` = toutes mes étoiles, `items` = le bloc de l'Accueil, saison en cours ; `PUT` et
+  `DELETE /{type}/{id}` rendent la même réponse). Sous `/api/me/` : permis en lecture seule (`ReadOnlyModeFilter`),
+  refusé en « Vue comme une personne » (`ViewAsReadOnlyFilter`), où la lecture ne rend rien — comme les favoris des
+  photos. Compte : `current().username()` en minuscules (le compte réel en « Vue comme un rôle », dont les droits
+  affichés décident de ce qui sort). Ni Historique, ni `SeasonReadOnlyException` ; dans la sauvegarde.
+- **Tout nouveau type d'élément favori s'ajoute à `FavoriteService.Kind`** : identifiant stable (`task`, `event`,
+  `todo`, `admin`, `note`, `minutes`, `stock`, `poll`), table, onglet (`null` si l'élément se lit aussi hors de son
+  onglet), colonnes montrées, colonne de la saison (`null` : sans saison) ; puis à `KINDS` de
+  `pages/home-favorites.component.ts` et à `FavoritesTests`. Ne rendre d'un élément que ce que son écran montre à un
+  simple membre (jamais un identifiant, un mot de passe, le corps d'une note, une adresse).
+- Pas de clé étrangère (huit tables) : toute lecture JOINT la table de l'élément — un favori sans élément n'est jamais
+  rendu ; il reste en base, si bien qu'un élément restauré par l'Historique retrouve son étoile. Les favoris sans
+  élément sont retirés à l'import d'une sauvegarde (`FavoriteService.purgeOrphans`, appelé par `BackupService`) : c'est
+  le seul moment où les compteurs d'identifiants sont recalés. Un fichier sans la table vide les favoris.
+- Onglet masqué sur les deux appareils (`hiddenNav` ∩ `hiddenNavMobile`) et compte non administrateur : le type ne
+  sort plus dans `items` et ne s'ajoute plus (403, décidé AVANT de chercher l'élément : un type masqué ne répond
+  jamais 404, qui dirait ce qui existe) ; rien n'est supprimé. Alias SQL : pas de mot réservé (`day` est refusé
+  par H2). Une ligne du bloc n'a que `kind`, `id`, `label`, `sub`, `date`, `done`, les mêmes pour tous les rôles
+  (`FavoritesTests` le vérifie) : aucun des huit types n'est réservé au bureau ; un type qui le serait devrait
+  vérifier le rôle à l'ajout ET à la lecture.
+
 ## Données sensibles
 
 - Chiffrement : `crypto/PasswordCipher` (AES-256-GCM, valeurs `enc:v1:…`, clé `ORG_PASSWORD_KEY` ou Key Vault). Sans clé
@@ -195,6 +219,30 @@ le cite pas, il vient donc après les onglets cités de son menu, sans rien dép
 - HTML saisi (Notes, e-mail groupé) : toujours passer par `NoteHtmlSanitizer`. Liens saisis : `https://` uniquement.
 - SQL : paramètres `?` ; ne concaténer que des constantes ou des nombres.
 - Comptes : `app_users.username` est en minuscules ; `hidden = TRUE` = compte retiré.
+
+## JSON et bibliothèques (Spring Boot 4, Jackson 3)
+
+- Le JSON de l'API et de la sauvegarde est écrit par **Jackson 3** (`tools.jackson.databind.ObjectMapper`, `JsonNode`… ;
+  seules les annotations restent dans `com.fasterxml.jackson.annotation`). Ne jamais importer
+  `com.fasterxml.jackson.databind` : Jackson 2 n'est sur le chemin de classes que pour les bibliothèques Azure, le code
+  compilerait mais ne recevrait pas le convertisseur réglé par Spring.
+- Deux réglages gardent le format d'avant (ordre des champs, émojis en `\uD83D…`, `null` accepté pour un nombre) :
+  `spring.jackson.use-jackson2-defaults` (`application.yml`) et `config/JsonConfig`. Ne pas les retirer : les réponses et
+  le fichier de sauvegarde changeraient.
+- Lire un arbre JSON venu de l'extérieur (sauvegarde importée, Microsoft Graph, Firebase, réglage en base) : passer par
+  `config/JsonValues` (`text`, `asLong`, `asInt`, `asBoolean`…), jamais par `node.asText()` / `asLong()` directement —
+  sous Jackson 3 ils lèvent une exception sur un type inattendu, là où l'application rend une valeur par défaut.
+- Ne jamais rendre un `java.sql.Date` ou un `java.sql.Timestamp` brut dans une réponse : `LocalDate` / `LocalDateTime`.
+- Connexion Microsoft : la demande d'autorisation porte une preuve PKCE (`code_challenge`, S256 : réglage par défaut de
+  Spring Security 7) et l'échange du code envoie le `code_verifier` gardé dans la session, avec l'assertion signée par
+  le certificat (`security/ProofKeyTests`) ; le client d'échange s'étend par `addParametersConverter`, jamais
+  `setParametersConverter`, qui retirerait le `code_verifier`. Les redirections sont en adresse complète
+  (`server.tomcat.servlet.use-relative-redirects: false`, vérifié sur serveur réel par `security/RedirectionsTests` —
+  MockMvc, sans Tomcat, montre une adresse relative).
+- Versions : tout vient de `spring-boot-starter-parent` (`backend/pom.xml`) sauf le pilote PostgreSQL, Apache POI et les
+  bibliothèques Azure, écrits en dur. Après un changement de version : `mvn clean test-compile` (sans `clean`, rien
+  n'est recompilé), suite complète, puis liste des dépendances et failles connues (README, « Mettre à jour les
+  bibliothèques du serveur »).
 
 ## Tests (`src/test/java/asso/gestion/…`)
 

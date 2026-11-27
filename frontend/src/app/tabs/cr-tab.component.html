@@ -25,9 +25,11 @@
           {{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : 'Sans date' }}
           <span class="my-task-rel" *ngIf="l.createdBy">{{ l.createdBy }}</span>
         </span>
-        <span class="my-task-main">
+        <!-- La ligne de la date est prise par « Modifier » et « Supprimer » : l'étoile est au bout de la ligne du titre -->
+        <span class="my-task-main fav-end">
           <a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link my-task-desc"
              (click)="$event.stopPropagation(); cr.openCr(l, $event)">📄 {{ l.title }}</a>
+          <app-favorite-star kind="minutes" [id]="l.id" [label]="l.title"></app-favorite-star>
         </span>
         <span class="entry-card-side cr-actions" *ngIf="state.canEditSeasonBureau; else crMobileChevron" (click)="$event.stopPropagation()">
           <button type="button" class="btn btn-outline-dark" (click)="cr.editCrLink(l)" [title]="'Modifier « ' + l.title + ' »'">Modifier</button>
@@ -71,8 +73,9 @@
         <tr>
           <td class="nowrap">{{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : '—' }}</td>
           <td class="wrap-any">
-            <a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link"
+            <span class="fav-end"><a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link"
                (click)="$event.stopPropagation(); cr.openCr(l, $event)">📄 {{ l.title }}</a>
+            <app-favorite-star kind="minutes" [id]="l.id" [label]="l.title"></app-favorite-star></span>
           </td>
           <td class="owner-cell">{{ l.createdBy }} · {{ l.createdAt | date:'dd/MM/yyyy' }}</td>
           <td *ngIf="state.canEditSeasonBureau" class="center nowrap cr-actions" (click)="$event.stopPropagation()">

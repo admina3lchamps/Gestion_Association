@@ -115,17 +115,31 @@ button {
   outline-offset: 2px;
 }
 
-/* Réglage du système « réduire les animations » : transitions et animations supprimées
-   (seule exception, déclarée dans redesign.css : le message d'accueil, dont les lettres apparaissent en fondu, sans déplacement) */
+/* Animations réduites : transitions et animations supprimées
+   (seule exception, déclarée dans redesign.css : le message d'accueil, dont les lettres apparaissent en fondu, sans déplacement).
+   Réglage « Animations » de Paramètres › Apparence (src/app/utils/motion.ts) : « Automatique » suit le réglage du système
+   « réduire les animations » (aucune classe sur <html>) ; « Activées » (classe motion-on) anime même s'il le demande ;
+   « Réduites » (classe motion-reduce) réduit même s'il ne demande rien. Toute règle de mouvement réduit s'écrit donc
+   deux fois : sous la requête du système, sauf motion-on ; et sous motion-reduce. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  html:not(.motion-on),
+  html:not(.motion-on) *,
+  html:not(.motion-on) *::before,
+  html:not(.motion-on) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+html.motion-reduce,
+html.motion-reduce *,
+html.motion-reduce *::before,
+html.motion-reduce *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 /* Texte réservé aux lecteurs d'écran (boutons réduits à une icône) */

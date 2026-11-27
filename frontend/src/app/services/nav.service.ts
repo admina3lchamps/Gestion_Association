@@ -1,8 +1,10 @@
 import { Injectable, NgZone } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { AppStateService, TabId, NavDevice } from './app-state.service';
 import { AppearanceService } from './appearance.service';
-import { NavMenuSeed, NavMoves, buildNavLayout } from '../utils/nav-layout';
+import { NavLayoutData, NavMenuSeed, NavMoves, buildNavLayout, moveInNavLayout, navLayoutMoves, navLayoutOrder } from '../utils/nav-layout';
+import { PersonalNavLayout, mergePersonalNav } from '../utils/nav-personal';
 
 export type PageId = 'home' | 'planning' | 'people' | 'resources' | 'comms' | 'bureau' | 'admin' | 'settings';
 
@@ -63,7 +65,11 @@ export interface PageDef extends PageSeed {
 interface Layout {
   order: string[];
   moves: NavMoves;
+  /** Ordinateur : organisation personnelle appliquée par-dessus (absente : celle des administrateurs) */
+  personal?: PersonalNavLayout;
   signature: string;
+  /** La même organisation, en clés (utils/nav-layout) : point de départ d'un déplacement */
+  data: NavLayoutData;
   main: PageDef[];
   staff: PageDef[];
   subs: Map<string, SubDef[]>;
@@ -72,7 +78,9 @@ interface Layout {
 
 /**
  * Navigation de l'application : rubriques de la barre latérale (et de la barre du bas sur smartphone), sous-rubriques,
- * adresse « #/rubrique/sous-rubrique » (les boutons précédent / suivant du navigateur fonctionnent).
+ * adresse « #/rubrique/sous-rubrique » (les boutons précédent / suivant du navigateur fonctionnent). À l'ouverture,
+ * sans écran désigné par l'adresse, un administrateur arrive sur Administration › Vue d'ensemble et les autres sur
+ * l'Accueil (voir {@link arrive}).
  * Les droits affichés ici ne sont qu'une commodité : le serveur vérifie toujours les droits.
  *
  * IDENTITÉ et AFFICHAGE d'un écran sont deux choses distinctes :
@@ -83,6 +91,11 @@ interface Layout {
  *    le smartphone (Administration › Accès et affichage : `state.navMoves`). C'est lui que suivent la surbrillance du
  *    menu latéral et de la barre du bas, la barre d'onglets, le fil de la barre du haut et le glissement entre onglets.
  *    Sans réglage, le menu d'un onglet est sa rubrique d'origine.
+ *    Sur ORDINATEUR, une seconde couche s'y ajoute : chacun range son propre menu latéral en glissant ses lignes
+ *    (`shell/side-reorder.directive.ts`, {@link arrange}) ; son organisation PERSONNELLE (préférences de l'ordinateur,
+ *    `AppearanceService.navLayout`) remplace alors pour lui celle des administrateurs, jusqu'à « Rétablir mon menu »
+ *    ({@link resetArrangement}). Libellés, onglets masqués et droits restent ceux de tous. Le smartphone, et l'écran
+ *    « Menus et onglets » des administrateurs (qui lit `state.navOrders` / `state.navMoves`), ne la suivent pas.
  * `visibleSubs(menu)` et `menuSubs(menu)` rendent donc des onglets qui peuvent venir d'autres rubriques : pour en ouvrir
  * un, toujours `go(s.page, s.id)` ; pour savoir s'il est affiché, `isCurrent(s)`.
  *
@@ -105,10 +118,16 @@ export class NavService {
   /** Adresse demandée (lue dans l'adresse, ou reçue par {@link go}) : l'écran affiché s'en déduit, voir {@link screen} */
   private wantedPage: PageId = 'home';
   private wantedSub = '';
+  /**
+   * Écran d'arrivée pas encore choisi : l'application vient de s'ouvrir sans que l'adresse désigne un écran précis, et
+   * le rôle n'est pas encore connu ({@link arrive}). Tant que c'est le cas, la coquille n'affiche aucun écran (boîte de
+   * chargement) ni menu en surbrillance : l'Accueil n'est pas entrevu avant l'écran d'arrivée d'un administrateur.
+   */
+  arriving = false;
   /** Émis à chaque changement de rubrique ou de sous-rubrique (chargement des données, remise en haut de page) */
   readonly changed = new Subject<{ page: PageId; sub: string }>();
 
-  constructor(private state: AppStateService, zone: NgZone, appearance: AppearanceService) {
+  constructor(private state: AppStateService, zone: NgZone, private appearance: AppearanceService) {
     const bureau = () => this.state.isBureau;
     const admin = () => this.state.isAdmin;
     const seeds: PageSeed[] = [
@@ -188,8 +207,12 @@ export class NavService {
       id: p.id, staff: !!p.staff, listed: !p.hidden, holdsTabs: this.canHoldTabs(p),
       tabs: p.subs.map((sub) => ({ key: sub.key, movable: this.isMovable(sub) }))
     }));
-    window.addEventListener('hashchange', () => zone.run(() => this.readHash(true)));
+    window.addEventListener('hashchange', () => zone.run(() => {
+      this.arriving = false;
+      this.readHash(true);
+    }));
     this.readHash(false);
+    this.arriving = !this.addressNamesScreen();
     // Réglages reçus ou modifiés : libellés choisis, et la rubrique affichée peut ne plus être disponible
     state.settingsApplied.subscribe(() => {
       this.applyLabels();
@@ -240,26 +263,30 @@ export class NavService {
   private readonly layouts: { [device in NavDevice]?: Layout } = {};
 
   /**
-   * Organisation des menus d'un appareil, d'après les réglages des administrateurs. Recalculée seulement quand ces
-   * réglages changent : les tableaux rendus sont les mêmes d'un appel à l'autre (listes `*ngFor`).
+   * Organisation des menus d'un appareil, d'après les réglages des administrateurs et, sur ordinateur, le rangement
+   * personnel de la personne. Recalculée seulement quand ils changent : les tableaux rendus sont les mêmes d'un appel
+   * à l'autre (listes `*ngFor` : une liste recréée fait perdre des clics dans le menu).
    */
   private layout(device: NavDevice = this.state.navDevice): Layout {
     const order = this.state.navOrders[device];
     const moves = this.state.navMoves[device];
+    const personal = device === 'desktop' ? this.appearance.navLayout : undefined;
     let cached = this.layouts[device];
-    if (cached && cached.order === order && cached.moves === moves) {
+    if (cached && cached.order === order && cached.moves === moves && cached.personal === personal) {
       return cached;
     }
-    const signature = JSON.stringify([order, moves]);
+    const signature = JSON.stringify([order, moves, personal]);
     if (cached?.signature === signature) {
-      // Réglages relus sans changement : mêmes tableaux
+      // Réglages ou préférences relus sans changement : mêmes tableaux
       cached.order = order;
       cached.moves = moves;
+      cached.personal = personal;
       return cached;
     }
-    const data = buildNavLayout(this.menuSeeds, order, moves);
+    const merged = personal ? mergePersonalNav(order, moves, personal) : { order, moves };
+    const data = buildNavLayout(this.menuSeeds, merged.order, merged.moves);
     cached = {
-      order, moves, signature,
+      order, moves, personal, signature, data,
       main: data.main.map((id) => this.pagesById.get(id)!),
       staff: data.staff.map((id) => this.pagesById.get(id)!),
       subs: new Map(Object.entries(data.tabs).map(([menu, keys]) => [menu, keys.map((key) => this.subsByKey.get(key)!)])),
@@ -292,6 +319,64 @@ export class NavService {
   menuOfKey(key: string): PageId | undefined {
     const sub = this.subsByKey.get(key);
     return sub && this.menuOf(sub);
+  }
+
+  // ===== Menu latéral rangé par la personne (ordinateur) =====
+
+  /** La personne peut ranger son menu latéral ici (ordinateur, hors « Vue comme un utilisateur »). */
+  get canArrange(): boolean {
+    return this.appearance.canArrangeNav && !!this.state.me;
+  }
+
+  /** La personne a rangé son menu : « Rétablir mon menu » est proposé. */
+  get arranged(): boolean {
+    return !!this.appearance.navLayout;
+  }
+
+  /** Organisation affichée sur l'ordinateur, en clés : menus de chaque groupe et onglets de chaque menu (tous, même non visibles). */
+  get desktopLayout(): NavLayoutData {
+    return this.layout('desktop').data;
+  }
+
+  /** Libellé affiché d'un menu (« planning ») ou d'un onglet (« planning:todo »). */
+  labelOfKey(key: string): string {
+    return this.subsByKey.get(key)?.label ?? this.labelOf(key as PageId);
+  }
+
+  /**
+   * Déplace un menu dans son groupe (`menu` absent) ou un onglet dans un menu, devant `before` (absent : à la fin),
+   * dans le menu latéral de la PERSONNE — mêmes règles que pour les administrateurs (`moveInNavLayout`). Appliqué tout
+   * de suite et enregistré avec ses préférences de l'ordinateur ; revenue exactement à l'organisation des
+   * administrateurs, la personne la suit de nouveau. Faux : déplacement interdit ou sans effet.
+   */
+  arrange(key: string, menu: string | null, before: string | null): boolean {
+    if (!this.canArrange) {
+      return false;
+    }
+    const next = moveInNavLayout(this.menuSeeds, this.desktopLayout, key, menu, before);
+    if (!next) {
+      return false;
+    }
+    const base = buildNavLayout(this.menuSeeds, this.state.navOrders.desktop, this.state.navMoves.desktop);
+    this.saveArrangement(JSON.stringify(next) === JSON.stringify(base) ? null : { order: navLayoutOrder(next), moves: navLayoutMoves(next) });
+    return true;
+  }
+
+  /** « Rétablir mon menu » : la personne revoit l'organisation réglée par les administrateurs. */
+  resetArrangement(): void {
+    if (this.canArrange && this.arranged) {
+      this.saveArrangement(null);
+      this.state.showToast('Menu rétabli');
+    }
+  }
+
+  private saveArrangement(layout: PersonalNavLayout | null): void {
+    this.appearance.setNavLayout(layout, (error) => {
+      this.state.onWriteError(error as HttpErrorResponse);
+      this.ensureAllowed();
+    });
+    // L'écran affiché ne change pas (identité), mais son menu peut avoir changé
+    this.ensureAllowed();
   }
 
   /** Menu qui peut recevoir des onglets : tous, sauf l'Accueil (un écran à lui seul) et Paramètres (hors menu). */
@@ -446,6 +531,7 @@ export class NavService {
    * numérotée (`orgNav`) : « retour » revient à l'écran précédent (voir {@link back}).
    */
   go(page: PageId, sub?: string): void {
+    this.arriving = false;
     const from = this.hash;
     this.wantedPage = this.pagesById.has(page) ? page : 'home';
     // Sans sous-rubrique demandée (clic dans le menu) : toujours la première
@@ -486,6 +572,63 @@ export class NavService {
   back(): void {
     if (this.canGoBack) {
       history.back();
+    }
+  }
+
+  // ===== Écran d'arrivée (ouverture de l'application, changement de compte) =====
+
+  /**
+   * L'adresse lue à l'ouverture désigne un écran précis, qui est alors affiché comme avant : lien d'un e-mail ou d'une
+   * notification (paramètre `ouvrir`, DeepLinkService), ou fragment `#/rubrique[/sous-rubrique]` d'une rubrique connue
+   * autre que l'Accueil. `#/home` ne compte que si l'Accueil a été ouvert par le menu (entrée d'historique numérotée,
+   * gardée par le navigateur quand la page est rechargée) : celui que l'application écrit elle-même (retour du
+   * téléphone, écran réservé remplacé par l'Accueil) ne désigne rien.
+   */
+  private addressNamesScreen(): boolean {
+    if (new URLSearchParams(location.search).has('ouvrir')) {
+      return true;
+    }
+    const page = location.hash.split('/')[1] ?? '';
+    return this.pagesById.has(page) && (page !== 'home' || this.depth > 0);
+  }
+
+  /**
+   * Écran d'arrivée du compte affiché : Administration › Vue d'ensemble pour qui agit en administrateur (donc pas un
+   * administrateur en « Vue comme » un membre ou le bureau), si cet écran lui est proposé ; null : l'Accueil.
+   */
+  private get arrivalScreen(): SubDef | null {
+    const overview = this.subsByKey.get('admin:overview');
+    return overview && this.state.isAdmin && this.subVisible(overview) ? overview : null;
+  }
+
+  /**
+   * Ouverture de l'application, une fois le rôle connu (ou `/api/me` resté sans réponse : l'Accueil) : choisit l'écran
+   * d'arrivée si l'adresse n'en désignait aucun ({@link arriving}). Sans effet sinon.
+   */
+  arrive(): void {
+    if (this.arriving) {
+      this.openArrival();
+    }
+  }
+
+  /**
+   * Affiche l'écran d'arrivée du compte affiché (ouverture de l'application, changement de compte). Il remplace l'écran
+   * en place sans ajouter d'entrée à l'historique : à l'ouverture c'est le premier écran (le retour du téléphone mène à
+   * l'Accueil, puis quitte). Une adresse sans fragment d'un compte qui arrive sur l'Accueil est laissée telle quelle.
+   */
+  openArrival(): void {
+    this.arriving = false;
+    const from = this.screen;
+    const arrival = this.arrivalScreen;
+    this.wantedPage = arrival?.page ?? 'home';
+    this.wantedSub = arrival?.id ?? '';
+    const target = this.hash;
+    if (location.hash !== target && (location.hash || arrival)) {
+      history.replaceState(history.state, '', target);
+    }
+    this.syncLegacyTab();
+    if (this.screen !== from) {
+      this.changed.next({ page: this.page, sub: this.sub });
     }
   }
 

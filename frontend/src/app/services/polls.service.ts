@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import { Poll, PollOption, PollType, PollVoteValue } from '../models/planning.models';
+import { scrollBehavior } from '../utils/motion';
 
 export type PollFilterMode = 'open' | 'closed' | 'all';
 
@@ -432,7 +433,7 @@ export class PollsService {
         this.dirty = true;
       }
       setTimeout(() => {
-        document.querySelector<HTMLElement>(`[data-poll-id="${pollId}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.querySelector<HTMLElement>(`[data-poll-id="${pollId}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       }, 80);
     };
     if (this.loaded) {

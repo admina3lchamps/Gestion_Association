@@ -1,5 +1,5 @@
 import { TileReorderDirective } from '../components/tile-reorder.directive';
-import { AfterViewChecked, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { AfterViewChecked, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -7,6 +7,7 @@ import { AppStateService } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
 import { NotePageNode, NotesService } from '../services/notes.service';
 import { IconComponent } from '../components/icon.component';
+import { FavoriteStarComponent } from '../components/favorite-star.component';
 import { formatDateFr, todayIso } from '../utils/dates';
 import { resizePhoto } from '../utils/photo';
 import { localPrefs } from '../utils/storage';
@@ -17,7 +18,8 @@ import { localPrefs } from '../utils/storage';
 @Component({
   selector: 'section[app-notes-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, TileReorderDirective],
+  imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, TileReorderDirective],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './notes-tab.component.html'
 })
 export class NotesTabComponent implements OnInit, AfterViewChecked, OnDestroy {

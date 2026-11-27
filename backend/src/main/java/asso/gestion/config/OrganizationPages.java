@@ -1,6 +1,6 @@
 package asso.gestion.config;
 
-import com.fasterxml.jackson.core.io.JsonStringEncoder;
+import tools.jackson.core.io.JsonStringEncoder;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -171,6 +171,6 @@ public class OrganizationPages implements ResourceTransformer {
 
     /** Contenu d'une chaîne JSON (guillemets, barres obliques inverses et caractères de contrôle échappés). */
     private static String json(String value) {
-        return new String(JsonStringEncoder.getInstance().quoteAsString(value));
+        return new String(JsonStringEncoder.getInstance().quoteAsCharArray(value));
     }
 }

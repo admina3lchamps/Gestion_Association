@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, HostListener, Input, Output } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 /** Choix proposé : valeur (envoyée au parent) et libellé affiché. */
@@ -34,6 +34,7 @@ export interface MultiSelectOption<T = string | number> {
       </div>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .ms { position: relative; display: inline-block; }
     .ms-toggle {

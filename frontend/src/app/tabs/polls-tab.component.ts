@@ -1,10 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
 import { PollsService } from '../services/polls.service';
 import { ChatService } from '../services/chat.service';
 import { Poll, PollOption } from '../models/planning.models';
+import { FavoriteStarComponent } from '../components/favorite-star.component';
 
 /**
  * Onglet « Sondages » : choix rapide d'une date de réunion ou vote d'équipe en un clic.
@@ -13,7 +14,8 @@ import { Poll, PollOption } from '../models/planning.models';
 @Component({
   selector: 'section[app-polls-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [FavoriteStarComponent, CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './polls-tab.component.html'
 })
 export class PollsTabComponent {

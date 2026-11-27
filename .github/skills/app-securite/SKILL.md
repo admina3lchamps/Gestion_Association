@@ -76,7 +76,11 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
 - Ce qui est confidentiel ne doit apparaître ni dans l'Historique (`change_log`), ni dans la sauvegarde
   (`BackupService.TABLES`), ni dans `user_notifications` (titre et texte en clair), ni dans les journaux, ni dans un
   e-mail. Le push FCM ne transporte aucun contenu.
-- Les secrets (`.env.azure`, clé de signature Android, `google-services.json`) ne se lisent pas et ne se commitent pas.
+- Les secrets (`.env.azure` ; dossier `.config/` du dépôt et `~/.config/gestion-association/` : clé de signature
+  Android, son mot de passe, `google-services.json`) ne se lisent pas et ne se commitent pas. `.config/` doit rester
+  ignoré par git (`git check-ignore -v .config/gestion-association/android-release.jks`) et hors de l'image Docker
+  (`.dockerignore` en liste blanche, test `scripts/azure/tests/dev-etanche.sh`) ; `build-apk.sh` avertit si git ne
+  l'ignore pas.
 
 ## 4 bis. Galerie photos
 
@@ -148,6 +152,12 @@ suffit pas toujours : il ne suit pas les transmissions vers les pages d'erreur d
   les routes d'une nouvelle rubrique autonome. Seule exception, `HiddenNavFilter.SHARED_FOLDERS` (Documents masqué : le
   fichier joint de la messagerie et d'un compte rendu passe, tant que cet écran reste affiché) : quand un écran affiché
   appelle les routes d'un onglet masqué, ne rouvrir que ces appels, avec un test du refus du reste.
+- Favoris personnels (`/api/me/favorites`, paquet `favorite/`) : hors des routes de `HiddenNavFilter` ; c'est
+  `FavoriteService.masked()` qui applique la même règle — un type dont l'onglet est masqué partout n'est ni ajouté (403,
+  avant toute recherche de l'élément) ni rendu dans le bloc de l'Accueil, sauf aux administrateurs, « Vue comme un
+  rôle » comprise. Une ligne du bloc ne porte que ce que l'écran de l'élément montre à un simple membre ; un type
+  réservé à un rôle devrait vérifier ce rôle à l'ajout ET à la lecture (`FavoritesTests` : les cinq types masquables,
+  champ par champ).
 - L'identité affichée aux autres (vote, signature d'e-mail) vient du lien entre le compte et un membre
   (`user_member_links`) : seul un administrateur le fixe (`/api/member-links`). Ne pas rouvrir de route par laquelle un
   compte choisirait lui-même son membre (l'ancien « Je suis : … », `PUT /api/me/member`, a été retiré).

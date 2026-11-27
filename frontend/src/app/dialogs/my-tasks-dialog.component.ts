@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AppStateService } from '../services/app-state.service';
 import { MyTasksService } from '../services/my-tasks.service';
@@ -16,6 +16,7 @@ import { MyTasks } from '../models/planning.models';
   selector: 'div[app-my-tasks-dialog]',
   standalone: true,
   imports: [CommonModule, IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './my-tasks-dialog.component.html'
 })
 export class MyTasksDialogComponent {

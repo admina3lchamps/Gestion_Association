@@ -1,4 +1,4 @@
-import { Component, ElementRef, NgZone, ViewChild, inject } from '@angular/core';
+import { Component, ElementRef, NgZone, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AppStateService } from '../services/app-state.service';
 import { TasksService, EventTaskGroup } from '../services/tasks.service';
@@ -27,6 +27,7 @@ const DAY = 86_400_000;
   selector: 'section[app-planning-timeline]',
   standalone: true,
   imports: [CommonModule, PlanningToolbarComponent, PlanningEmptyComponent, IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './planning-timeline.component.html'
 })
 export class PlanningTimelineComponent {

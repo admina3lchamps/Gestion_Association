@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AppStateService } from '../services/app-state.service';
 import { TasksService, EventTaskGroup } from '../services/tasks.service';
@@ -24,6 +24,7 @@ interface Column {
   selector: 'section[app-planning-board]',
   standalone: true,
   imports: [CommonModule, PlanningToolbarComponent, IconComponent, PersonComponent, StatusChipComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div app-planning-toolbar></div>
     <div class="board">

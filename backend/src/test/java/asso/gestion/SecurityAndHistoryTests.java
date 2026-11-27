@@ -1,7 +1,7 @@
 package asso.gestion;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import asso.gestion.model.AssociationEvent;
 import asso.gestion.model.Member;
 import asso.gestion.model.Season;
@@ -13,7 +13,7 @@ import asso.gestion.repository.SeasonRepository;
 import asso.gestion.security.Roles;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
@@ -141,12 +141,18 @@ class SecurityAndHistoryTests {
         // Navigateur non connecté : redirection directe vers la connexion Microsoft (pas de formulaire local)
         mvc.perform(get("/").accept(MediaType.TEXT_HTML))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("http://localhost/oauth2/authorization/azure"));
+                // Adresse relative depuis Spring Security 7 ; le serveur réel la complète (security/RedirectionsTests)
+                .andExpect(redirectedUrl("/oauth2/authorization/azure"));
         String location = mvc.perform(get("/oauth2/authorization/azure"))
                 .andExpect(status().is3xxRedirection())
                 .andReturn().getResponse().getRedirectedUrl();
         assertNotNull(location);
         assertTrue(location.contains("domain_hint=association.example"), location);
+        // Preuve PKCE (security/ProofKeyTests) : le reste de la demande est celui d'avant
+        assertTrue(location.contains("&code_challenge_method=S256"), location);
+        assertTrue(location.contains("&code_challenge="), location);
+        assertTrue(location.startsWith("https://login.example.test/authorize?response_type=code&client_id=test-client&scope=openid"), location);
+        assertTrue(location.contains("&redirect_uri=http://localhost/login/oauth2/code/azure&nonce="), location);
     }
 
     @Test
@@ -422,7 +428,7 @@ class SecurityAndHistoryTests {
         // L'année précédente reste intacte et consultable
         JsonNode previous = dashboard(1L);
         assertEquals("2026–2027", previous.get("season").get("label").asText());
-        assertTrue(previous.get("tasks").findValuesAsText("status").contains("Fait"));
+        assertTrue(previous.get("tasks").findValuesAsString("status").contains("Fait"));
 
         // La création de saison est annulable (bureau)
         long changeId = lastChange(admin()).get("id").asLong();

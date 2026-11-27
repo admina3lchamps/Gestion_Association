@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { catchError, Observable, of, switchMap, throwError } from 'rxjs';
-import { OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult } from '../models/planning.models';
+import { FavoriteKind, Favorites, OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult } from '../models/planning.models';
 import { Photo, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoPage, PhotoTarget, PhotoUploadResult } from '../models/planning.models';
 import {
   AdminAccount,
@@ -1100,5 +1100,18 @@ export class PlanningApiService {
   /** DELETE /api/photos/{id} — supprime la photo (corbeille de SharePoint). Qui : déposant ou bureau. */
   deletePhoto(id: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/photos/${id}`);
+  }
+
+  // ===== Favoris personnels (étoile) =====
+
+  /** GET /api/me/favorites — mes favoris : clés (étoiles) et lignes du bloc de l'Accueil. Qui : membres, chacun les siens. */
+  getFavorites(): Observable<Favorites> {
+    return this.http.get<Favorites>(`${this.baseUrl}/me/favorites`);
+  }
+
+  /** PUT ou DELETE /api/me/favorites/{type}/{id} — pose ou retire mon étoile ; rend mes favoris à jour. Qui : membres. */
+  setFavorite(kind: FavoriteKind, id: number, favorite: boolean): Observable<Favorites> {
+    const url = `${this.baseUrl}/me/favorites/${kind}/${id}`;
+    return favorite ? this.http.put<Favorites>(url, null) : this.http.delete<Favorites>(url);
   }
 }

@@ -1,8 +1,9 @@
 package asso.gestion.safety;
 
 import asso.gestion.security.ApiPaths;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import asso.gestion.config.JsonValues;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.settings.SettingsService;
 import jakarta.servlet.FilterChain;
@@ -165,8 +166,8 @@ public class HiddenNavFilter extends OncePerRequestFilter {
     private String folderName(byte[] body) {
         try {
             JsonNode name = json.readTree(body).get("name");
-            return name != null && name.isTextual() ? name.asText() : null;
-        } catch (IOException | RuntimeException e) {
+            return name != null && name.isString() ? JsonValues.text(name) : null;
+        } catch (RuntimeException e) {
             return null;
         }
     }

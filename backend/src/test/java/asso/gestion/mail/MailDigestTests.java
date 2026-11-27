@@ -1,12 +1,12 @@
 package asso.gestion.mail;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import asso.gestion.mail.MailDigestService.Frequency;
 import asso.gestion.mail.MailDigestService.RunResult;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -526,7 +526,7 @@ class MailDigestTests {
         assertTrue(reports.runWeekly().isEmpty());
         mvc.perform(post("/api/admin/report/run").with(person(MONIQUE, "Monique Dupont")).with(csrf())).andExpect(status().isForbidden());
         JsonNode result = body(mvc.perform(post("/api/admin/report/run").with(admin()).with(csrf())).andExpect(status().isOk()));
-        assertEquals("[\"admin.perso@courriel.example\"]", result.get("sentTo").asText().isEmpty() ? result.get("sentTo").toString() : result.get("sentTo").toString(), "adresse personnelle de l'administrateur");
+        assertEquals("[\"admin.perso@courriel.example\"]", result.get("sentTo").toString(), "adresse personnelle de l'administrateur");
         String html = mails.sent.get(0).html();
         assertTrue(html.contains("Ancien Membre") && html.contains(NOW.minusMonths(2).toLocalDate().format(
                 java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))));

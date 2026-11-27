@@ -6,6 +6,7 @@ import { MyTasksService } from './my-tasks.service';
 import { MultiSelectOption } from '../components/multi-select.component';
 import { AssociationEvent, DashboardResponse, PlanningTask } from '../models/planning.models';
 import { applyPickedTaskDate, clampTaskOffset, computeTaskDate, nearestTaskOffset, setExactTaskDate, formatDateFr, MAX_TASK_OFFSET, MIN_TASK_OFFSET, todayIso } from '../utils/dates';
+import { scrollBehavior } from '../utils/motion';
 import { OTHER_TASK_CATEGORY, sortTaskCategories, TASK_CATEGORIES, taskCategoryIcon, taskCategoryName } from '../utils/task-categories';
 
 /** Planning : une catégorie de tâches d'une activité (dépliable). */
@@ -486,7 +487,7 @@ export class TasksService {
     this.applyReveal();
     setTimeout(() => {
       this.revealId = undefined;
-      document.querySelector(`.ev-card[data-event-id="${event.id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      document.querySelector(`.ev-card[data-event-id="${event.id}"]`)?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
     }, 350);
   }
 

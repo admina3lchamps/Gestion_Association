@@ -1,7 +1,7 @@
 package asso.gestion.backup;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import asso.gestion.config.AppEnvironment;
 import asso.gestion.settings.SettingsService;
 import asso.gestion.sharepoint.GraphFiles;
@@ -192,7 +192,7 @@ public class SharePointBackupService {
             folder.put(file, "application/json", content);
             settings.recordBackupSuccess(now(), file);
             log.info("Sauvegarde « {} » déposée dans le dossier SharePoint « {} » ({} octets)", file, folder.name(), content.length);
-        } catch (RuntimeException | JsonProcessingException e) {
+        } catch (RuntimeException e) {
             String message = explain(e);
             recordError(message);
             throw new BackupFailedException(message);

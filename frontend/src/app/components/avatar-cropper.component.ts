@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, Input, Output, ViewChild } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 /**
@@ -41,6 +41,7 @@ import { CommonModule } from '@angular/common';
       </div>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .ac-current { display: flex; align-items: center; gap: 0.75rem; }
     .ac-preview { width: 3.5rem; height: 3.5rem; border-radius: 50%; overflow: hidden; flex: 0 0 auto;

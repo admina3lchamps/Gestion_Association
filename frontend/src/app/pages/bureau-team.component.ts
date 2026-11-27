@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -26,6 +26,7 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
   selector: 'section[app-bureau-team]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, PersonComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="card set-card bureau-team">
       <div class="card-head"><h3>Composition du bureau</h3><span class="muted head-note">saison {{ state.seasonLabel }}</span></div>

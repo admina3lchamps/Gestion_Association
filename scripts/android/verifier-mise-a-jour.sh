@@ -72,7 +72,8 @@ fi
 if [[ "$CLE_NOUVELLE" != "$CLE_ANCIENNE" ]]; then
   echo "⚠ Signature différente : Android REFUSERA cette mise à jour, il faudrait désinstaller l'application (session et" \
        "réglages perdus). Retrouvez la clé de signature de l'APK déjà distribué (par défaut" \
-       "~/.config/gestion-association/android-release.jks et android-release.pass, ou ORG_KEYSTORE_FILE) avant de distribuer." >&2
+       ".config/gestion-association/android-release.jks et android-release.pass dans le dossier du dépôt, sinon les mêmes" \
+       "fichiers dans ~/.config/gestion-association/ ; ou ORG_KEYSTORE_FILE) avant de distribuer." >&2
   echo "   certificat de l'APK distribué : $CLE_ANCIENNE" >&2
   echo "   certificat du nouvel APK      : $CLE_NOUVELLE" >&2
   REFUS=1

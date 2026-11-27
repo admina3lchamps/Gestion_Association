@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { LINE_ICONS } from '../icons/line-icons';
 
@@ -16,6 +16,7 @@ const ALIASES: { [name: string]: string } = {
   selector: 'app-icon',
   standalone: true,
   template: `@if (svg; as html) {<span class="icon-svg" [innerHTML]="html" aria-hidden="true"></span>}`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host { display: inline-flex; align-items: center; justify-content: center; line-height: 1; vertical-align: -0.15em; flex: none; }
     .icon-svg { display: inline-flex; width: 1.25em; height: 1.25em; }

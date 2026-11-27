@@ -80,6 +80,8 @@
       <small *ngIf="a.updatedAt">Mis à jour le {{ a.updatedAt | date:'dd/MM/yyyy' }}</small>
       <small class="row-comments" *ngIf="a.comments?.length" [attr.title]="state.commentTip(a.comments)"><app-icon class="sm" name="comment"></app-icon>{{ a.comments?.length }}</small>
     </div>
+    <!-- L'étoile a sa place à elle, au bout de la carte, contre le chevron (redesign.css, « Place de l'étoile dans les lignes ») -->
+    <app-favorite-star kind="admin" [id]="a.id" [label]="a.name"></app-favorite-star>
     <app-icon class="sm admin-entry-chev" name="chev-right"></app-icon>
   </div>
 </div>

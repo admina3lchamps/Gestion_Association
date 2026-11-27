@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Output, inject, ChangeDetectionStrategy } from '@angular/core';
 import { AppStateService } from '../services/app-state.service';
 import { IconComponent } from '../components/icon.component';
 import { androidAppVersion } from '../utils/android';
@@ -13,6 +13,7 @@ import { androidAppVersion } from '../utils/android';
   selector: 'div[app-about-dialog]',
   standalone: true,
   imports: [IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './about-dialog.component.html'
 })
 export class AboutDialogComponent {

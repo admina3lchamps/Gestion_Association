@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { AdminAccountsService } from '../services/admin-accounts.service';
 import { IconComponent } from '../components/icon.component';
 import { AdminFieldsComponent } from './admin-fields.component';
@@ -11,6 +11,7 @@ import { AdminFieldsComponent } from './admin-fields.component';
   selector: 'div[app-add-admin-dialog]',
   standalone: true,
   imports: [IconComponent, AdminFieldsComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './add-admin-dialog.component.html'
 })
 export class AddAdminDialogComponent {

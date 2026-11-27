@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AppStateService } from '../services/app-state.service';
 import { IconComponent } from '../components/icon.component';
@@ -13,6 +13,7 @@ import { SharePointBrowserComponent } from '../components/sharepoint-browser.com
   selector: 'section[app-docs-page]',
   standalone: true,
   imports: [CommonModule, IconComponent, SharePointBrowserComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-sharepoint-browser *ngIf="state.sharePointConfig?.enabled; else linkOnly" [config]="state.sharePointConfig"
                             [canWrite]="!state.readOnlyBlocked && !state.readOnlyView"></app-sharepoint-browser>

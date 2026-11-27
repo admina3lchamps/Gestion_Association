@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -46,6 +46,7 @@ import { AutoGrowDirective } from './auto-grow.directive';
       </div>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .cm { margin-top: 0.4rem; }
     .cm-head { font-weight: 600; font-size: 0.85rem; margin-bottom: 0.3rem; }

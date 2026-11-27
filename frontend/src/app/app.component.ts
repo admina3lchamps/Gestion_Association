@@ -1,4 +1,4 @@
-import { AfterViewChecked, Component, HostListener, NgZone, OnInit, ViewEncapsulation } from '@angular/core';
+import { AfterViewChecked, Component, HostListener, NgZone, OnInit, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './services/planning-api.service';
@@ -24,6 +24,7 @@ import { ChatService } from './services/chat.service';
 import { MyTasksService } from './services/my-tasks.service';
 import { DetailService } from './services/detail.service';
 import { DeepLinkService } from './services/deep-link.service';
+import { FavoritesService } from './services/favorites.service';
 import { IconComponent } from './components/icon.component';
 import { SwipeDownDirective } from './components/swipe-down.directive';
 import { SettingsMenuComponent } from './shell/settings-menu.component';
@@ -73,6 +74,8 @@ import { MyTasksDialogComponent } from './dialogs/my-tasks-dialog.component';
 import { MemberLinks, Profile } from './models/planning.models';
 import { linkFormLabels, makeTappableFocusable } from './utils/a11y';
 import { onAndroidEvent } from './utils/android';
+import { scrollBehavior } from './utils/motion';
+import { SideReorderDirective } from './shell/side-reorder.directive';
 import { localPrefs } from './utils/storage';
 
 /** API standard CloseWatcher (Android / Chromium) : intercepte le geste retour sans manipuler l'historique */
@@ -116,7 +119,7 @@ interface BrowserCloseWatcher {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, IconComponent, SwipeDownDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
+  imports: [CommonModule, IconComponent, SwipeDownDirective, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
     DocsPageComponent, PhotosTabComponent, PhotoViewerComponent, PhotoUploadDialogComponent, PhotoEditorComponent, PhotoCollageComponent, MessagesPageComponent, ChatPageComponent, BureauTeamComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
     PlanningTabComponent, UpcomingTabComponent, TodoTabComponent, MembersTabComponent, EventsTabComponent, AdminTabComponent,
     AdherentsTabComponent, CrTabComponent, NotesTabComponent, StocksTabComponent, PollsTabComponent, GymTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
@@ -126,6 +129,7 @@ interface BrowserCloseWatcher {
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.css', './redesign.css'],
   // Styles globaux : app.component.css s'applique aussi aux composants enfants (tabs/, dialogs/, shell/)
+  changeDetection: ChangeDetectionStrategy.Eager,
   encapsulation: ViewEncapsulation.None
 })
 export class AppComponent implements OnInit, AfterViewChecked {
@@ -153,9 +157,27 @@ export class AppComponent implements OnInit, AfterViewChecked {
     protected readonly photos: PhotosService,
     protected readonly myTasks: MyTasksService,
     protected readonly detail: DetailService,
+    private readonly favorites: FavoritesService,
     private readonly deepLink: DeepLinkService,
     private readonly zone: NgZone
   ) {}
+
+  /**
+   * Accueil au démarrage : attend la première lecture des favoris (partie avec celle des données, deux secondes au
+   * plus) pour s'afficher d'emblée à sa taille — sinon le bloc « Favoris » grandit et pousse les blocs placés dessous.
+   */
+  protected get homeWaiting(): boolean {
+    return this.nav.page === 'home' && (this.favorites.starting || this.accountArriving);
+  }
+
+  /**
+   * Changement de compte en cours (menu du compte) : l'Accueil n'est pas redessiné un instant dans la disposition
+   * d'origine, favoris vides — rien du compte quitté ne s'applique plus, rien du compte d'arrivée n'est encore là. La
+   * boîte de chargement le remplace jusqu'à la réponse (trois secondes au plus), puis jusqu'aux favoris du compte
+   * d'arrivée (`FavoritesService.arrive`).
+   */
+  private accountArriving = false;
+  private accountArrivingTimer?: ReturnType<typeof setTimeout>;
 
   // ===== Cycle de vie Angular : chargement initial (ngOnInit) et ajustements après chaque rendu =====
 
@@ -193,6 +215,8 @@ export class AppComponent implements OnInit, AfterViewChecked {
       this.messages.loadActiveMessages(true);
       // Application Android : autorisation des notifications et enregistrement de l'appareil
       this.push.start();
+      // Rôle connu : écran d'arrivée (Administration › Vue d'ensemble pour un administrateur), si l'adresse n'en désigne aucun
+      this.nav.arrive();
       this.nav.ensureAllowed();
       this.loadForRole();
     }, true);
@@ -201,6 +225,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.state.loadSeasons();
     this.state.loadDashboard();
     this.myTasks.loadMyTasks();
+    this.favorites.start();
     this.state.refreshLocks();
     // Messagerie : relève des nouveaux messages (pastille des menus, fil affiché)
     this.chat.start();
@@ -346,7 +371,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
   }
 
   scrollToTop(): void {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: scrollBehavior() });
   }
 
   /** Glissement horizontal en cours sur la page (smartphone) */
@@ -520,6 +545,13 @@ export class AppComponent implements OnInit, AfterViewChecked {
     }
   }
 
+  /** Menu déplié pendant qu'on range le menu latéral (onglet glissé au-dessus, ou reçu au clavier). */
+  openSideGroup(page: string): void {
+    if (!this.isSideOpen(page)) {
+      this.toggleSideGroup(page);
+    }
+  }
+
   /** Chevron d'une rubrique du menu latéral : déplie ou replie ses onglets, sans changer d'écran. */
   toggleSideGroup(page: string): void {
     const open = !this.isSideOpen(page);
@@ -532,11 +564,6 @@ export class AppComponent implements OnInit, AfterViewChecked {
       this.sideCurrentClosed = !open;
     }
     localPrefs.set('sideOpen', JSON.stringify([...this.sidePinned]));
-  }
-
-  /** Mes tâches non terminées (pastille de la rubrique Planning). */
-  get myOpenTaskCount(): number {
-    return this.myTasks.data?.tasks.filter((t) => t.status !== 'Fait').length ?? 0;
   }
 
   /**
@@ -678,6 +705,8 @@ export class AppComponent implements OnInit, AfterViewChecked {
   /** Menu du compte › Se déconnecter : POST /logout (les comptes mémorisés sur l'appareil sont oubliés). */
   logout(): void {
     this.closeMenus();
+    // Le compte suivant de ce navigateur ne doit rien voir, même un instant, de ce que celui qui part a rangé pour lui
+    this.state.leaveAccount();
     this.api.logout().subscribe({
       next: () => window.location.assign('/'),
       error: () => window.location.assign('/')
@@ -692,6 +721,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
    * supplémentaire sur cet appareil.
    */
   addAccount(): void {
+    this.state.leaveAccount();
     window.location.assign('/oauth2/authorization/azure?choix-compte');
   }
 
@@ -706,6 +736,10 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.closeMenus();
     this.switchingAccount = true;
     this.detail.closeDetail();
+    this.accountArriving = true;
+    // Une seule minuterie : celle d'une bascule précédente ne coupe pas l'attente de celle-ci
+    clearTimeout(this.accountArrivingTimer);
+    this.accountArrivingTimer = setTimeout(() => (this.accountArriving = false), 3000);
     this.state.previewAccountSwitch(username);
     this.avatarSwitched = true;
     setTimeout(() => (this.avatarSwitched = false), 220);
@@ -718,14 +752,20 @@ export class AppComponent implements OnInit, AfterViewChecked {
         }
         this.switchingAccount = false;
         this.state.applyMe(me);
+        // L'Accueil du compte d'arrivée s'affiche d'emblée avec sa disposition et ses favoris
+        this.favorites.arrive();
+        this.accountArriving = false;
         // Application Android : l'appareil est enregistré de nouveau pour le compte désormais affiché
         this.push.start();
         this.myTasks.loadMyTasks();
         this.messages.loadActiveMessages(false);
+        // Autre compte : son écran d'arrivée, comme s'il ouvrait l'application
+        this.nav.openArrival();
         this.reloadForProfile();
       },
       error: (e: HttpErrorResponse) => {
         this.switchingAccount = false;
+        this.accountArriving = false;
         this.state.loadMe();
         this.state.onWriteError(e);
       }

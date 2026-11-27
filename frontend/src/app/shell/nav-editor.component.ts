@@ -1,4 +1,4 @@
-import { Component, ElementRef, NgZone, OnDestroy, inject } from '@angular/core';
+import { Component, ElementRef, NgZone, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AppStateService, NavDevice } from '../services/app-state.service';
@@ -75,6 +75,7 @@ const SCROLL_STEP_PX = 14;
   selector: '[app-nav-editor]',
   standalone: true,
   imports: [CommonModule, IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './nav-editor.component.html'
 })
 export class NavEditorComponent implements OnDestroy {
@@ -285,7 +286,7 @@ export class NavEditorComponent implements OnDestroy {
     // Réaffiché sur un appareil mais encore masqué sur l'autre : le dire, c'est la cause habituelle d'un onglet « toujours barré »
     const stillMasked = !hidden && this.state.hiddenNavs[other].includes(sub.key);
     this.send({ navMask: { device, key: sub.key, hidden } },
-      `« ${this.nav.labelOf(this.nav.menuOf(sub, device))} › ${sub.label} » ${hidden ? 'masqué' : 'affiché'} sur ${this.deviceName(device)}`
+      `« ${this.nav.labelOfKey(navMenuOf(this.saved(device), sub.key) ?? sub.page)} › ${sub.label} » ${hidden ? 'masqué' : 'affiché'} sur ${this.deviceName(device)}`
       + (stillMasked ? ` — toujours masqué sur ${this.deviceName(other)}` : ''));
   }
 

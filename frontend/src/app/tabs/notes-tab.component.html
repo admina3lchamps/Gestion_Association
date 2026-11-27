@@ -14,7 +14,7 @@
 
 <!-- Sections, comme les catégories des Stocks : liste déroulante sur smartphone, puces sur ordinateur -->
 <div class="stock-filter-selects notes-section-select" *ngIf="appearance.isMobile && !notes.mobilePageOpen">
-  <select class="stock-filter-select" [ngModel]="notes.searchQuery.trim() ? null : notes.activeSection?.id" (ngModelChange)="selectSectionById(+$event)"
+  <select class="stock-filter-select" [ngModel]="notes.searchQuery.trim() ? null : $safeNavigationMigration(notes.activeSection?.id)" (ngModelChange)="selectSectionById(+$event)"
           aria-label="Section du bloc-notes">
     <option *ngFor="let s of notes.sections; trackBy: state.trackById" [value]="s.id">{{ s.name }} ({{ s.pages.length }})</option>
   </select>
@@ -133,6 +133,7 @@
         <span class="my-task-main">
           <span class="my-task-desc">{{ node.page.title }}</span>
         </span>
+        <app-favorite-star kind="note" [id]="node.page.id" [label]="node.page.title"></app-favorite-star>
         <button type="button" class="note-add-subpage-btn" *ngIf="notes.canEdit"
                 [disabled]="notes.pageCreating" (click)="notes.createNewPage(node.page.id, $event)"
                 title="Ajouter une sous-page" aria-label="Ajouter une sous-page">+</button>
@@ -155,6 +156,7 @@
           <input type="text" class="notes-title-input" [(ngModel)]="notes.pageTitleDraft"
                  [disabled]="!notes.canEdit" maxlength="200" placeholder="Titre de la page"
                  aria-label="Titre de la page" (keydown.control.s)="$event.preventDefault(); notes.savePage()" />
+          <app-favorite-star kind="note" [id]="page.id" [label]="page.title"></app-favorite-star>
           <select class="notes-move-select" *ngIf="notes.availableParentPages.length > 0 || notes.pageParentIdDraft !== null"
                   [(ngModel)]="notes.pageParentIdDraft" [disabled]="!notes.canEdit"
                   aria-label="Page parente" title="Hiérarchie de la page (page principale ou sous-page)">

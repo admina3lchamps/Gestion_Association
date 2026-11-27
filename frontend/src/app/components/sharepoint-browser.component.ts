@@ -1,4 +1,4 @@
-import { Component, EventEmitter, HostBinding, Input, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, HostBinding, Input, OnInit, Output, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -81,6 +81,7 @@ import { DOCUMENT_FILE_TYPES, formatFileSize } from '../utils/files';
       </p>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .sp { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
     .sp-search, .sp-actions, .sp-newfolder { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }

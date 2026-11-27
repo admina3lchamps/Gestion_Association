@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, HostListener, Input, Output, inject } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, Input, Output, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { IconComponent } from './icon.component';
 import { PersonComponent } from './person.component';
@@ -35,6 +35,7 @@ export interface MenuOption {
         <app-icon class="sm pick-check" name="check" *ngIf="o.value === value"></app-icon>
       </button>
     </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`:host { display: inline-flex; min-width: 0; max-width: 100%; }`]
 })
 export class MenuSelectComponent {

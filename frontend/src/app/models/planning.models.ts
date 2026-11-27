@@ -273,6 +273,12 @@ export interface DeviceAppearance {
   subNav?: UiSubNav;
   /** Galerie photos : taille des vignettes choisie dans l'écran Photos (absente : taille par défaut) */
   photoSize?: PhotoSize;
+  /** Animations : « on » (toujours jouées) ou « reduced » (toujours réduites) ; absent : « Automatique », suit le réglage du système */
+  motion?: UiMotion;
+  /** Accueil : blocs de la colonne 1 puis de la colonne 2 (identifiants de `utils/home-layout.ts`) ; absent : disposition d'origine */
+  homeLayout?: string[][];
+  /** Ordinateur seulement : menu latéral rangé par la personne (absent : organisation réglée par les administrateurs) ; `utils/nav-personal.ts` */
+  navLayout?: { order: string[]; moves: { [tabKey: string]: string } };
 }
 
 /** Compte déjà connecté sur cet appareil (basculement instantané sans repasser par Microsoft). */
@@ -558,6 +564,8 @@ export interface MailNotifications {
 
 /** Densité de l'affichage : compacte, ou « confort » (plus d'espace autour des éléments) */
 export type UiDensity = 'compact' | 'comfort';
+/** Réglage « Animations » de Paramètres › Apparence, quand il ne suit pas le système (`utils/motion.ts`) */
+export type UiMotion = 'on' | 'reduced';
 /** Smartphone : fermeture des fenêtres par la croix en bas de l'écran, par glissement, ou les deux */
 export type UiCloseMode = 'both' | 'cross' | 'swipe';
 /** Smartphone, onglets d'une rubrique : barre défilante (« tabs ») ou bouton ☰ qui déroule leur liste (« menu ») */
@@ -947,4 +955,26 @@ export interface PhotoFilters {
   favorite: boolean;
   /** Mois « AAAA-MM » à partir duquel le fil commence, vers le passé (frise des dates) */
   until: string | null;
+}
+
+/** Type d'élément que chacun peut mettre en favori (étoile) — mêmes identifiants que le serveur (FavoriteService.Kind). */
+export type FavoriteKind = 'task' | 'event' | 'todo' | 'admin' | 'note' | 'minutes' | 'stock' | 'poll';
+
+/** Ligne du bloc « Favoris » de l'Accueil. */
+export interface FavoriteItem {
+  kind: FavoriteKind;
+  id: number;
+  label: string;
+  /** Précision courte : événement, catégorie, section, quantité */
+  sub: string | null;
+  /** Échéance (tâche, « À faire »), date de l'événement ou de la réunion */
+  date: string | null;
+  /** Tâche ou élément fait, sondage clos */
+  done: boolean;
+}
+
+/** GET /api/me/favorites : `keys` remplit les étoiles (toutes saisons), `items` est le bloc (saison en cours). */
+export interface Favorites {
+  keys: { [kind: string]: number[] };
+  items: FavoriteItem[];
 }

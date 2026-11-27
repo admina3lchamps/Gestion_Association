@@ -111,7 +111,7 @@
   <div class="entry-card stock-card tappable" *ngFor="let it of stocks.visibleItems; trackBy: trackById"
        [attr.data-tile-id]="it.id" [class.stock-low-card]="it.lowStock" (click)="stocks.openEditModal(it)">
     <div class="stock-card-main">
-      <div class="stock-card-title">{{ it.name }}</div>
+      <div class="stock-card-title fav-end"><span class="fav-text">{{ it.name }}</span><app-favorite-star kind="stock" [id]="it.id" [label]="it.name"></app-favorite-star></div>
     </div>
     <div class="stock-qty-box" [class.low]="it.lowStock"
          [attr.title]="it.lowStock ? 'À racheter (seuil : ' + it.minQuantity + ')' : null">
@@ -144,7 +144,9 @@
 
     <h3>
       <app-icon class="win-icon" name="stocks"></app-icon>
-      {{ stocks.editingId ? (stocks.canEdit ? 'Modifier l\'article' : 'Détail de l\'article') : 'Nouvel article' }}
+      <!-- fav-keep : l'étoile tient au dernier mot du titre, elle ne passe jamais seule à la ligne (smartphone) -->
+      {{ stocks.editingId ? (stocks.canEdit ? 'Modifier' : 'Détail de') : 'Nouvel article' }}
+      <span class="fav-keep" *ngIf="stocks.editingId">l'article<app-favorite-star kind="stock" [id]="stocks.editingId" [label]="stocks.draft.name"></app-favorite-star></span>
     </h3>
 
     <div class="form-row">

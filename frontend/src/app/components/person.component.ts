@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { initialsOf } from '../utils/text';
 
@@ -18,6 +18,7 @@ export function hueOf(name: string): number {
   selector: 'app-person',
   standalone: true,
   imports: [CommonModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <span class="person" [class.unassigned]="unassigned">
       <span class="avatar sm" [class.none]="unassigned" [style.--h]="hue" aria-hidden="true">{{ unassigned ? '?' : initials }}</span>

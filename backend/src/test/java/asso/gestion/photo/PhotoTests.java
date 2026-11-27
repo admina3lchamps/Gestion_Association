@@ -32,7 +32,7 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -48,8 +48,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import asso.gestion.security.Roles;
 
@@ -245,24 +245,24 @@ class PhotoTests {
                     .with(alice()).with(csrf())).andExpect(status().isOk()).andReturn()).get("photo").get("id").asLong());
         }
         JsonNode slice = list(alice(), "?limit=2");
-        assertEquals(List.of("groupe.png", "c2.jpg"), slice.get("items").findValuesAsText("name"));
+        assertEquals(List.of("groupe.png", "c2.jpg"), slice.get("items").findValuesAsString("name"));
         // Entre deux tranches : Bob dépose une photo plus récente, le bureau supprime la dernière photo reçue
         mvc.perform(upload("nouvelle.jpg", image("jpg", 79, 30, 30), year, null).with(bob()).with(csrf())).andExpect(status().isOk());
         mvc.perform(delete("/api/photos/" + dated.get(1)).with(carol()).with(csrf())).andExpect(status().isNoContent());
         String cursor = cursor(slice);
         slice = list(alice(), "?limit=2" + cursor);
-        assertEquals(List.of("c1.jpg", "plage.jpg"), slice.get("items").findValuesAsText("name"), "ni doublon, ni photo sautée");
+        assertEquals(List.of("c1.jpg", "plage.jpg"), slice.get("items").findValuesAsString("name"), "ni doublon, ni photo sautée");
         assertEquals(5, slice.get("total").asInt(), "le total reste celui des filtres, pas celui de la suite");
-        assertEquals(List.of("c1.jpg", "plage.jpg"), list(alice(), "?limit=2&offset=4" + cursor).get("items").findValuesAsText("name"),
+        assertEquals(List.of("c1.jpg", "plage.jpg"), list(alice(), "?limit=2&offset=4" + cursor).get("items").findValuesAsString("name"),
                 "le curseur l'emporte sur le décalage (l'interface envoie les deux)");
         slice = list(alice(), "?limit=2" + cursor(slice));
-        assertEquals(List.of("c3.jpg"), slice.get("items").findValuesAsText("name"));
+        assertEquals(List.of("c3.jpg"), slice.get("items").findValuesAsString("name"));
         assertEquals(0, list(alice(), "?limit=2" + cursor(slice)).get("items").size());
-        assertEquals(List.of("plage.jpg", "c3.jpg"), list(alice(), "?limit=2&until=2020-12" + cursor).get("items").findValuesAsText("name"),
+        assertEquals(List.of("plage.jpg", "c3.jpg"), list(alice(), "?limit=2&until=2020-12" + cursor).get("items").findValuesAsString("name"),
                 "avec un filtre");
         // L'ancien appel par décalage (interface restée ouverte, version précédente) répond toujours
-        assertEquals(List.of("c1.jpg", "plage.jpg"), list(alice(), "?limit=2&offset=2").get("items").findValuesAsText("name"));
-        assertEquals(List.of("c3.jpg"), list(alice(), "?limit=2&offset=4").get("items").findValuesAsText("name"));
+        assertEquals(List.of("c1.jpg", "plage.jpg"), list(alice(), "?limit=2&offset=2").get("items").findValuesAsString("name"));
+        assertEquals(List.of("c3.jpg"), list(alice(), "?limit=2&offset=4").get("items").findValuesAsString("name"));
         mvc.perform(get("/api/photos?before=hier&beforeId=1").with(alice())).andExpect(status().isBadRequest());
         mvc.perform(get("/api/photos?before=2021-01-01T10:00:00").with(alice())).andExpect(status().isBadRequest());
         mvc.perform(get("/api/photos?beforeId=1").with(alice())).andExpect(status().isBadRequest());
@@ -697,8 +697,8 @@ class PhotoTests {
                 .content(comment("Après import"))).andExpect(status().isOk());
         // Sauvegarde antérieure à la galerie (sans les tables des photos) : l'index actuel est conservé, pas vidé
         int photosBefore = jdbc.queryForObject("SELECT COUNT(*) FROM photos", Integer.class);
-        com.fasterxml.jackson.databind.node.ObjectNode older = backup.deepCopy();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) older.get("tables"))
+        tools.jackson.databind.node.ObjectNode older = (tools.jackson.databind.node.ObjectNode) backup.deepCopy();
+        ((tools.jackson.databind.node.ObjectNode) older.get("tables"))
                 .remove(List.of("photos", "photo_comments", "photo_reactions", "photo_favorites"));
         mvc.perform(post("/api/backup/import").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(older))).andExpect(status().isOk());

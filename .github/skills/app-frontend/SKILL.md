@@ -30,6 +30,45 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   mémorisé ; toute arrivée sur un écran les remet à zéro (`AppComponent.resetFilters`, à compléter pour un nouveau
   filtre tenu par un service ; pas de `localStorage` pour un filtre). Ouvrir une liste déjà filtrée : poser le filtre dans
   le service, puis `nav.goFiltered` — pas `nav.go` (ex. `adherents.showList('unpaid')`, `events.showWithoutLead()`).
+  **Deux couches d'organisation** : celle des administrateurs, pour tous et par appareil (`state.navOrders` /
+  `state.navMoves`), et, sur ORDINATEUR seulement, celle que chacun range pour lui en glissant les lignes de son menu
+  latéral (`shell/side-reorder.directive.ts`, posée sur `<aside class="side">` ; lignes repérées par `data-nav-key` et
+  `data-nav-menu` ; clavier Alt + ↑ / ↓ ; `nav.arrange(key, menu, before)`, `nav.resetArrangement()` = « Rétablir mon
+  menu »). L'organisation personnelle est une photographie complète `{ order, moves }` gardée dans les préférences de
+  l'ordinateur (`appearance.navLayout`, `DeviceAppearance.navLayout`, validée par `PersonalNavLayout.java`) ;
+  `utils/nav-personal.ts` la fusionne avec les réglages des administrateurs (écran non cité : place des
+  administrateurs) et le tout passe par le MÊME `buildNavLayout` / `moveInNavLayout` — ne pas réécrire de règle.
+  Libellés, masquage et droits ne sont jamais personnels. L'éditeur « Menus et onglets » calcule son organisation à
+  partir de `state.navOrders` / `state.navMoves`, jamais de `nav.menuOf` : il montre celle de tous.
+  **Tableaux gardés** : `NavService.layout(device)` ne recalcule l'organisation (`main`, `staff`, `subs`) que si sa
+  signature (ordre, déplacements, organisation personnelle) change — même signature, mêmes objets — et les éléments
+  rendus par `mainPages`, `staffPages` et `visibleSubs` sont TOUJOURS les mêmes objets `PageDef` / `SubDef`
+  (`pagesById`, `subsByKey`) : `*ngFor` suit l'identité des éléments, les lignes du menu ne sont donc jamais recréées
+  (une ligne recréée fait perdre des clics, surtout sous Firefox). Ne jamais y rendre de copies (`{ ...p }`) ; toute
+  nouvelle source d'organisation entre dans la signature. La directive ne modifie pas le DOM des lignes pendant le
+  geste (repères seulement).
+  **Changement de compte** : le menu rangé, la disposition des blocs de l'Accueil et les favoris appartiennent au
+  compte. Dès que le compte affiché change sans attendre le serveur (`state.previewAccountSwitch`), à l'ajout d'un
+  compte et à la déconnexion, `state.leaveAccount()` — le SEUL endroit — cesse d'appliquer le menu et les blocs du
+  compte quitté, retire leur copie du navigateur (`appearance.leaveAccount()`, rien n'est écrit sur le serveur) et fait
+  oublier ses favoris (`FavoritesService` lit `state.accountLeft` et ne relit qu'une fois le compte suivant connu : une
+  lecture lancée pendant la bascule peut être servie pour le compte quitté) ; les préférences du compte suivant
+  arrivent avec `loadUserAppearances`. Toute nouvelle façon de changer de compte doit l'appeler.
+  Pendant la bascule par le menu du compte, l'Accueil n'est pas redessiné un instant sans rien de personnel
+  (disposition d'origine, favoris vides) : `AppComponent.accountArriving` (`homeWaiting`) le remplace par la boîte de
+  chargement jusqu'à la réponse — trois secondes au plus, une seule minuterie, annulée à chaque bascule —, puis
+  `FavoritesService.arrive()` fait attendre les favoris du compte d'arrivée comme au démarrage (`starting`, deux
+  secondes au plus ; au-delà, l'Accueil s'affiche et le bloc dit « Chargement… »).
+- **Écran d'arrivée** (`NavService`) : à l'ouverture, si l'adresse ne désigne pas un écran précis (`addressNamesScreen` : paramètre
+  `ouvrir`, ou `#/rubrique…` d'une rubrique connue autre que l'Accueil ; `#/home` ne compte que s'il a été ouvert par le menu,
+  `history.state.orgNav > 0`), `nav.arriving` reste vrai jusqu'à la réponse de `/api/me` : la coquille n'affiche alors aucun
+  écran (boîte de chargement), aucun menu en surbrillance ni titre — l'Accueil n'est jamais entrevu (sa vague ne serait plus
+  jouée). `nav.arrive()` (rappel de `state.loadMe` dans `AppComponent.ngOnInit`) choisit alors Administration › Vue d'ensemble
+  pour qui agit en administrateur (`state.isAdmin` : pas en « Vue comme » un rôle moindre), sinon l'Accueil, par
+  `history.replaceState` (premier écran : pas d'écran précédent). `nav.openArrival()` fait de même après un changement de
+  compte (`switchToAccount`) ; un changement de « Vue » (`changeProfile`) ne déplace pas. L'arrivée ne se décide qu'au
+  chargement de la page, jamais sur `hashchange` : le retour du téléphone (`location.hash = '#/home'`) mène bien à l'Accueil.
+  Tout nouvel élément de la coquille qui dépend de l'écran affiché tient compte de `nav.arriving`.
 - Smartphone : `.sub-bar` contient soit la barre d'onglets défilante, soit — préférence personnelle `appearance.subNav ===
   'menu'` — un bouton ☰ (`.sub-menu-btn`) qui déroule la liste `.sub-pop.sub-menu-list` ; ce menu est une fenêtre de la
   coquille (`openOverlays`, fermé par `closeMenus()`, donc par le retour du téléphone et tout changement d'écran).
@@ -121,7 +160,8 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
 - `services/photos.service.ts` tient tout l'état (fil par tranches, filtres, photo ouverte, sélection, lot d'envoi). L'écran
   (`tabs/photos-tab`) et ses fenêtres (`dialogs/photo-viewer`, `photo-upload-dialog`, `photo-editor`, `photo-collage`) sont
   **chargés à la demande** par `@defer` dans `app.component.html` : le bundle initial est à la limite de son budget
-  (1,2 Mo) ; un nouvel écran volumineux se charge de la même façon plutôt que de relever le budget.
+  (seuil d'alerte de 1,5 Mo dans `angular.json` ; 1,32 Mo aujourd'hui) ; un nouvel écran volumineux se charge de la
+  même façon (`@defer (on immediate)` avec `@placeholder` et `@error`) plutôt que de relever le budget.
 - Images : uniquement les routes `/api/photos/…/thumb` (paramètres `size` et `v`, la révision) et `/content`, jamais une
   adresse SharePoint (CSP). Retouche et collage se font dans un `<canvas>` (images de même origine, donc exportables),
   puis le résultat est envoyé.
@@ -146,6 +186,95 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   supprimer dans le code ; ne pas la masquer par `pointer-events: none` sur l'image : menu contextuel de l'image perdu).
 - Plein écran de la visionneuse (`photos.fullscreen`, classe `immersive`) : niveau de « retour » supplémentaire déclaré
   par `data-back-depth` et un bouton caché `.sp-back-hook`, que la coquille actionne avant de fermer la fenêtre.
+
+## Favoris : étoile et bloc de l'Accueil
+
+- `services/favorites.service.ts` (`favorites`) : mes étoiles (`has(kind, id)`, `toggle(kind, id)` — effet immédiat,
+  annulé si le serveur refuse) et les lignes du bloc (`items`). Il se relit seul quand `state.me` change (compte,
+  « Vue comme ») : rien à ajouter dans `AppComponent`. Chaque bascule reçoit les favoris à jour ; seule la réponse de
+  la dernière demande s'applique. Au démarrage, la première lecture part avec celle des données (`favorites.start()`
+  dans `AppComponent.ngOnInit`) et l'Accueil l'attend (`homeWaiting`, deux secondes au plus) : le bloc s'affiche
+  d'emblée à sa taille. Sans liste connue (changement de compte ou de vue, lecture trop lente), il garde la place de
+  son état vide (`.fav-waiting`, invisible) ; au retour sur l'Accueil, la dernière liste reste affichée pendant la
+  relecture (`refresh()`). Favoris pas connus (`!favorites.loaded`) : rien n'est affirmé. La place de l'état vide porte
+  « Chargement… » tant qu'une lecture est en route (`reading`), puis, après un échec ou un abandon (aucune réponse en
+  10 s, `READ_TIMEOUT_MS`), « Favoris indisponibles pour le moment. » et « Réessayer » (`failed`, `retry()`) — même
+  hauteur dans les trois états (`.fav-note`, posé par-dessus) ; l'étoile garde sa place, atténuée, sans `aria-pressed`
+  (`.fav-star.unknown`), et son clic relit au lieu d'écrire (`toggle` ne fait rien sans liste connue). Relecture à
+  chaque retour sur l'Accueil ; le message passager n'est dit qu'une fois par panne. Un échec ne garde jamais la liste
+  d'un autre compte (elle est oubliée dès que le compte change), seulement celle, déjà lue, du même compte.
+  **Clavier** : le foyer ne se perd pas quand ce qui le portait quitte le bloc (`keepFocus`, appelé au recalcul des
+  lignes, avant que la page change) — favori retiré depuis sa ligne : l'étoile de la ligne qui prend sa place, sinon
+  de la dernière, sinon le titre du bloc (`<h3 tabindex="-1">`, hors de l'ordre de tabulation) ; « Réessayer » reste à
+  sa place, `aria-disabled`, pendant la relecture qu'il a demandée (`favorites.retried`) et garde le foyer si elle
+  échoue, puis le foyer va à la première ligne, sinon au titre — jamais pris à qui est ailleurs. L'étoile « pas encore
+  connue » est inerte pendant la lecture (`aria-disabled`, opacité .45) et ACTIVE après un échec (opacité .75 : au
+  moins 3:1 avec son fond, WCAG 1.4.11 — ne pas la pâlir davantage). Règle générale : un bloc de l'Accueil nourri par sa propre requête ne s'affiche jamais
+  réduit à son en-tête pour grandir ensuite — les blocs placés dessous sauteraient.
+- **Ajouter l'étoile à un écran** : `FavoriteStarComponent` dans les `imports` du composant, puis
+  `<app-favorite-star kind="task" [id]="t.id" [label]="t.description"></app-favorite-star>` dans la ligne (ordinateur
+  ET smartphone quand l'écran a deux présentations) et dans le titre de la fiche. Le composant arrête le clic (la
+  ligne ne s'ouvre pas), n'affiche rien sans identifiant ni en « Vue comme une personne » (l'hôte vide ne prend alors
+  aucune place : `app-favorite-star:empty`), et porte `data-fav="type-id"` (repère de l'élément dans la page). Styles :
+  bloc « Favoris » de `redesign.css` (28 px, zone tactile de 44 px par `::after` sous `@media (pointer: coarse)`,
+  étoile pleine = jeton `--warning`).
+- **Place de l'étoile dans une ligne** (bloc « Place de l'étoile des favoris dans les lignes », fin de
+  `redesign.css`) : JAMAIS à la suite du texte du nom — elle passerait seule à la ligne quand le nom remplit la sienne,
+  elle est plus haute qu'une ligne de texte (la ligne grandirait), et sa zone tactile recouvrirait le nom. Elle a une
+  place à elle, la même dans toutes les lignes de l'écran : tâche — enfant direct de `.row`, hors flux dans le retrait
+  à gauche du nom (ordinateur), au début de la deuxième ligne devant le responsable (smartphone) ; carte du smartphone
+  à ligne de date (`fav-card`) — enfant direct de la carte, sur la ligne de la date, à droite : « À faire », entre la
+  date et la case « Fait » (texte agrandi : la date passe sur deux lignes plutôt que de pousser la case hors de la
+  carte) ; événement, À LA PLACE du chevron de la carte, à la hauteur de la première ligne de la date (la carte garde
+  la mise en page qu'elle a sans étoile) ; tableau
+  ou carte sans place libre (`fav-end` autour du nom : « À faire » sur ordinateur, compte rendu, stock, sondage) — au
+  bout de la zone du nom, sur sa première ligne ; entrée administrative — À LA PLACE du chevron de la carte (même
+  largeur : rien n'est pris au nom) ; page de notes — entre le titre et « + » ; événement du tableau du bureau — au bout de la cellule
+  (`ev-name-fav`). Marges verticales négatives : elle ne compte que pour une ligne de texte. Zone tactile : décalée
+  (`inset` de `::after`, même bloc) du côté où il n'y a ni texte ni bouton ; elle ne prend JAMAIS l'appui d'une autre
+  ligne ou carte, ni d'un bouton de la page. Au doigt, Chrome essaie l'appui sur un carré d'environ 20 px autour du
+  point et le donne au bouton le mieux placé de ce carré : s'arrêter 2 px avant le voisin ne suffit pas. La zone reste
+  donc dans sa carte du côté où un voisin est à moins de 10 px (carte d'un événement, « À faire »), et s'arrête 9 px
+  avant la ligne suivante quand les lignes sont collées (tâche), 10 px avant la carte suivante pour un compte rendu
+  (7 px à 85 % et à 100 % : elle descend d'au moins 4,4 px sous l'étoile, 2,5 px à 85 % — un bouton de la carte du
+  dessous, « Supprimer », entre aussi dans le carré de Chrome : la zone doit être plus loin de l'appui que lui). Critères : un appui posé sur un voisin à
+  3 px ou plus de son bord va au voisin ; limite assumée, à ne plus corriger : sous Chrome, les 1 à 2 derniers pixels
+  du bord d'un voisin peuvent encore aller à l'étoile. Elle fait 44 × 44 px, sauf là où la ligne ou la carte
+  est plus basse — elle garde alors ses 44 px de large et au moins 32 px de haut (une exception : compte rendu à 85 %, 44 × 30) :
+  tâche sur smartphone 44 × 35 ;
+  tablette tactile (plus de 768 px) : tâche 44 × 36, tableau « À faire » 44 × 34 ; compte rendu sur smartphone :
+  44 × 30 (85 %), 33 (100 %), 36 (120 %), 43 (150 %) ;
+  événement sur smartphone au plus petit texte (85 %) : 44 × 39. À prouver par un sondage réel (`elementsFromPoint`,
+  puis vrais appuis sur le bord des voisins : le bas de la carte du dessus ouvre CETTE carte), de 85 à 150 %, sous
+  Chrome ET Firefox. Une règle `:active` (même bloc) fait du nom une cible à part entière : l'appui posé sur le nom
+  reste au nom.
+- **Règle pour un nouvel écran à étoile**, dans cet ordre : (1) chercher une place LIBRE de la ligne ou de la carte
+  (ligne de la date, retrait, place d'un chevron décoratif) — l'étoile n'y coûte rien ; (2) à défaut, `fav-end` au
+  bout de la première ligne du nom (le nom perd 36 px : à dire) ; jamais à la suite du texte. Dans le TITRE d'une
+  fenêtre : `<span class="fav-keep">dernier mot<app-favorite-star …></span>` (le mot et l'étoile passent à la ligne
+  ensemble : fiches de `detail-dialog`, fenêtre d'un article du stock) ; sur smartphone (768 px au plus), le titre
+  partage sa ligne avec les flèches et la croix et n'a aucune place libre : l'étoile y prend la PLACE de l'icône du
+  type (`.win-icon` gardée sans se montrer, étoile posée dessus hors du flux) — le titre et la fenêtre ont exactement
+  la mise en page qu'ils ont sans étoile. À côté d'un champ dans une ligne flexible à
+  retour à la ligne (titre d'une page de notes) : l'étoile est DANS le champ, à son bout droit (marge gauche négative
+  de sa largeur et de l'écart de la ligne : elle ne compte pas dans la ligne ; `padding-right` du champ sous `:has(>
+  app-favorite-star:not(:empty))` ; largeur de départ du champ bornée à celle de la ligne, `flex-basis: min(14rem,
+  100% - 1px)`, sans quoi l'étoile passe à la ligne suivante sur smartphone à texte agrandi), rien ne passe à la ligne
+  plus tôt. À prouver par le scénario
+  `etoiles8.mjs` du lot (hauteur de chaque ligne avec et sans étoile, noms de longueur croissante, place fixe, aucun
+  point du nom ni autre commande sous la zone sensible, rien qui dépasse, appuis réels) sous Chrome ET Firefox,
+  ordinateur et smartphone, à 100 % et 150 %.
+  Vérifier la zone tactile dans Firefox demande un profil « tactile » (`extraPrefsFirefox` :
+  `ui.primaryPointerCapabilities` et `ui.allPointerCapabilities` à 1), Firefox n'émulant pas le smartphone.
+- Bloc de l'Accueil : `pages/home-favorites.component.ts` (`<app-home-favorites>`, identifiant de disposition
+  `favorites`), autonome — il rend sa carte, l'hôte est en `display: contents` (sans boîte : pour défiler jusqu'au
+  bloc, viser `.home-favorites .card`). Un nouveau type s'ajoute à `KINDS`
+  (nom, icône, onglet, saison) et à `open()` (fiche par `DetailService`, sinon `nav.go` puis l'élément). Les tableaux
+  des groupes sont gardés tant que rien ne change (lignes non recréées : clics de Firefox).
+  Les lignes viennent du serveur : relues à l'arrivée sur l'Accueil et, tant que le bloc est affiché, après chaque
+  écriture réussie sur un élément (`utils/item-writes.ts`, signal émis par `auth.interceptor.ts` : une nouvelle route
+  d'écriture d'un type à étoile s'ajoute à `ITEM_URL`). En-tête : tous les blocs déplaçables ont la même hauteur
+  d'en-tête, avec ou sans lien à droite (étai `.home-block .card-head::after`, `redesign.css`).
 
 ## Nom de l'association
 
@@ -188,6 +317,34 @@ filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des fil
   sur ordinateur et en liste déroulante `.stock-filter-select` sur smartphone, recherche `.stock-search-input`, puis une
   carte `.entry-card.stock-card` par ligne ; le détail est dans la fiche. Pas de tableau large ni d'émoji : `<app-icon>`.
 - Ligne cliquable d'un encadré de l'accueil : `<button class="todo-item todo-link">`, sans bouton d'action en plus.
+- **Blocs de l'Accueil déplaçables** (`pages/home-page.component.*`, styles à la fin de `redesign.css`). Chaque bloc a
+  un identifiant STABLE en anglais (`utils/home-layout.ts` : `HOME_BLOCKS`, place d'origine dans
+  `HOME_DEFAULT_LAYOUT`). La disposition — deux listes d'identifiants, colonne 1 puis colonne 2 — est gardée par
+  compte et par appareil dans les préférences d'apparence (`appearance.homeLayout` / `setHomeLayout`, champ
+  `homeLayout`, absent = disposition d'origine ; `PUT /api/me/appearance`). Le serveur
+  (`UserAppearanceService.HOME_BLOCKS`) refuse (400) un identifiant inconnu ou en double ; le navigateur les ignore
+  (`normalizeHomeLayout`) et place un bloc absent de la disposition gardée à la fin de sa colonne d'origine.
+  - **Ajouter un bloc** : son identifiant dans `HOME_BLOCKS` et `HOME_DEFAULT_LAYOUT` (`utils/home-layout.ts`) ET dans
+    `HOME_BLOCKS` de `UserAppearanceService` (sinon l'enregistrement de toute disposition est refusé) ; une entrée
+    dans `HomePageComponent.blocks` (`label` lu dans la poignée et les annonces, `shown` : condition d'affichage) ; un
+    `@case ('<id>') { … }` dans `home-page.component.html`, qui rend une `<section class="card">` avec son
+    `.card-head` (un composant autonome convient). La poignée, l'enveloppe `.home-block[data-block]` et le clavier sont
+    fournis par la boucle : rien à écrire dans le bloc. Ne jamais renommer ni retirer un identifiant déjà enregistré
+    chez des utilisateurs (un identifiant connu sans bloc affiché garde simplement sa place).
+  - Un bloc masqué pour le rôle ou l'état du moment (`shown()` faux) GARDE sa place enregistrée. Sur une seule colonne
+    (smartphone, fenêtre ≤ 1100 px), l'ordre affiché est colonne 1 puis colonne 2 ; un bloc déplacé rejoint la colonne
+    du bloc avant lequel il se pose (`moveHomeBlock(…, null, …)`).
+  - **Glisser à pointeur** : `utils/pointer-drag.ts` (sans Angular) — `pointerDrag($event, { start, move, end })` dans
+    le `pointerdown` de la poignée, hors de la zone d'Angular, et `guardTouchDrag(element)` posé une fois (écouteur
+    `touchmove` non passif qui ne retient le défilement QUE pendant un glisser au doigt). Souris : dès 4 px ; doigt :
+    après un appui long de 450 ms (sinon la page défile : `touch-action: pan-y` sur la poignée seulement) ; défilement
+    automatique près des bords ; `Échap` / `pointercancel` annulent. Pendant le glisser, l'ordre du DOM ne change PAS
+    (sinon la capture du pointeur et des clics se perdent) : le bloc saisi passe en `position: fixed`
+    (`.home-lifted`), un repère de sa hauteur (`.home-drop`) tient la place visée, et l'ordre n'est appliqué — et
+    enregistré, une seule fois — qu'au lâcher. À réemployer pour tout nouveau glisser ; toujours avec l'équivalent
+    clavier (poignée = bouton, flèches, annonce dans une zone `aria-live`, focus remis sur la poignée après le rendu).
+  - Un refus du serveur remet la disposition précédente et passe par `state.onWriteError` ; en « Vue comme une
+    personne », comme le thème, rien n'est envoyé (gardé dans le navigateur seulement).
 
 ## Accessibilité (vérifiée par axe-core, WCAG 2.1 AA)
 
@@ -205,9 +362,24 @@ filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des fil
   fenêtre ouverte par-dessus, onglet caché) ; à l'`animationend` de la dernière lettre, classes et écouteurs sont
   retirés. Un texte mis en attente ne doit jamais rester invisible : toute lecture en échec décide aussi, et sans
   décision au bout de 4 s (lecture sans réponse) la vague part — seul minuteur, annulé dès le départ.
-  `prefers-reduced-motion: reduce` → même tour de rôle en simple fondu, sans déplacement : `styles.css` ramène toute
-  durée d'animation à zéro, une animation voulue dans ce mode redéclare donc sa durée avec `!important` sous un
+  Fondu bleuté : seconde animation de même durée (`home-wave-tint` : `color: var(--primary)` et léger `text-shadow`
+  au départ, arrivée non déclarée = couleur du titre) — séparée de la montée, qui reste confiée au compositeur.
+  Animations réduites → même tour de rôle en simple fondu, bleuté, sans déplacement ni halo : `styles.css` ramène
+  toute durée d'animation à zéro, une animation voulue dans ce mode redéclare donc sa durée avec `!important` sous un
   sélecteur plus précis.
+- **Animations et réglage « Animations »** (Paramètres › Apparence : Automatique / Activées / Réduites, par appareil,
+  `appearance.motionMode` / `setMotionMode`, champ `motion` des préférences d'apparence). Une seule décision, décrite
+  dans `utils/motion.ts` : classe `motion-on` (« Activées ») ou `motion-reduce` (« Réduites ») sur `<html>`, aucune en
+  « Automatique » (le réglage du système décide) ; posée avant Angular par `public/boot.js`. Toute nouvelle animation
+  la respecte :
+  - une animation ou transition ordinaire n'a rien à faire : la règle générale de `styles.css` ramène ses durées à
+    zéro quand les animations sont réduites ;
+  - une règle propre au mouvement réduit s'écrit **deux fois**, jamais sous la seule requête du système :
+    `@media (prefers-reduced-motion: reduce) { html:not(.motion-on) … { … } }` et `html.motion-reduce … { … }` ;
+  - le code n'interroge jamais `matchMedia('(prefers-reduced-motion…)')` : `reducedMotion()` avant d'animer,
+    `scrollBehavior()` pour `scrollTo` / `scrollIntoView` (jamais `behavior: 'smooth'` en dur) ;
+  - à vérifier dans Chrome et Firefox, système réduit ou non × les trois réglages (`ui.prefersReducedMotion` du
+    profil de Firefox ; `emulateMediaFeatures` sous Chrome).
 
 ## Paramètres communs
 
@@ -228,6 +400,24 @@ toujours l'équivalent clavier (poignée = bouton, flèches, Entrée, Échap, zo
 Champ dans `AppSettings` (modèles) → `AppStateService.applySettings` → interrupteur dans
 `shell/settings-menu.component.html` (`setFlag('monReglage', …)`, message dans `settings-menu.component.ts`) → ligne
 d'état dans `pages/admin-overview.component.ts` si utile. Côté serveur : voir le skill `app-backend`.
+
+## Angular 22 : ce que la version impose
+
+- **Chaque composant déclare sa stratégie** : `changeDetection: ChangeDetectionStrategy.Eager` (vérifié à chaque passe,
+  comme avant). Depuis Angular 22, un composant qui n'en déclare pas est `OnPush` : il ne se rafraîchit plus quand un
+  service change. Contrôle : `grep -rL "changeDetection:" $(grep -rl "@Component(" frontend/src)` ne rend rien.
+- `provideHttpClient(withXhr(), …)` (`app.config.ts`) garde `XMLHttpRequest` ; sans lui, `HttpClient` passe par `fetch`.
+- Dans un modèle, `a?.b` rend `undefined` et non plus `null` ; `$safeNavigationMigration(…)` (`notes-tab`) garde
+  l'ancien résultat là où la différence compte (valeur d'un `[ngModel]`).
+- `*ngIf` / `*ngFor` restent permis (dépréciés, sans échéance) : pas de conversion en bloc vers `@if` / `@for`.
+- Outils : TypeScript 6.0.x (Angular 22 refuse TypeScript 6.1 et 7), Node.js ^22.22.3, ^24.15 ou ≥ 26, pnpm à la
+  version du champ `packageManager`. La construction fusionne les morceaux de démarrage en un seul `main-….js`.
+- Navigateurs : Chrome, Edge, Firefox ≥ 119, Safari ≥ 17 (« Baseline » d'Angular 22) ; pas de fichier `browserslist`.
+- Budget du bundle initial (`angular.json`) : seuil d'alerte relevé de 1,2 à 1,3 Mo à la montée, puis à **1,5 Mo**
+  avec les blocs déplaçables de l'Accueil, le menu rangé par chacun et les favoris (1,32 Mo, 264 kB transférés ;
+  décisions des 26 et 27/11/2026). À code égal, Angular 22 et son outil de construction pèsent 78 kB bruts de plus (1,196 → 1,28 Mo) ;
+  la taille transférée, elle, ne bouge presque pas (250,7 → 254,2 kB compressés), en 2 fichiers JavaScript au
+  lieu de 7 au démarrage. Aucun écran n'a été sorti du bundle initial pour autant : Gym, Stocks et Notes y restent.
 
 ## Construire
 

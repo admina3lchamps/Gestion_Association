@@ -1,10 +1,11 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
 import { CrService } from '../services/cr.service';
 import { DateInputComponent } from '../components/date-input.component';
+import { FavoriteStarComponent } from '../components/favorite-star.component';
 
 /**
  * Onglet CR : liens vers les comptes rendus (CrService : GET /api/cr-links), ouverts dans un nouvel onglet ;
@@ -13,7 +14,8 @@ import { DateInputComponent } from '../components/date-input.component';
 @Component({
   selector: 'section[app-cr-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, DateInputComponent],
+  imports: [FavoriteStarComponent, CommonModule, FormsModule, DateInputComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './cr-tab.component.html'
 })
 export class CrTabComponent {

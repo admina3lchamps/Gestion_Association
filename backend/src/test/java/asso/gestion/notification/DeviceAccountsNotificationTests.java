@@ -1,13 +1,13 @@
 package asso.gestion.notification;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import asso.gestion.notification.DeviceNotificationTests.RecordingPushSender;
 import asso.gestion.security.Roles;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -159,7 +159,7 @@ class DeviceAccountsNotificationTests {
         assertEquals("CR du bureau (réunion du 10/11/2026)", items.get(1).get("body").asText());
         // Type désactivé après coup par le compte de la notification : plus affichée, même si l'autre compte le garde
         call(put("/api/me/notifications/push"), monique(), "{\"disabledKinds\":[\"CR_NEW\",\"POLL_NEW\"]}");
-        assertEquals(List.of("CR_NEW"), feed(TOKEN).findValuesAsText("kind"));
+        assertEquals(List.of("CR_NEW"), feed(TOKEN).findValuesAsString("kind"));
         call(put("/api/me/notifications/push"), monique(), "{\"disabledKinds\":[\"CR_NEW\"]}");
 
         // Le compte personnel redevient le compte affiché : la mention passe sur les notifications de l'autre compte
@@ -190,9 +190,9 @@ class DeviceAccountsNotificationTests {
         Cookie otherPhone = open(null, patrice());
         register(patrice(), otherPhone, OTHER_TOKEN);
         assign(otherTaskId, "Patrice");
-        assertEquals(List.of("ouvrir=tache&id=" + taskId), feed(TOKEN).findValuesAsText("link"));
+        assertEquals(List.of("ouvrir=tache&id=" + taskId), feed(TOKEN).findValuesAsString("link"));
         JsonNode hers = feed(OTHER_TOKEN);
-        assertEquals(List.of("ouvrir=tache&id=" + otherTaskId), hers.findValuesAsText("link"));
+        assertEquals(List.of("ouvrir=tache&id=" + otherTaskId), hers.findValuesAsString("link"));
         assertFalse(hers.get(0).get("body").asText().contains("compte de"), hers.toString());
 
         // Identifiant d'une notification d'un compte étranger à l'appareil : rien n'est modifié
@@ -213,7 +213,7 @@ class DeviceAccountsNotificationTests {
         // n'est relié à aucun autre compte
         register(patrice(), phone, OTHER_TOKEN);
         assertNull(jdbc.queryForObject("SELECT switcher_hash FROM user_devices WHERE username = 'patrice'", String.class));
-        assertEquals(List.of("ouvrir=tache&id=" + otherTaskId), feed(OTHER_TOKEN).findValuesAsText("link"));
+        assertEquals(List.of("ouvrir=tache&id=" + otherTaskId), feed(OTHER_TOKEN).findValuesAsString("link"));
         register(patrice(), otherPhone, OTHER_TOKEN);
         assertNotNull(jdbc.queryForObject("SELECT switcher_hash FROM user_devices WHERE username = 'patrice'", String.class));
         register(patrice(), new Cookie("ORG_ACCOUNTS", "x".repeat(43)), OTHER_TOKEN);
@@ -248,7 +248,7 @@ class DeviceAccountsNotificationTests {
                     + "VALUES (?, 'MESSAGE_NEW', ?, 'Message du bureau', ?, ?, ?)", i % 2 == 0 ? "admin" : "monique", "essai:" + i, "n" + i,
                     Timestamp.valueOf(now), Timestamp.valueOf(now.minusMinutes(i + 1)));
         }
-        List<String> bodies = feed(TOKEN).findValuesAsText("body");
+        List<String> bodies = feed(TOKEN).findValuesAsString("body");
         assertEquals(20, bodies.size());
         assertEquals(List.of("n23 — compte de Monique Dupont", "n22", "n21 — compte de Monique Dupont"), bodies.subList(0, 3));
         assertEquals("n4", bodies.get(19));
@@ -282,11 +282,11 @@ class DeviceAccountsNotificationTests {
         assign(taskId, "Monique");
         assertEquals(0, count("SELECT COUNT(*) FROM user_notifications WHERE username = 'monique'"));
         assertEquals(0, call(get("/api/me/notifications/push"), monique(), null).get("devices").asInt());
-        assertEquals(List.of("Premier message"), feed(TOKEN).findValuesAsText("body"));
+        assertEquals(List.of("Premier message"), feed(TOKEN).findValuesAsString("body"));
         // Notification restée en base pour le compte retiré (écriture antérieure) : jamais rendue à l'appareil
         jdbc.update("INSERT INTO user_notifications (username, kind, dedupe_key, title, body, created_at, remind_at) "
                 + "VALUES ('monique', 'MESSAGE_NEW', 'ancienne', 'Message du bureau', 'Ancien', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
-        assertEquals(List.of("Premier message"), feed(TOKEN).findValuesAsText("body"));
+        assertEquals(List.of("Premier message"), feed(TOKEN).findValuesAsString("body"));
         long stale = jdbc.queryForObject("SELECT id FROM user_notifications WHERE dedupe_key = 'ancienne'", Long.class);
         mvc.perform(post("/api/device/notifications/" + stale + "/dismiss").header(DEVICE, TOKEN)).andExpect(status().isOk());
         assertEquals(1, count("SELECT COUNT(*) FROM user_notifications WHERE id = ? AND dismissed_at IS NULL", stale));
@@ -303,7 +303,7 @@ class DeviceAccountsNotificationTests {
         assertEquals(0, count("SELECT COUNT(*) FROM user_notifications WHERE username = 'admin'"));
         assertEquals("monique", jdbc.queryForObject("SELECT username FROM user_devices", String.class));
         JsonNode items = feed(TOKEN);
-        assertEquals(List.of("TASK_ASSIGNED"), items.findValuesAsText("kind"));
+        assertEquals(List.of("TASK_ASSIGNED"), items.findValuesAsString("kind"));
         assertFalse(items.get(0).get("body").asText().contains("compte de"), items.toString());
         call(post("/api/messages"), bureau(), "{\"title\":\"Deuxième message\",\"body\":\"…\",\"pinned\":false}");
         assertEquals(List.of("monique"), jdbc.queryForList("SELECT username FROM user_notifications WHERE kind = 'MESSAGE_NEW'", String.class));
@@ -326,7 +326,7 @@ class DeviceAccountsNotificationTests {
         assertEquals(1, count("SELECT COUNT(*) FROM user_devices"));
         assertEquals("patrice", jdbc.queryForObject("SELECT username FROM user_devices", String.class));
         call(post("/api/messages"), bureau(), "{\"title\":\"Troisième message\",\"body\":\"…\",\"pinned\":false}");
-        assertEquals(List.of("Troisième message"), feed(TOKEN).findValuesAsText("body"));
+        assertEquals(List.of("Troisième message"), feed(TOKEN).findValuesAsString("body"));
         assertEquals(1, count("SELECT COUNT(*) FROM user_notifications WHERE kind = 'MESSAGE_NEW' AND body = 'Troisième message'"));
         assertEquals(0, call(get("/api/me/notifications/push"), admin(), null).get("devices").asInt());
         // L'ancien cookie, rejoué, ne relie plus l'appareil à personne

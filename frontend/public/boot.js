@@ -18,6 +18,11 @@
     if (saved && typeof saved.dark === 'boolean') {
       dark = saved.dark;
     }
+    // Réglage « Animations » du même appareil (src/app/utils/motion.ts) : posé avant le premier affichage, pour qu'aucune
+    // animation ne parte sous le mauvais régime ; « Automatique » (aucune classe) suit le réglage du système
+    if (saved && (saved.motion === 'on' || saved.motion === 'reduced')) {
+      document.documentElement.classList.add(saved.motion === 'on' ? 'motion-on' : 'motion-reduce');
+    }
   } catch (e) {
     // Stockage indisponible ou valeur illisible : thème du système
   }

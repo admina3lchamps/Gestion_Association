@@ -15,6 +15,7 @@ export const LINE_ICONS: { [name: string]: string } = {
   'expand': '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
   'shrink': '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
   'filter': '<path d="M22 3H2l8 9.5V19l4 2v-8.5z"/>',
+  'star': '<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
   'heart': '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
   'video': '<rect x="2" y="5" width="14" height="14" rx="2"/><path d="m16 10 6-3v10l-6-3z"/>',
   'pause': '<path d="M7 4v16M17 4v16"/>',

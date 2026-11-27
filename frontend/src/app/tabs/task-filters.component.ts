@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -13,6 +13,7 @@ import { MultiSelectComponent } from '../components/multi-select.component';
   selector: 'div[app-task-filters]',
   standalone: true,
   imports: [CommonModule, FormsModule, MultiSelectComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './task-filters.component.html'
 })
 export class TaskFiltersComponent {

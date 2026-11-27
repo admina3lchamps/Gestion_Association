@@ -1,12 +1,14 @@
 package asso.gestion.settings;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +20,11 @@ import java.util.Set;
  * le smartphone ({@code mobile}). L'application détecte automatiquement le type d'appareil et applique uniquement le
  * thème correspondant. La taille des vignettes de la galerie photos ({@code photoSize}), choisie dans l'écran Photos,
  * y est gardée de la même façon : une valeur par appareil, absente tant que la personne suit la taille par défaut.
+ * De même le réglage « Animations » ({@code motion}) : absent tant que l'application suit le réglage du système.
+ * Et la disposition des blocs de l'Accueil ({@code homeLayout}) : deux listes d'identifiants de blocs (colonne 1,
+ * colonne 2), absente tant que la personne garde la disposition d'origine.
+ * Le menu latéral que chacun range pour lui ({@code navLayout}, {@link PersonalNavLayout}) n'existe que pour
+ * l'ordinateur : absent tant que la personne suit l'organisation réglée par les administrateurs.
  */
 @Service
 public class UserAppearanceService {
@@ -34,6 +41,19 @@ public class UserAppearanceService {
      * administrateurs pour le smartphone ({@code SettingsService.PHOTO_THUMB_SIZES}) et une plus petite.
      */
     private static final Set<String> PHOTO_SIZES = Set.of("xsmall", "small", "large", "xlarge");
+    /**
+     * Réglage « Animations » de Paramètres › Apparence : toujours jouées ({@code on}) ou toujours réduites
+     * ({@code reduced}) ; « Automatique » (suivre le réglage du système) est l'absence de valeur.
+     */
+    private static final Set<String> MOTIONS = Set.of("on", "reduced");
+    /**
+     * Blocs déplaçables de l'Accueil (identifiants stables, indépendants des libellés) : la même liste que
+     * {@code HOME_BLOCKS} de {@code frontend/src/app/utils/home-layout.ts}. Un bloc ajouté à l'Accueil s'ajoute ici.
+     * Liste fermée et sans doublon : la taille de ce qui s'enregistre est bornée par elle.
+     */
+    private static final Set<String> HOME_BLOCKS = Set.of("myTasks", "todos", "favorites", "bureau", "myEvents", "upcoming", "activity");
+    /** L'Accueil a deux colonnes (une seule à l'écran sur smartphone : colonne 1 puis colonne 2) */
+    private static final int HOME_COLUMNS = 2;
 
     public record DeviceAppearancePayload(String device, Map<String, Object> appearance) {}
 
@@ -59,8 +79,8 @@ public class UserAppearanceService {
         }
         Map<String, Object> row = rows.getFirst();
         return new UserAppearances(
-                parseJson((String) row.get("desktop_appearance")),
-                parseJson((String) row.get("mobile_appearance")));
+                withKnownHomeLayout(withKnownNavLayout(parseJson((String) row.get("desktop_appearance")))),
+                withKnownHomeLayout(parseJson((String) row.get("mobile_appearance"))));
     }
 
     public UserAppearances save(String username, String displayName, DeviceAppearancePayload payload) {
@@ -118,6 +138,22 @@ public class UserAppearanceService {
             }
             clean.put("photoSize", photoSize);
         }
+        if (raw.containsKey("motion") && raw.get("motion") != null) {
+            if (!(raw.get("motion") instanceof String motion) || !MOTIONS.contains(motion)) {
+                throw new IllegalArgumentException("Animations : réglage inconnu");
+            }
+            clean.put("motion", motion);
+        }
+        if (raw.containsKey("homeLayout") && raw.get("homeLayout") != null) {
+            clean.put("homeLayout", homeLayout(raw.get("homeLayout")));
+        }
+        // Menu latéral rangé par la personne : ordinateur seulement (ignoré dans le profil du smartphone)
+        if (!mobile && raw.get("navLayout") != null) {
+            Map<String, Object> navLayout = PersonalNavLayout.clean(raw.get("navLayout"));
+            if (navLayout != null) {
+                clean.put("navLayout", navLayout);
+            }
+        }
         // Paramètres spécifiques au smartphone uniquement enregistrés dans le profil mobile
         if (mobile) {
             if (raw.containsKey("closeMode") && raw.get("closeMode") != null) {
@@ -146,6 +182,76 @@ public class UserAppearanceService {
         } catch (Exception e) {
             throw new IllegalArgumentException("Préférences d'apparence invalides", e);
         }
+    }
+
+    /**
+     * Disposition des blocs de l'Accueil : au plus deux colonnes, chacune une liste d'identifiants connus, sans
+     * doublon (ni dans une colonne, ni d'une colonne à l'autre). Tout le reste est refusé : rien n'est corrigé en silence.
+     */
+    private static List<List<String>> homeLayout(Object raw) {
+        if (!(raw instanceof List<?> columns) || columns.size() > HOME_COLUMNS) {
+            throw new IllegalArgumentException("Accueil : disposition des blocs invalide");
+        }
+        Set<String> seen = new HashSet<>();
+        List<List<String>> layout = new ArrayList<>();
+        for (Object column : columns) {
+            if (!(column instanceof List<?> blocks)) {
+                throw new IllegalArgumentException("Accueil : disposition des blocs invalide");
+            }
+            List<String> ids = new ArrayList<>();
+            for (Object block : blocks) {
+                if (!(block instanceof String id) || !HOME_BLOCKS.contains(id)) {
+                    throw new IllegalArgumentException("Accueil : bloc inconnu dans la disposition");
+                }
+                if (!seen.add(id)) {
+                    throw new IllegalArgumentException("Accueil : bloc en double dans la disposition");
+                }
+                ids.add(id);
+            }
+            layout.add(ids);
+        }
+        return layout;
+    }
+
+    /**
+     * Préférences relues, dont la disposition de l'Accueil ne garde que ce qui est encore valable (bloc retiré de
+     * l'application depuis, doublon, colonne en trop) : l'interface renvoie l'enregistrement entier à chaque réglage,
+     * et {@link #homeLayout} refuserait alors le thème ou les animations à cause d'elle.
+     */
+    private static Map<String, Object> withKnownHomeLayout(Map<String, Object> appearance) {
+        if (appearance != null && appearance.containsKey("homeLayout")) {
+            Set<String> seen = new HashSet<>();
+            List<List<String>> layout = new ArrayList<>();
+            List<?> columns = appearance.get("homeLayout") instanceof List<?> list ? list : List.of();
+            for (Object column : columns.subList(0, Math.min(columns.size(), HOME_COLUMNS))) {
+                List<String> ids = new ArrayList<>();
+                for (Object block : column instanceof List<?> blocks ? blocks : List.of()) {
+                    if (block instanceof String id && HOME_BLOCKS.contains(id) && seen.add(id)) {
+                        ids.add(id);
+                    }
+                }
+                layout.add(ids);
+            }
+            if (seen.isEmpty()) {
+                appearance.remove("homeLayout");
+            } else {
+                appearance.put("homeLayout", layout);
+            }
+        }
+        return appearance;
+    }
+
+    /** Préférences de l'ordinateur, dont le menu rangé par la personne ne garde que ce qui est encore valable. */
+    private static Map<String, Object> withKnownNavLayout(Map<String, Object> desktop) {
+        if (desktop != null && desktop.containsKey("navLayout")) {
+            Map<String, Object> navLayout = PersonalNavLayout.known(desktop.get("navLayout"));
+            if (navLayout == null) {
+                desktop.remove("navLayout");
+            } else {
+                desktop.put("navLayout", navLayout);
+            }
+        }
+        return desktop;
     }
 
     private Map<String, Object> parseJson(String raw) {

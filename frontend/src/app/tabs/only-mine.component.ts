@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MyTasksService } from '../services/my-tasks.service';
 
@@ -15,6 +15,7 @@ import { MyTasksService } from '../services/my-tasks.service';
     '[class.disabled]': '!myTasks.myMemberName',
     '[title]': "myTasks.myMemberName ? 'Seulement les tâches dont ' + myTasks.myMemberName + ' est responsable' : 'Votre compte n\\'est relié à aucun membre (fenêtre « Mes tâches » ou administrateur)'"
   },
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './only-mine.component.html'
 })
 export class OnlyMineComponent {

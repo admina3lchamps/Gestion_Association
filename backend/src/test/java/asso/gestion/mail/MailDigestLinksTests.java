@@ -3,7 +3,7 @@ package asso.gestion.mail;
 import asso.gestion.settings.SettingsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -26,7 +26,7 @@ import static asso.gestion.mail.MailDigestTests.NOW;
 import static asso.gestion.mail.MailDigestTests.TODAY;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -90,7 +90,8 @@ class MailDigestLinksTests {
     void openParameterSurvivesTheMicrosoftLogin() throws Exception {
         MvcResult result = mvc.perform(get("/?ouvrir=tache&id=12").accept(MediaType.TEXT_HTML))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrlPattern("**/oauth2/authorization/azure"))
+                // Adresse relative depuis Spring Security 7 ; le serveur réel la complète (security/RedirectionsTests)
+                .andExpect(redirectedUrl("/oauth2/authorization/azure"))
                 .andReturn();
         SavedRequest saved = (SavedRequest) result.getRequest().getSession().getAttribute("SPRING_SECURITY_SAVED_REQUEST");
         assertNotNull(saved);

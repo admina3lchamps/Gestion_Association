@@ -10,6 +10,9 @@ backend/data/
 .env.*
 !.env.azure.example
 .azure/
+# Fichiers de configuration locaux de la machine (clé de signature Android et son mot de passe, projet Firebase :
+# .config/gestion-association/, cf. scripts/android/emplacement-config.sh) : jamais versionnés
+.config/
 *.pem
 *.p12
 *.pfx

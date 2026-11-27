@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ChatConversation } from '../models/planning.models';
 import { ChatService } from '../services/chat.service';
@@ -14,6 +14,7 @@ import { initialsOf } from '../utils/text';
   selector: 'div[app-chat-share-dialog]',
   standalone: true,
   imports: [CommonModule, IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="modal-card chat-dialog" *ngIf="chat.share as share" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
          aria-label="Partager dans la messagerie">

@@ -1,5 +1,5 @@
 import { TileReorderDirective } from '../components/tile-reorder.directive';
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -8,6 +8,7 @@ import { TodosService } from '../services/todos.service';
 import { DetailService } from '../services/detail.service';
 import { OnlyMineComponent } from './only-mine.component';
 import { TodoItem } from '../models/planning.models';
+import { FavoriteStarComponent } from '../components/favorite-star.component';
 
 /**
  * Onglet « À faire » : liste des choses à faire de l'association (TodosService, GET /api/todos à l'ouverture de l'onglet).
@@ -16,7 +17,8 @@ import { TodoItem } from '../models/planning.models';
 @Component({
   selector: 'section[app-todo-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, OnlyMineComponent, TileReorderDirective],
+  imports: [FavoriteStarComponent, CommonModule, FormsModule, OnlyMineComponent, TileReorderDirective],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './todo-tab.component.html'
 })
 export class TodoTabComponent {

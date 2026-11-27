@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminAccountsService } from '../services/admin-accounts.service';
@@ -14,6 +14,7 @@ import { IconComponent } from '../components/icon.component';
   selector: 'div[app-admin-categories-dialog]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './admin-categories-dialog.component.html'
 })
 export class AdminCategoriesDialogComponent {

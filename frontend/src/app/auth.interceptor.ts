@@ -1,11 +1,19 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { catchError, throwError } from 'rxjs';
+import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
+import { catchError, tap, throwError } from 'rxjs';
+import { isItemWrite, itemWritten } from './utils/item-writes';
 
 /**
  * Session expirée (401) : on recharge la page, le serveur redirige alors vers la connexion Microsoft 365.
+ * Écriture réussie sur un élément qui peut être en favori : signalée (`utils/item-writes.ts`) pour que le bloc
+ * « Favoris » affiché se relise.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) =>
   next(req).pipe(
+    tap((event) => {
+      if (event instanceof HttpResponse && isItemWrite(req.method, req.url)) {
+        itemWritten.next();
+      }
+    }),
     catchError((err: unknown) => {
       if (err instanceof HttpErrorResponse && err.status === 401) {
         // Documents et Photos : c'est la session Microsoft (jeton de SharePoint) qui a expiré, pas celle de l'application

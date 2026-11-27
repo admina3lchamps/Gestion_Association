@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PlanningApiService } from '../services/planning-api.service';
 import { AppStateService } from '../services/app-state.service';
@@ -16,6 +16,7 @@ import { AccountLink } from '../models/planning.models';
   selector: 'section[app-admin-overview]',
   standalone: true,
   imports: [CommonModule, IconComponent, PersonComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="kpis">
       <button type="button" class="card kpi" (click)="nav.go('admin', 'accounts')">

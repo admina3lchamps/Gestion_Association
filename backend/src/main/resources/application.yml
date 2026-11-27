@@ -21,6 +21,12 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  jackson:
+    # JSON de l'API et de la sauvegarde : Jackson 3 (Spring Boot 4) réglé comme l'était Jackson 2 sous Spring Boot 3
+    # (ordre des champs celui de la déclaration, valeur nulle acceptée pour un nombre, texte après le JSON toléré…).
+    # La fabrique JSON reçoit les mêmes réglages dans config/JsonConfig. Ne pas retirer : le format des réponses et du
+    # fichier de sauvegarde en dépend.
+    use-jackson2-defaults: true
   servlet:
     multipart:
       # 110 Mo : vidéos de la galerie (100 Mo au plus, PhotoService) ; documents SharePoint : 50 Mo au plus (SharePointService)
@@ -54,7 +60,16 @@ spring:
 server:
   port: ${PORT:8080}
   # Derrière l'ingress HTTPS d'Azure Container Apps : nécessaire pour générer des URL de redirection en https
-  forward-headers-strategy: framework
+  # (en-têtes X-Forwarded-Proto, X-Forwarded-Host… lus par le filtre de Spring ; X-Forwarded-Prefix n'est pas lu)
+  request:
+    header:
+      forwarded:
+        strategy: framework
+  tomcat:
+    servlet:
+      # Redirections en adresse complète (https://hôte/…), comme avant Spring Boot 4.2 où elles deviennent relatives
+      # par défaut : connexion Microsoft, « Accès refusé », erreur de connexion
+      use-relative-redirects: false
 
 management:
   endpoints:
@@ -64,6 +79,10 @@ management:
   endpoint:
     health:
       show-details: never
+      # Sondes liveness / readiness (activées par défaut depuis Spring Boot 4) : non employées, /actuator/health
+      # répond {"status":"UP"} sans la liste des groupes, comme avant
+      probes:
+        enabled: false
 
 asso:
   # Identité de l'association : textes affichés dans l'interface, les e-mails, le manifeste de l'application installable

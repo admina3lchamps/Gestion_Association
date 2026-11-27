@@ -21,13 +21,16 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
 | `app/build.gradle.kts` | `versionCode` / `versionName` ; réglages de construction, propriétés `-PORG_…` : adresse du serveur (`ORG_APP_URL`, obligatoire), page de départ (`ORG_START_PATH`), variante (`ORG_VARIANT` : `prod`, `local`, `dev`), nom sous l'icône (`ORG_SHORT_NAME`), identifiant (`ORG_ANDROID_APP_ID`). Sans réglage : « Asso », identifiant `asso.gestion.app`. Tâche `:app:reglages` : affiche les réglages retenus |
 | `scripts/android/tests/reglages.sh` | Test des réglages avec le vrai Gradle (≈ 1 min, sans compiler) : valeurs par défaut, réglages d'une association, refus |
 | `scripts/android/tests/adresse.sh` | `build-apk.sh` sans adresse du serveur : refus immédiat, rien de téléchargé ni de créé (quelques secondes, sans outils Android) |
+| `scripts/android/emplacement-config.sh` (test `scripts/android/tests/emplacement-cle.sh`) | Où `build-apk.sh` et `setup-push.sh` trouvent la clé de signature, son mot de passe et `google-services.json` : `.config/gestion-association/` du dépôt, sinon `~/.config/gestion-association/`. Test à faux outils et fausses clés (quelques secondes) |
 | `scripts/android/icones.sh` | Icônes de lancement et `res/drawable/logo.png` produits à partir d'un logo (`<logo.png \| logo.svg>`, ImageMagick) |
 
 ## Ce que l'application attend de la page web (à ne pas casser)
 
 - **Geste / bouton retour** : un script de `MainActivity` clique, dans l'ordre, sur `.modal-close` ou `.overlay-close`
   de la fenêtre du dessus, `.menu-backdrop`, `.main .sp-back-hook` (dossier parent des documents),
-  `.notes-mobile-back button` (retour d'un écran en profondeur), puis revient à `#/home`, puis quitte. Un nouvel écran
+  `.notes-mobile-back button` (retour d'un écran en profondeur), puis revient à `#/home`, puis quitte (un administrateur, arrivé sur
+  Administration › Vue d'ensemble, passe donc par l'Accueil avant de quitter : l'écran d'arrivée ne se choisit qu'au
+  chargement de la page, jamais au retour sur `#/home`). Un nouvel écran
   en profondeur réutilise donc `.notes-mobile-back` : aucun APK à refaire. Le retour à l'**écran précédent** passe par le
   même sélecteur : la coquille pose après `<main>` un bouton masqué `.notes-mobile-back.nav-back-hook`
   (`NavService.back()`), présent tant qu'un écran précède celui affiché ; il doit rester **après** les boutons des écrans
@@ -57,8 +60,15 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
 ```
 
 - La chaîne d'outils (JDK 21, SDK Android) est téléchargée si besoin (`ORG_ANDROID_TOOLCHAIN` pour en
-  choisir le dossier), Gradle par le lanceur versionné `android/gradlew` ; la clé de signature est dans `~/.config/gestion-association/` (ne jamais la
-  lire ni la copier). Vérifier sans cette clé : `cd android && ./gradlew testDebugUnitTest assembleDebug
+  choisir le dossier, `GRADLE_USER_HOME` pour celui de Gradle : ce sont des outils, pas des fichiers de
+  configuration), Gradle par le lanceur versionné `android/gradlew`.
+- **Clé de signature** (`android-release.jks`) et son mot de passe (`android-release.pass`), toujours pris ensemble :
+  `build-apk.sh` les cherche dans **`.config/gestion-association/` du dépôt** (dossier `.config/` ignoré par git,
+  absent de l'image Docker, visible dans le bac à sable d'un assistant), sinon dans `~/.config/gestion-association/`
+  (et `$XDG_CONFIG_HOME/gestion-association/` s'il est défini : une clé n'est créée que si aucun des trois n'en a) ;
+  `ORG_KEYSTORE_FILE` et ses compagnes passent avant. Les scripts s'en servent ; l'assistant,
+  lui, ne lit, n'affiche, ne copie et ne versionne **jamais** ces fichiers (un `test -f` pour savoir s'ils existent
+  suffit). Vérifier sans cette clé : `cd android && ./gradlew testDebugUnitTest assembleDebug
   -PORG_APP_URL=https://association.example` (toute commande Gradle demande l'adresse du serveur ; APK de
   débogage, non distribuable), puis `aapt dump badging` sur l'APK (identifiant, version, nom).
 - **Mise à jour par-dessus l'application installée, sans désinstallation ni perte** (session, comptes mémorisés,
@@ -78,12 +88,27 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
   développement existe, celui de dev (première et troisième commandes ci-dessus), et contrôler la dernière ligne de
   `build-apk.sh` (mise à jour sans désinstallation). Les APK sont ignorés par git : seul le numéro de version se
   commite.
-- **Jamais avec une autre clé de signature.** Si `~/.config/gestion-association/` n'est pas visible (bac à sable d'un
-  assistant), `build-apk.sh` créerait une **nouvelle** clé et l'APK ne mettrait plus à jour l'application installée :
-  ne pas le lancer. Vérifier alors la compilation sans la clé (commande ci-dessus, dans une copie du dossier
+- **Jamais avec une autre clé de signature.** La clé se trouve désormais dans `.config/gestion-association/` du
+  dépôt : l'assistant peut donc construire les APK signés depuis le dossier du dépôt, même dans un bac à sable où
+  `~/.config` est absent. `build-apk.sh` **s'arrête**, avant tout téléchargement, si la clé existe aux deux endroits
+  et diffère, ou si la clé et son mot de passe sont dépareillés ; sa ligne « ▶ Clé de signature : … » dit laquelle il
+  emploie. Il ne **crée** une clé que s'il n'en trouve nulle part — ce qui arrive dans une copie de travail ou un
+  clone neuf, qui n'ont pas de `.config/` : pour une application déjà distribuée, l'APK ne mettrait plus à jour
+  l'application installée. Avant de lancer `build-apk.sh`, s'assurer donc que la clé est là
+  (`test -f .config/gestion-association/android-release.jks`, depuis la racine du dépôt où l'on construit) ; sinon
+  ne pas le lancer, sauf s'il s'agit de la toute première construction de l'application (la clé créée est alors à
+  sauvegarder hors du dépôt). Vérifier alors la compilation sans la clé (commande ci-dessus, dans une copie du dossier
   `android/` ; `assembleRelease` signe avec la clé de débogage ; si `gradlew` ne peut pas télécharger Gradle à travers
   un mandataire, employer un Gradle de la même version téléchargé par `curl`), puis demander à l'utilisateur de
   lancer les commandes.
+- **Versions des outils** (version 1.5.1) : plugin Android Gradle 9.5 et Gradle 9.9 (lanceur
+  `android/gradlew`), Kotlin 2.4, JDK 21, `compileSdk 37` (exigé par `androidx.core` 1.19 ; plate-forme
+  `platforms;android-37.0`, build-tools 36.0.0), **`targetSdk 35` et `minSdk 26` inchangés** (monter `targetSdk` change
+  le comportement sur le téléphone : à essayer sur un appareil). Depuis le plugin 9, Kotlin est compilé par le plugin
+  Android lui-même : ne pas remettre `org.jetbrains.kotlin.android` ni `kotlinOptions` (refusés) ; la version de Kotlin
+  se fixe dans `android/build.gradle.kts` (`buildscript { … kotlin-gradle-plugin … }`), `resValue(…)` demande
+  `buildFeatures { resValues = true }`. Monter une bibliothèque : lire son `minCompileSdk` et comparer les manifestes
+  des APK avant / après (`aapt dump xmltree … AndroidManifest.xml` : aucune autorisation ni composant ajouté).
 - **Avant de reconstruire** : augmenter `versionCode` (+1) et `versionName` dans `app/build.gradle.kts`, et indiquer la
   nouvelle version dans la réponse. Inutile si ce numéro n'a encore jamais été construit : comparer avec l'APK resté
   dans `android/` (`aapt dump badging android/asso.apk`). La fenêtre « À propos » affiche la version installée.
@@ -98,8 +123,9 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
   terminal, tableau du README « Générer l'APK installable ») ; icônes = fichiers `res/mipmap-*/ic_launcher*.png` et
   `res/drawable/logo.png` (neutres par défaut) à remplacer (`scripts/android/icones.sh <logo>` les refait tous). Ne jamais écrire en dur le nom, l'adresse ou l'identifiant
   d'une association dans le code.
-- `google-services.json` (copié par `setup-push.sh` dans `~/.config/gestion-association/`, ou placé dans `android/app/`)
-  est le fichier de configuration Firebase : ne pas le lire ni le versionner.
+- `google-services.json` (copié par `setup-push.sh` dans `.config/gestion-association/` du dépôt ; cherché ensuite
+  dans `~/.config/gestion-association/`, puis dans `android/app/`) est le fichier de configuration Firebase : ne pas
+  le lire ni le versionner.
 
 ## Limites à annoncer
 

@@ -1,5 +1,6 @@
 package asso.gestion.sharepoint;
 
+import asso.gestion.config.JsonValues;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -23,7 +24,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Opérations sur des fichiers de la bibliothèque SharePoint désignés par leur identifiant (galerie photos) : dépôt et
@@ -248,7 +249,7 @@ public class GraphFiles {
             JsonNode body = sharePoint.call(HttpMethod.GET, next, token, null, null, SharePointService.FOLDER_NOT_FOUND, null);
             for (JsonNode n : body.path("value")) {
                 entries.add(new Entry(SharePointService.text(n, "id"), SharePointService.text(n, "name"), n.has("folder"),
-                        n.path("size").asLong(0),
+                        JsonValues.asLong(n.path("size"), 0),
                         SharePointService.text(n.path("lastModifiedBy").path("user"), "displayName"),
                         instant(SharePointService.text(n, "lastModifiedDateTime"))));
             }
@@ -304,7 +305,7 @@ public class GraphFiles {
             if (itemId == null) {
                 throw new SharePointException(HttpStatus.BAD_GATEWAY, "Réponse inattendue de SharePoint lors de l'envoi du fichier");
             }
-            return new FileRef(itemId, SharePointService.text(item, "name"), item.path("size").asLong(size));
+            return new FileRef(itemId, SharePointService.text(item, "name"), JsonValues.asLong(item.path("size"), size));
         } catch (IOException e) {
             throw new SharePointException(HttpStatus.BAD_REQUEST, "Lecture du fichier envoyé impossible");
         }

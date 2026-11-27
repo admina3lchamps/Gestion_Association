@@ -108,6 +108,7 @@ export class AppStateService {
 
   /** Applique l'utilisateur reçu (démarrage, changement de profil ou de compte) : image, thèmes par appareil, liste « Vue : … », onglets autorisés. */
   applyMe(me: CurrentUser): void {
+    this.accountLeft = false;
     this.me = me;
     this.appearance.adminAccount = !!me.adminAccount;
     this.appearance.loadUserAppearances(me.desktopAppearance, me.mobileAppearance, !!me.viewAsUser);
@@ -532,6 +533,24 @@ export class AppStateService {
       role: next.role,
       avatar: next.avatar ?? null
     };
+    // Rien de personnel du compte quitté ne s'applique à celui qui s'affiche (le sien arrive avec la réponse)
+    this.leaveAccount();
+  }
+
+  /** Le compte affiché est en train de changer ({@link leaveAccount}) ; faux dès que le compte suivant est connu ({@link applyMe}) */
+  accountLeft = false;
+
+  /**
+   * Le compte affiché change — autre compte de l'appareil (dès l'aperçu, avant la réponse du serveur), ajout d'un
+   * compte, déconnexion : RIEN de personnel du compte quitté ne doit être montré au suivant ni gardé pour lui dans le
+   * navigateur. Un seul endroit pour les trois : le menu rangé et les blocs de l'Accueil (`AppearanceService.leaveAccount`),
+   * les favoris et les étoiles (`FavoritesService`, qui lit {@link accountLeft} : oubliés, et relus seulement une fois
+   * le compte suivant connu — une lecture lancée pendant la bascule peut être servie pour le compte quitté).
+   * Toute nouvelle façon de changer de compte doit l'appeler.
+   */
+  leaveAccount(): void {
+    this.accountLeft = true;
+    this.appearance.leaveAccount();
   }
 
   /** Image du compte (pas en vue « comme une autre personne ») ; null : initiales. */

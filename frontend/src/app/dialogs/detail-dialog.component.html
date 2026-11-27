@@ -20,7 +20,7 @@
     <!-- Tâche -->
     <ng-container *ngSwitchCase="'task'">
       <ng-container *ngIf="panel.kind === 'task'">
-        <h3><app-icon class="win-icon" name="planning"></app-icon> Tâche</h3>
+        <h3><app-icon class="win-icon" name="planning"></app-icon> <span class="fav-keep">Tâche<app-favorite-star kind="task" [id]="panel.draft.id" [label]="panel.draft.description"></app-favorite-star></span></h3>
         <div class="detail-sub">
           <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(panel.draft)?.taskColor">{{ state.eventOf(panel.draft)?.name }}</span>
           <span>Date : <strong [class.date-changed]="state.computeTaskDate(panel.draft) !== panel.draft.taskDate">{{ state.computeTaskDate(panel.draft) | date:'EEEE d MMMM yyyy' }}</strong>
@@ -125,7 +125,7 @@
     <!-- Événement -->
     <ng-container *ngSwitchCase="'event'">
       <ng-container *ngIf="panel.kind === 'event'">
-        <h3><app-icon class="win-icon" name="events"></app-icon> Événement</h3>
+        <h3><app-icon class="win-icon" name="events"></app-icon> <span class="fav-keep">Événement<app-favorite-star kind="event" [id]="panel.draft.id" [label]="panel.draft.name"></app-favorite-star></span></h3>
         <div class="form-row">
           <label>Nom</label>
           <input type="text" [(ngModel)]="panel.draft.name" [disabled]="!detail.detailEditable" />
@@ -160,7 +160,7 @@
     <!-- Entrée administrative (compte en ligne ou contact) -->
     <ng-container *ngSwitchCase="'admin'">
       <ng-container *ngIf="panel.kind === 'admin'">
-        <h3><app-icon class="win-icon" name="admin"></app-icon> Entrée administrative</h3>
+        <h3><app-icon class="win-icon" name="admin"></app-icon> Entrée <span class="fav-keep">administrative<app-favorite-star kind="admin" [id]="panel.draft.id" [label]="panel.draft.name"></app-favorite-star></span></h3>
         <div class="detail-cols">
         <div class="detail-main">
         <div class="admin-fields" app-admin-fields [entry]="panel.draft" [editable]="detail.detailEditable"></div>
@@ -190,7 +190,7 @@
     <!-- « À faire » -->
     <ng-container *ngSwitchCase="'todo'">
       <ng-container *ngIf="panel.kind === 'todo'">
-        <h3><app-icon class="win-icon" name="todo"></app-icon> {{ panel.draft.id ? 'À faire' : 'Nouvelle chose à faire' }}</h3>
+        <h3><app-icon class="win-icon" name="todo"></app-icon> <span [class.fav-keep]="!!panel.draft.id">{{ panel.draft.id ? 'À faire' : 'Nouvelle chose à faire' }}<app-favorite-star kind="todo" [id]="panel.draft.id" [label]="panel.draft.title"></app-favorite-star></span></h3>
         <div class="detail-cols">
         <div class="detail-main">
         <div class="form-row">
