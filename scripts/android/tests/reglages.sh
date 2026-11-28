@@ -123,7 +123,12 @@ reglages -PORG_APP_URL=https://association.example
 verifie "sans réglage : preferences=org_notifications" affiche "preferences=org_notifications"
 verifie "sans réglage : canal=org_rappels" affiche "canal=org_rappels"
 verifie "sans réglage : habillage=aucun" affiche "habillage=aucun"
-verifie "numéro de version : version=1.5.2 (13)" affiche "version=1.5.2 (13)"
+# Le numéro attendu se lit dans app/build.gradle.kts (il augmente à chaque APK distribué) : le test ne le recopie pas
+NOM_VERSION="$(sed -n -E 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$ANDROID_DIR/app/build.gradle.kts" | head -n 1)"
+CODE_VERSION="$(sed -n -E 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' "$ANDROID_DIR/app/build.gradle.kts" | head -n 1)"
+verifie "numéro de version lu dans app/build.gradle.kts : « $NOM_VERSION » ($CODE_VERSION), un numéro et un entier" \
+  eval '[[ "$NOM_VERSION" =~ ^[0-9]+(\.[0-9]+)*$ && "$CODE_VERSION" =~ ^[1-9][0-9]*$ ]]'
+verifie "numéro de version : version=$NOM_VERSION ($CODE_VERSION)" affiche "version=$NOM_VERSION ($CODE_VERSION)"
 reglages -PORG_APP_URL=https://association.example -PORG_ANDROID_PREFS_NAME=essai_notifications -PORG_ANDROID_CHANNEL_ID=essai_rappels
 verifie "préférences choisies : preferences=essai_notifications" affiche "preferences=essai_notifications"
 verifie "canal choisi : canal=essai_rappels" affiche "canal=essai_rappels"

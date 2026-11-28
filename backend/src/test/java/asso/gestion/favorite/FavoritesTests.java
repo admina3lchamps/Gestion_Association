@@ -127,7 +127,7 @@ class FavoritesTests {
         jdbc.update("UPDATE admin_accounts SET identifier = ?, password = 'MotDePasse-4242' WHERE id = ?", identifier, entry);
         long section = jdbc.queryForObject("SELECT MIN(id) FROM note_sections", Long.class);
         long note = insert("INSERT INTO note_pages (section_id, title, body) VALUES (?, 'Recette des crêpes', '<p>Secret</p>')", section);
-        long minutes = insert("INSERT INTO cr_links (title, url, meeting_date, season_id) VALUES ('CR de rentrée', 'https://exemple.org/cr', '2026-09-20', ?)", season);
+        long minutes = insert("INSERT INTO cr_links (title, url, meeting_date, season_id) VALUES ('CR de rentrée', 'https://comptes-rendus.example/cr', '2026-09-20', ?)", season);
         long stock = jdbc.queryForObject("SELECT MIN(id) FROM stock_items", Long.class);
         jdbc.update("UPDATE stock_items SET quantity = 2, unit = 'unités' WHERE id = ?", stock);
         long poll = insert("INSERT INTO polls (title, closed, season_id) VALUES ('Date du repas', FALSE, ?)", season);
@@ -179,7 +179,7 @@ class FavoritesTests {
         String text = all.toString();
         assertFalse(text.contains(identifier), "identifiant de l'entrée administrative");
         assertFalse(text.contains("Secret"), "corps de la note");
-        assertFalse(text.contains("exemple.org"), "adresse du compte rendu");
+        assertFalse(text.contains("comptes-rendus.example"), "adresse du compte rendu");
         assertFalse(text.contains("MotDePasse-4242"), "mot de passe de l'entrée administrative (réservé au bureau)");
         for (JsonNode item : all.get("items")) {
             assertEquals(Set.of("kind", "id", "label", "sub", "date", "done"), new TreeSet<>(item.propertyNames()), item.toString());
@@ -236,7 +236,7 @@ class FavoritesTests {
         long past = insert("INSERT INTO seasons (start_year) VALUES (2024)");
         long oldEvent = insert("INSERT INTO association_events (season_id, name, datej) VALUES (?, 'Loto 2024', '2024-11-10')", past);
         long oldTask = insert("INSERT INTO planning_tasks (event_id, description) VALUES (?, 'Réserver la salle')", oldEvent);
-        long oldMinutes = insert("INSERT INTO cr_links (title, url, season_id) VALUES ('CR 2024', 'https://exemple.org/2024', ?)", past);
+        long oldMinutes = insert("INSERT INTO cr_links (title, url, season_id) VALUES ('CR 2024', 'https://comptes-rendus.example/2024', ?)", past);
         long oldPoll = insert("INSERT INTO polls (title, closed, season_id) VALUES ('Sondage 2024', TRUE, ?)", past);
         star("task", oldTask, alice());
         star("event", oldEvent, alice());
@@ -283,7 +283,7 @@ class FavoritesTests {
         // Session d'un administrateur (connexion simulée), qui a ses propres favoris
         MockHttpSession session = new MockHttpSession();
         var adminLogin = oidcLogin()
-                .idToken(t -> t.claim("preferred_username", "Chef@exemple.org").claim("name", "Chef"))
+                .idToken(t -> t.claim("preferred_username", "Chef@association.example").claim("name", "Chef"))
                 .authorities(new SimpleGrantedAuthority("ROLE_MEMBRE"), new SimpleGrantedAuthority("ROLE_BUREAU"),
                         new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority(Roles.ADMIN_ACCOUNT_AUTHORITY));
         mvc.perform(get("/api/me").session(session).with(adminLogin)).andExpect(status().isOk());
@@ -312,7 +312,7 @@ class FavoritesTests {
         // … et une étoile posée dans cette vue l'est au nom de l'administrateur lui-même
         long second = jdbc.queryForObject("SELECT MAX(id) FROM planning_tasks", Long.class);
         mvc.perform(put(URL + "/task/" + second).session(session).with(csrf())).andExpect(status().isOk());
-        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM favorites WHERE username = 'chef@exemple.org'", Integer.class));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM favorites WHERE username = 'chef@association.example'", Integer.class));
         mvc.perform(delete(URL + "/task/" + second).session(session).with(csrf())).andExpect(status().isOk());
         // « Vue comme » une personne : ses favoris ne sont pas montrés, et rien ne s'écrit en son nom
         mvc.perform(get("/api/me").with(oidcLogin().idToken(t -> t.claim("preferred_username", "alice").claim("name", "Alice"))
@@ -339,7 +339,7 @@ class FavoritesTests {
         Map<String, Long> tabbed = new LinkedHashMap<>();
         tabbed.put("admin", entry);
         tabbed.put("note", insert("INSERT INTO note_pages (section_id, title, body) VALUES (?, 'Favori-note', '')", section));
-        tabbed.put("minutes", insert("INSERT INTO cr_links (title, url, season_id) VALUES ('Favori-minutes', 'https://exemple.org/cr', ?)", season));
+        tabbed.put("minutes", insert("INSERT INTO cr_links (title, url, season_id) VALUES ('Favori-minutes', 'https://comptes-rendus.example/cr', ?)", season));
         tabbed.put("stock", stock);
         tabbed.put("poll", insert("INSERT INTO polls (title, closed, season_id) VALUES ('Favori-poll', FALSE, ?)", season));
         Map<String, String> tabs = Map.of("admin", "resources:admin", "note", "resources:notes", "minutes", "resources:cr",
