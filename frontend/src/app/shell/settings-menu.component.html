@@ -315,8 +315,10 @@
     </label></div>
   </div>
   <div class="hint-box warn dismissible" role="alert" *ngIf="state.importRemindersFailed"><app-icon class="sm" name="alert"></app-icon>
-    <span><b>Les données sont importées, mais la reprise propre à l'installation a échoué.</b> Redémarrez l'application :
-      d'ici là, certains réglages (les rubriques masquées, par exemple) peuvent ne pas être appliqués.</span>
+    <span><b>Les données sont importées, mais la reprise propre à l'installation a échoué. Ne redémarrez pas
+      l'application</b> (elle pourrait ne plus démarrer) : importez la sauvegarde d'avant cet import. Si l'erreur
+      persiste, faites lire le journal du serveur avant tout redémarrage. D'ici là, certains réglages (les rubriques
+      masquées, par exemple) peuvent ne pas être appliqués.</span>
     <button type="button" class="icon-btn hint-x" (click)="closeImportWarning(exportButton)" title="Fermer ce message" aria-label="Fermer ce message">
       <app-icon class="sm" name="x"></app-icon></button></div>
 </section>

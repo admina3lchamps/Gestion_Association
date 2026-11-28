@@ -37,8 +37,11 @@ les fonctionnalités plus récentes (À faire, sondages, notes, messagerie…) :
   import réussi d'une sauvegarde (`setup.InstallationReminders.replay()` = `Flyway.migrate()`, appelé par
   `BackupService.importAll` une fois la transaction validée et les compteurs d'identifiants recalés, avant la
   relecture de ce qui est gardé en mémoire) : un rappel reste rejouable sans effet. Rappel en erreur : l'import reste
-  fait, réponse 500 portant `"imported": true` (l'écran relit tout et garde un avertissement affiché). Détail : README
-  « Fichiers propres à l'installation ».
+  fait, réponse 500 portant `"imported": true` (l'écran relit tout et garde un avertissement affiché) ; la consigne,
+  la même au message du serveur, à l'écran et au README : **ne pas redémarrer** (au démarrage, le rappel rejouerait sur
+  les mêmes données — en échec, l'application ne démarre plus), importer la sauvegarde d'avant cet import
+  (réimporter le même fichier échoue de nouveau), puis lire le journal du serveur. Un seul mot à l'écran : « reprise
+  propre à l'installation ». Détail : README « Fichiers propres à l'installation ».
 - SQL compatible H2 (tests, local) **et** PostgreSQL (production). Limiter une liste : `ORDER BY … LIMIT ?`.
   H2 accepte ce que PostgreSQL refuse ou fait autrement : `IN ()` (liste vide : ne pas lancer la requête), place des
   valeurs absentes dans un tri (`ORDER BY CASE WHEN x IS NULL THEN 1 ELSE 0 END, x` ou `NULLS FIRST`), tri des textes

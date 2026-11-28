@@ -71,9 +71,10 @@ public class BackupController {
     }
 
     /**
-     * Import fait, rappels propres à l'installation en erreur : 500 (un script qui appelle l'API voit un échec) avec un
-     * message qui demande de redémarrer, et {@code "imported": true} — seule réponse d'erreur de l'import à le porter :
-     * les données SONT remplacées, l'écran les relit et garde l'avertissement affiché.
+     * Import fait, reprise propre à l'installation en échec (rappels Flyway en erreur) : 500 (un script qui appelle
+     * l'API voit un échec) avec un message qui dit de ne PAS redémarrer et d'importer la sauvegarde d'avant, et {@code "imported": true} —
+     * seule réponse d'erreur de l'import à le porter : les données SONT remplacées, l'écran les relit et garde
+     * l'avertissement affiché.
      */
     @ExceptionHandler(BackupService.RemindersFailedException.class)
     public ResponseEntity<Map<String, Object>> remindersFailed(BackupService.RemindersFailedException e) {

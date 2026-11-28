@@ -163,7 +163,7 @@ class ImportReplaysInstallationRemindersTests {
     }
 
     @Test
-    void aReminderThatFailsLeavesTheImportDoneAndTellsTheAdministratorToRestart(CapturedOutput output) throws Exception {
+    void aReminderThatFailsLeavesTheImportDoneAndTellsTheAdministratorNotToRestart(CapturedOutput output) throws Exception {
         ObjectNode file = export();
         setting(file, "hidden_nav", FAILING_ENTRY);
         // Une entrée d'identifiant élevé : les compteurs d'identifiants doivent être recalés malgré l'échec du rappel
@@ -178,9 +178,13 @@ class ImportReplaysInstallationRemindersTests {
                 .andExpect(status().isInternalServerError())
                 // Une erreur, mais l'import est FAIT : l'écran relit tout et garde le message affiché
                 .andExpect(jsonPath("$.imported").value(true))
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.allOf(
-                        org.hamcrest.Matchers.containsString("données sont importées"),
-                        org.hamcrest.Matchers.containsString("redémarre"))));
+                // … et la consigne : surtout ne pas redémarrer (le rappel rejouerait sur les mêmes données au démarrage,
+                // et l'application ne démarrerait plus) ; importer la sauvegarde d'avant cet import — réimporter le même
+                // fichier échouerait de nouveau —, puis lire le journal
+                .andExpect(jsonPath("$.message").value("Les données sont importées, mais la reprise propre à l'installation a échoué. "
+                        + "Ne redémarrez pas l'application (elle pourrait ne plus démarrer) : importez la sauvegarde d'avant cet "
+                        + "import ; si l'erreur persiste, lisez le journal du serveur avant tout redémarrage. D'ici là, certains "
+                        + "réglages (les rubriques masquées, par exemple) peuvent ne pas être appliqués."));
 
         // L'import reste fait, et il est dans l'Historique
         assertEquals(FAILING_ENTRY, stored("hidden_nav"));

@@ -116,13 +116,18 @@ public class BackupService {
     public record ImportSummary(Map<String, Integer> rows) {}
 
     /**
-     * Données importées, mais rappels propres à l'installation en erreur : le message, écrit pour les administrateurs,
-     * demande de redémarrer l'application (les rappels sont exécutés à chaque démarrage).
+     * Données importées, mais reprise propre à l'installation en échec (ses rappels Flyway n'ont pas pu être rejoués).
+     * Le message, écrit pour les administrateurs, dit de NE PAS redémarrer l'application : les rappels sont exécutés à
+     * chaque démarrage, sur les mêmes données — s'ils échouent encore, l'application ne démarre plus, et il n'y a plus
+     * d'écran pour importer. Le geste sûr : importer, application en marche, la sauvegarde d'avant cet import (un import
+     * rejoue les rappels ; réimporter le même fichier échouerait de nouveau).
      */
     public static class RemindersFailedException extends RuntimeException {
         public RemindersFailedException(Throwable cause) {
-            super("Les données sont importées, mais les rappels propres à l'installation n'ont pas pu être rejoués : "
-                    + "redémarrez l'application", cause);
+            super("Les données sont importées, mais la reprise propre à l'installation a échoué. "
+                    + "Ne redémarrez pas l'application (elle pourrait ne plus démarrer) : importez la sauvegarde d'avant cet "
+                    + "import ; si l'erreur persiste, lisez le journal du serveur avant tout redémarrage. D'ici là, certains "
+                    + "réglages (les rubriques masquées, par exemple) peuvent ne pas être appliqués.", cause);
         }
     }
 
@@ -222,7 +227,7 @@ public class BackupService {
             try {
                 reminders.replay();
             } catch (RuntimeException e) {
-                log.error("Import des données : les rappels propres à l'installation n'ont pas pu être rejoués", e);
+                log.error("Import des données : la reprise propre à l'installation a échoué (rappels Flyway non rejoués)", e);
                 remindersFailure = e;
             }
         } finally {
