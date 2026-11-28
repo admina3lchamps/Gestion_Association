@@ -1,5 +1,5 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, DoCheck, EventEmitter, Input, OnInit, Output, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, DoCheck, EventEmitter, Input, OnInit, Output, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -36,6 +36,9 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
   protected readonly push = inject(AndroidNotificationsService);
   protected readonly messages = inject(MessagesService);
   private readonly api = inject(PlanningApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  /** L'écran a été quitté (composant détruit) : plus rien ne doit en surgir sur un autre écran */
+  private destroyed = false;
 
   /** Application Android : réglages des notifications lus à l'ouverture des paramètres. */
   ngOnInit(): void {
@@ -258,6 +261,10 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     }
     const reader = new FileReader();
     reader.onload = () => {
+      // Écran quitté pendant la lecture du fichier : le fichier choisi est abandonné
+      if (this.destroyed) {
+        return;
+      }
       let data: { format?: string; exportedAt?: string; exportedBy?: string };
       try {
         data = JSON.parse(String(reader.result));
@@ -275,7 +282,8 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
       // Le format des sauvegardes de l'installation est annoncé par le serveur avec l'état de la sauvegarde : le
       // fichier d'une autre installation est refusé par l'écran, sans confirmation ni appel. Fichier choisi avant la
       // réponse de l'état : l'écran l'attend pour juger (pas de second fichier d'ici là). Lecture en échec : seul ce
-      // qui n'est visiblement pas une sauvegarde est écarté, et le serveur tranche.
+      // qui n'est visiblement pas une sauvegarde est écarté, et le serveur tranche. Écran quitté pendant cette
+      // attente : le fichier choisi est abandonné (ni confirmation, ni refus, ni import ne surgit ailleurs).
       this.importInProgress = true;
       this.whenBackupStatusAnswered(() => {
         this.importInProgress = false;
@@ -371,12 +379,17 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
   }
 
   private loadBackupStatus(): void {
+    // Écran quitté (une réponse tardive d'un dépôt y ramène) : rien à relire
+    if (this.destroyed) {
+      return;
+    }
     this.backupStatusLoading = true;
     const answered = () => {
       this.backupStatusLoading = false;
       this.backupStatusWaiters.splice(0).forEach((next) => next());
     };
-    this.api.sharePointBackupStatus().subscribe({
+    // Lecture abandonnée avec l'écran : sa réponse ne réveille plus ce qui l'attendait
+    this.api.sharePointBackupStatus().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (status) => {
         this.backupStatus = status;
         this.backupStatusFailed = false;
@@ -438,6 +451,10 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
   private thresholdsBase = this.state.thresholds;
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.backupStatusWaiters = [];
+    });
     this.state.settingsApplied.pipe(takeUntilDestroyed()).subscribe(() => {
       const b = this.thresholdsBase;
       const d = this.thresholdsDraft;
