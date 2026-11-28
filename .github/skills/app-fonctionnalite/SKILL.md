@@ -37,7 +37,11 @@ français** : répondre et écrire en français.
    retirés même après un échec ou une interruption ;
    `infra-bicep.sh`, après toute retouche d'`infra/` : compilation sans avertissement avec le compilateur Bicep
    autonome, et `infra/dev-only.bicep` ne déclare que le dev, avec la même définition que `main.bicep` : toute retouche du dev
-   dans `resources.bicep` ou `dev-app.bicep` se reporte dans `dev-only.bicep`).
+   dans `resources.bicep` ou `dev-app.bicep` se reporte dans `dev-only.bicep`). **Pendant un déploiement lancé de ce
+   dépôt, ne pas lancer ces tests** : ils vident le dossier où `deploy.sh` pose les fichiers propres à l'installation,
+   et l'image partirait sans eux ; s'ils refusent de tourner en nommant un verrou
+   (`backend/src/installation.verrou`), ne pas le supprimer sans que l'utilisateur ait confirmé qu'aucun déploiement
+   n'est en cours.
 3. **Ne jamais modifier une migration Flyway existante**, même non commitée (un déploiement part de l'arbre de
    travail, et une installation en service refuserait de démarrer). Toujours ajouter `V<n+1>__sujet.sql` (regarder le
    dernier numéro dans `backend/src/main/resources/db/migration/`), et une migration **ne fait qu'ajouter** (table,

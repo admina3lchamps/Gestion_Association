@@ -24,7 +24,8 @@ association »). Dépôt : <https://github.com/admina3lchamps/Gestion_Associatio
 - **Aucun secret ni donnée personnelle** dans le dépôt : ni mot de passe, ni clé, ni fichier `.env`, ni APK, ni nom de
   personne réelle dans les exemples, les tests et les données de démonstration.
 - **Tests** : `mvn -f backend/pom.xml test`, `pnpm --dir frontend run build`, et pour les scripts de déploiement
-  `bash scripts/azure/tests/<nom>.sh` (ils n'appellent jamais Azure).
+  `bash scripts/azure/tests/<nom>.sh` (ils n'appellent jamais Azure ; pas pendant qu'un déploiement tourne dans ce
+  dépôt).
 
 ## Licence des contributions
 

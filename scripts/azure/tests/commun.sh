@@ -3,20 +3,36 @@
 # Les scripts sont lancés avec un faux « az » et un faux « curl » en tête du PATH, un fichier d'environnement et un
 # fichier VERSION temporaires : rien n'atteint Azure. Dans le dépôt, deploy.sh (le vrai, lancé par ces tests) pose puis
 # retire backend/src/installation/ (ignoré par git) : pendant un déploiement RÉEL lancé de ce dépôt, ces tests videraient
-# le dossier qu'il a posé — ils refusent donc de tourner tant que son verrou est tenu par un processus vivant.
+# le dossier qu'il a posé, et l'image partirait sans ces fichiers. CONSIGNE : pendant un déploiement, ne pas lancer ces
+# tests dans ce dépôt. Garde-fou : ils refusent de tourner tant que le verrou du dossier posé est tenu — par un
+# processus vivant, ou depuis un autre espace de processus (bac à sable d'un assistant, conteneur : le numéro du
+# processus n'y dit rien, c'est la 2ᵉ ligne du verrou qui compte ; elle est vide hors Linux). Ce que le garde-fou ne
+# couvre pas : un déploiement qui prend le verrou APRÈS le lancement de ces tests depuis un autre espace. deploy.sh
+# recompte alors les fichiers juste avant de les envoyer, puis au retour de la construction (où il vérifie aussi que
+# le verrou est resté le sien), et s'arrête — sans construire, ou sans déployer — si le dossier a été touché.
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS_DIR="$(dirname "$TESTS_DIR")"
 VERROU_DEPLOIEMENT="$(dirname "$(dirname "$SCRIPTS_DIR")")/backend/src/installation.verrou"
-# deploiement_en_cours : vrai, et écrit son numéro, si un processus vivant tient le verrou du dossier posé
+# deploiement_en_cours : vrai si le verrou du dossier posé est tenu — par un processus vivant (écrit son numéro), ou
+# depuis un AUTRE espace de processus que celui de ces tests (écrit « autre espace »), où ce numéro ne peut pas être
+# vérifié. Le fichier pid du verrou : numéro du processus, puis, en 2ᵉ ligne, son espace de processus (deploy.sh ;
+# ligne vide hors Linux, absente d'un verrou plus ancien : seul le numéro compte alors).
 deploiement_en_cours() {
-  local tenu
-  tenu="$(cat "$VERROU_DEPLOIEMENT/pid" 2>/dev/null)" && [[ "$tenu" =~ ^[0-9]+$ ]] && kill -0 "$tenu" 2>/dev/null && echo "$tenu"
+  local tenu="" espace=""
+  { IFS= read -r tenu; IFS= read -r espace; } 2>/dev/null < "$VERROU_DEPLOIEMENT/pid"
+  if [ -n "$espace" ] && [ "$espace" != "$(readlink /proc/self/ns/pid 2>/dev/null)" ]; then echo "autre espace"; return 0; fi
+  [[ "$tenu" =~ ^[0-9]+$ ]] && kill -0 "$tenu" 2>/dev/null && echo "$tenu"
 }
 # À rappeler avant d'écrire à la main dans le dossier posé (un déploiement réel a pu commencer depuis le lancement)
 refuse_si_deploiement() {
   local tenu
   if tenu="$(deploiement_en_cours)"; then
-    echo "Un déploiement est en cours dans ce dépôt (processus $tenu, verrou $VERROU_DEPLOIEMENT) : tests abandonnés, pour ne pas vider le dossier qu'il a posé" >&2
+    if [ "$tenu" = "autre espace" ]; then
+      echo "Un déploiement lancé d'un autre terminal ou d'une autre session est peut-être en cours dans ce dépôt (verrou $VERROU_DEPLOIEMENT, pris hors de cette session) : tests abandonnés, pour ne pas vider le dossier qu'il a posé.
+S'il n'y en a aucun — verrou resté d'un déploiement ou d'une suite de tests arrêtés —, supprimez-le, puis relancez : rm -r \"$VERROU_DEPLOIEMENT\"" >&2
+    else
+      echo "Un déploiement est en cours dans ce dépôt (processus $tenu, verrou $VERROU_DEPLOIEMENT) : tests abandonnés, pour ne pas vider le dossier qu'il a posé" >&2
+    fi
     exit 1
   fi
 }

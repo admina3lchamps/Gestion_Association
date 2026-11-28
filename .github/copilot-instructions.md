@@ -51,7 +51,10 @@ Ne jamais lancer `scripts/azure/deploy.sh` (quel que soit son mode), `rollback.s
 `scripts/azure/deploy.sh` seul — lui
 seul valide les réglages, refuse un préfixe de ressources qui créerait une seconde installation et joint à l'image
 les fichiers propres à l'installation. Les scripts Azure se vérifient sans Azure, avec le faux `az` de
-`scripts/azure/tests/` (liste dans le skill `app-fonctionnalite`).
+`scripts/azure/tests/` (liste dans le skill `app-fonctionnalite`). **Pendant un déploiement lancé de ce dépôt, ne pas
+lancer ces tests** : ils vident le dossier où `deploy.sh` pose les fichiers propres à l'installation, et l'image
+partirait sans eux ; s'ils refusent de tourner en nommant un verrou (`backend/src/installation.verrou`), ne pas le
+supprimer sans que l'utilisateur ait confirmé qu'aucun déploiement n'est en cours.
 
 ## Migrations : ne jamais en modifier une ; une nouvelle ne fait qu'ajouter
 

@@ -90,8 +90,10 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   texte d'origine d'une migration **existante**, rappels Flyway de `db/installation/<postgresql|h2>/`) ; tout autre
   chemin, un lien symbolique ou un faux PNG arrête la construction, et rien ne reste sur le poste après elle (test
   `scripts/azure/tests/installation.sh`). La vérification (`scripts/installation.sh verifier`) a lieu avant tout
-  appel à Azure, et un `ORG_INSTALLATION_DIR` qui désigne un chemin absent est un refus — jamais une image
-  construite en silence sans les fichiers attendus. Ne pas élargir cette liste sans raison : ni page, ni classe, ni
+  appel à Azure, et un `ORG_INSTALLATION_DIR` qui désigne un chemin absent est un refus. Rien ne vérifie en revanche
+  que l'image construite contient ces fichiers (README « À vérifier après chaque déploiement ») : ne jamais lancer
+  les tests des scripts pendant un déploiement, ils vident le dossier où `deploy.sh` les pose. Ne pas élargir cette
+  liste sans raison : ni page, ni classe, ni
   `application.yml`, ni migration nouvelle. `installation.js` s'exécute dans le navigateur avant l'application, servi
   par elle (`script-src 'self'` inchangé) : le relire comme du code de l'application. Une image construite autrement
   que par `deploy.sh` (`docker compose build`, `azd`) ne contient aucun de ces fichiers, sauf pose à la main (essai

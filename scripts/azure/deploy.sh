@@ -37,6 +37,9 @@
 # construction de l'image (sans option, --dev) y joint ceux du dossier .config/gestion-association/installation/, s'il
 # existe. Un fichier hors de la liste fermée arrête le déploiement avant la construction. Un seul déploiement à la fois
 # construit depuis un même dépôt (verrou backend/src/installation.verrou) : un second s'arrête, sans rien construire.
+# Juste avant l'envoi, les fichiers posés sont recomptés : si leur nombre a changé entre-temps (tests des scripts
+# lancés d'un autre terminal ou par un assistant : à ne jamais lancer pendant un déploiement), arrêt de même.
+# Même contrôle au retour de la construction, verrou compris : s'il échoue, l'image construite n'est pas déployée.
 #
 # Réglages obligatoires de .env.azure, propres à chaque association et sans valeur par défaut : ORG_ENTRA_TENANT_ID,
 # ORG_TENANT_DOMAIN, ORG_MEMBERS_GROUP, ORG_BUREAU_GROUP, ORG_ADMINS, ORG_MAIL_SENDER (et AZURE_ENV_NAME). S'il en manque
@@ -96,24 +99,30 @@ annonce_production() {
 # Ce dossier est unique dans le dépôt : un VERROU (dossier voisin créé par mkdir, portant le numéro de ce processus) est
 # pris avant la pose et rendu avec le retrait — un second déploiement lancé du même dépôt, ou une suite de tests des
 # scripts, viderait sinon le dossier pendant l'envoi, et l'image partirait sans ces fichiers, sans erreur.
+# Le fichier pid du verrou porte deux lignes : le numéro de ce processus, puis son espace de processus (Linux ; ligne
+# vide ailleurs). Un numéro ne se vérifie que dans l'espace où il a été écrit : les tests des scripts
+# (tests/commun.sh), lancés d'un autre espace — bac à sable d'un assistant, conteneur —, refusent de tourner sur cette
+# seule 2ᵉ ligne. deploy.sh ne lit que la 1ʳᵉ : un verrou resté d'un autre espace ne bloque jamais un déploiement.
 INSTALLATION_CONTEXTE="$ORG_ROOT/backend/src/installation"
 INSTALLATION_VERROU="$INSTALLATION_CONTEXTE.verrou"
-verrou_a_nous() { [[ "$(cat "$INSTALLATION_VERROU/pid" 2>/dev/null)" == "$$" ]]; }
+verrou_numero() { head -n 1 "$INSTALLATION_VERROU/pid" 2>/dev/null || true; }
+verrou_ecrit() { printf '%s\n%s\n' "$$" "$(readlink /proc/self/ns/pid 2>/dev/null || true)" > "$INSTALLATION_VERROU/pid"; }
+verrou_a_nous() { [[ "$(verrou_numero)" == "$$" ]]; }
 verrou_refuse() {
   fail "Un autre déploiement est en cours dans ce dépôt (processus $1) : rien n'a été construit ni déployé.
    Attendez qu'il se termine. S'il n'y en a aucun, supprimez le dossier $INSTALLATION_VERROU et relancez."
 }
 prend_verrou_installation() {
   local tenu
-  if mkdir "$INSTALLATION_VERROU" 2>/dev/null || verrou_a_nous; then echo "$$" > "$INSTALLATION_VERROU/pid"; return; fi
-  tenu="$(cat "$INSTALLATION_VERROU/pid" 2>/dev/null || true)"
+  if mkdir "$INSTALLATION_VERROU" 2>/dev/null || verrou_a_nous; then verrou_ecrit; return; fi
+  tenu="$(verrou_numero)"
   # Sans numéro : un déploiement qui vient de créer le verrou va l'écrire — lui en laisser le temps avant de conclure
-  [[ -n "$tenu" ]] || { sleep 1; tenu="$(cat "$INSTALLATION_VERROU/pid" 2>/dev/null || true)"; }
+  [[ -n "$tenu" ]] || { sleep 1; tenu="$(verrou_numero)"; }
   if [[ "$tenu" =~ ^[0-9]+$ ]] && kill -0 "$tenu" 2>/dev/null; then verrou_refuse "$tenu"; fi
   warn "Verrou resté d'un déploiement arrêté (processus ${tenu:-inconnu}) : repris."
   # Deux déploiements qui reprennent ensemble le même verrou : le dernier à écrire le garde, l'autre s'arrête
-  echo "$$" > "$INSTALLATION_VERROU/pid"; sleep 1
-  verrou_a_nous || verrou_refuse "$(cat "$INSTALLATION_VERROU/pid" 2>/dev/null || true)"
+  verrou_ecrit; sleep 1
+  verrou_a_nous || verrou_refuse "$(verrou_numero)"
 }
 # Retire le dossier posé et rend le verrou — seulement si ce processus le tient (jamais le dossier d'un autre déploiement)
 retire_installation() {
@@ -123,6 +132,8 @@ retire_installation() {
   rm -f "$INSTALLATION_VERROU/pid"; rmdir "$INSTALLATION_VERROU" 2>/dev/null || true
   return "$code"
 }
+# Nombre de fichiers présents dans le dossier posé (0 s'il n'existe pas)
+compte_installation() { { find "$INSTALLATION_CONTEXTE" -type f 2>/dev/null || true; } | wc -l | tr -d ' '; }
 pose_installation() {
   local code=0
   prend_verrou_installation
@@ -130,10 +141,32 @@ pose_installation() {
   trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
   "$ORG_ROOT/scripts/installation.sh" poser "$INSTALLATION_CONTEXTE" || code=$?
   case "$code" in
-    0) info "Fichiers propres à l'installation joints à l'image : $(find "$INSTALLATION_CONTEXTE" -type f | wc -l | tr -d ' ')" ;;
-    3) ;;
+    0|3) INSTALLATION_POSES="$(compte_installation)" ;;
     *) fail "Fichiers propres à l'installation refusés : rien n'a été construit ni déployé." ;;
   esac
+}
+# À l'instant qui précède l'envoi du contexte de construction : le dossier posé porte-t-il encore ce qui vient d'y être
+# posé ? Le verrou n'arrête pas tout (un programme lancé d'un autre espace de processus AVANT ce déploiement — une suite
+# de tests des scripts, par exemple — ne l'a pas vu) : si le nombre a changé, arrêt, avant toute construction. C'est
+# le nombre recompté qui est annoncé. Un retrait pendant l'envoi lui-même n'est pas vu ici : il l'est au retour de la
+# construction (controle_apres_construction).
+recompte_installation() {
+  local presents
+  presents="$(compte_installation)"
+  [[ "$presents" == "$INSTALLATION_POSES" ]] || fail "Le nombre de fichiers propres à l'installation a changé pendant le déploiement ($INSTALLATION_POSES attendus, $presents présents) : rien n'a été construit ni déployé.
+   Relancez le déploiement, sans autre programme au travail dans ce dépôt (tests des scripts, assistant de programmation)."
+  [[ "$presents" == "0" ]] || info "Fichiers propres à l'installation joints à l'image : $presents"
+}
+# Au retour de la construction : ce qu'« az acr build » a lu pendant l'envoi ne se voit pas d'ici. Si le verrou n'est
+# plus à ce processus, ou si le nombre de fichiers posés a changé, un autre programme a touché au dossier pendant
+# l'envoi ou la construction : l'image n'est peut-être pas la bonne — arrêt, avant de la déployer.
+controle_apres_construction() {
+  local presents
+  presents="$(compte_installation)"
+  if ! verrou_a_nous || [[ "$presents" != "$INSTALLATION_POSES" ]]; then
+    fail "Un autre programme a repris ou retiré le verrou des fichiers propres à l'installation, ou leur nombre a changé, pendant la construction de l'image ($INSTALLATION_POSES attendus, $presents présents) : l'image construite n'est peut-être pas la bonne, elle n'a pas été déployée.
+   Relancez le déploiement, sans autre programme au travail dans ce dépôt (tests des scripts, assistant de programmation)."
+  fi
 }
 # Avant tout appel à Azure, dans les modes qui construisent une image : verifie_installation <fin du message>
 verifie_installation() {
@@ -146,9 +179,11 @@ construit_image() {
   tag="$(image_tag)"
   IMAGE="$ACR_ENDPOINT/gestion-association:$tag"
   pose_installation
+  recompte_installation
   info "Construction de l'image dans Azure Container Registry ($IMAGE)"
   az acr build --registry "$ACR_NAME" --image "gestion-association:$tag" --build-arg APP_VERSION="$(app_version)" \
     --file "$ORG_ROOT/Dockerfile" "$ORG_ROOT" --output none
+  controle_apres_construction
   retire_installation
   trap - EXIT HUP INT TERM
 }

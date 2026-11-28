@@ -12,8 +12,11 @@ VERROU="$POSE.verrou"
 INSTALLATION="$ORG_INSTALLATION_DIR"
 MIGRATION="$(basename "$(find "$RACINE/backend/src/main/resources/db/migration" -name 'V1__*.sql' | head -n 1)")"
 # Quoi qu'il arrive au test, rien ne reste dans le dépôt — sauf le dossier posé par un déploiement réel, lancé entre-temps
-# (le verrou que ce test pose à son propre numéro, pour jouer « l'autre déploiement », n'en est pas un)
-trap 'chmod -R u+rwx "$TMP" 2>/dev/null; rm -rf "$TMP"; [ "$(cat "$VERROU/pid" 2>/dev/null)" != "$$" ] || rm -rf "$VERROU"
+# (le verrou que ce test pose à son propre numéro, ou au nom d'un espace de processus inventé, pour jouer « l'autre
+# déploiement », n'en est pas un)
+AUTRE_ESPACE="pid:[essai $$]"
+trap 'chmod -R u+rwx "$TMP" 2>/dev/null; rm -rf "$TMP"
+      { [ "$(head -n 1 "$VERROU/pid" 2>/dev/null)" != "$$" ] && ! grep -qsF "$AUTRE_ESPACE" "$VERROU/pid"; } || rm -rf "$VERROU"
       deploiement_en_cours > /dev/null 2>&1 || rm -rf "$POSE" "$VERROU"' EXIT
 
 outil() { SORTIE="$(bash "$OUTIL" "$@" 2>&1)"; CODE=$?; }
@@ -301,6 +304,8 @@ verrou_vu() { [ -s "$FAUX_TEMOIN_VERROU" ]; }
 faux_dossier; fichier_env
 lance deploy.sh
 verifie "pendant la construction, le verrou porte le numéro de deploy.sh, vivant" verrou_vu
+ICI_ESPACE="$(readlink /proc/self/ns/pid 2>/dev/null)"
+verifie "… et, en 2ᵉ ligne, son espace de processus (celui de ce test ; ligne vide hors Linux)" grep -qF "2ᵉ ligne : [$ICI_ESPACE]" "$FAUX_TEMOIN_VERROU"
 verifie "construction faite, verrou rendu" eval '[ "$CODE" = "0" ] && [ "$(contexte | wc -l)" = "5" ] && depot_intact'
 # Un autre déploiement, VIVANT (ici : ce test lui-même), tient le verrou et a posé ses fichiers
 mkdir -p "$VERROU" "$POSE/static"; echo "$$" > "$VERROU/pid"; echo "fichier de l'autre déploiement" > "$POSE/static/logo.png"
@@ -337,6 +342,148 @@ verifie "ORG_INSTALLATION_DIR sur le dossier du verrou : le fichier de l'install
 rm -rf "$VERROU" "$POSE"
 SORTIE="$(bash -c '. "$1/commun.sh"; echo "suite lancée"' essai "$TESTS_DIR" 2>&1)"; CODE=$?
 verifie "sans déploiement en cours : une suite de tests se lance" eval '[ "$CODE" = "0" ] && sortie_contient "suite lancée"'
+
+echo "— verrou pris depuis un AUTRE espace de processus (bac à sable d'un assistant, conteneur) : le numéro n'y dit rien"
+refuse_si_deploiement
+# verrou_d_essai <numéro> [2ᵉ ligne] : verrou et dossier posé écrits à la main, comme les tiendrait un autre déploiement
+verrou_d_essai() {
+  rm -rf "$POSE" "$VERROU"; mkdir -p "$VERROU" "$POSE/static"
+  if [ $# -ge 2 ]; then printf '%s\n%s\n' "$1" "$2" > "$VERROU/pid"; else echo "$1" > "$VERROU/pid"; fi
+  echo "fichier de l'autre déploiement" > "$POSE/static/logo.png"; VERROU_AVANT="$(cat "$VERROU/pid")"
+}
+verrou_et_pose_intacts() { [ "$(cat "$POSE/static/logo.png" 2>/dev/null)" = "fichier de l'autre déploiement" ] && [ "$(cat "$VERROU/pid" 2>/dev/null)" = "$VERROU_AVANT" ]; }
+suite_d_essai() { SORTIE="$(bash -c '. "$1/commun.sh"; echo "suite lancée"' essai "$TESTS_DIR" 2>&1)"; CODE=$?; }
+( : ) & mort=$!; wait "$mort"
+faux_dossier; fichier_env
+verrou_d_essai "$mort" "$AUTRE_ESPACE"
+suite_d_essai
+verifie "verrou d'un autre espace, numéro inconnu ici : une suite de tests refuse de tourner (code 1)" eval '[ "$CODE" = "1" ] && ! sortie_contient "suite lancée"'
+verifie "… le message parle d'un autre terminal ou d'une autre session, nomme le verrou et donne la commande qui le supprime" \
+  eval 'sortie_contient "autre terminal" && sortie_contient "autre session" && sortie_contient "rm -r \"$VERROU\""'
+verifie "… le dossier posé et le verrou sont intacts" verrou_et_pose_intacts
+verrou_d_essai "$$" "$AUTRE_ESPACE"
+suite_d_essai
+verifie "verrou d'un autre espace, numéro qui est ici celui d'un autre programme : même refus, rien n'est touché" \
+  eval '[ "$CODE" = "1" ] && sortie_contient "autre session" && ! sortie_contient "suite lancée" && verrou_et_pose_intacts'
+verrou_d_essai "$mort" "$AUTRE_ESPACE"
+lance deploy.sh
+verifie "deploy.sh, lui, ne refuse jamais sur ce critère : verrou repris comme avant, avec son message (code 0)" \
+  eval '[ "$CODE" = "0" ] && sortie_contient "repris" && sortie_contient "$mort" && [ "$(contexte | wc -l)" = "5" ] && depot_intact'
+verrou_d_essai "$mort" "$ICI_ESPACE"
+suite_d_essai
+verifie "verrou du même espace, processus mort : une suite de tests se lance, comme avant" eval '[ "$CODE" = "0" ] && sortie_contient "suite lancée"'
+lance deploy.sh
+verifie "… et deploy.sh le reprend, comme avant" eval '[ "$CODE" = "0" ] && sortie_contient "repris" && [ "$(contexte | wc -l)" = "5" ] && depot_intact'
+verrou_d_essai "$$" "$ICI_ESPACE"
+suite_d_essai
+verifie "verrou du même espace, processus vivant : refus d'avant, qui donne son numéro ; rien n'est touché" \
+  eval '[ "$CODE" = "1" ] && sortie_contient "processus $$" && ! sortie_contient "autre session" && ! sortie_contient "suite lancée" && verrou_et_pose_intacts'
+lance deploy.sh
+verifie "… et deploy.sh refuse, comme avant" eval '[ "$CODE" != "0" ] && sortie_contient "n autre déploiement est en cours" && sortie_contient "processus $$" && journal_sans "acr build" && verrou_et_pose_intacts'
+for cas in "sans 2ᵉ ligne (verrou d'une version d'avant)" "2ᵉ ligne vide (hors Linux)"; do
+  case "$cas" in sans*) verrou_d_essai "$mort" ;; *) verrou_d_essai "$mort" "" ;; esac
+  suite_d_essai
+  verifie "verrou $cas, processus mort : une suite de tests se lance, comme avant" eval '[ "$CODE" = "0" ] && sortie_contient "suite lancée"'
+  lance deploy.sh
+  verifie "… et deploy.sh le reprend, comme avant" eval '[ "$CODE" = "0" ] && sortie_contient "repris" && [ "$(contexte | wc -l)" = "5" ] && depot_intact'
+  case "$cas" in sans*) verrou_d_essai "$$" ;; *) verrou_d_essai "$$" "" ;; esac
+  suite_d_essai
+  verifie "verrou $cas, processus vivant : refus d'avant ; rien n'est touché" \
+    eval '[ "$CODE" = "1" ] && sortie_contient "processus $$" && ! sortie_contient "suite lancée" && verrou_et_pose_intacts'
+done
+rm -rf "$POSE" "$VERROU"
+
+echo "— recompte juste avant l'envoi : un dossier posé dont le nombre de fichiers a changé arrête le déploiement"
+refuse_si_deploiement
+# Faux « find » : au 2ᵉ comptage du dossier posé par deploy.sh (le recompte, juste avant « az acr build »), il exécute
+# d'abord $ENTRE_POSE_ET_ENVOI — ce qu'un autre programme ferait à cet instant
+VRAI_FIND="$(command -v find)"; mkdir -p "$TMP/bin-find"
+cat > "$TMP/bin-find/find" <<FIND
+#!/bin/sh
+if [ "\$#" = 3 ] && [ "\$1" = "$POSE" ] && [ "\$2 \$3" = "-type f" ]; then
+  echo comptage >> "$TMP/comptages"
+  [ "\$(grep -c '' "$TMP/comptages")" != 2 ] || eval "\${ENTRE_POSE_ET_ENVOI:-:}"
+fi
+exec "$VRAI_FIND" "\$@"
+FIND
+chmod +x "$TMP/bin-find/find"
+if [ "$(PATH="$TMP/bin-find:$PATH" command -v find)" != "$TMP/bin-find/find" ]; then
+  echo "Le faux find n'est pas celui qui serait appelé : tests abandonnés" >&2
+  exit 1
+fi
+entre_pose_et_envoi() { local action="$1"; shift; : > "$TMP/comptages"; ENTRE_POSE_ET_ENVOI="$action" PATH="$TMP/bin-find:$PATH" "$@"; }
+rien_de_construit() { journal_sans "acr build" && journal_sans "containerapp update" && ! sortie_contient "joints à l'image"; }
+faux_dossier; fichier_env
+entre_pose_et_envoi ":" lance deploy.sh
+verifie "contrôle : rien ne change entre la pose et l'envoi — déploiement normal (code 0), 5 fichiers envoyés" \
+  eval '[ "$CODE" = "0" ] && [ "$(contexte | wc -l)" = "5" ] && journal_contient "containerapp update" && ! sortie_contient "attendus" && depot_intact'
+verifie "… la ligne « joints à l'image : 5 » est toujours là, juste avant « Construction de l'image »" \
+  eval 'printf "%s\n" "$SORTIE" | grep -A 1 "Fichiers propres à l'"'"'installation joints à l'"'"'image : 5" | grep -q "Construction de l'"'"'image"'
+entre_pose_et_envoi "rm -rf '$POSE'" lance deploy.sh
+verifie "dossier posé vidé entre la pose et l'envoi : deploy.sh s'arrête (code non nul) et dit ce qu'il a vu — le nombre a changé (5 attendus, 0 présents)" \
+  eval '[ "$CODE" != "0" ] && sortie_contient "Le nombre de fichiers propres à l'"'"'installation a changé pendant le déploiement (5 attendus, 0 présents)"'
+verifie "… « rien n'a été construit ni déployé », « relancez », sans autre programme au travail dans ce dépôt" \
+  eval 'sortie_contient "rien n'"'"'a été construit ni déployé" && sortie_contient "elancez le déploiement" && sortie_contient "sans autre programme"'
+verifie "… ni construction ni mise à jour demandées à Azure, la ligne « joints à l'image » n'est pas affichée" rien_de_construit
+verifie "… verrou rendu, rien ne reste dans le dépôt" depot_intact
+entre_pose_et_envoi "rm -rf '$POSE' '$VERROU'" lance deploy.sh
+verifie "dossier posé ET verrou retirés (ce que laisse une suite de tests lancée d'un autre espace) : même arrêt, rien ne reste" \
+  eval '[ "$CODE" != "0" ] && sortie_contient "5 attendus, 0 présents" && rien_de_construit && depot_intact'
+entre_pose_et_envoi "rm -f '$POSE/static/logo.png'" lance deploy.sh
+verifie "un seul fichier posé retiré : même arrêt (5 attendus, 4 présents), rien de construit, rien ne reste" \
+  eval '[ "$CODE" != "0" ] && sortie_contient "5 attendus, 4 présents" && rien_de_construit && depot_intact'
+fichier_env avec-dev
+entre_pose_et_envoi "rm -rf '$POSE'" lance deploy.sh --dev
+verifie "de même pour deploy.sh --dev : arrêt avant toute construction, rien ne reste" \
+  eval '[ "$CODE" != "0" ] && sortie_contient "5 attendus, 0 présents" && rien_de_construit && depot_intact'
+fichier_env
+# Le verrou a changé de main et le dossier a été reposé par l'autre : arrêt, sans toucher à ce qui est à l'autre
+entre_pose_et_envoi "echo $$ > '$VERROU/pid'; rm -rf '$POSE'; mkdir -p '$POSE/static'; echo \"fichier de l'autre déploiement\" > '$POSE/static/logo.png'" lance deploy.sh
+verifie "verrou repris par un autre déploiement, qui a reposé ses fichiers : arrêt (5 attendus, 1 présents), rien de construit" \
+  eval '[ "$CODE" != "0" ] && sortie_contient "5 attendus, 1 présents" && rien_de_construit'
+verifie "… le dossier posé par l'autre et son verrou sont laissés" \
+  eval '[ "$(cat "$POSE/static/logo.png" 2>/dev/null)" = "fichier de l'"'"'autre déploiement" ] && [ "$(cat "$VERROU/pid" 2>/dev/null)" = "$$" ]'
+rm -rf "$POSE" "$VERROU"
+# Installation qui ne fournit aucun fichier : rien n'est posé, rien n'est annoncé, rien ne change
+rm -rf "$INSTALLATION"; mkdir -p "$INSTALLATION"
+entre_pose_et_envoi ":" lance deploy.sh
+verifie "installation sans aucun fichier : déploiement normal (code 0), rien d'annoncé, rien dans le contexte" \
+  eval '[ "$CODE" = "0" ] && journal_contient "acr build" && journal_contient "containerapp update" && journal_sans "contexte installation" && ! sortie_contient "propres à l'"'"'installation" && depot_intact'
+entre_pose_et_envoi "mkdir -p '$POSE/static'; echo intrus > '$POSE/static/logo.png'" lance deploy.sh
+verifie "installation sans aucun fichier, un fichier apparu dans le dossier posé : arrêt (0 attendus, 1 présents), rien de construit, rien ne reste" \
+  eval '[ "$CODE" != "0" ] && sortie_contient "0 attendus, 1 présents" && rien_de_construit && depot_intact'
+
+echo "— même contrôle après la construction : un verrou repris ou retiré, un nombre de fichiers changé PENDANT l'envoi arrêtent avant de déployer"
+refuse_si_deploiement
+# Le faux « az » exécute $FAUX_PENDANT_CONSTRUCTION pendant « acr build », contexte déjà lu : deploy.sh ne peut pas
+# savoir ce qui est parti — il ne déploie pas
+construite_non_deployee() { journal_contient "acr build" && journal_sans "containerapp update" && sortie_contient "ou leur nombre a changé, pendant la construction" && sortie_contient "pas été déployée" && sortie_contient "elancez le déploiement"; }
+faux_dossier; fichier_env
+FAUX_PENDANT_CONSTRUCTION="rm -rf '$POSE' '$VERROU'" lance deploy.sh
+verifie "dossier posé et verrou retirés pendant la construction (suite de tests d'un autre espace) : arrêt (code non nul), 5 attendus, 0 présents" \
+  eval '[ "$CODE" != "0" ] && sortie_contient "5 attendus, 0 présents"'
+verifie "… image construite mais PAS déployée, le message le dit et fait relancer ; version inchangée ; rien ne reste" \
+  eval 'construite_non_deployee && [ "$(version)" = "0.1.53" ] && depot_intact'
+FAUX_PENDANT_CONSTRUCTION="rm -f '$POSE/static/logo.png'" lance deploy.sh
+verifie "un seul fichier retiré pendant la construction : même arrêt (5 attendus, 4 présents), rien ne reste" \
+  eval '[ "$CODE" != "0" ] && sortie_contient "5 attendus, 4 présents" && construite_non_deployee && depot_intact'
+FAUX_PENDANT_CONSTRUCTION="echo $$ > '$VERROU/pid'" lance deploy.sh
+verifie "verrou repris par un autre déploiement pendant la construction, même nombre de fichiers : même arrêt" \
+  eval '[ "$CODE" != "0" ] && sortie_contient "5 attendus, 5 présents" && construite_non_deployee'
+verifie "… le verrou et le dossier, qui sont maintenant à l'autre, sont laissés" eval '[ "$(cat "$VERROU/pid" 2>/dev/null)" = "$$" ] && [ -f "$POSE/static/logo.png" ]'
+rm -rf "$POSE" "$VERROU"
+fichier_env avec-dev
+FAUX_PENDANT_CONSTRUCTION="rm -rf '$POSE' '$VERROU'" lance deploy.sh --dev
+verifie "de même pour deploy.sh --dev : image construite, application de dev non modifiée, rien ne reste" \
+  eval '[ "$CODE" != "0" ] && construite_non_deployee && depot_intact'
+fichier_env
+rm -rf "$INSTALLATION"; mkdir -p "$INSTALLATION"
+FAUX_PENDANT_CONSTRUCTION="rm -rf '$VERROU'" lance deploy.sh
+verifie "installation sans aucun fichier, verrou repris puis rendu par un autre pendant la construction : arrêt aussi (l'autre a pu poser les siens)" \
+  eval '[ "$CODE" != "0" ] && sortie_contient "0 attendus, 0 présents" && construite_non_deployee && depot_intact'
+FAUX_PENDANT_CONSTRUCTION=":" lance deploy.sh
+verifie "contrôle : rien ne se passe pendant la construction — déploiement normal (code 0)" \
+  eval '[ "$CODE" = "0" ] && journal_contient "containerapp update" && ! sortie_contient "attendus" && depot_intact'
 
 verifie "état git du dépôt inchangé par ces essais" [ "$(git -C "$RACINE" status --porcelain 2>/dev/null)" = "$AVANT" ]
 bilan
