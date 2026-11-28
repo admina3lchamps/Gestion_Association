@@ -85,6 +85,11 @@ export class AppStateService {
   errorMessage = '';
   /** Message temporaire affiché en bas de l'écran (voir showToast) */
   toastMessage = '';
+  /**
+   * Administration › Sauvegarde : le dernier import est fait, mais la reprise propre à l'installation a échoué.
+   * L'avertissement reste affiché, d'un écran à l'autre, jusqu'à ce qu'un administrateur le ferme.
+   */
+  importRemindersFailed = false;
 
   // ===== Utilisateur connecté, droits et profil affiché (« Vue : … ») =====
 

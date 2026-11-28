@@ -284,24 +284,43 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
           const tasks = summary.rows['planning_tasks'] ?? 0;
           const entries = summary.rows['admin_accounts'] ?? 0;
           this.state.showToast(`Import terminé : ${tasks} tâches, ${entries} entrées administratives`);
-          this.state.selectedSeasonId = undefined;
-          localPrefs.remove(AppStateService.SEASON_STORAGE_KEY);
-          this.state.loadSeasons();
-          this.state.loadDashboard();
-          // Paramètres communs et compte (thèmes Ordinateur / Smartphone, préférences) : remplacés eux aussi
-          this.state.loadSettings();
-          this.state.loadMe();
-          this.messages.loadActiveMessages();
-          // Les autres écrans relisent leurs données en s'ouvrant ; la Gym garde les siennes en mémoire
-          if (this.gym.loaded) this.gym.load();
+          this.state.importRemindersFailed = false;
+          this.reloadAfterImport();
         },
         error: (e: HttpErrorResponse) => {
           this.importInProgress = false;
+          // Erreur 500 portant « imported » : l'import est FAIT, seule la reprise propre à l'installation a échoué.
+          // Les données sont relues comme après un import réussi, et l'avertissement reste jusqu'à sa fermeture.
+          if (e.error?.imported === true) {
+            this.state.importRemindersFailed = true;
+            this.reloadAfterImport();
+            return;
+          }
           this.state.showToast(e.error?.message ?? 'Import impossible');
         }
       });
     };
     reader.readAsText(file);
+  }
+
+  /** Les données viennent d'être remplacées par un import : tout ce que l'application garde en mémoire est relu. */
+  private reloadAfterImport(): void {
+    this.state.selectedSeasonId = undefined;
+    localPrefs.remove(AppStateService.SEASON_STORAGE_KEY);
+    this.state.loadSeasons();
+    this.state.loadDashboard();
+    // Paramètres communs et compte (thèmes Ordinateur / Smartphone, préférences) : remplacés eux aussi
+    this.state.loadSettings();
+    this.state.loadMe();
+    this.messages.loadActiveMessages();
+    // Les autres écrans relisent leurs données en s'ouvrant ; la Gym garde les siennes en mémoire
+    if (this.gym.loaded) this.gym.load();
+  }
+
+  /** Ferme l'avertissement « import fait, reprise en échec » ; le foyer du clavier passe à la commande voisine. */
+  closeImportWarning(next: HTMLElement): void {
+    this.state.importRemindersFailed = false;
+    next.focus();
   }
 
   /** Administration › Sauvegarde : état de la sauvegarde quotidienne dans SharePoint (absent tant qu'il n'est pas lu) */

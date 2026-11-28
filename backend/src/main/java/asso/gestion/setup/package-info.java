@@ -11,5 +11,9 @@
  * d'exemple à retirer, paramétrage à garder) et vérifie qu'une base en est toujours exactement là. <b>Une migration
  * qui insère ou modifie des lignes doit y être reportée</b> (le test {@code FirstStartTests} échoue sinon et affiche
  * les valeurs attendues).
+ * <p>
+ * {@link asso.gestion.setup.InstallationReminders} rejoue, quand les données viennent d'être remplacées sans
+ * redémarrage (import d'une sauvegarde), les rappels Flyway qu'une installation joint à son image et que Flyway
+ * n'exécute sinon qu'au démarrage.
  */
 package asso.gestion.setup;

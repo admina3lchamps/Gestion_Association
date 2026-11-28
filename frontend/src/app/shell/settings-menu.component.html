@@ -305,7 +305,7 @@
     {{ nav.labelOfTab('notes') }}, {{ nav.labelOfTab('stocks') }}, {{ nav.labelOfTab('polls') }}, {{ nav.labelOfTab('gym') }}, comptes et paramètres. L'onglet « {{ nav.labelOfTab('history') }} », la messagerie et les notifications ne sont pas inclus.</span></div>
   <div class="set-row">
     <div class="txt"><b>Exporter</b><small>Télécharge un fichier de sauvegarde.</small></div>
-    <div class="ctl"><button type="button" class="btn" [disabled]="exportInProgress" (click)="exportBackup()"><app-icon class="sm" name="download"></app-icon>{{ exportInProgress ? 'Export en cours…' : 'Exporter toutes les données' }}</button></div>
+    <div class="ctl"><button #exportButton type="button" class="btn" [disabled]="exportInProgress" (click)="exportBackup()"><app-icon class="sm" name="download"></app-icon>{{ exportInProgress ? 'Export en cours…' : 'Exporter toutes les données' }}</button></div>
   </div>
   <div class="set-row">
     <div class="txt"><b>Importer</b><small>Remplace toutes les données actuelles ; l'import est enregistré dans l'onglet « {{ nav.labelOfTab('history') }} » et peut être annulé.</small></div>
@@ -314,6 +314,11 @@
       <input #backupFile type="file" accept="application/json,.json" hidden [disabled]="importInProgress" (change)="importBackupFile(backupFile)" />
     </label></div>
   </div>
+  <div class="hint-box warn dismissible" role="alert" *ngIf="state.importRemindersFailed"><app-icon class="sm" name="alert"></app-icon>
+    <span><b>Les données sont importées, mais la reprise propre à l'installation a échoué.</b> Redémarrez l'application :
+      d'ici là, certains réglages (les rubriques masquées, par exemple) peuvent ne pas être appliqués.</span>
+    <button type="button" class="icon-btn hint-x" (click)="closeImportWarning(exportButton)" title="Fermer ce message" aria-label="Fermer ce message">
+      <app-icon class="sm" name="x"></app-icon></button></div>
 </section>
 
 <!-- Administration › Sauvegarde : dépôt quotidien dans SharePoint -->

@@ -33,8 +33,12 @@ les fonctionnalités plus récentes (À faire, sondages, notes, messagerie…) :
   une migration. Liste fermée portée par `scripts/installation.sh`, fichiers joints à l'image par `deploy.sh` seul
   (test `scripts/azure/tests/installation.sh`) ; ni les tests JUnit ni le démarrage local ne voient ces fichiers
   `db/`. Piège : dans un jar, Flyway ne voit un emplacement que si le **dossier** y figure — les fichiers se posent
-  avant `mvn package` (ligne `RUN` du `Dockerfile`), jamais dans le jar fini. Détail : README « Fichiers propres à
-  l'installation ».
+  avant `mvn package` (ligne `RUN` du `Dockerfile`), jamais dans le jar fini. Les rappels sont rejoués après chaque
+  import réussi d'une sauvegarde (`setup.InstallationReminders.replay()` = `Flyway.migrate()`, appelé par
+  `BackupService.importAll` une fois la transaction validée et les compteurs d'identifiants recalés, avant la
+  relecture de ce qui est gardé en mémoire) : un rappel reste rejouable sans effet. Rappel en erreur : l'import reste
+  fait, réponse 500 portant `"imported": true` (l'écran relit tout et garde un avertissement affiché). Détail : README
+  « Fichiers propres à l'installation ».
 - SQL compatible H2 (tests, local) **et** PostgreSQL (production). Limiter une liste : `ORDER BY … LIMIT ?`.
   H2 accepte ce que PostgreSQL refuse ou fait autrement : `IN ()` (liste vide : ne pas lancer la requête), place des
   valeurs absentes dans un tri (`ORDER BY CASE WHEN x IS NULL THEN 1 ELSE 0 END, x` ou `NULLS FIRST`), tri des textes

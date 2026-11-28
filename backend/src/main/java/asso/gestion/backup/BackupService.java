@@ -15,6 +15,9 @@ import asso.gestion.history.ChangeLogService;
 import asso.gestion.note.NoteHtmlSanitizer;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.settings.SettingsService;
+import asso.gestion.setup.InstallationReminders;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -40,7 +43,9 @@ import java.util.stream.Stream;
  * réglée par les administrateurs : textes et logo).
  * <p>
  * L'import remplace toutes ces données par celles du fichier, dans une seule transaction (rien n'est modifié en
- * cas d'erreur), et est enregistré dans l'Historique : il peut donc être annulé. Les mots de passe « Administratif »,
+ * cas d'erreur), et est enregistré dans l'Historique : il peut donc être annulé. Les rappels Flyway propres à
+ * l'installation sont ensuite rejoués ({@link InstallationReminders}) : une sauvegarde plus ancienne est réconciliée
+ * sans attendre le démarrage suivant. Les mots de passe « Administratif »,
  * chiffrés en base, figurent en clair dans le fichier (sauvegarde portable) et sont chiffrés de nouveau à l'import.
  * L'historique lui-même, le journal des ouvertures (rapport hebdomadaire), la messagerie (voulu), les notifications,
  * les appareils enregistrés, le suivi d'activité (limites et alertes), les verrous d'édition, le lien SharePoint
@@ -52,6 +57,8 @@ import java.util.stream.Stream;
  */
 @Service
 public class BackupService {
+
+    private static final Logger log = LoggerFactory.getLogger(BackupService.class);
 
     /** Version du format : un fichier d'une version plus récente est refusé. */
     static final int VERSION = 1;
@@ -105,6 +112,17 @@ public class BackupService {
     /** Nombre de lignes importées par table. */
     public record ImportSummary(Map<String, Integer> rows) {}
 
+    /**
+     * Données importées, mais rappels propres à l'installation en erreur : le message, écrit pour les administrateurs,
+     * demande de redémarrer l'application (les rappels sont exécutés à chaque démarrage).
+     */
+    public static class RemindersFailedException extends RuntimeException {
+        public RemindersFailedException(Throwable cause) {
+            super("Les données sont importées, mais les rappels propres à l'installation n'ont pas pu être rejoués : "
+                    + "redémarrez l'application", cause);
+        }
+    }
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final ChangeLogService changeLog;
@@ -114,10 +132,12 @@ public class BackupService {
     private final OrganizationStore organizationStore;
     private final OrganizationLogo organizationLogo;
     private final BackupName name;
+    private final InstallationReminders reminders;
 
     public BackupService(JdbcTemplate jdbc, ObjectMapper json, ChangeLogService changeLog, CurrentUserService currentUser,
                          PasswordCipher cipher, Organization organization, OrganizationStore organizationStore,
-                         OrganizationLogo organizationLogo, BackupName name) {
+                         OrganizationLogo organizationLogo, BackupName name, InstallationReminders reminders) {
+        this.reminders = reminders;
         this.name = name;
         this.organization = organization;
         this.organizationStore = organizationStore;
@@ -168,7 +188,11 @@ public class BackupService {
      * Remplace toutes les données par celles du fichier (une seule transaction, enregistrée dans l'historique).
      * Un fichier sans la table
      * {@code photos} laisse la galerie telle qu'elle est ({@link #GALLERY_TABLES}), un fichier sans la table du logo
-     * laisse le logo en place. L'identité de l'association (textes et logo du fichier) s'applique aussitôt.
+     * laisse le logo en place. Une fois la transaction validée, les rappels propres à l'installation sont rejoués
+     * (jamais si l'import échoue) ; l'identité de l'association (textes et logo du fichier, tels que les rappels les
+     * laissent) s'applique aussitôt.
+     *
+     * @throws RemindersFailedException rappels en erreur : l'import reste fait
      */
     public ImportSummary importAll(JsonNode file) {
         Map<String, List<JsonNode>> data = validate(file);
@@ -185,14 +209,27 @@ public class BackupService {
                 + ")";
         Map<String, Long> previousMaxIds = maxIds();
         ImportSummary summary;
+        RuntimeException remindersFailure = null;
         try {
             summary = changeLog.record(label, () -> replaceAll(data));
+            // Transaction validée. Les compteurs d'identifiants sont recalés avant le rejeu : un rappel qui insère ne
+            // reçoit pas l'identifiant d'une ligne importée
+            resetIdentities(previousMaxIds);
+            // Flyway, qui travaille sur sa propre connexion, voit les données importées
+            try {
+                reminders.replay();
+            } catch (RuntimeException e) {
+                log.error("Import des données : les rappels propres à l'installation n'ont pas pu être rejoués", e);
+                remindersFailure = e;
+            }
         } finally {
             // Identité de l'association : relue tout de suite, que l'import ait abouti ou non
             organizationLogo.forget();
             organization.refresh();
         }
-        resetIdentities(previousMaxIds);
+        if (remindersFailure != null) {
+            throw new RemindersFailedException(remindersFailure);
+        }
         return summary;
     }
 

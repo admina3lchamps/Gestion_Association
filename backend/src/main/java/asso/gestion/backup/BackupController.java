@@ -69,4 +69,15 @@ public class BackupController {
     public ResponseEntity<Map<String, Object>> backupFailed(SharePointBackupService.BackupFailedException e) {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("message", e.getMessage()));
     }
+
+    /**
+     * Import fait, rappels propres à l'installation en erreur : 500 (un script qui appelle l'API voit un échec) avec un
+     * message qui demande de redémarrer, et {@code "imported": true} — seule réponse d'erreur de l'import à le porter :
+     * les données SONT remplacées, l'écran les relit et garde l'avertissement affiché.
+     */
+    @ExceptionHandler(BackupService.RemindersFailedException.class)
+    public ResponseEntity<Map<String, Object>> remindersFailed(BackupService.RemindersFailedException e) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(Map.of("message", e.getMessage(), "imported", true));
+    }
 }
