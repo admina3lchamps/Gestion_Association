@@ -7,7 +7,9 @@ import { androidAppVersion } from '../utils/android';
  * Fenêtre « À propos » (menu du compte) : nom de l'association et année de création (AppStateService.org), version de l'application et environnement (GET /api/version, lus au
  * démarrage par AppStateService.loadVersion) et informations sur les données personnelles. Sortie : closed.
  * Licence : l'application est un logiciel libre (AGPL-3.0) ; le lien « Code source » (AppStateService.sourceUrl, lu avec
- * la version) propose le code à chaque utilisateur, comme l'exige l'article 13 de cette licence : ne pas le retirer.
+ * la version) propose le code à chaque utilisateur, comme l'exige l'article 13 de cette licence : ne pas le retirer du
+ * code. Une association peut le masquer par un réglage du serveur (ORG_SOURCE_LINK=false, permis à qui met en service
+ * l'application sans la modifier ou propose le code de sa version par un autre moyen) : sourceUrl reste alors vide.
  */
 @Component({
   selector: 'div[app-about-dialog]',

@@ -17,13 +17,24 @@ les fonctionnalités plus récentes (À faire, sondages, notes, messagerie…) :
   affiche le nombre de lignes et l'empreinte attendus. `setup/FirstStart` ne supprime jamais rien d'une base en
   service (marqueur `first_start`, comptes, Historique, contenu identique aux migrations, toute autre table vide) :
   ne pas affaiblir ces conditions, et tester tout nouveau cas dans `FirstStartTests`.
-- **Une migration doit laisser fonctionner la version précédente de l'application** : `scripts/azure/rollback.sh`
+- **Une migration ne fait qu'ajouter : elle doit laisser fonctionner la version précédente de l'application** : `scripts/azure/rollback.sh`
   redéploie l'image précédente sans toucher à la base. Sûr : nouvelle table, nouvelle colonne qui accepte l'absence de
   valeur ou a une valeur par défaut, nouvel index. Pas sûr : suppression, renommage, transformation de données, colonne
   obligatoire sans valeur par défaut, changement de type sur une table d'entité JPA (`ddl-auto: validate`). Ce qui n'est
   pas sûr se fait en deux versions (ajout, puis retrait plus tard). Une valeur nouvelle dans une colonne existante
   (nouveau type de notification, nouveau statut) doit être tolérée par l'ancien code. Détail : README « Revenir à la
   version précédente ».
+- **Second emplacement de Flyway, réservé aux installations** : `spring.flyway.locations:
+  classpath:db/migration,classpath:db/installation/{vendor}` (`application.yml`). Le dépôt n'a **pas** de dossier
+  `db/installation/` et n'en reçoit pas : une installation y fournit, hors dépôt, ses rappels
+  (`.config/gestion-association/installation/db/installation/<postgresql|h2>/` : `afterMigrate.sql`,
+  `beforeMigrate.sql`, `beforeValidate.sql`) et, pour une base créée par une autre édition, le texte d'origine d'une
+  migration du dépôt (`db/migration/V<n>__<nom>.sql`, même nom) — raison de plus pour ne jamais renommer ni récrire
+  une migration. Liste fermée portée par `scripts/installation.sh`, fichiers joints à l'image par `deploy.sh` seul
+  (test `scripts/azure/tests/installation.sh`) ; ni les tests JUnit ni le démarrage local ne voient ces fichiers
+  `db/`. Piège : dans un jar, Flyway ne voit un emplacement que si le **dossier** y figure — les fichiers se posent
+  avant `mvn package` (ligne `RUN` du `Dockerfile`), jamais dans le jar fini. Détail : README « Fichiers propres à
+  l'installation ».
 - SQL compatible H2 (tests, local) **et** PostgreSQL (production). Limiter une liste : `ORDER BY … LIMIT ?`.
   H2 accepte ce que PostgreSQL refuse ou fait autrement : `IN ()` (liste vide : ne pas lancer la requête), place des
   valeurs absentes dans un tri (`ORDER BY CASE WHEN x IS NULL THEN 1 ELSE 0 END, x` ou `NULLS FIRST`), tri des textes
@@ -118,12 +129,20 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
   un enregistrement ou un import (`refresh()`). Logo :
   `config/OrganizationLogo` (PNG ou JPEG par signature, ré-encodé en PNG, carrés des icônes) ; l'en-tête des e-mails
   joint le logo (`cid:org-logo` par défaut, `cid:org-choix-logo` s'il a été choisi) et écrit le nom de
-  l'association en texte — sauf si l'installation apporte une bannière (`static/banniere.png`, facultative ;
+  l'association en texte — sauf si l'installation apporte une bannière (`static/banniere.png`, facultative : elle
+  vient des fichiers propres à l'installation, `.config/gestion-association/installation/static/`, jamais du dépôt ;
   `cid:org-banniere`), montrée à sa place tant qu'aucun logo n'est choisi et que le nom est celui de la configuration
   (nom saisi vide, ou égal à `ORG_NAME`) ; largeurs lues dans les fichiers (`MailLayout.Images`). Tests :
   `config/OrganizationIdentityTests`, `ConfiguredOrganizationIdentityTests`, `mail/OrganizationLogoMailTests`.
 - Variables d'environnement : `ORG_X`, lue dans `application.yml` par une propriété `asso.…` (`${ORG_X:défaut}`) ;
-  une nouvelle variable suit ce modèle (test `config/OrgEnvironmentVariablesTests`). **Ce qui est propre à une
+  une nouvelle variable suit ce modèle (test `config/OrgEnvironmentVariablesTests`). **Sa valeur par défaut garde le
+  comportement actuel**, une valeur invalide empêche le démarrage (jamais remplacée en silence) et `deploy.sh` la
+  refuse avant tout appel à Azure (`valide_reglages`). Pour qu'elle atteigne les conteneurs de production et de dev,
+  suivre le chemin d'`ORG_ACCOUNTS_COOKIE` : `.env.azure.example`, `docker-compose.yml`, `infra/main.bicep`,
+  `resources.bicep`, `dev-only.bicep` (et `dev-app.bicep` si le dev la traite à part), `infra/main.parameters.json`,
+  les deux listes `--parameters` de `scripts/azure/deploy.sh` (juste avant `orgName=`), une ligne dans les inventaires
+  des tests `variables.sh` et `infra-bicep.sh`, des cas dans `deploy-modes.sh` et `infra-dev.sh`, le tableau du README
+  « Variables d'environnement de déploiement ». **Ce qui est propre à une
   installation n'a pas de valeur par défaut** — `ORG_ENTRA_TENANT_ID`, `ORG_TENANT_DOMAIN`, `ORG_MEMBERS_GROUP`,
   `ORG_BUREAU_GROUP`, `ORG_ADMINS`, `ORG_MAIL_SENDER`, `ORG_SHAREPOINT_SITE` (facultative) : ne jamais y remettre
   l'identifiant, le domaine ou l'adresse d'une association réelle. Exemples et tests : domaine réservé

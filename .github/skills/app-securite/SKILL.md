@@ -82,7 +82,23 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   Android, son mot de passe, `google-services.json`) ne se lisent pas et ne se commitent pas. `.config/` doit rester
   ignoré par git (`git check-ignore -v .config/gestion-association/android-release.jks`) et hors de l'image Docker
   (`.dockerignore` en liste blanche, test `scripts/azure/tests/dev-etanche.sh`) ; `build-apk.sh` avertit si git ne
-  l'ignore pas.
+  l'ignore pas. Seul fichier de `.config/` qu'un assistant lit : `.config/gestion-association/LISEZMOI.md`
+  (consignes locales, facultatif) — y vérifier l'absence de tout secret.
+- **Fichiers propres à l'installation** (`.config/gestion-association/installation/`, joints à l'image par
+  `deploy.sh`) : c'est du code et des données qui entrent dans l'image sans passer par le dépôt. Garde-fou : la
+  **liste fermée** de `scripts/installation.sh` (images PNG vérifiées par leur signature, `static/installation.js`,
+  texte d'origine d'une migration **existante**, rappels Flyway de `db/installation/<postgresql|h2>/`) ; tout autre
+  chemin, un lien symbolique ou un faux PNG arrête la construction, et rien ne reste sur le poste après elle (test
+  `scripts/azure/tests/installation.sh`). La vérification (`scripts/installation.sh verifier`) a lieu avant tout
+  appel à Azure, et un `ORG_INSTALLATION_DIR` qui désigne un chemin absent est un refus — jamais une image
+  construite en silence sans les fichiers attendus. Ne pas élargir cette liste sans raison : ni page, ni classe, ni
+  `application.yml`, ni migration nouvelle. `installation.js` s'exécute dans le navigateur avant l'application, servi
+  par elle (`script-src 'self'` inchangé) : le relire comme du code de l'application. Une image construite autrement
+  que par `deploy.sh` (`docker compose build`, `azd`) ne contient aucun de ces fichiers, sauf pose à la main (essai
+  du README : `scripts/installation.sh poser backend/src/installation`, puis `docker compose build`).
+- **Aucune association dans les fichiers suivis** : ni nom, ni domaine, ni identifiant, ni donnée réelle (code, tests,
+  documentation, messages de commit) ; ses réglages et ses fichiers restent dans `.env.azure` et `.config/`, ignorés
+  par git (`git status --short` ne doit jamais les proposer au suivi).
 
 ## 4 bis. Galerie photos
 

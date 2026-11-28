@@ -454,6 +454,12 @@ reste la même, ce qui compte pour les styles et pour le bouton « retour » du 
 
 Le dossier `.github/skills/` contient des « skills » (fichiers `SKILL.md`) lus par GitHub Copilot CLI et les assistants
 compatibles : ils résument ce qu'il faut savoir avant de modifier ce dépôt. À tenir à jour quand une convention change.
+Les consignes générales données à ces assistants sont dans [`.github/copilot-instructions.md`](.github/copilot-instructions.md) :
+écrire en français, suivre le skill `app-fonctionnalite`, ne nommer aucune association dans un fichier suivi, ne jamais
+lire un fichier secret (`.env`, `.env.azure`, `.config/`, `google-services.json`), ne jamais déployer, commiter en local
+sans jamais pousser sur GitHub, reconstruire les APK quand une demande touche `android/`. Une association y ajoute les
+siennes, sans rien modifier dans le dépôt, dans le fichier facultatif `.config/gestion-association/LISEZMOI.md`
+(voir [Fichiers propres à l'installation](#fichiers-propres-à-linstallation)).
 
 | Skill | Contenu |
 |---|---|
@@ -467,6 +473,8 @@ compatibles : ils résument ce qu'il faut savoir avant de modifier ce dépôt. �
 ### Règles à respecter
 
 - **Droits** : toute route `/api/...` qui modifie des données doit être protégée dans `SecurityConfig` (ou vérifiée dans le service, comme l'Administratif pour le propriétaire d'une entrée). Le mode lecture seule (`ReadOnlyModeFilter`) bloque les modifications des non-administrateurs.
+- **Migrations** : une migration existante ne se modifie jamais ; une nouvelle migration **ne fait qu'ajouter** (table, colonne facultative ou avec valeur par défaut, index), pour que la version précédente de l'application fonctionne encore sur la base migrée (« Revenir à la version précédente », règle des migrations). Ce qui retire, renomme ou transforme se fait en deux versions.
+- **Aucune association dans les fichiers suivis** : ni nom, ni domaine, ni adresse, ni identifiant, ni donnée réelle, dans le code, les tests, la documentation ou un message de commit (exemples : `association.example`). Ce qui est propre à une installation est un réglage `ORG_…` ou un fichier ignoré par git (« Installer l'application pour votre association », « Où vit la configuration de votre association »).
 - **Textes** : l'interface est en français. Les messages d'erreur renvoyés par le backend (`{"message": "..."}`) sont affichés tels quels.
 - **Sécurité** :
   - jamais de `innerHTML` avec une donnée saisie par un utilisateur ;
@@ -648,13 +656,25 @@ ORG_APK_NAME=cne
 
 Avec Android Studio ou `./gradlew` directement : l'adresse, le sigle, l'identifiant et la page de départ sont des propriétés Gradle du même nom (`-PORG_APP_URL=…`), la variante se donne par `-PORG_VARIANT` (`prod`, `local` ou `dev`) et le projet Firebase par `-PORG_GOOGLE_SERVICES` (et non `…_FILE`). La clé de signature ne se lit que dans les variables d'environnement : sans elles, `assembleRelease` signe avec la clé de débogage, et un APK ainsi distribué ne pourrait plus être mis à jour par un APK signé avec la vraie clé.
 
-Exemple : `ORG_SHORT_NAME=CNE ORG_ANDROID_APP_ID=org.exemple.cne ./scripts/android/build-apk.sh https://planning.cne.example`. Les icônes fournies sont neutres ; ce sont des fichiers à remplacer, aux mêmes noms et dimensions, dans `android/app/src/main/res/` : `mipmap-mdpi`, `-hdpi`, `-xhdpi`, `-xxhdpi`, `-xxxhdpi` / `ic_launcher.png` et `ic_launcher_round.png` (48, 72, 96, 144, 192 px, carrés), `ic_launcher_foreground.png` (108, 162, 216, 324, 432 px) ; `drawable/logo.png` (écran « Connexion impossible ») ; `./scripts/android/icones.sh <logo.png | logo.svg>` les produit tous à partir d'un logo sur fond transparent. Vérifier les réglages sans rien compiler : `bash scripts/android/tests/reglages.sh` (l'adresse obligatoire : `bash scripts/android/tests/adresse.sh`) ; tests des noms du protocole : `cd android && ./gradlew testDebugUnitTest -PORG_APP_URL=https://association.example` (toute commande Gradle demande l'adresse du serveur).
+Exemple : `ORG_SHORT_NAME=CNE ORG_ANDROID_APP_ID=org.exemple.cne ./scripts/android/build-apk.sh https://planning.cne.example`. Les icônes du dépôt (`android/app/src/main/res/`) sont neutres et le restent : celles de votre association se rangent **hors des fichiers suivis**, dans le dossier de ressources `.config/gestion-association/android/` (ou celui que désigne `ORG_ANDROID_BRANDING_DIR`, donné à Gradle en chemin absolu), aux mêmes noms et dimensions — `res/mipmap-mdpi`, `-hdpi`, `-xhdpi`, `-xxhdpi`, `-xxxhdpi` / `ic_launcher.png` et `ic_launcher_round.png` (48, 72, 96, 144, 192 px, carrés), `ic_launcher_foreground.png` (108, 162, 216, 324, 432 px) ; `res/drawable/logo.png` (écran « Connexion impossible »). Les ressources de ce dossier l'emportent sur celles du dépôt à la construction ; sans lui, l'APK porte les icônes neutres. `./scripts/android/icones.sh <logo.png | logo.svg>` produit toutes ces images à partir d'un logo sur fond transparent, mais il les écrit **dans `android/app/src/main/res/`**, par-dessus les fichiers suivis par git : déplacez-les ensuite dans le dossier de ressources (`.config/gestion-association/android/res/`, même arborescence) et rétablissez les icônes neutres, pour ne pas les commiter — ces seuls fichiers, pas le dossier entier (`git checkout -- 'android/app/src/main/res/mipmap-*/ic_launcher*.png' android/app/src/main/res/drawable/logo.png`). Vérifier les réglages : `bash scripts/android/tests/reglages.sh` (vrai Gradle, quelques minutes : les réglages retenus, puis un APK de débogage compilé avec un faux dossier de ressources, et sans lui ; l'adresse obligatoire : `bash scripts/android/tests/adresse.sh`) ; tests des noms du protocole : `cd android && ./gradlew testDebugUnitTest -PORG_APP_URL=https://association.example` (toute commande Gradle demande l'adresse du serveur).
 
 ---
 
 ## Installer l'application pour votre association
 
 Gestion Association n'appartient à aucune association en particulier. Sans aucun réglage, elle s'appelle « Asso » (« Mon association »), porte un logo neutre et s'ouvre sur des données de démonstration fictives. Chaque association qui l'installe lui donne son nom, la relie à son Microsoft 365 et, si elle le souhaite, y met son logo. Les réglages sont des variables d'environnement `ORG_…` (dans `.env.azure` pour un déploiement sur Azure : voir [Variables d'environnement de déploiement](#variables-denvironnement-de-déploiement)).
+
+**Où vit la configuration de votre association.** Rien de ce qui lui est propre ne s'écrit dans un fichier suivi par git : le dépôt reste celui de tout le monde et se met à jour (`git pull`) sans conflit. Tout tient en deux endroits de la racine du dépôt, ignorés par git (`.gitignore`) et tenus hors du contexte de construction de l'image Docker (`.dockerignore` : seuls les fichiers de `installation/`, vérifiés un à un, sont joints à l'image, par `deploy.sh`) :
+
+| Emplacement | Contenu | Décrit dans |
+|---|---|---|
+| `.env.azure` | Réglages de déploiement (`ORG_…`, `AZURE_…`), dont des secrets ; `deploy.sh` y écrit aussi ce que le provisionnement a créé | [Variables d'environnement de déploiement](#variables-denvironnement-de-déploiement) |
+| `.config/gestion-association/installation/` | Images par défaut, script du navigateur, reprise d'une base existante : joints à l'image par `deploy.sh` | [Fichiers propres à l'installation](#fichiers-propres-à-linstallation) |
+| `.config/gestion-association/android/`, `.config/gestion-association/android.env` | Ressources (icônes, logo) et réglages de construction de l'application Android — aucun secret | [Générer l'APK installable](#générer-lapk-installable) |
+| `.config/gestion-association/android-release.jks`, `android-release.pass`, `google-services.json` | Clé de signature de l'APK, son mot de passe, projet Firebase (secrets) | [Générer l'APK installable](#générer-lapk-installable), « Fichiers de configuration locaux » |
+| `.config/gestion-association/LISEZMOI.md` *(facultatif)* | Vos consignes pour les assistants de programmation — aucun secret | [Fichiers propres à l'installation](#fichiers-propres-à-linstallation) |
+
+Ces fichiers n'existent que sur le poste de la personne qui déploie : **gardez-en une copie hors du dossier du dépôt** (un `git clean -fdx`, un nouveau clone ou la suppression du dossier les emporte). Une installation ainsi réglée **se déploie par `scripts/azure/deploy.sh` seul** : lui seul contrôle ces réglages avant tout appel à Azure, refuse ce qui créerait une seconde installation à côté de la première et joint à l'image les fichiers propres à l'installation.
 
 **1. Identité** :
 
@@ -702,7 +722,7 @@ Cette variable **ne peut pas vider une base en service**. Le retrait n'a lieu qu
 
 **5. Rubriques.** L'application est livrée avec toutes ses rubriques, dont certaines viennent d'activités particulières : la **Gym** (participants et séances) et les seuils de présence « FDF ». Une rubrique inutile se **masque**, et chaque menu ou onglet se **renomme** ou se range ailleurs, dans Administration › Accès et affichage ; les seuils se règlent dans Administration › Saison et seuils.
 
-**6. Application Android** (facultative) : son nom, son identifiant et l'adresse du serveur se règlent à la construction (`ORG_SHORT_NAME`, `ORG_ANDROID_APP_ID`, `ORG_APP_URL`), ses icônes sont des fichiers à remplacer : voir [Générer l'APK installable](#générer-lapk-installable).
+**6. Application Android** (facultative) : son nom, son identifiant et l'adresse du serveur se règlent à la construction (`ORG_SHORT_NAME`, `ORG_ANDROID_APP_ID`, `ORG_APP_URL` — une fois pour toutes dans `.config/gestion-association/android.env`), ses icônes se rangent dans `.config/gestion-association/android/` : voir [Générer l'APK installable](#générer-lapk-installable).
 
 **7. Version modifiée.** Qui met en service une version modifiée du code indique l'adresse de ses sources dans `ORG_SOURCE_URL` : voir [Licence](#licence). Le lien « Code source » de la fenêtre « À propos » se masque avec `ORG_SOURCE_LINK=false`, aux conditions dites dans la même section.
 
@@ -747,6 +767,8 @@ scripts/installation.sh verifier        # liste (noms seulement) ce qui serait j
 
 Vérifié sans aucun appel à Azure par `bash scripts/azure/tests/installation.sh` (faux `az`).
 
+**Consignes locales pour les assistants de programmation (facultatif).** À côté de ce dossier, `.config/gestion-association/LISEZMOI.md` — ignoré par git lui aussi — est un texte libre où une association écrit ce qu'un assistant de programmation doit savoir de **son** installation : par exemple qu'un environnement de développement existe, quels APK reconstruire, ce qui se vérifie avant de lui rendre la main. Il peut aussi porter **l'identité des commits du projet** (le nom et l'adresse à passer à `git -c user.name=… -c user.email=… commit`) : les assistants commitent sous elle — à défaut sous celle de la configuration locale du dépôt (`git config --local user.name`, `git config --local user.email`) —, jamais sous celle d'une personne ni sous celle de leur environnement, et ne commitent pas si aucune des deux n'existe. [`.github/copilot-instructions.md`](.github/copilot-instructions.md) demande aux assistants de le lire en premier s'il existe ; c'est le **seul** fichier de `.config/` qu'ils ont le droit de lire : n'y mettez **aucun secret** (ni mot de passe, ni clé, ni contenu de `.env.azure`). Ses consignes s'ajoutent à celles du dépôt sans en lever aucune. Aucun script ne le lit, il n'entre pas dans l'image et ne change rien à l'application ; sans lui, rien ne change.
+
 ## Déploiement sur Microsoft Azure
 
 ### Ce qui est créé
@@ -754,18 +776,20 @@ Vérifié sans aucun appel à Azure par `bash scripts/azure/tests/installation.s
 | Ressource | Rôle |
 |---|---|
 | Groupe de ressources `rg-<AZURE_ENV_NAME>` | Regroupe toutes les ressources |
-| Azure Container Apps `ca-asso-…` (1 instance, port 8080) | Application Spring Boot + Angular (image `gestion-association`), HTTPS |
+| Azure Container Apps `ca-asso-…` (1 instance, port 8080 ; préfixe `asso` réglable : `ORG_RESOURCE_PREFIX`) | Application Spring Boot + Angular (image `gestion-association`), HTTPS |
 | Azure Container Registry (Basic) | Images Docker de l'application |
 | Identité managée `id-…` | Tirage des images (AcrPull) et connexion **sans mot de passe** à PostgreSQL |
 | Azure Database for PostgreSQL Flexible Server 16 (Burstable B1ms, sauvegardes 14 jours) + base `gestion_association` | Données ; authentification **Entra ID uniquement**, l'identité managée en est administratrice |
 | Log Analytics | Journaux de l'application |
-| Azure Key Vault `kv-asso-…` | Clé de chiffrement des mots de passe de l'onglet Administratif (rôle *Key Vault Secrets User* : lecture seule pour l'identité managée) |
+| Azure Key Vault `kv-asso-…` (même préfixe) | Clé de chiffrement des mots de passe de l'onglet Administratif (rôle *Key Vault Secrets User* : lecture seule pour l'identité managée) |
 
 **Création et chargement de la base** : le serveur et la base sont créés par Bicep (`infra/`). Au **premier démarrage**, l'application exécute les migrations Flyway : `V1` schéma, `V2` données de démonstration fictives (une saison d'exemple ; `ORG_START_EMPTY=true` les retire d'une base neuve), `V3` historique, `V4`–`V5` paramètres (lien SharePoint, seuils de présence), `V6` commentaires des tâches, `V7` fusion des contacts dans Administratif (propriétaire, mot de passe) et messages aux utilisateurs, `V8` comptes rendus et date de mise à jour des entrées administratives, `V9` recalcul des couleurs Jour J, `V10` lien compte Microsoft 365 ↔ membre (« Mes tâches »), `V11` onglet « À faire », `V14` nom d'affichage et retrait des comptes, `V13` liens comptes ↔ membres confirmés par un administrateur, `V12` commentaires multiples, `V15` image et dernière connexion des comptes, `V16` récapitulatif par e-mail (fréquence, adresse personnelle), `V17` mots de passe chiffrés, `V18` ouvertures de l'application (rapport hebdomadaire), `V19` adhérents et cotisations, `V20` majuscules des noms des adhérents (migration Java `db/migration/V20__Adherents_name_case.java`), `V21` catégories (sous-onglets) de l'onglet Administratif, `V22` statut des adhérents (adhérent, membre, bureau et fonction), `V23` date fixe d'une tâche et bloc-notes (Notes), `V24` stocks et sondages, `V25` sous-pages des Notes et apparence par appareil (ordinateur / smartphone) de chaque compte, `V26` sous-catégories des stocks, `V27` Gym (participants, paiements, séances ; la table du compte de la section, `gym_ledger_entries`, n'est plus utilisée par l'application mais reste en base et dans la sauvegarde), `V28` catégories de stock revues, `V29` ordre choisi par glisser-déposer (« À faire », Stocks), `V30` notifications de l'application Android, `V31` jetons des notifications push, `V32` catégories des tâches, `V33` comptes connectés sur un même appareil, `V34` type d'appareil des ouvertures de l'application (rapport hebdomadaire), `V35` photos dans les pages de Notes, `V36` comptes rendus et sondages rattachés à une saison, `V37`–`V38` messagerie instantanée et ses pièces jointes, `V39` Historique sans limite de taille par ligne, `V40` activité des comptes (sûreté), `V41` galerie photos, `V42` favoris de la galerie, `V43` notifications de tous les comptes ouverts sur un appareil, `V44` logo de l'association choisi par les administrateurs. Les démarrages suivants n'appliquent que les nouvelles migrations : les données saisies sont conservées. Une migration déjà appliquée ne doit **jamais** être modifiée (Flyway refuse alors de démarrer). L'application s'exécute à l'heure française (`Europe/Paris`, fixée dans `GestionAssociationApplication`).
 
 ### Variables d'environnement de déploiement
 
 Modèle complet et commenté : [`.env.azure.example`](.env.azure.example). Les variables marquées **obligatoire** n'ont pas de valeur par défaut : `deploy.sh` s'arrête, avant tout appel à Azure, en nommant celle qui manque.
+
+`.env.azure` est propre à votre installation et ignoré par git. Ce qui ne se règle pas par une variable de ce tableau — images par défaut, script du navigateur, reprise d'une base existante, réglages et icônes de l'application Android — se range dans `.config/gestion-association/`, ignoré par git lui aussi : voir « Où vit la configuration de votre association », dans [Installer l'application pour votre association](#installer-lapplication-pour-votre-association).
 
 | Variable | Défaut | Description |
 |---|---|---|
@@ -852,12 +876,15 @@ azd up
 
 Les hooks d'`azure.yaml` exécutent `scripts/azure/entra-app.sh --azd` avant le provisionnement (crée l'inscription si `ORG_ENTRA_CLIENT_ID` est vide) et, après, `scripts/azure/entra-redirect.sh` (URI de redirection) puis `scripts/azure/keyvault-key.sh` (clé de chiffrement des mots de passe dans Key Vault, créée une seule fois). Les hooks sont des scripts Bash : sous Windows, utilisez WSL ou Git Bash.
 
+**Ce chemin ne fait pas les contrôles de `deploy.sh`.** `azd` transmet les réglages à Bicep tels quels (`infra/main.parameters.json`) : il n'applique ni la validation des réglages (`ORG_RESOURCE_PREFIX`, `ORG_POSTGRES_DEV_DATABASE`, `ORG_BACKUP_NAME`, `ORG_SOURCE_LINK`, `ORG_ACCOUNTS_COOKIE`…), ni le garde-fou de préfixe, ni celui des noms de bases, qui arrêtent `scripts/azure/deploy.sh` avant tout appel à Azure quand un réglage est invalide ou créerait une seconde installation à côté de celle qui existe. Il ne joint pas non plus à l'image les [fichiers propres à l'installation](#fichiers-propres-à-linstallation). Une installation qui change ces réglages ou fournit de tels fichiers se déploie par l'option A.
+
 ### Environnement de développement (facultatif)
 
 Une seconde application sur Azure, avec sa propre adresse et sa propre base, pour essayer une version — et l'application
 Android face à un vrai serveur — sans toucher à la production. Tant qu'il n'est pas activé, rien ne change.
 
-**Ce qui est créé**, dans le même groupe de ressources : la base `gestion_association_dev` sur le serveur PostgreSQL existant,
+**Ce qui est créé**, dans le même groupe de ressources (les noms cités dans cette section sont ceux d'une installation
+sans réglage : `ORG_POSTGRES_DEV_DATABASE` et `ORG_RESOURCE_PREFIX` les changent) : la base `gestion_association_dev` sur le serveur PostgreSQL existant,
 une seconde Container App (mise en veille quand elle n'est pas utilisée : la première ouverture prend environ une
 minute, le coût au repos est négligeable) et sa propre clé de chiffrement (`admin-passwords-key-dev`).
 

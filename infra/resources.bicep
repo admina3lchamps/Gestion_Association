@@ -79,7 +79,7 @@ param orgStartEmpty string = 'false'
 @description('Adresse du code source de l\'application, proposée aux utilisateurs dans « À propos » (licence AGPL-3.0) ; vide = celle du projet Gestion Association, connue de l\'application')
 param orgSourceUrl string = ''
 
-@description('Lien « Code source » de la fenêtre « À propos » : « false » le masque (permis à qui met en service l\'application sans la modifier, ou propose le code de sa version par un autre moyen : article 13 de la licence AGPL-3.0) ; « true » ou vide = lien affiché. Chaîne, et non booléen, pour être transmise telle quelle depuis une variable d\'environnement (ORG_SOURCE_LINK).')
+@description('Lien « Code source » de la fenêtre « À propos » : « false » le masque (permis à qui met en service l\'application sans la modifier, ou propose le code de sa version par un autre moyen : article 13 de la licence AGPL-3.0) ; « true » ou vide = lien affiché. Chaîne, et non booléen, pour qu\'une variable d\'environnement non réglée (ORG_SOURCE_LINK vide) reste distincte de « true » ; scripts/azure/deploy.sh vérifie la valeur et la transmet normalisée (minuscules, sans espaces autour).')
 @allowed([
   ''
   'true'

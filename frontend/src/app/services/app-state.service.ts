@@ -272,7 +272,8 @@ export class AppStateService {
   environment: 'prod' | 'dev' = 'prod';
   /**
    * Adresse https:// du code source de l'application (« À propos » : logiciel libre sous licence AGPL-3.0, réglage
-   * ORG_SOURCE_URL du serveur) ; vide tant qu'elle n'a pas été lue : le lien n'est alors pas affiché
+   * ORG_SOURCE_URL du serveur) ; vide tant qu'elle n'a pas été lue, ou quand l'association a masqué le lien
+   * (ORG_SOURCE_LINK=false : le serveur ne rend alors pas le champ sourceUrl) : le lien n'est alors pas affiché
    */
   sourceUrl = '';
 

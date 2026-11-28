@@ -130,9 +130,16 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
   (variable de `build-apk.sh`, transmise à Gradle par `-PORG_START_PATH` ; la valeur commence par `/`, sinon la
   construction s'arrête) choisit le compte simulé.
 - Chaque association construit la sienne : `ORG_SHORT_NAME`, `ORG_ANDROID_APP_ID`, `ORG_APP_URL` (variables du
-  terminal, tableau du README « Générer l'APK installable ») ; icônes = fichiers `res/mipmap-*/ic_launcher*.png` et
-  `res/drawable/logo.png` (neutres par défaut) à remplacer (`scripts/android/icones.sh <logo>` les refait tous). Ne jamais écrire en dur le nom, l'adresse ou l'identifiant
-  d'une association dans le code.
+  terminal ou lignes d'`android.env`, tableau du README « Générer l'APK installable »). Les icônes du dépôt
+  (`res/mipmap-*/ic_launcher*.png`, `res/drawable/logo.png`) sont neutres et **le restent** : celles d'une
+  association vivent hors des fichiers suivis, dans son dossier de ressources (`.config/gestion-association/android/res/…`,
+  mêmes noms et dimensions ; `ORG_ANDROID_BRANDING_DIR`, chemin absolu), où elles l'emportent sur celles du dépôt à
+  la construction. Attention : `scripts/android/icones.sh <logo>` les redessine toutes mais écrit dans
+  `android/app/src/main/res/` (fichiers suivis) — ne pas commiter son résultat : le déplacer dans le dossier de
+  ressources, puis rétablir ces seuls fichiers, pas le dossier entier (d'autres retouches en cours y seraient perdues) :
+  `git checkout -- 'android/app/src/main/res/mipmap-*/ic_launcher*.png' android/app/src/main/res/drawable/logo.png`.
+  Ne jamais écrire en dur le nom, l'adresse ou l'identifiant d'une association dans le code, ni ajouter ses images
+  au dépôt.
 - `google-services.json` (copié par `setup-push.sh` dans `.config/gestion-association/` du dépôt ; cherché ensuite
   dans `~/.config/gestion-association/`, puis dans `android/app/`) est le fichier de configuration Firebase : ne pas
   le lire ni le versionner.

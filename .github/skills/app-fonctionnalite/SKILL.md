@@ -12,32 +12,51 @@ français** : répondre et écrire en français.
 
 ## Règles impératives
 
-1. **Ne jamais lire `.env.azure`** (secrets de déploiement), ni `.env`, ni le dossier **`.config/`** du dépôt
-   (`.config/gestion-association/` : clé de signature Android, son mot de passe, projet Firebase — ignoré par git ;
-   les scripts s'en servent, on n'en lit, n'en affiche, n'en copie et n'en versionne rien), ni
-   `~/.config/gestion-association/` (même contenu, emplacement des versions précédentes), ni aucun
-   `google-services.json` (`android/app/` compris).
-2. **Ne jamais déployer** (`scripts/azure/deploy.sh` quel que soit son mode, `rollback.sh`, `dev-reset.sh`, `azd`, `az`)
-   ni commiter / pousser sans demande explicite. Les scripts Azure se vérifient avec le faux `az` de
+1. **Ne jamais lire `.env.azure`** (réglages et secrets de déploiement), ni `.env`, ni le dossier **`.config/`** du
+   dépôt (`.config/gestion-association/` : clé de signature Android, son mot de passe, projet Firebase, et ce que
+   l'association fournit en propre — `installation/`, `android/`, `android.env` ; ignoré par git ; les scripts s'en
+   servent, on n'en lit, n'en affiche, n'en copie et n'en versionne rien), ni `~/.config/gestion-association/` (même
+   contenu, emplacement des versions précédentes), ni aucun `google-services.json` (`android/app/` compris).
+   **Seule exception** : `.config/gestion-association/LISEZMOI.md`, s'il existe, se lit **en premier** — ce sont les
+   consignes propres à l'installation locale ; elles s'ajoutent à celles-ci sans en lever aucune.
+2. **Ne jamais déployer** (`scripts/azure/deploy.sh` quel que soit son mode, `rollback.sh`, `dev-reset.sh`,
+   `entra-app.sh`, `azd`, `az`, ni aucun script qui écrit dans Azure, Microsoft 365, Firebase ou `.env.azure` —
+   notamment `scripts/azure/keyvault-key.sh`, `scripts/azure/entra-redirect.sh`,
+   `scripts/azure/sharepoint-backup-access.sh`, `scripts/android/setup-push.sh`) et **ne jamais pousser sur GitHub**
+   (`git push`, ni rien qui écrive sur GitHub : `gh pr create`, `gh pr merge`…) : c'est l'utilisateur qui déploie et
+   qui pousse, on lui donne la commande. Les modifications, elles, **se commitent en local** à la fin de la demande
+   (étape 11). Les scripts Azure se vérifient avec le faux `az` de
    `scripts/azure/tests/` (`bash scripts/azure/tests/deploy-modes.sh`, `rollback-reset.sh`, `reprises.sh`,
    `infra-dev.sh` : `deploy.sh --infra-dev` ne provisionne que le dev, aucun appel ne nomme la production ;
    `sharepoint-access.sh` pour `sharepoint-backup-access.sh`, contre un faux Microsoft Graph local ;
    `variables.sh`, après toute retouche d'une variable de déploiement : réglage obligatoire absent refusé avant tout
    appel à Azure, chaque variable de `.env.azure.example` transmise à Bicep ;
    `dev-etanche.sh` : une commande destinée au dev ne nomme ni ne modifie la production, même interrompue ;
+   `installation.sh`, après toute retouche de `scripts/installation.sh`, du `Dockerfile` ou de la construction de
+   l'image dans `deploy.sh` : fichiers propres à l'installation en liste fermée, posés le temps de la construction,
+   retirés même après un échec ou une interruption ;
    `infra-bicep.sh`, après toute retouche d'`infra/` : compilation sans avertissement avec le compilateur Bicep
    autonome, et `infra/dev-only.bicep` ne déclare que le dev, avec la même définition que `main.bicep` : toute retouche du dev
    dans `resources.bicep` ou `dev-app.bicep` se reporte dans `dev-only.bicep`).
 3. **Ne jamais modifier une migration Flyway existante**, même non commitée (un déploiement part de l'arbre de
    travail, et une installation en service refuserait de démarrer). Toujours ajouter `V<n+1>__sujet.sql` (regarder le
-   dernier numéro dans `backend/src/main/resources/db/migration/`).
+   dernier numéro dans `backend/src/main/resources/db/migration/`), et une migration **ne fait qu'ajouter** (table,
+   colonne facultative ou avec valeur par défaut, index) : la version précédente de l'application doit fonctionner
+   sur la base migrée (`rollback.sh` ; skill `app-backend`).
 4. Ne pas modifier à la main `backend/src/main/resources/static/` : c'est le frontend compilé (voir l'étape 5).
 5. Les droits sont **toujours vérifiés par le serveur** ; masquer un bouton dans Angular n'est qu'une commodité.
 6. Ne pas utiliser le port 8080 pour ses propres essais (serveur local de l'utilisateur) ni sa base locale
    `backend/data/local.*` : voir le skill `app-verification-ui` (base temporaire, autre port).
 7. **Aucune association réelle dans le dépôt** : ni nom, ni adresse, ni domaine, ni identifiant de tenant, ni donnée
    personnelle, dans le code, les tests, les données de démonstration ou la documentation. Les exemples emploient le
-   domaine réservé `association.example` ; ce qui est propre à une installation se règle par les variables `ORG_…`.
+   domaine réservé `association.example`. Ce qui est propre à une installation vit **hors des fichiers suivis**, dans
+   des fichiers ignorés par git : les variables `ORG_…` de `.env.azure`, et le dossier `.config/gestion-association/`
+   — `.config/gestion-association/installation/` (images, script du navigateur, reprise d'une base : liste fermée de
+   `scripts/installation.sh`, jointe à l'image par `deploy.sh` seul), `android/` et `android.env` (ressources et
+   réglages de l'APK), la clé de signature et le projet Firebase. L'association déploie par `deploy.sh` seul. Un
+   besoin propre à une association se traite par un réglage générique dont la valeur par défaut garde le
+   comportement actuel, ou par un de ces fichiers — jamais par un cas particulier dans le code (README « Installer
+   l'application pour votre association », « Fichiers propres à l'installation »).
 
 ## Déroulé
 
@@ -78,9 +97,18 @@ français** : répondre et écrire en français.
    une autre clé de signature — la clé est dans `.config/gestion-association/` du dépôt, sinon dans
    `~/.config/gestion-association/` ; si elle n'est visible à aucun des deux endroits, vérifier la compilation et
    le dire).
-11. **Répondre** en français, brièvement : ce qui a été fait, les choix retenus, ce qui a été vérifié et **ce qui ne l'a pas
-   été** (téléphone réel, PostgreSQL, production, SharePoint, e-mails, push), les APK construits (ou à construire), et
-   rappeler que rien n'est commité ni déployé.
+11. **Commiter en local**, une fois la demande vérifiée : un commit sur la branche en cours, **à l'identité du
+   projet** — jamais celle d'une personne ni celle qu'impose l'environnement de l'assistant —, message
+   en français sans nom d'association, `VERSION` joint s'il a été modifié par un déploiement, jamais de fichier ignoré
+   ni de secret. **Ne rien pousser.** L'identité est celle que donne `.config/gestion-association/LISEZMOI.md`, sinon
+   celle de la configuration locale du dépôt (`git config --local user.name`, `git config --local user.email`) ; elle
+   se passe à chaque commit par `git -c user.name="…" -c user.email="…" commit …`, puis auteur et commiteur se
+   contrôlent (`git log -1 --format='%an <%ae> | %cn <%ce>'`). Sans identité donnée par l'une de ces deux sources :
+   ne pas commiter, le dire et laisser les modifications dans l'arbre de travail. Règle complète :
+   `.github/copilot-instructions.md`, « Commiter en local, ne jamais pousser sur GitHub ».
+12. **Répondre** en français, brièvement : ce qui a été fait, les choix retenus, ce qui a été vérifié et **ce qui ne l'a pas
+   été** (téléphone réel, PostgreSQL, production, SharePoint, e-mails, push), les APK construits (ou à construire), le
+   commit local et la commande pour le pousser (`git push origin main`), et rappeler que rien n'est poussé ni déployé.
 
 ## Repères
 
