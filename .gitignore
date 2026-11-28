@@ -42,3 +42,11 @@ android/keystore.properties
 *firebase-adminsdk*.json
 *service-account*.json
 gestion-association-*.json
+# … quel que soit le nom réglé (ORG_BACKUP_NAME), d'après la FORME du nom : fichier exporté (<nom>-AAAAMMJJ-HHMM.json),
+# fichier du dossier SharePoint (<nom>-AAAA-MM-JJ.json, <nom>-dev-AAAA-MM-JJ.json), noms proposés par l'écran quand le
+# serveur n'en donne pas (<nom>-sauvegarde.json, sauvegarde.json), et leurs copies « (1) » faites par le navigateur.
+# Un fichier renommé à la main n'est pas couvert : les sauvegardes se rangent hors du dépôt.
+*-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]*.json
+*-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*.json
+*-sauvegarde*.json
+sauvegarde*.json

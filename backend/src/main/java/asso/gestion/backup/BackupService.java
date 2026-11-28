@@ -53,8 +53,6 @@ import java.util.stream.Stream;
 @Service
 public class BackupService {
 
-    /** Identifiant du format (champ « format » du fichier), vérifié à l'import. */
-    static final String FORMAT = "gestion-association-backup";
     /** Version du format : un fichier d'une version plus récente est refusé. */
     static final int VERSION = 1;
 
@@ -115,10 +113,12 @@ public class BackupService {
     private final Organization organization;
     private final OrganizationStore organizationStore;
     private final OrganizationLogo organizationLogo;
+    private final BackupName name;
 
     public BackupService(JdbcTemplate jdbc, ObjectMapper json, ChangeLogService changeLog, CurrentUserService currentUser,
                          PasswordCipher cipher, Organization organization, OrganizationStore organizationStore,
-                         OrganizationLogo organizationLogo) {
+                         OrganizationLogo organizationLogo, BackupName name) {
+        this.name = name;
         this.organization = organization;
         this.organizationStore = organizationStore;
         this.organizationLogo = organizationLogo;
@@ -129,6 +129,11 @@ public class BackupService {
         this.currentUser = currentUser;
     }
 
+    /** Nom de la sauvegarde : format du fichier ({@code <nom>-backup}), nom des fichiers exportés et déposés. */
+    public BackupName name() {
+        return name;
+    }
+
     /** Toutes les tables de {@link #TABLES} (mots de passe déchiffrés), avec la date et l'auteur de l'export. */
     public ObjectNode export() {
         return export(currentUser.current().displayName());
@@ -137,7 +142,7 @@ public class BackupService {
     /** @param exportedBy auteur inscrit dans le fichier (la sauvegarde planifiée n'a pas d'utilisateur connecté) */
     public ObjectNode export(String exportedBy) {
         ObjectNode root = json.createObjectNode();
-        root.put("format", FORMAT);
+        root.put("format", name.format());
         root.put("version", VERSION);
         root.put("exportedAt", LocalDateTime.now(ZoneId.of("Europe/Paris")).withNano(0).toString());
         root.put("exportedBy", exportedBy);
@@ -195,7 +200,7 @@ public class BackupService {
 
     /** Vérifie le format et renvoie les lignes de chaque table (table optionnelle absente = liste vide). */
     private Map<String, List<JsonNode>> validate(JsonNode file) {
-        if (file == null || !FORMAT.equals(JsonValues.text(file.path("format"))) || !file.path("tables").isObject()) {
+        if (file == null || !name.format().equals(JsonValues.text(file.path("format"))) || !file.path("tables").isObject()) {
             throw new IllegalArgumentException("Ce fichier n'est pas une sauvegarde " + organization.appName());
         }
         if (JsonValues.asInt(file.path("version")) > VERSION) {

@@ -109,6 +109,9 @@ param sharePointUrl string = ''
 @description('Dossier des sauvegardes de l\'application, à la racine de la bibliothèque SharePoint ; vide = valeur par défaut de l\'application')
 param backupSharePointFolder string = ''
 
+@description('Nom de la sauvegarde : format du fichier (<nom>-backup, exigé à l\'import), nom du fichier exporté et des fichiers déposés dans SharePoint (<nom>-AAAA-MM-JJ.json, donc de ceux que la purge retire) ; minuscules, chiffres et tirets ; vide = valeur par défaut de l\'application (gestion-association)')
+param backupName string = ''
+
 @description('Dossier des photos dans SharePoint tant que les administrateurs n\'en ont pas choisi un autre dans l\'application ; vide = « Photos »')
 param sharePointPhotosFolder string = ''
 
@@ -210,6 +213,12 @@ var orgEnv = concat(
     {
       name: 'ORG_BACKUP_SHAREPOINT_FOLDER'
       value: backupSharePointFolder
+    }
+  ],
+  empty(backupName) ? [] : [
+    {
+      name: 'ORG_BACKUP_NAME'
+      value: backupName
     }
   ],
   empty(sharePointPhotosFolder) ? [] : [

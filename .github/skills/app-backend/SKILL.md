@@ -94,7 +94,9 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
 - **Environnement** : `config/AppEnvironment` (`asso.environment`, `prod` ou `dev`). En dev, `mail/MailEnvironmentGuard`
   bloque ou redirige tout e-mail au point unique d'envoi (`GraphMailSender`) : un nouvel envoi passe par `MailSender`,
   jamais par un appel direct à Graph.
-- **Sauvegarde, import** : format `gestion-association-backup` ; l'annulation d'un import ne restaure que les tables
+- **Sauvegarde, import** : format `<nom>-backup`, où le nom vient de `backup/BackupName` (`ORG_BACKUP_NAME`, par défaut
+  `gestion-association` ; il nomme aussi le fichier exporté et les fichiers déposés dans SharePoint, donc la purge ;
+  une valeur invalide empêche le démarrage) ; l'annulation d'un import ne restaure que les tables
   suivies par l'Historique.
 - **Réglages généraux** : `SettingsService` (table `app_settings`, clé / valeur) ; un nouveau réglage = constante, champ du
   record `Settings`, lecture avec valeur par défaut, méthode de mise à jour, champ de `SettingsController.SettingsPayload`

@@ -85,6 +85,9 @@ param sharePointUrl string = ''
 @description('Dossier des sauvegardes de l\'application, à la racine de la bibliothèque SharePoint ; vide = valeur par défaut de l\'application')
 param backupSharePointFolder string = ''
 
+@description('Nom de la sauvegarde : format du fichier (<nom>-backup, exigé à l\'import), nom du fichier exporté et des fichiers déposés dans SharePoint (<nom>-AAAA-MM-JJ.json, donc de ceux que la purge retire) ; minuscules, chiffres et tirets ; vide = valeur par défaut de l\'application (gestion-association)')
+param backupName string = ''
+
 @description('Dossier des photos dans SharePoint tant que les administrateurs n\'en ont pas choisi un autre dans l\'application ; vide = « Photos »')
 param sharePointPhotosFolder string = ''
 
@@ -299,7 +302,8 @@ resource containerAppsEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
 }
 
 // Variables facultatives de l'association (identité, texte d'accueil, base neuve vide, adresse du code source, lien
-// SharePoint du menu, dossiers des sauvegardes et des photos), pour les conteneurs de production et de dev.
+// SharePoint du menu, dossiers des sauvegardes et des photos, nom de la sauvegarde), pour les conteneurs de production
+// et de dev.
 // Elles ne sont posées QUE si elles sont réglées : une variable absente vaut
 // sa valeur par défaut dans l'application (application.yml) — nom « Mon association », sigle « Asso », année de
 // création non affichée, ORG_START_EMPTY=false. ORG_START_EMPTY n'est lue qu'au tout premier démarrage sur une base
@@ -357,6 +361,12 @@ var orgEnv = concat(
     {
       name: 'ORG_BACKUP_SHAREPOINT_FOLDER'
       value: backupSharePointFolder
+    }
+  ],
+  empty(backupName) ? [] : [
+    {
+      name: 'ORG_BACKUP_NAME'
+      value: backupName
     }
   ],
   empty(sharePointPhotosFolder) ? [] : [

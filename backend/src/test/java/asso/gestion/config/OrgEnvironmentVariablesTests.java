@@ -66,6 +66,7 @@ class OrgEnvironmentVariablesTests {
             new Setting("SHAREPOINT_PHOTOS_FOLDER", "asso.sharepoint.photos-folder", "Photos"),
             new Setting("SHAREPOINT_URL", "asso.sharepoint-url", ""),
             new Setting("BACKUP_SHAREPOINT_FOLDER", "asso.backup.sharepoint-folder", "Sauvegardes_Application"),
+            new Setting("BACKUP_NAME", "asso.backup.name", "gestion-association"),
             new Setting("MAIL_SENDER", "asso.mail.sender", ""),
             new Setting("APP_URL", "asso.mail.app-url", ""),
             new Setting("KEY_VAULT_URI", "asso.secrets.key-vault-uri", ""),

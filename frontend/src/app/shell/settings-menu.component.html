@@ -326,7 +326,7 @@
     <div class="txt"><b>Sauvegarde chaque nuit</b><small>Vers 3 h 15, un fichier par jour ; les {{ backupStatus?.keep ?? 30 }} plus récents sont gardés,
       les plus anciens sont retirés du dossier.</small>
       <small *ngIf="backupStatus && !backupStatus.daily">Environnement de développement : aucune sauvegarde automatique ici.
-        « Sauvegarder maintenant » y dépose un fichier d'essai (« gestion-association-dev-… »), sans toucher à ceux de la production.</small></div>
+        « Sauvegarder maintenant » y dépose un fichier d'essai (son nom porte « -dev- »), sans toucher à ceux de la production.</small></div>
     <div class="ctl"><input type="checkbox" class="switch" [checked]="state.backupSharepointEnabled"
                             (change)="setFlag('backupSharepointEnabled', $any($event.target).checked)" aria-label="Sauvegarde quotidienne dans SharePoint" /></div>
   </div>

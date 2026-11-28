@@ -63,7 +63,8 @@ RICHE=(environmentName=essai location=westeurope entraTenantId=tenant-riche tena
 # Ce que deploy.sh transmet quand .env.azure ne règle rien de facultatif, puis l'identité d'une association
 SANS_REGLAGE=(orgName= orgShortName= orgAppName= orgSince= orgWelcome= orgStartEmpty=false orgSourceUrl=
   sharePointUrl= backupSharePointFolder= sharePointPhotosFolder=
-  resourcePrefix=asso devDatabaseName=gestion_association_dev)
+  resourcePrefix=asso devDatabaseName=gestion_association_dev
+  backupName=)
 # Lien « SharePoint » du menu, dossier des sauvegardes, dossier des photos (ORG_SHAREPOINT_URL,
 # ORG_BACKUP_SHAREPOINT_FOLDER, ORG_SHAREPOINT_PHOTOS_FOLDER)
 SHAREPOINT_AUTRE=(sharePointUrl=https://cne.exemple.invalid/sites/accueil "backupSharePointFolder=Sauvegardes de l'Étang"
@@ -75,6 +76,8 @@ AUTRE=("orgName=Club nautique de l'Étang" orgShortName=CNE "orgAppName=CNE Agen
 evalue() { python3 "$EVALUE" "$@"; }
 # Lignes des variables facultatives de l'association (orgEnv) parmi celles d'un conteneur, sur une ligne
 FACULTATIVES='^ORG_(NAME|SHORT_NAME|APP_NAME|SINCE|WELCOME|START_EMPTY|SOURCE_URL|SHAREPOINT_URL|BACKUP_SHAREPOINT_FOLDER|SHAREPOINT_PHOTOS_FOLDER)='
+# Nom de la sauvegarde (ORG_BACKUP_NAME)
+FACULTATIVES="$FACULTATIVES|^ORG_BACKUP_NAME="
 org_de() { grep -E "$FACULTATIVES" "$1" | tr '\n' '|'; }
 ATTENDU_AUTRE="ORG_NAME=Club nautique de l'Étang|ORG_SHORT_NAME=CNE|ORG_APP_NAME=CNE Agenda|ORG_SINCE=1902|ORG_WELCOME=Club nautique de l'Étang. Bienvenue à bord !|ORG_START_EMPTY=true|ORG_SOURCE_URL=https://code.exemple.invalid/cne/agenda|"
 ATTENDU_SHAREPOINT="ORG_SHAREPOINT_URL=https://cne.exemple.invalid/sites/accueil|ORG_BACKUP_SHAREPOINT_FOLDER=Sauvegardes de l'Étang|ORG_SHAREPOINT_PHOTOS_FOLDER=Médias/Photos|"
@@ -370,6 +373,31 @@ p = json.load(open(sys.argv[1], encoding="utf-8"))["parameters"]
 prefixe, base = p.get("resourcePrefix", {}), p.get("devDatabaseName", {})
 sys.exit(0 if prefixe.get("type") == "string" and prefixe.get("minLength") == 1 and prefixe.get("maxLength") == 7
          and prefixe.get("defaultValue") == "asso" and base.get("defaultValue") == "gestion_association_dev" else 1)' "$TMP/modeles/$gabarit.json"
+done
+
+# ------------------------------------------------------------------------------------------------
+echo "— nom de la sauvegarde réglable (ORG_BACKUP_NAME)"
+evalue env prod "$ACTUEL" "${AVEC_DEV[@]}" backupName=club-nautique > "$TMP/env-prod-nom" 2> "$TMP/erreurs" || cat "$TMP/erreurs"
+evalue env dev "$ACTUEL" "${AVEC_DEV[@]}" backupName=club-nautique > "$TMP/env-dev-nom" 2> /dev/null
+verifie "main.bicep, backupName=club-nautique : ORG_BACKUP_NAME=club-nautique sur le conteneur de production et sur celui de dev, et elle seule" \
+  eval '[ "$(org_de "$TMP/env-prod-nom")" = "ORG_BACKUP_NAME=club-nautique|" ] && [ "$(org_de "$TMP/env-dev-nom")" = "ORG_BACKUP_NAME=club-nautique|" ]'
+verifie "   les autres variables des deux conteneurs sont inchangées" \
+  eval '[ -s "$TMP/env-prod-minimal" ] && cmp -s "$TMP/env-prod-minimal" <(grep -v "^ORG_BACKUP_NAME=" "$TMP/env-prod-nom") && cmp -s "$TMP/env-dev-minimal" <(grep -v "^ORG_BACKUP_NAME=" "$TMP/env-dev-nom")'
+evalue ressources "$ACTUEL" "${AVEC_DEV[@]}" backupName=club-nautique > "$TMP/nom.json" 2> /dev/null
+verifie "   hors de cette variable, le modèle entier est le même (2 lignes ajoutées = 1 variable × 2 conteneurs)" \
+  eval '[ -s "$TMP/nom.json" ] && [ "$(diff "$TMP/minimal.json" "$TMP/nom.json" | grep -c "^<")" = "0" ] && [ "$(diff "$TMP/minimal.json" "$TMP/nom.json" | grep -c "\"name\": \"ORG_")" = "2" ] && [ "$(diff "$TMP/minimal.json" "$TMP/nom.json" | grep -c "\"name\": \"ORG_BACKUP_NAME\"")" = "2" ]'
+verifie "   non réglé (backupName= ou paramètre absent) : la variable n'est pas posée, l'application garde son nom par défaut" \
+  eval '[ -z "$(evalue env prod "$ACTUEL" "${AVEC_DEV[@]}" backupName= | grep "^ORG_BACKUP_NAME=")" ] && [ -z "$(evalue env dev "$ACTUEL" "${AVEC_DEV[@]}" backupName= | grep "^ORG_BACKUP_NAME=")" ] && ! grep -q "^ORG_BACKUP_NAME=" "$TMP/env-prod-minimal" "$TMP/env-dev-minimal" "$TMP/env-dev-minimal-seul"'
+pour_dev "${AVEC_DEV[@]}" backupName=club-nautique
+evalue env dev "$DEV_SEUL" "${DEV_PARAMS[@]}" > "$TMP/env-dev-nom-seul" 2> "$TMP/erreurs" || cat "$TMP/erreurs"
+verifie "dev-only.bicep, backupName=club-nautique : ORG_BACKUP_NAME=club-nautique sur le conteneur de dev, et elle seule ; autres variables inchangées" \
+  eval '[ "$(org_de "$TMP/env-dev-nom-seul")" = "ORG_BACKUP_NAME=club-nautique|" ] && [ -s "$TMP/env-dev-minimal-seul" ] && cmp -s "$TMP/env-dev-minimal-seul" <(grep -v "^ORG_BACKUP_NAME=" "$TMP/env-dev-nom-seul")'
+meme_dev "nom de sauvegarde club-nautique" "${AVEC_DEV[@]}" backupName=club-nautique
+for gabarit in main resources dev-only; do
+  verifie "$gabarit.bicep, déclaration : backupName, chaîne vide par défaut" \
+    python3 -c 'import json, sys
+nom = json.load(open(sys.argv[1], encoding="utf-8"))["parameters"].get("backupName", {})
+sys.exit(0 if nom.get("type") == "string" and nom.get("defaultValue") == "" else 1)' "$TMP/modeles/$gabarit.json"
 done
 
 bilan

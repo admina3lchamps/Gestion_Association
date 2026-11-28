@@ -263,7 +263,9 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
         this.state.showToast(`Fichier illisible : ce n'est pas une sauvegarde ${this.state.org.appName}`.trimEnd());
         return;
       }
-      if (data?.format !== 'gestion-association-backup') {
+      // Le format exact (« <nom>-backup », nom réglé par ORG_BACKUP_NAME) n'est connu que du serveur, qui refuse la
+      // sauvegarde d'une autre installation : ici, seul ce qui n'est visiblement pas une sauvegarde est écarté.
+      if (typeof data?.format !== 'string' || !data.format.endsWith('-backup')) {
         this.state.showToast(`Ce fichier n'est pas une sauvegarde ${this.state.org.appName}`.trimEnd());
         return;
       }

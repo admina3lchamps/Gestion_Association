@@ -145,6 +145,10 @@ asso:
   # En production seulement ; désactivable dans l'application.
   backup:
     sharepoint-folder: ${ORG_BACKUP_SHAREPOINT_FOLDER:Sauvegardes_Application}
+    # Nom de la sauvegarde : format du fichier (<nom>-backup, exigé à l'import), nom du fichier exporté et des fichiers
+    # déposés dans SharePoint (<nom>-AAAA-MM-JJ.json, donc de ceux que la purge retire). Minuscules, chiffres et tirets,
+    # 40 caractères au plus. À ne pas changer une fois des sauvegardes faites : elles ne s'importeraient plus.
+    name: ${ORG_BACKUP_NAME:gestion-association}
     # Réglages facultatifs (valeurs par défaut dans le code) : cron (0 15 3 * * * : 3 h 15, heure de Paris), keep (30 :
     # nombre de sauvegardes gardées), scheduler-enabled (false = aucune sauvegarde programmée)
   # Chiffrement des mots de passe « Administratif » (AES-256-GCM). Clé : ORG_PASSWORD_KEY (Base64, 32 octets,

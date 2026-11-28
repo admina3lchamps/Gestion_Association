@@ -26,6 +26,7 @@
     "orgSourceUrl": { "value": "${ORG_SOURCE_URL=}" },
     "sharePointUrl": { "value": "${ORG_SHAREPOINT_URL=}" },
     "backupSharePointFolder": { "value": "${ORG_BACKUP_SHAREPOINT_FOLDER=}" },
+    "backupName": { "value": "${ORG_BACKUP_NAME=}" },
     "sharePointPhotosFolder": { "value": "${ORG_SHAREPOINT_PHOTOS_FOLDER=}" },
     "postgresSkuName": { "value": "${ORG_POSTGRES_SKU=Standard_B1ms}" },
     "postgresDatabaseName": { "value": "${ORG_POSTGRES_DATABASE=gestion_association}" },

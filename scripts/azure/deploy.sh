@@ -160,6 +160,16 @@ valide_reglages() {
     .|..|*[\"*:\<\>?/\\\|]*) fail "ORG_BACKUP_SHAREPOINT_FOLDER : un seul nom de dossier attendu, sans / ni \" * : < > ? \\ |
    (exemple : Sauvegardes), ou vide pour le dossier par défaut de l'application. Rien n'a été provisionné." ;;
   esac
+  # Nom de la sauvegarde (format du fichier, nom des fichiers exportés et déposés dans SharePoint) : même règle que
+  # l'application (backup/BackupName, ^[a-z0-9][a-z0-9-]{0,39}$), qui refuse de démarrer avec une autre valeur.
+  # Caractères énumérés : « [a-z] » accepte les lettres accentuées selon la langue du terminal.
+  case "${ORG_BACKUP_NAME:-}" in
+    "") ;;
+    [!abcdefghijklmnopqrstuvwxyz0123456789]*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*|?????????????????????????????????????????*)
+      fail "ORG_BACKUP_NAME : valeur « $ORG_BACKUP_NAME » refusée. Attendu : des lettres minuscules sans accent, des chiffres
+   ou des tirets, sans tiret au début, 40 caractères au plus (exemple : gestion-association), ou vide pour le nom par
+   défaut de l'application. Rien n'a été provisionné." ;;
+  esac
   dossier_photos_valide "${ORG_SHAREPOINT_PHOTOS_FOLDER:-}" \
     || fail "ORG_SHAREPOINT_PHOTOS_FOLDER : nom de dossier ou chemin relatif de quatre dossiers au plus attendu, sans / initial,
    ni « .. », ni \" * : < > ? \\ | (exemple : Médias/Photos), ou vide pour « Photos ». Rien n'a été provisionné."
@@ -353,6 +363,7 @@ if [ "$MODE" = "infra-dev" ]; then
                  sharePointSite="${ORG_SHAREPOINT_SITE:-}" sharePointLibrary="${ORG_SHAREPOINT_LIBRARY:-Documents}"
                  devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}"
                  devImageName="$CURRENT_DEV_IMAGE"
+                 backupName="${ORG_BACKUP_NAME:-}"
                  resourcePrefix="$PREFIXE" devDatabaseName="$BASE_DEV_VOULUE"
                  orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}"
                  orgSince="${ORG_SINCE:-}"
@@ -539,6 +550,7 @@ GABARIT_COMPLET=(--name "$DEPLOYMENT" --location "$AZURE_LOCATION"
                devEnabled="$DEV_ENABLED" devImageName="$CURRENT_DEV_IMAGE"
                devAdmins="${ORG_DEV_ADMINS:-}" devMailTo="${ORG_DEV_MAIL_TO:-}"
                devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}"
+               backupName="${ORG_BACKUP_NAME:-}"
                resourcePrefix="$PREFIXE" devDatabaseName="$BASE_DEV_VOULUE"
                orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}"
                orgSince="${ORG_SINCE:-}"

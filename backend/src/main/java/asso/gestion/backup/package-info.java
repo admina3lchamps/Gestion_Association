@@ -8,6 +8,9 @@
  * seules tables suivies par l'Historique : la galerie photos, les comptes, leurs liens avec les membres et les
  * paramètres restent ceux du fichier importé (une sauvegarde sans galerie laisse la galerie en place).
  * {@link asso.gestion.backup.BackupController} expose {@code /api/backup/export} et {@code /api/backup/import}.
+ * {@link asso.gestion.backup.BackupName} ({@code ORG_BACKUP_NAME}, par défaut {@code gestion-association}) donne le
+ * format du fichier ({@code <nom>-backup}, exigé à l'import), le nom du fichier exporté et celui des fichiers déposés
+ * dans SharePoint.
  * <p>
  * Sauvegarde quotidienne : {@link asso.gestion.backup.SharePointBackupService} dépose ce même fichier dans le dossier
  * SharePoint « Sauvegardes_Application », à la racine de la bibliothèque (hors de l'arborescence de Ressources › Documents), au

@@ -27,9 +27,10 @@ import java.util.regex.Pattern;
 /**
  * Sauvegarde quotidienne dans SharePoint : le fichier de {@link BackupService#export} (le même que « Exporter toutes
  * les données ») est déposé dans le dossier des sauvegardes ({@link SharePointBackupFolder}, à la racine de la
- * bibliothèque), sous le nom {@code gestion-association-AAAA-MM-JJ.json} (date de Paris) ; un second dépôt le même jour
- * remplace le fichier. Après un dépôt réussi, seules les {@code asso.backup.keep} sauvegardes les plus récentes sont
- * gardées (30 par défaut) ; un fichier qui ne porte pas exactement ce format de nom n'est jamais touché.
+ * bibliothèque), sous le nom {@code <nom>-AAAA-MM-JJ.json} (date de Paris ; {@link BackupName}, par défaut
+ * {@code gestion-association-AAAA-MM-JJ.json}) ; un second dépôt le même jour remplace le fichier. Après un dépôt
+ * réussi, seules les {@code asso.backup.keep} sauvegardes les plus récentes sont gardées (30 par défaut) ; un fichier
+ * qui ne porte pas exactement ce format de nom n'est jamais touché.
  * <p>
  * Le dépôt se fait au nom de l'application (permission d'application Microsoft Graph sur les fichiers) : la tâche
  * planifiée n'a pas d'utilisateur connecté. Le fichier contient les mots de passe de l'onglet Administratif en clair :
@@ -37,7 +38,7 @@ import java.util.regex.Pattern;
  * <p>
  * {@link #runDaily} (chaque nuit, {@link BackupScheduler}) n'agit qu'en production, si SharePoint est configuré et si
  * le réglage est activé ; {@link #backupNow} (bouton « Sauvegarder maintenant ») fait le même dépôt à la demande, aussi
- * dans l'environnement de développement — sous un autre nom ({@code gestion-association-dev-…}), car le dev utilise la
+ * dans l'environnement de développement — sous un autre nom ({@code <nom>-dev-…}), car le dev utilise la
  * bibliothèque de la production : il n'y remplace ni n'y supprime jamais une sauvegarde de la production.
  * <p>
  * Dernière réussite et dernière erreur sont tenues dans les réglages ({@link SettingsService#backupState}) ; le message
@@ -100,7 +101,7 @@ public class SharePointBackupService {
         this.json = json;
         this.clockProvider = clockProvider;
         this.keep = Math.max(1, keep);
-        this.filePrefix = environment.dev() ? "gestion-association-dev-" : "gestion-association-";
+        this.filePrefix = backup.name().filePrefix(environment.dev());
         this.fileNames = Pattern.compile(Pattern.quote(filePrefix) + "\\d{4}-\\d{2}-\\d{2}\\.json");
     }
 

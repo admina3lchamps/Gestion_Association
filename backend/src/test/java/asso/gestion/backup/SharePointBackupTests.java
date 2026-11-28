@@ -14,6 +14,7 @@ import asso.gestion.settings.SettingsService;
 import asso.gestion.sharepoint.SharePointBackupFolder;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.ObjectProvider;
@@ -42,6 +43,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -610,6 +612,56 @@ class SharePointBackupTests {
 
     private static String base() {
         return "http://localhost:" + graph.getAddress().getPort();
+    }
+
+    /** Nom de la sauvegarde réglé ({@code ORG_BACKUP_NAME}) : le fichier déposé et la purge suivent ce nom, et lui seul. */
+    @Nested
+    @TestPropertySource(properties = "asso.backup.name=essai-club")
+    class AutreNom {
+
+        @Autowired private ObjectMapper json;
+        @Autowired private SharePointBackupService backups;
+        @Autowired private BackupService backup;
+        @Autowired private SharePointBackupFolder folder;
+        @Autowired private SettingsService settings;
+        @Autowired private ObjectProvider<Clock> clocks;
+        @Autowired private TestClock clock;
+
+        @Test
+        void theConfiguredNameNamesTheStoredFilesAndThePruning() throws Exception {
+            backups.runDaily();
+            assertEquals(List.of("essai-club-2026-11-23.json"), new ArrayList<>(files.keySet()));
+            assertEquals("essai-club-backup", json.readTree(files.get("essai-club-2026-11-23.json")).get("format").asText());
+            assertEquals("essai-club-2026-11-23.json", settings.backupState().lastFile());
+
+            // Conservation : 30 sauvegardes à ce nom ; celles d'un autre nom (ici celui par défaut) ne sont jamais retirées
+            files.clear();
+            for (int day = 1; day <= 30; day++) {
+                files.put("essai-club-" + LocalDate.of(2026, 10, day) + ".json", new byte[] {'{', '}'});
+            }
+            List<String> others = List.of("gestion-association-2026-09-01.json", "essai-club-dev-2026-09-01.json",
+                    "essai-club-2026-09-01.json.bak", "autre-essai-club-2026-09-01.json");
+            others.forEach(name -> files.put(name, new byte[] {1}));
+            clock.now = LocalDateTime.of(2026, 11, 24, 3, 15);
+            calls.clear();
+            backups.runDaily();
+            List<Call> deleted = calls.stream().filter(c -> c.method().equals("DELETE")).toList();
+            assertEquals(List.of("/v1.0/drives/drive1/items/f-essai-club-2026-10-01.json"), deleted.stream().map(Call::path).toList());
+            assertEquals(30 + others.size(), files.size());
+            assertTrue(files.containsKey("essai-club-2026-11-24.json") && files.containsKey("essai-club-2026-10-02.json"));
+            assertTrue(files.keySet().containsAll(others), files.keySet().toString());
+
+            // Environnement de développement : même nom, suivi de « dev- » ; les sauvegardes de la production restent
+            SharePointBackupService dev = new SharePointBackupService(backup, folder, settings, new AppEnvironment("dev"), json, clocks, 1);
+            files.clear();
+            files.put("essai-club-2026-11-24.json", new byte[] {1});
+            files.put("essai-club-dev-2026-11-01.json", new byte[] {1});
+            files.put("gestion-association-dev-2026-11-01.json", new byte[] {1});
+            clock.now = LocalDateTime.of(2026, 11, 26, 3, 15);
+            dev.backupNow();
+            assertEquals(List.of("essai-club-2026-11-24.json", "gestion-association-dev-2026-11-01.json", "essai-club-dev-2026-11-26.json"),
+                    new ArrayList<>(files.keySet()));
+        }
     }
 
     private static HttpServer startGraph() {

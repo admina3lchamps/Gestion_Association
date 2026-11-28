@@ -23,19 +23,21 @@ public class BackupController {
 
     private final BackupService backup;
     private final SharePointBackupService sharePointBackup;
+    private final BackupName name;
 
-    public BackupController(BackupService backup, SharePointBackupService sharePointBackup) {
+    public BackupController(BackupService backup, SharePointBackupService sharePointBackup, BackupName name) {
         this.backup = backup;
         this.sharePointBackup = sharePointBackup;
+        this.name = name;
     }
 
     /**
-     * Fichier JSON téléchargé (« gestion-association-AAAAMMJJ-HHMM.json »), jamais mis en cache. Par POST (jeton CSRF exigé) : un
+     * Fichier JSON téléchargé (« <nom>-AAAAMMJJ-HHMM.json », {@link BackupName}), jamais mis en cache. Par POST (jeton CSRF exigé) : un
      * simple lien vers cette adresse, ouvert par un administrateur, ne déclenche pas le téléchargement de toutes les données.
      */
     @PostMapping("/export")
     public ResponseEntity<ObjectNode> export() {
-        String file = "gestion-association-" + LocalDateTime.now(ZoneId.of("Europe/Paris"))
+        String file = name.value() + "-" + LocalDateTime.now(ZoneId.of("Europe/Paris"))
                 .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")) + ".json";
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file + "\"")
