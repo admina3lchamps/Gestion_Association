@@ -103,8 +103,11 @@ français** : répondre et écrire en français.
    en français sans nom d'association, `VERSION` joint s'il a été modifié par un déploiement, jamais de fichier ignoré
    ni de secret. **Ne rien pousser.** L'identité est celle que donne `.config/gestion-association/LISEZMOI.md`, sinon
    celle de la configuration locale du dépôt (`git config --local user.name`, `git config --local user.email`) ; elle
-   se passe à chaque commit par `git -c user.name="…" -c user.email="…" commit …`, puis auteur et commiteur se
-   contrôlent (`git log -1 --format='%an <%ae> | %cn <%ce>'`). Sans identité donnée par l'une de ces deux sources :
+   se passe à chaque commit par `git -c user.name="…" -c user.email="…" commit …` — et, si l'environnement impose
+   `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` ou `GIT_COMMITTER_EMAIL` (elles l'emportent sur
+   `git -c`), en réglant ces quatre variables devant la commande —, puis auteur et commiteur se contrôlent
+   (`git log -1 --format='%an <%ae> | %cn <%ce>'`) ; s'ils restent faux, défaire ce commit-là
+   (`git reset --soft HEAD~1`), ne pas commiter, le dire. Sans identité donnée par l'une de ces deux sources :
    ne pas commiter, le dire et laisser les modifications dans l'arbre de travail. Règle complète :
    `.github/copilot-instructions.md`, « Commiter en local, ne jamais pousser sur GitHub ».
 12. **Répondre** en français, brièvement : ce qui a été fait, les choix retenus, ce qui a été vérifié et **ce qui ne l'a pas

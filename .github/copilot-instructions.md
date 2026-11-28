@@ -75,12 +75,16 @@ joindre `VERSION` s'il a été modifié par un déploiement. Ne jamais y mettre 
 l'assistant impose. Cette identité est, dans l'ordre : celle que donne `.config/gestion-association/LISEZMOI.md`
 (s'il existe) ; sinon celle de la configuration **locale** du dépôt (`git config --local user.name` et
 `git config --local user.email` — jamais sans `--local` : la commande rendrait aussi une identité globale ou imposée
-par l'environnement). Elle se passe explicitement à chaque commit (`git -c user.name="…" -c user.email="…" commit …`),
-parce qu'une variable d'environnement peut l'emporter sur la configuration ; après le commit, contrôler auteur **et**
-commiteur (`git log -1 --format='%an <%ae> | %cn <%ce>'`) et corriger
-(`git -c user.name="…" -c user.email="…" commit --amend --reset-author --no-edit`) s'ils diffèrent. Si aucune des deux
-sources ne donne d'identité : **ne pas commiter**, le dire à l'utilisateur et lui laisser les modifications dans
-l'arbre de travail.
+par l'environnement). Elle se passe explicitement à chaque commit (`git -c user.name="…" -c user.email="…" commit …`).
+Si l'environnement impose `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` ou `GIT_COMMITTER_EMAIL`,
+`git -c user.…` ne l'emporte pas sur elles (ni `--reset-author`) : régler **ces quatre variables** à l'identité du
+projet, devant la commande (`GIT_AUTHOR_NAME="…" GIT_AUTHOR_EMAIL="…" GIT_COMMITTER_NAME="…" GIT_COMMITTER_EMAIL="…"
+git commit …`). Après le commit, contrôler auteur **et** commiteur (`git log -1 --format='%an <%ae> | %cn <%ce>'`) ;
+s'ils diffèrent, corriger **seulement le commit qu'on vient de créer** (un `git commit` en échec n'a rien créé :
+`git log -1` montre alors le commit précédent, à ne pas toucher) en le refaisant avec les quatre variables
+(`… git commit --amend --reset-author --no-edit`). Si l'auteur ou le commiteur reste faux : défaire ce commit
+(`git reset --soft HEAD~1`), ne pas commiter, le dire. Si aucune des deux sources ne donne d'identité : **ne pas
+commiter**, le dire à l'utilisateur et lui laisser les modifications dans l'arbre de travail.
 
 ## Composants à jour (sécurité)
 
