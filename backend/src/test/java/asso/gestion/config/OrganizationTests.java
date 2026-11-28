@@ -11,12 +11,15 @@ import org.springframework.web.servlet.resource.ResourceTransformerChain;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -160,7 +163,7 @@ class OrganizationTests {
     @Test
     void staticPagesAreUntouchedByDefaultAndCarryTheConfiguredNamesOtherwise() throws IOException {
         // Configuration par défaut : le fichier lui-même est servi (mêmes octets, mêmes en-têtes qu'avant)
-        for (String file : new String[]{"index.html", "manifest.webmanifest", "offline.html", "sw.js", "boot.js"}) {
+        for (String file : new String[]{"index.html", "manifest.webmanifest", "offline.html", "sw.js", "boot.js", "installation.js"}) {
             Resource original = new ClassPathResource("static/" + file);
             assertSame(original, pages(Organization.defaults()).transform(null, original, CHAIN), file);
         }
@@ -177,6 +180,20 @@ class OrganizationTests {
         assertTrue(index.contains("<meta name=\"application-name\" content=\"CNE\">"), index);
         assertEquals(text("index.html").replace(">Asso<", ">CNE<").replace("content=\"Asso\"", "content=\"CNE\""), index,
                 "le reste de la page (scripts, styles, liens) est celui du fichier");
+
+        // Script propre à l'installation : chargé par la page, par défaut comme pour une autre association, avant boot.js
+        String defaultPage = text("index.html");
+        assertInstallationScriptRunsFirst(defaultPage);
+        assertInstallationScriptRunsFirst(index);
+        // … et ce contrôle refuse une page où il serait retiré, différé, ou placé après le démarrage
+        String tag = "<script src=\"installation.js\"></script>";
+        String boot = "<script src=\"boot.js\"></script>";
+        for (String broken : new String[]{defaultPage.replace(tag, ""), defaultPage.replace(tag, "<script src=\"installation.js\" defer></script>"),
+                defaultPage.replace(tag, "<script src=\"installation.js\" async></script>"),
+                defaultPage.replace(tag, "<script type=\"module\" src=\"installation.js\"></script>"),
+                defaultPage.replace(tag, "").replace(boot, boot + tag)}) {
+            assertThrows(AssertionError.class, () -> assertInstallationScriptRunsFirst(broken), broken);
+        }
 
         JsonNode manifest = new ObjectMapper().readTree(served(CLUB, "manifest.webmanifest"));
         assertEquals("CNE – Club nautique de l'Étang", manifest.get("name").asText());
@@ -213,6 +230,21 @@ class OrganizationTests {
 
     private static OrganizationPages pages(Organization organization) {
         return new OrganizationPages(organization);
+    }
+
+    /**
+     * La page charge le script propre à l'installation ({@code installation.js}, vide par défaut) par une balise
+     * simple — ni {@code defer}, ni {@code async}, ni module : il s'exécute tout de suite — placée AVANT {@code boot.js} :
+     * c'est par lui qu'une installation reprend les réglages gardés par les appareils, avant le démarrage.
+     */
+    static void assertInstallationScriptRunsFirst(String page) {
+        String tag = "<script src=\"installation.js\"></script>";
+        Matcher scripts = Pattern.compile("<script\\b[^>]*installation\\.js[^>]*>").matcher(page);
+        assertTrue(scripts.find(), "installation.js chargé par la page : " + page);
+        assertEquals("<script src=\"installation.js\">", scripts.group(), "ni defer, ni async, ni module");
+        assertFalse(scripts.find(), "une seule balise pour installation.js : " + page);
+        int boot = page.indexOf("<script src=\"boot.js\"></script>");
+        assertTrue(boot > page.indexOf(tag), "installation.js avant boot.js : " + page);
     }
 
     /** Contenu servi pour ce fichier ; le fichier d'origine n'est pas rendu tel quel. */

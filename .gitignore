@@ -13,6 +13,11 @@ backend/data/
 # Fichiers de configuration locaux de la machine (clé de signature Android et son mot de passe, projet Firebase :
 # .config/gestion-association/, cf. scripts/android/emplacement-config.sh) : jamais versionnés
 .config/
+# Fichiers propres à l'installation (.config/gestion-association/installation/, cf. scripts/installation.sh) : posés ici
+# par deploy.sh le temps de construire l'image, jamais versionnés — avec le verrou qui réserve ce dossier à un seul
+# déploiement à la fois
+backend/src/installation/
+backend/src/installation.verrou/
 *.pem
 *.p12
 *.pfx

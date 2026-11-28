@@ -75,6 +75,7 @@ class OtherOrganizationTests extends OrganizationScenario {
         assertTrue(t.offline().contains("<title>CNE – Pas de connexion</title>") && t.offline().contains("L'application CNE a besoin"), t.offline());
         assertTrue(t.index().contains("<title>CNE</title>") && t.index().contains("<meta name=\"application-name\" content=\"CNE\">"), t.index());
         assertTrue(t.index().contains("<script src=\"boot.js\"></script>") && t.index().contains("<app-root></app-root>"), t.index());
+        OrganizationTests.assertInstallationScriptRunsFirst(t.index());
         assertEquals(t.index(), t.spaPage(), "une adresse de l'application rend la même page");
 
         // Réglages lus par l'interface au démarrage, pour un simple membre comme pour un administrateur

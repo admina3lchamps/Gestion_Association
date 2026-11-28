@@ -15,4 +15,5 @@ frontend/.angular
 backend/target
 backend/data
 backend/src/main/resources/static
+backend/src/installation.verrou
 **/.env*

@@ -394,8 +394,9 @@ Cette partie aide à prendre en main le code.
 | ↳ `components/` | Composants réutilisables : listes à choix multiple, dates, couleurs, commentaires, image du compte, documents SharePoint, e-mail du bureau, icônes |
 | ↳ `models/planning.models.ts` | Types des données échangées avec le backend |
 | ↳ `utils/` | Fonctions simples réutilisables (dates, textes, fichiers, photos, CSV, accessibilité : `a11y.ts` ; glisser à pointeur — souris, doigt après un appui long — : `pointer-drag.ts` ; disposition des blocs de l'Accueil : `home-layout.ts`) |
-| `frontend/public/` | Fichiers servis tels quels : logo, icônes, manifeste de l'application installable, `sw.js`, `boot.js` |
+| `frontend/public/` | Fichiers servis tels quels : logo, icônes, manifeste de l'application installable, `sw.js`, `boot.js`, `installation.js` (vide : [Fichiers propres à l'installation](#fichiers-propres-à-linstallation)) |
 | `infra/`, `scripts/azure/` | Infrastructure Azure (Bicep) et scripts de déploiement |
+| `scripts/installation.sh` | Liste fermée des fichiers propres à l'installation, pose et retrait ([Fichiers propres à l'installation](#fichiers-propres-à-linstallation)) |
 
 ### Frontend : composants et services
 
@@ -691,7 +692,7 @@ Pour Azure : copiez `.env.azure.example` en `.env.azure`, réglez `AZURE_ENV_NAM
 | `favicon.png` | Onglet du navigateur |
 | `icons/icon-192.png`, `icon-512.png`, `icon-maskable-192.png`, `icon-maskable-512.png`, `apple-touch-icon.png` (carrés de 192, 512, 192, 512 et 180 px) | Application installée, page hors connexion |
 
-`python3 scripts/icons/make-pwa-icons.py [logo]` produit les icônes à partir d'un logo en haute définition.
+`python3 scripts/icons/make-pwa-icons.py [logo]` produit les icônes à partir d'un logo en haute définition. Pour garder ces images hors du dépôt (elles sont alors jointes à l'image au déploiement, sans modifier `frontend/public/`) : voir [Fichiers propres à l'installation](#fichiers-propres-à-linstallation).
 
 **4. Données de départ.** Une base neuve reçoit des **données de démonstration fictives** (une saison, des activités et leurs tâches, des membres, des notes, des entrées de l'Administratif, des articles de stock), chargées par les premières migrations : elles servent à découvrir l'application et ne décrivent aucune association réelle.
 
@@ -704,6 +705,47 @@ Cette variable **ne peut pas vider une base en service**. Le retrait n'a lieu qu
 **6. Application Android** (facultative) : son nom, son identifiant et l'adresse du serveur se règlent à la construction (`ORG_SHORT_NAME`, `ORG_ANDROID_APP_ID`, `ORG_APP_URL`), ses icônes sont des fichiers à remplacer : voir [Générer l'APK installable](#générer-lapk-installable).
 
 **7. Version modifiée.** Qui met en service une version modifiée du code indique l'adresse de ses sources dans `ORG_SOURCE_URL` : voir [Licence](#licence). Le lien « Code source » de la fenêtre « À propos » se masque avec `ORG_SOURCE_LINK=false`, aux conditions dites dans la même section.
+
+## Fichiers propres à l'installation
+
+Ce qu'une association fournit **en plus des réglages `ORG_…`** — ses images, un script du navigateur et, pour une base créée par une autre édition de l'application, de quoi la reprendre — se range dans un dossier **ignoré par git**, sans rien modifier dans le dépôt : `.config/gestion-association/installation/`, à la racine du dépôt (autre chemin : variable d'environnement `ORG_INSTALLATION_DIR`). Il est rangé comme les ressources de l'application (`backend/src/main/resources/`). Sans ce dossier, ou s'il est vide, rien ne change : l'application construite est celle du dépôt.
+
+La liste des fichiers admis est **fermée** (elle est portée par le seul `scripts/installation.sh`) :
+
+| Fichier du dossier | Rôle |
+|---|---|
+| `static/logo.png`, `static/favicon.png` | Logo et icône de l'onglet par défaut, à la place des images neutres |
+| `static/icons/icon-192.png`, `icon-512.png`, `icon-maskable-192.png`, `icon-maskable-512.png`, `apple-touch-icon.png` | Icônes de l'application installée |
+| `static/banniere.png` | Bannière de l'en-tête des e-mails |
+| `static/installation.js` | Script exécuté par le navigateur **avant** l'application, à la place du fichier vide du dépôt (`frontend/public/installation.js`) — par exemple pour reprendre des réglages que le navigateur gardait sous d'anciens noms. Servi par l'application elle-même (`Content-Security-Policy` : `script-src 'self'`) |
+| `db/migration/V<n>__<nom>.sql` | Texte d'origine d'une migration **du dépôt, de même nom** : pour une base où cette migration a déjà été appliquée sous un autre texte (Flyway en compare la somme de contrôle). On ne peut que remplacer le texte d'une migration existante, jamais en ajouter une |
+| `db/installation/postgresql/` ou `db/installation/h2/` : `afterMigrate.sql`, `beforeMigrate.sql`, `beforeValidate.sql` | Rappels Flyway propres à la base de l'installation, par type de base : second emplacement de Flyway (`spring.flyway.locations: classpath:db/migration,classpath:db/installation/{vendor}`). Un rappel écrit pour PostgreSQL n'est jamais lu par une base H2 |
+
+Tout autre fichier (une page, un script de l'application, `application.yml`, une classe, une migration nouvelle, un rappel ailleurs que dans `db/installation/<postgresql|h2>/`), un lien symbolique, un `.png` qui n'est pas une image PNG : **refus** — rien n'est posé, rien n'est construit. Les images se règlent d'abord dans l'application (Administration › Identité) ; ce dossier sert à changer celles **par défaut** sans toucher à `frontend/public/`.
+
+```bash
+scripts/installation.sh verifier        # liste (noms seulement) ce qui serait joint ; code 1 et nom du fichier au premier refus
+```
+
+`backend/src/installation/` est un dossier de passage, vidé à chaque construction (et par les tests des scripts) : n'y rangez rien — `ORG_INSTALLATION_DIR` ne peut désigner ni ce dossier ni un dossier dedans. Si `ORG_INSTALLATION_DIR` désigne un chemin qui n'existe pas (faute de frappe) ou si un fichier est refusé, `deploy.sh` s'arrête avant tout appel à Azure : jamais une image sans les fichiers attendus.
+
+**Quand ces fichiers sont pris :**
+
+- **Image déployée sur Azure** — `scripts/azure/deploy.sh` et `deploy.sh --dev`, à chaque construction : ils sont posés dans `backend/src/installation/` (ignoré par git, envoyé avec le contexte de construction) le temps d'`az acr build`, puis retirés, que la construction réussisse, échoue ou soit interrompue ; un reste d'un arrêt brutal est écarté à la construction suivante. Ce dossier est unique : **un seul déploiement à la fois** construit depuis un même dépôt. `deploy.sh` le réserve par un verrou (`backend/src/installation.verrou/`, ignoré par git, qui porte le numéro de son processus) ; un second `deploy.sh` lancé pendant ce temps s'arrête sans rien construire (« Un autre déploiement est en cours »), et les tests des scripts (`scripts/azure/tests/`) refusent de tourner — ils videraient le dossier, et l'image partirait sans ces fichiers. Le verrou resté d'un déploiement arrêté brutalement est repris au suivant, avec un message. Le `Dockerfile` les recopie par-dessus les ressources, **dans l'image seulement**. `--promote` et `--dev --from-prod` ne construisent rien : l'image garde ce qu'elle contient. Aucun fichier suivi par git n'est jamais modifié sur le poste, et `.config/` n'entre pas dans le contexte de construction (`.dockerignore`).
+- **Seul `deploy.sh` joint ces fichiers.** Une image construite autrement (`docker compose build`, `azd`) est celle du dépôt, sans eux. Sur une base qui attend le texte d'origine de ses migrations, elle refuse de démarrer (Flyway constate l'écart) : aucun dégât, mais une telle installation se déploie par `deploy.sh`. Pour essayer l'image complète avec Docker Compose :
+
+  ```bash
+  scripts/installation.sh poser backend/src/installation      # vide ce dossier, puis y pose les fichiers (code 3 : rien à poser)
+  docker compose build
+  scripts/installation.sh retirer backend/src/installation
+  ```
+
+- **Démarrage local** (`scripts/dev/run-local.sh`, donc aussi l'APK de test local) : les fichiers de `static/` seulement, posés dans `backend/target/installation/` (ignoré par git) et placés en tête du chemin des classes du serveur. Les fichiers de `db/` ne sont jamais pris en local : ils sont écrits pour la base de l'installation, pas pour la base H2 locale.
+- **Tests automatisés** (`mvn test`) : ils ne voient aucun de ces fichiers.
+
+**Piège à connaître.** Dans un jar, Flyway ne voit un emplacement `classpath:` que si le **dossier** y figure : un fichier ajouté après coup à un jar déjà construit n'est pas lu, sans aucun message. Ces fichiers sont donc posés **avant** `mvn package` (c'est ce que fait la ligne `RUN` du `Dockerfile`), jamais dans le jar fini.
+
+Vérifié sans aucun appel à Azure par `bash scripts/azure/tests/installation.sh` (faux `az`).
 
 ## Déploiement sur Microsoft Azure
 

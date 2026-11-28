@@ -22,6 +22,9 @@ COPY backend/src ./src
 COPY --from=frontend-build /workspace/frontend/dist/gestion-association-frontend/browser ./src/main/resources/static
 # Licences des bibliothèques livrées au navigateur (extraites par le build Angular), servies avec l'interface
 COPY --from=frontend-build /workspace/frontend/dist/gestion-association-frontend/3rdpartylicenses.txt ./src/main/resources/static/3rdpartylicenses.txt
+# Fichiers propres à l'installation (scripts/installation.sh : liste fermée), posés dans backend/src/installation/ par
+# deploy.sh le temps de la construction : recopiés par-dessus les ressources, dans l'image seulement. Sans eux : rien.
+RUN if [ -d src/installation ]; then cp -R src/installation/. src/main/resources/ && rm -rf src/installation; fi
 RUN mvn clean package -DskipTests -B
 
 # ==============================================================================

@@ -29,9 +29,30 @@
 #     FAUX_SORTIE_ILLISIBLE     nom d'une sortie du déploiement complet (« deployment sub show ») dont la lecture échoue
 #     FAUX_REDIRECTIONS         URI de redirection déjà déclarées sur l'inscription, une par ligne (vide : aucune)
 #     FAUX_REDIRECTIONS_EN_ECHEC=1   la lecture de ces URI échoue (compte ou tenant différent, erreur passagère)
+#     FAUX_CONSTRUCTION_ECHEC=1 « acr build » échoue
+#     FAUX_CONSTRUCTION_INTERROMPUE=1   pendant « acr build », le script qui l'a lancé reçoit le signal TERM (arrêt
+#                               demandé en cours de construction) ; la construction, elle, se termine normalement
+#     FAUX_TEMOIN_VERROU        fichier qui reçoit une ligne si, pendant « acr build », le verrou du dossier posé
+#                               (backend/src/installation.verrou) est tenu par un processus vivant
 #     FAUX_ARGUMENTS            fichier qui reçoit en plus chaque argument sur sa propre ligne (un argument contenant
 #                               des espaces s'y distingue de plusieurs arguments)
 printf '%s\n' "$*" >> "${ORG_FAUX_AZ_JOURNAL:?ORG_FAUX_AZ_JOURNAL manquant}"
+# « acr build » : ce que le contexte de construction contient des fichiers propres à l'installation, au moment de l'appel
+if [ "${1:-} ${2:-}" = "acr build" ]; then
+  for contexte in "$@"; do
+    if [ -d "$contexte/backend/src/installation" ]; then
+      (cd "$contexte/backend/src/installation" && find . -type f | sort | sed 's|^\./|contexte installation |') >> "$ORG_FAUX_AZ_JOURNAL"
+    fi
+    # … et, dans le fichier témoin (jamais dans le journal des appels) : le verrou du dossier posé est-il tenu, à cet
+    # instant, par un processus vivant (deploy.sh) ?
+    if [ -n "${FAUX_TEMOIN_VERROU:-}" ] && [ -f "$contexte/backend/src/installation.verrou/pid" ] \
+      && kill -0 "$(cat "$contexte/backend/src/installation.verrou/pid")" 2>/dev/null; then
+      echo "verrou tenu par un processus vivant" >> "$FAUX_TEMOIN_VERROU"
+    fi
+  done
+  [ "${FAUX_CONSTRUCTION_INTERROMPUE:-0}" = "1" ] && kill -TERM "$PPID"
+  [ "${FAUX_CONSTRUCTION_ECHEC:-0}" = "1" ] && { echo "ERROR: construction en échec" >&2; exit 1; }
+fi
 [ -z "${FAUX_ARGUMENTS:-}" ] || printf '%s\n' "$@" >> "$FAUX_ARGUMENTS"
 args="$*"
 case "$args" in

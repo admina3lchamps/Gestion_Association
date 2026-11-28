@@ -20,7 +20,9 @@ spring:
         format_sql: false
   flyway:
     enabled: true
-    locations: classpath:db/migration
+    # Second emplacement : rappels Flyway propres à l'installation et à sa base (scripts/installation.sh), présents
+    # seulement dans une image construite avec le dossier de l'installation ; absent du dépôt, Flyway l'ignore
+    locations: classpath:db/migration,classpath:db/installation/{vendor}
   jackson:
     # JSON de l'API et de la sauvegarde : Jackson 3 (Spring Boot 4) réglé comme l'était Jackson 2 sous Spring Boot 3
     # (ordre des champs celui de la déclaration, valeur nulle acceptée pour un nombre, texte après le JSON toléré…).

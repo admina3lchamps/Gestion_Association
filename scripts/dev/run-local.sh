@@ -65,7 +65,20 @@ cat <<MSG
 
 MSG
 
+# Fichiers propres à l'installation (scripts/installation.sh) : ceux de static/ (images, script du navigateur) sont
+# posés dans backend/target/installation/ (ignoré par git), mis en tête du chemin des classes — ils passent devant les
+# ressources du dépôt, qui ne sont pas modifiées. Sans dossier de l'installation : rien.
+INSTALLATION=()
+code=0
+"$REPO_ROOT/scripts/installation.sh" poser "$REPO_ROOT/backend/target/installation" static || code=$?
+case "$code" in
+  0) INSTALLATION=("-Dspring-boot.run.additional-classpath-elements=$REPO_ROOT/backend/target/installation")
+     echo "▶ Fichiers propres à l'installation pris en compte ($(find "$REPO_ROOT/backend/target/installation" -type f | wc -l | tr -d ' '))" ;;
+  3) ;;
+  *) exit 1 ;;
+esac
+
 exec "$MVN" -q -f "$REPO_ROOT/backend/pom.xml" spring-boot:test-run \
   -Dspring-boot.run.mainClass=asso.gestion.DevUiApplication \
   -Dspring-boot.run.profiles=test \
-  -Dspring-boot.run.arguments="--server.port=$PORT"
+  -Dspring-boot.run.arguments="--server.port=$PORT" ${INSTALLATION[@]+"${INSTALLATION[@]}"}

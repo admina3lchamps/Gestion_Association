@@ -1,9 +1,26 @@
 #!/usr/bin/env bash
 # Outils communs aux tests des scripts de déploiement (deploy-modes.sh, rollback-reset.sh, reprises.sh, variables.sh…).
 # Les scripts sont lancés avec un faux « az » et un faux « curl » en tête du PATH, un fichier d'environnement et un
-# fichier VERSION temporaires : rien n'atteint Azure, rien n'est écrit dans le dépôt.
+# fichier VERSION temporaires : rien n'atteint Azure. Dans le dépôt, deploy.sh (le vrai, lancé par ces tests) pose puis
+# retire backend/src/installation/ (ignoré par git) : pendant un déploiement RÉEL lancé de ce dépôt, ces tests videraient
+# le dossier qu'il a posé — ils refusent donc de tourner tant que son verrou est tenu par un processus vivant.
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS_DIR="$(dirname "$TESTS_DIR")"
+VERROU_DEPLOIEMENT="$(dirname "$(dirname "$SCRIPTS_DIR")")/backend/src/installation.verrou"
+# deploiement_en_cours : vrai, et écrit son numéro, si un processus vivant tient le verrou du dossier posé
+deploiement_en_cours() {
+  local tenu
+  tenu="$(cat "$VERROU_DEPLOIEMENT/pid" 2>/dev/null)" && [[ "$tenu" =~ ^[0-9]+$ ]] && kill -0 "$tenu" 2>/dev/null && echo "$tenu"
+}
+# À rappeler avant d'écrire à la main dans le dossier posé (un déploiement réel a pu commencer depuis le lancement)
+refuse_si_deploiement() {
+  local tenu
+  if tenu="$(deploiement_en_cours)"; then
+    echo "Un déploiement est en cours dans ce dépôt (processus $tenu, verrou $VERROU_DEPLOIEMENT) : tests abandonnés, pour ne pas vider le dossier qu'il a posé" >&2
+    exit 1
+  fi
+}
+refuse_si_deploiement
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin"
@@ -29,6 +46,8 @@ fi
 for nom in $(compgen -e ORG_); do
   case "$nom" in ORG_FAUX_AZ_JOURNAL|ORG_ENV_FILE|ORG_VERSION_FILE|ORG_BICEP) ;; *) unset "$nom" ;; esac
 done
+# Ni les fichiers propres à l'installation du poste (scripts/installation.sh) : dossier vide, sauf dans installation.sh
+export ORG_INSTALLATION_DIR="$TMP/installation"; mkdir -p "$ORG_INSTALLATION_DIR"
 
 # Fichier d'environnement de départ (les six réglages obligatoires y sont) ; « avec-dev » : le dev a déjà été créé par
 # deploy.sh --infra

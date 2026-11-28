@@ -33,6 +33,11 @@
 # sub what-if / group what-if), avec les mêmes paramètres et après les mêmes contrôles. Rien n'est créé ni modifié,
 # .env.azure n'est pas écrit ; entra-app.sh n'est pas appelé : l'inscription Entra ID doit déjà être dans .env.azure.
 #
+# Fichiers propres à l'installation (README « Fichiers propres à l'installation », scripts/installation.sh) : chaque
+# construction de l'image (sans option, --dev) y joint ceux du dossier .config/gestion-association/installation/, s'il
+# existe. Un fichier hors de la liste fermée arrête le déploiement avant la construction. Un seul déploiement à la fois
+# construit depuis un même dépôt (verrou backend/src/installation.verrou) : un second s'arrête, sans rien construire.
+#
 # Réglages obligatoires de .env.azure, propres à chaque association et sans valeur par défaut : ORG_ENTRA_TENANT_ID,
 # ORG_TENANT_DOMAIN, ORG_MEMBERS_GROUP, ORG_BUREAU_GROUP, ORG_ADMINS, ORG_MAIL_SENDER (et AZURE_ENV_NAME). S'il en manque
 # un, les commandes qui provisionnent (sans option, --infra, --infra-dev) s'arrêtent avant tout appel à Azure en le nommant.
@@ -83,14 +88,69 @@ annonce_production() {
   info "Une migration doit laisser fonctionner la version précédente (README « Revenir à la version précédente »)"
 }
 
+# Fichiers propres à l'installation (scripts/installation.sh : images, script du navigateur, migrations d'origine,
+# rappels Flyway), pris dans un dossier ignoré par git que le contexte de construction n'envoie pas (.dockerignore) :
+# posés dans backend/src/installation/ (ignoré par git, lu par le Dockerfile) le temps de la construction, retirés
+# ensuite quoi qu'il arrive (construction en échec ou interrompue : pièges ci-dessous ; reste d'un arrêt brutal : la
+# pose commence par vider ce dossier). Sans dossier de l'installation : rien n'est posé.
+# Ce dossier est unique dans le dépôt : un VERROU (dossier voisin créé par mkdir, portant le numéro de ce processus) est
+# pris avant la pose et rendu avec le retrait — un second déploiement lancé du même dépôt, ou une suite de tests des
+# scripts, viderait sinon le dossier pendant l'envoi, et l'image partirait sans ces fichiers, sans erreur.
+INSTALLATION_CONTEXTE="$ORG_ROOT/backend/src/installation"
+INSTALLATION_VERROU="$INSTALLATION_CONTEXTE.verrou"
+verrou_a_nous() { [[ "$(cat "$INSTALLATION_VERROU/pid" 2>/dev/null)" == "$$" ]]; }
+verrou_refuse() {
+  fail "Un autre déploiement est en cours dans ce dépôt (processus $1) : rien n'a été construit ni déployé.
+   Attendez qu'il se termine. S'il n'y en a aucun, supprimez le dossier $INSTALLATION_VERROU et relancez."
+}
+prend_verrou_installation() {
+  local tenu
+  if mkdir "$INSTALLATION_VERROU" 2>/dev/null || verrou_a_nous; then echo "$$" > "$INSTALLATION_VERROU/pid"; return; fi
+  tenu="$(cat "$INSTALLATION_VERROU/pid" 2>/dev/null || true)"
+  # Sans numéro : un déploiement qui vient de créer le verrou va l'écrire — lui en laisser le temps avant de conclure
+  [[ -n "$tenu" ]] || { sleep 1; tenu="$(cat "$INSTALLATION_VERROU/pid" 2>/dev/null || true)"; }
+  if [[ "$tenu" =~ ^[0-9]+$ ]] && kill -0 "$tenu" 2>/dev/null; then verrou_refuse "$tenu"; fi
+  warn "Verrou resté d'un déploiement arrêté (processus ${tenu:-inconnu}) : repris."
+  # Deux déploiements qui reprennent ensemble le même verrou : le dernier à écrire le garde, l'autre s'arrête
+  echo "$$" > "$INSTALLATION_VERROU/pid"; sleep 1
+  verrou_a_nous || verrou_refuse "$(cat "$INSTALLATION_VERROU/pid" 2>/dev/null || true)"
+}
+# Retire le dossier posé et rend le verrou — seulement si ce processus le tient (jamais le dossier d'un autre déploiement)
+retire_installation() {
+  local code=0
+  verrou_a_nous || return 0
+  "$ORG_ROOT/scripts/installation.sh" retirer "$INSTALLATION_CONTEXTE" || code=$?
+  rm -f "$INSTALLATION_VERROU/pid"; rmdir "$INSTALLATION_VERROU" 2>/dev/null || true
+  return "$code"
+}
+pose_installation() {
+  local code=0
+  prend_verrou_installation
+  trap 'retire_installation 2>/dev/null || true' EXIT
+  trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+  "$ORG_ROOT/scripts/installation.sh" poser "$INSTALLATION_CONTEXTE" || code=$?
+  case "$code" in
+    0) info "Fichiers propres à l'installation joints à l'image : $(find "$INSTALLATION_CONTEXTE" -type f | wc -l | tr -d ' ')" ;;
+    3) ;;
+    *) fail "Fichiers propres à l'installation refusés : rien n'a été construit ni déployé." ;;
+  esac
+}
+# Avant tout appel à Azure, dans les modes qui construisent une image : verifie_installation <fin du message>
+verifie_installation() {
+  "$ORG_ROOT/scripts/installation.sh" verifier > /dev/null || fail "Fichiers propres à l'installation refusés. $1"
+}
+
 # Construit l'image de l'arbre de travail dans le registre ; renseigne IMAGE
 construit_image() {
   local tag
   tag="$(image_tag)"
   IMAGE="$ACR_ENDPOINT/gestion-association:$tag"
+  pose_installation
   info "Construction de l'image dans Azure Container Registry ($IMAGE)"
   az acr build --registry "$ACR_NAME" --image "gestion-association:$tag" --build-arg APP_VERSION="$(app_version)" \
     --file "$ORG_ROOT/Dockerfile" "$ORG_ROOT" --output none
+  retire_installation
+  trap - EXIT HUP INT TERM
 }
 
 # Prochaine version : 1.1.0 → 1.1.1 (à committer avec le fichier VERSION)
@@ -239,6 +299,7 @@ fail_source_url() {
 # ------------------------------------------------------------------------------------------------
 if [ "$MODE" = "dev" ]; then
   exige_dev
+  [ "$FROM_PROD" = "1" ] || verifie_installation "L'application de dev n'a pas été modifiée."
   require_az_login
   RG="$AZURE_RESOURCE_GROUP"
   if [ "$FROM_PROD" = "1" ]; then
@@ -459,6 +520,7 @@ if [ "$WHAT_IF" = "1" ]; then
    qui l'appelle). Rien n'a été modifié."
   done
 fi
+[ "$MODE" != "prod" ] || verifie_installation "Rien n'a été provisionné."
 require_az_login
 
 if [ "$WHAT_IF" != "1" ]; then
