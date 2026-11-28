@@ -185,6 +185,8 @@ asso:
     tenant-id: ${ORG_ENTRA_TENANT_ID:}
     # Domaine des comptes Microsoft 365 (ex. association.example) ; obligatoire
     tenant-domain: ${ORG_TENANT_DOMAIN:}
+    # Nom du cookie des comptes mémorisés sur l'appareil (security/AccountSwitchService) ; vide = ORG_ACCOUNTS
+    accounts-cookie: ${ORG_ACCOUNTS_COOKIE:}
     # Adresse du groupe Microsoft 365 des membres (accès à l'application, ex. membres@association.example) ; obligatoire
     members-group: ${ORG_MEMBERS_GROUP:}
     # Adresse du groupe Microsoft 365 du bureau (ex. bureau@association.example) ; obligatoire

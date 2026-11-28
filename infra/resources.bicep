@@ -99,6 +99,9 @@ param backupName string = ''
 @description('Dossier des photos dans SharePoint tant que les administrateurs n\'en ont pas choisi un autre dans l\'application ; vide = « Photos »')
 param sharePointPhotosFolder string = ''
 
+@description('Nom du cookie des comptes mémorisés sur l\'appareil (ORG_ACCOUNTS_COOKIE) : une lettre, puis lettres, chiffres, « _ » et « - », 64 caractères au plus, hors JSESSIONID et XSRF-TOKEN ; utile quand plusieurs installations partagent un même hôte, ou pour garder le nom d\'une installation existante ; vide = valeur par défaut de l\'application (ORG_ACCOUNTS)')
+param accountsCookie string = ''
+
 @description('Taille du serveur PostgreSQL (Burstable, suffisant pour une association)')
 param postgresSkuName string = 'Standard_B1ms'
 
@@ -310,8 +313,8 @@ resource containerAppsEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
 }
 
 // Variables facultatives de l'association (identité, texte d'accueil, base neuve vide, adresse du code source et
-// affichage de son lien, lien SharePoint du menu, dossiers des sauvegardes et des photos, nom de la sauvegarde), pour
-// les conteneurs de production et de dev.
+// affichage de son lien, lien SharePoint du menu, dossiers des sauvegardes et des photos, nom de la sauvegarde, nom du
+// cookie des comptes mémorisés), pour les conteneurs de production et de dev.
 // Elles ne sont posées QUE si elles sont réglées : une variable absente vaut
 // sa valeur par défaut dans l'application (application.yml) — nom « Mon association », sigle « Asso », année de
 // création non affichée, ORG_START_EMPTY=false. ORG_START_EMPTY n'est lue qu'au tout premier démarrage sur une base
@@ -387,6 +390,12 @@ var orgEnv = concat(
     {
       name: 'ORG_SHAREPOINT_PHOTOS_FOLDER'
       value: sharePointPhotosFolder
+    }
+  ],
+  empty(accountsCookie) ? [] : [
+    {
+      name: 'ORG_ACCOUNTS_COOKIE'
+      value: accountsCookie
     }
   ]
 )

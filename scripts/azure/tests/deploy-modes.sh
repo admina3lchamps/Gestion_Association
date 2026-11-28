@@ -454,6 +454,43 @@ for valeur in non oui 0 1 faux vrai-ou-faux "'true false'"; do
 done
 export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="$NOUVELLE"
 
+echo "— nom du cookie des comptes mémorisés (ORG_ACCOUNTS_COOKIE) : transmis à Bicep, refusé s'il est mal formé ou réservé"
+export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="" FAUX_DEV_ACTIF=0 FAUX_ARGUMENTS="$TMP/arguments"
+for mode in "" "--infra" "--infra --what-if"; do
+  fichier_env; : > "$FAUX_ARGUMENTS"
+  # shellcheck disable=SC2086
+  lance deploy.sh $mode
+  verifie "deploy.sh ${mode:-(sans option)}, ORG_ACCOUNTS_COOKIE absent : transmis vide ($CODE ; Bicep ne pose alors aucune variable, le cookie garde son nom par défaut : infra-bicep.sh)" \
+    eval '[ "$CODE" = "0" ] && grep -qx "accountsCookie=" "$FAUX_ARGUMENTS"'
+  fichier_env; printf 'ORG_ACCOUNTS_COOKIE=COMPTES_CLUB\n' >> "$ORG_ENV_FILE"; : > "$FAUX_ARGUMENTS"
+  # shellcheck disable=SC2086
+  lance deploy.sh $mode
+  verifie "deploy.sh ${mode:-(sans option)}, ORG_ACCOUNTS_COOKIE=COMPTES_CLUB : accepté ($CODE), accountsCookie=COMPTES_CLUB transmis" \
+    eval '[ "$CODE" = "0" ] && grep -qx "accountsCookie=COMPTES_CLUB" "$FAUX_ARGUMENTS"'
+  verifie "   il s'insère avant orgSourceLink= : la fin de la liste des paramètres ne change pas" \
+    journal_contient " accountsCookie=COMPTES_CLUB orgSourceLink= backupName= resourcePrefix=asso devDatabaseName=gestion_association_dev orgName= orgShortName= "
+done
+# Même règle que l'application (security/AccountSwitchService) : une lettre, puis lettres, chiffres, « _ » et « - »,
+# 64 caractères au plus ; espaces autour ignorés ; vide ou espaces seuls = non réglé
+SOIXANTE_QUATRE="A123456789b123456789C123456789d123456789E123456789f123456789_-64"
+for essai in "|" "' '|" "COMPTES_CLUB|COMPTES_CLUB" "' COMPTES_CLUB '|COMPTES_CLUB" "ORG_ACCOUNTS|ORG_ACCOUNTS" "x|x" \
+    "Comptes-Club_2|Comptes-Club_2" "$SOIXANTE_QUATRE|$SOIXANTE_QUATRE" "JSESSIONID2|JSESSIONID2" "XSRF-TOKENS|XSRF-TOKENS"; do
+  fichier_env; printf 'ORG_ACCOUNTS_COOKIE=%s\n' "${essai%%|*}" >> "$ORG_ENV_FILE"; : > "$FAUX_ARGUMENTS"
+  lance deploy.sh --infra
+  verifie "ORG_ACCOUNTS_COOKIE=${essai%%|*} : accepté ($CODE), accountsCookie=${essai##*|} transmis" \
+    eval '[ "$CODE" = "0" ] && grep -qx "accountsCookie=${essai##*|}" "$FAUX_ARGUMENTS"'
+done
+unset FAUX_ARGUMENTS
+VARIABLE=ORG_ACCOUNTS_COOKIE
+for valeur in JSESSIONID jsessionid XSRF-TOKEN xsrf-token "'mauvais nom'" "'nom;autre'" 1COMPTES _COMPTES -COMPTES \
+    "${SOIXANTE_QUATRE}x" comptés nom.point a/b; do
+  for mode in "" "--infra" "--infra --what-if"; do
+    fichier_env; printf 'ORG_ACCOUNTS_COOKIE=%s\n' "$valeur" >> "$ORG_ENV_FILE"
+    refus "deploy.sh ${mode:-(sans option)}, ORG_ACCOUNTS_COOKIE=$valeur (une lettre, puis lettres, chiffres, « _ » et « - », 64 caractères au plus, hors JSESSIONID et XSRF-TOKEN)" "$mode"
+  done
+done
+export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="$NOUVELLE"
+
 echo "— option inconnue"
 fichier_env
 lance deploy.sh --prod

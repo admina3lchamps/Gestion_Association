@@ -108,6 +108,9 @@ param backupName string = ''
 @description('Dossier des photos dans SharePoint tant que les administrateurs n\'en ont pas choisi un autre dans l\'application ; vide = « Photos »')
 param sharePointPhotosFolder string = ''
 
+@description('Nom du cookie des comptes mémorisés sur l\'appareil (ORG_ACCOUNTS_COOKIE) : une lettre, puis lettres, chiffres, « _ » et « - », 64 caractères au plus, hors JSESSIONID et XSRF-TOKEN ; utile quand plusieurs installations partagent un même hôte, ou pour garder le nom d\'une installation existante ; vide = valeur par défaut de l\'application (ORG_ACCOUNTS)')
+param accountsCookie string = ''
+
 @description('Taille du serveur PostgreSQL Flexible Server (Burstable)')
 param postgresSkuName string = 'Standard_B1ms'
 
@@ -191,6 +194,7 @@ module resources 'resources.bicep' = {
     backupSharePointFolder: backupSharePointFolder
     backupName: backupName
     sharePointPhotosFolder: sharePointPhotosFolder
+    accountsCookie: accountsCookie
     postgresSkuName: postgresSkuName
     postgresDatabaseName: postgresDatabaseName
     webImageName: webImageName

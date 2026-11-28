@@ -50,6 +50,7 @@ class OrgEnvironmentVariablesTests {
             new Setting("ENTRA_CLIENT_ID", "spring.security.oauth2.client.registration.azure.client-id", ""),
             new Setting("ENTRA_CLIENT_CERTIFICATE", "asso.security.client-certificate", ""),
             new Setting("TENANT_DOMAIN", "asso.security.tenant-domain", ""),
+            new Setting("ACCOUNTS_COOKIE", "asso.security.accounts-cookie", ""),
             new Setting("MEMBERS_GROUP", "asso.security.members-group", ""),
             new Setting("BUREAU_GROUP", "asso.security.bureau-group", ""),
             new Setting("ADMINS", "asso.security.admins", ""),

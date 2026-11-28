@@ -29,6 +29,7 @@
     "backupSharePointFolder": { "value": "${ORG_BACKUP_SHAREPOINT_FOLDER=}" },
     "backupName": { "value": "${ORG_BACKUP_NAME=}" },
     "sharePointPhotosFolder": { "value": "${ORG_SHAREPOINT_PHOTOS_FOLDER=}" },
+    "accountsCookie": { "value": "${ORG_ACCOUNTS_COOKIE=}" },
     "postgresSkuName": { "value": "${ORG_POSTGRES_SKU=Standard_B1ms}" },
     "postgresDatabaseName": { "value": "${ORG_POSTGRES_DATABASE=gestion_association}" },
     "webImageName": { "value": "${SERVICE_WEB_IMAGE_NAME=}" },

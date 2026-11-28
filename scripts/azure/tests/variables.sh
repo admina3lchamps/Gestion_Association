@@ -168,6 +168,7 @@ devImageName=
 devAdmins=
 devMailTo=
 devSharePointRootFolder=
+accountsCookie=
 orgSourceLink=
 backupName=
 resourcePrefix=asso
@@ -226,7 +227,8 @@ ORG_DEV_SHAREPOINT_ROOT_FOLDER|devSharePointRootFolder|Essais/Dev riche
 ORG_RESOURCE_PREFIX|resourcePrefix|xyz
 ORG_POSTGRES_DEV_DATABASE|devDatabaseName|riche_dev
 ORG_BACKUP_NAME|backupName|club-nautique
-ORG_SOURCE_LINK|orgSourceLink|false"
+ORG_SOURCE_LINK|orgSourceLink|false
+ORG_ACCOUNTS_COOKIE|accountsCookie|COMPTES_CLUB"
 # Variables de l'exemple qui ne sont pas des paramètres Bicep : abonnement, nom de l'inscription, domaines à relier
 HORS_BICEP="AZURE_SUBSCRIPTION_ID ORG_ENTRA_APP_NAME ORG_CUSTOM_DOMAINS"
 CONNUES="$(printf '%s\n' "$TABLE" | cut -d'|' -f1; printf '%s\n' $HORS_BICEP)"

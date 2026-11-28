@@ -31,7 +31,9 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   la personne regardée. Toute donnée privée (messagerie, préférences, appareils) doit utiliser
   `authenticatedUsername()` et refuser quand `viewAs() != null` — y compris en lecture (`GET`), que
   `ViewAsReadOnlyFilter` ne bloque pas.
-- Changement de compte (`AccountSwitchService`, cookie `ORG_ACCOUNTS`, sans attribut `Domain`) : la liste des comptes de l'appareil ne donne aucun
+- Changement de compte (`AccountSwitchService`, cookie `ORG_ACCOUNTS`, sans attribut `Domain` ; nom réglable par
+  `asso.security.accounts-cookie`, `ORG_ACCOUNTS_COOKIE` : un nom mal formé, `JSESSIONID` ou `XSRF-TOKEN` empêche le
+  démarrage, et `deploy.sh` applique la même règle) : la liste des comptes de l'appareil ne donne aucun
   droit ; on ne bascule que vers un compte authentifié auprès de Microsoft **dans la session HTTP en cours**, avec ses
   rôles relus. Ne jamais reconstruire une authentification à partir de rôles enregistrés.
 - `/dev-login` n'existe que dans les sources de test (`DevUiApplication`) : vérifier qu'il n'entre jamais dans l'image.

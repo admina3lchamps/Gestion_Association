@@ -65,7 +65,8 @@ SANS_REGLAGE=(orgName= orgShortName= orgAppName= orgSince= orgWelcome= orgStartE
   sharePointUrl= backupSharePointFolder= sharePointPhotosFolder=
   resourcePrefix=asso devDatabaseName=gestion_association_dev
   backupName=
-  orgSourceLink=)
+  orgSourceLink=
+  accountsCookie=)
 # Lien « SharePoint » du menu, dossier des sauvegardes, dossier des photos (ORG_SHAREPOINT_URL,
 # ORG_BACKUP_SHAREPOINT_FOLDER, ORG_SHAREPOINT_PHOTOS_FOLDER)
 SHAREPOINT_AUTRE=(sharePointUrl=https://cne.exemple.invalid/sites/accueil "backupSharePointFolder=Sauvegardes de l'Étang"
@@ -81,6 +82,8 @@ FACULTATIVES='^ORG_(NAME|SHORT_NAME|APP_NAME|SINCE|WELCOME|START_EMPTY|SOURCE_UR
 FACULTATIVES="$FACULTATIVES|^ORG_BACKUP_NAME="
 # Lien « Code source » d'« À propos » (ORG_SOURCE_LINK)
 FACULTATIVES="$FACULTATIVES|^ORG_SOURCE_LINK="
+# Nom du cookie des comptes mémorisés (ORG_ACCOUNTS_COOKIE)
+FACULTATIVES="$FACULTATIVES|^ORG_ACCOUNTS_COOKIE="
 org_de() { grep -E "$FACULTATIVES" "$1" | tr '\n' '|'; }
 ATTENDU_AUTRE="ORG_NAME=Club nautique de l'Étang|ORG_SHORT_NAME=CNE|ORG_APP_NAME=CNE Agenda|ORG_SINCE=1902|ORG_WELCOME=Club nautique de l'Étang. Bienvenue à bord !|ORG_START_EMPTY=true|ORG_SOURCE_URL=https://code.exemple.invalid/cne/agenda|"
 ATTENDU_SHAREPOINT="ORG_SHAREPOINT_URL=https://cne.exemple.invalid/sites/accueil|ORG_BACKUP_SHAREPOINT_FOLDER=Sauvegardes de l'Étang|ORG_SHAREPOINT_PHOTOS_FOLDER=Médias/Photos|"
@@ -434,5 +437,30 @@ verifie "main.bicep, orgSourceLink=non : refusée par le modèle ($CODE)" eval '
 pour_dev "${AVEC_DEV[@]}" orgSourceLink=non
 SORTIE="$(evalue env dev "$DEV_SEUL" "${DEV_PARAMS[@]}" 2>&1)"; CODE=$?
 verifie "dev-only.bicep, orgSourceLink=non : refusée par le modèle ($CODE)" eval '[ "$CODE" != "0" ] && sortie_contient "orgSourceLink"'
+
+# ------------------------------------------------------------------------------------------------
+echo "— nom du cookie des comptes mémorisés réglable (ORG_ACCOUNTS_COOKIE)"
+evalue env prod "$ACTUEL" "${AVEC_DEV[@]}" accountsCookie=COMPTES_CLUB > "$TMP/env-prod-cookie" 2> "$TMP/erreurs" || cat "$TMP/erreurs"
+evalue env dev "$ACTUEL" "${AVEC_DEV[@]}" accountsCookie=COMPTES_CLUB > "$TMP/env-dev-cookie" 2> /dev/null
+verifie "main.bicep, accountsCookie=COMPTES_CLUB : ORG_ACCOUNTS_COOKIE=COMPTES_CLUB sur le conteneur de production et sur celui de dev, et elle seule" \
+  eval '[ "$(org_de "$TMP/env-prod-cookie")" = "ORG_ACCOUNTS_COOKIE=COMPTES_CLUB|" ] && [ "$(org_de "$TMP/env-dev-cookie")" = "ORG_ACCOUNTS_COOKIE=COMPTES_CLUB|" ]'
+verifie "   les autres variables des deux conteneurs sont inchangées" \
+  eval '[ -s "$TMP/env-prod-minimal" ] && cmp -s "$TMP/env-prod-minimal" <(grep -v "^ORG_ACCOUNTS_COOKIE=" "$TMP/env-prod-cookie") && cmp -s "$TMP/env-dev-minimal" <(grep -v "^ORG_ACCOUNTS_COOKIE=" "$TMP/env-dev-cookie")'
+evalue ressources "$ACTUEL" "${AVEC_DEV[@]}" accountsCookie=COMPTES_CLUB > "$TMP/cookie.json" 2> /dev/null
+verifie "   hors de cette variable, le modèle entier est le même (2 lignes ajoutées = 1 variable × 2 conteneurs)" \
+  eval '[ -s "$TMP/cookie.json" ] && [ "$(diff "$TMP/minimal.json" "$TMP/cookie.json" | grep -c "^<")" = "0" ] && [ "$(diff "$TMP/minimal.json" "$TMP/cookie.json" | grep -c "\"name\": \"ORG_")" = "2" ] && [ "$(diff "$TMP/minimal.json" "$TMP/cookie.json" | grep -c "\"name\": \"ORG_ACCOUNTS_COOKIE\"")" = "2" ]'
+verifie "   non réglé (accountsCookie= ou paramètre absent) : la variable n'est pas posée, l'application garde son nom par défaut" \
+  eval '[ -z "$(evalue env prod "$ACTUEL" "${AVEC_DEV[@]}" accountsCookie= | grep "^ORG_ACCOUNTS_COOKIE=")" ] && [ -z "$(evalue env dev "$ACTUEL" "${AVEC_DEV[@]}" accountsCookie= | grep "^ORG_ACCOUNTS_COOKIE=")" ] && ! grep -q "^ORG_ACCOUNTS_COOKIE=" "$TMP/env-prod-minimal" "$TMP/env-dev-minimal" "$TMP/env-dev-minimal-seul"'
+pour_dev "${AVEC_DEV[@]}" accountsCookie=COMPTES_CLUB
+evalue env dev "$DEV_SEUL" "${DEV_PARAMS[@]}" > "$TMP/env-dev-cookie-seul" 2> "$TMP/erreurs" || cat "$TMP/erreurs"
+verifie "dev-only.bicep, accountsCookie=COMPTES_CLUB : ORG_ACCOUNTS_COOKIE=COMPTES_CLUB sur le conteneur de dev, et elle seule ; autres variables inchangées" \
+  eval '[ "$(org_de "$TMP/env-dev-cookie-seul")" = "ORG_ACCOUNTS_COOKIE=COMPTES_CLUB|" ] && [ -s "$TMP/env-dev-minimal-seul" ] && cmp -s "$TMP/env-dev-minimal-seul" <(grep -v "^ORG_ACCOUNTS_COOKIE=" "$TMP/env-dev-cookie-seul")'
+meme_dev "nom de cookie COMPTES_CLUB" "${AVEC_DEV[@]}" accountsCookie=COMPTES_CLUB
+for gabarit in main resources dev-only; do
+  verifie "$gabarit.bicep, déclaration : accountsCookie, chaîne vide par défaut" \
+    python3 -c 'import json, sys
+nom = json.load(open(sys.argv[1], encoding="utf-8"))["parameters"].get("accountsCookie", {})
+sys.exit(0 if nom.get("type") == "string" and nom.get("defaultValue") == "" else 1)' "$TMP/modeles/$gabarit.json"
+done
 
 bilan

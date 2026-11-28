@@ -4,6 +4,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,12 +45,15 @@ import java.util.regex.Pattern;
  * <li>un cookie que le serveur n'a pas émis (inconnu en base) est remplacé par un jeton neuf à la connexion.</li>
  * </ul>
  * <p>
- * Nom du cookie : {@value #COOKIE_NAME}.
+ * Nom du cookie : {@value #COOKIE_NAME}, sauf réglage {@code asso.security.accounts-cookie} (ORG_ACCOUNTS_COOKIE) —
+ * utile quand plusieurs installations partagent un même hôte (les cookies ne distinguent pas les ports), ou pour
+ * garder le nom sous lequel les appareils d'une installation existante ont déjà leurs comptes.
  */
 @Service
 public class AccountSwitchService {
 
     public static final String COOKIE_NAME = "ORG_ACCOUNTS";
+    private static final Pattern COOKIE_NAME_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9_-]{0,63}$");
     /** Attribut de requête : jeton neuf émis pendant cette requête (le cookie reçu ne le porte pas encore). */
     private static final String REQUEST_TOKEN_ATTR = "org.accountsToken";
     private static final String SESSION_ACCOUNTS_ATTR = "org.sessionAccounts";
@@ -68,10 +72,18 @@ public class AccountSwitchService {
 
     private final JdbcTemplate jdbc;
     private final CurrentUserService currentUserService;
+    private final String cookieName;
 
-    public AccountSwitchService(JdbcTemplate jdbc, CurrentUserService currentUserService) {
+    public AccountSwitchService(JdbcTemplate jdbc, CurrentUserService currentUserService,
+                                @Value("${asso.security.accounts-cookie:}") String cookieName) {
         this.jdbc = jdbc;
         this.currentUserService = currentUserService;
+        this.cookieName = cookieName == null || cookieName.isBlank() ? COOKIE_NAME : cookieName.strip();
+        if (!COOKIE_NAME_PATTERN.matcher(this.cookieName).matches() || "JSESSIONID".equalsIgnoreCase(this.cookieName)
+                || "XSRF-TOKEN".equalsIgnoreCase(this.cookieName)) {
+            throw new IllegalStateException("ORG_ACCOUNTS_COOKIE : nom de cookie « " + this.cookieName
+                    + " » refusé (lettres, chiffres, « _ » et « - », 64 caractères au plus, hors JSESSIONID et XSRF-TOKEN)");
+        }
     }
 
     /**
@@ -240,13 +252,13 @@ public class AccountSwitchService {
     }
 
     /** Jeton bien formé présenté par le cookie de la requête. */
-    private static Optional<String> cookieToken(HttpServletRequest request) {
+    private Optional<String> cookieToken(HttpServletRequest request) {
         Cookie[] cookies = request == null ? null : request.getCookies();
         if (cookies == null) {
             return Optional.empty();
         }
         for (Cookie cookie : cookies) {
-            if (COOKIE_NAME.equals(cookie.getName()) && cookie.getValue() != null
+            if (cookieName.equals(cookie.getName()) && cookie.getValue() != null
                     && TOKEN_PATTERN.matcher(cookie.getValue()).matches()) {
                 return Optional.of(cookie.getValue());
             }
@@ -260,7 +272,7 @@ public class AccountSwitchService {
         return accounts != null && accounts > 0;
     }
 
-    private static String issueToken(HttpServletRequest request, HttpServletResponse response) {
+    private String issueToken(HttpServletRequest request, HttpServletResponse response) {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -273,12 +285,12 @@ public class AccountSwitchService {
      * Écrit le cookie (ou l'efface : valeur vide, durée nulle), sans attribut {@code Domain} (cookie propre à l'hôte
      * qui l'a posé).
      */
-    private static void writeCookie(HttpServletRequest request, HttpServletResponse response,
-                                    String value, Duration maxAge) {
+    private void writeCookie(HttpServletRequest request, HttpServletResponse response,
+                             String value, Duration maxAge) {
         if (response == null) {
             return;
         }
-        ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, value)
+        ResponseCookie cookie = ResponseCookie.from(cookieName, value)
                 .httpOnly(true)
                 .secure(request != null && request.isSecure())
                 .sameSite("Lax")

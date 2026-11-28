@@ -175,7 +175,7 @@ exige_dev() {
 }
 
 # Réglages de .env.azure transmis à Bicep, vérifiés avant tout provisionnement ; renseigne DEV_ENABLED, START_EMPTY,
-# SOURCE_LINK, PREFIXE et BASE_DEV_VOULUE
+# SOURCE_LINK, ACCOUNTS_COOKIE, PREFIXE et BASE_DEV_VOULUE
 valide_reglages() {
   DEV_ENABLED=false
   case "${ORG_DEV_ENABLED:-false}" in true|TRUE|True|1|oui) DEV_ENABLED=true ;; esac
@@ -242,6 +242,23 @@ valide_reglages() {
       fail "ORG_BACKUP_NAME : valeur « $ORG_BACKUP_NAME » refusée. Attendu : des lettres minuscules sans accent, des chiffres
    ou des tirets, sans tiret au début, 40 caractères au plus (exemple : gestion-association), ou vide pour le nom par
    défaut de l'application. Rien n'a été provisionné." ;;
+  esac
+  # Nom du cookie des comptes mémorisés sur l'appareil : même règle que l'application (security/AccountSwitchService,
+  # ^[A-Za-z][A-Za-z0-9_-]{0,63}$, hors JSESSIONID et XSRF-TOKEN qu'elle pose elle-même, casse indifférente), qui
+  # refuse de démarrer avec une autre valeur. Espaces autour ignorés ; vide : non réglé, le cookie garde son nom par
+  # défaut. Caractères énumérés : « [a-z] » accepte les lettres accentuées selon la langue du terminal.
+  ACCOUNTS_COOKIE="${ORG_ACCOUNTS_COOKIE:-}"
+  ACCOUNTS_COOKIE="${ACCOUNTS_COOKIE#"${ACCOUNTS_COOKIE%%[![:space:]]*}"}"
+  ACCOUNTS_COOKIE="${ACCOUNTS_COOKIE%"${ACCOUNTS_COOKIE##*[![:space:]]}"}"
+  case "$ACCOUNTS_COOKIE" in
+    "") ;;
+    [!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*|\
+    *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*|\
+    ?????????????????????????????????????????????????????????????????*|\
+    [Jj][Ss][Ee][Ss][Ss][Ii][Oo][Nn][Ii][Dd]|[Xx][Ss][Rr][Ff]-[Tt][Oo][Kk][Ee][Nn])
+      fail "ORG_ACCOUNTS_COOKIE : valeur « $ORG_ACCOUNTS_COOKIE » refusée. Attendu : une lettre, puis des lettres sans accent, des
+   chiffres, « _ » ou « - », 64 caractères au plus, hors JSESSIONID et XSRF-TOKEN, cookies de l'application (exemple :
+   COMPTES_CLUB), ou vide pour le nom par défaut de l'application (ORG_ACCOUNTS). Rien n'a été provisionné." ;;
   esac
   dossier_photos_valide "${ORG_SHAREPOINT_PHOTOS_FOLDER:-}" \
     || fail "ORG_SHAREPOINT_PHOTOS_FOLDER : nom de dossier ou chemin relatif de quatre dossiers au plus attendu, sans / initial,
@@ -437,6 +454,7 @@ if [ "$MODE" = "infra-dev" ]; then
                  sharePointSite="${ORG_SHAREPOINT_SITE:-}" sharePointLibrary="${ORG_SHAREPOINT_LIBRARY:-Documents}"
                  devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}"
                  devImageName="$CURRENT_DEV_IMAGE"
+                 accountsCookie="$ACCOUNTS_COOKIE"
                  orgSourceLink="$SOURCE_LINK"
                  backupName="${ORG_BACKUP_NAME:-}"
                  resourcePrefix="$PREFIXE" devDatabaseName="$BASE_DEV_VOULUE"
@@ -626,6 +644,7 @@ GABARIT_COMPLET=(--name "$DEPLOYMENT" --location "$AZURE_LOCATION"
                devEnabled="$DEV_ENABLED" devImageName="$CURRENT_DEV_IMAGE"
                devAdmins="${ORG_DEV_ADMINS:-}" devMailTo="${ORG_DEV_MAIL_TO:-}"
                devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}"
+               accountsCookie="$ACCOUNTS_COOKIE"
                orgSourceLink="$SOURCE_LINK"
                backupName="${ORG_BACKUP_NAME:-}"
                resourcePrefix="$PREFIXE" devDatabaseName="$BASE_DEV_VOULUE"

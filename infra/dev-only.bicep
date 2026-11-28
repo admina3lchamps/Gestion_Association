@@ -123,6 +123,9 @@ param backupName string = ''
 @description('Dossier des photos dans SharePoint tant que les administrateurs n\'en ont pas choisi un autre dans l\'application ; vide = « Photos »')
 param sharePointPhotosFolder string = ''
 
+@description('Nom du cookie des comptes mémorisés sur l\'appareil (ORG_ACCOUNTS_COOKIE) : une lettre, puis lettres, chiffres, « _ » et « - », 64 caractères au plus, hors JSESSIONID et XSRF-TOKEN ; utile quand plusieurs installations partagent un même hôte, ou pour garder le nom d\'une installation existante ; vide = valeur par défaut de l\'application (ORG_ACCOUNTS)')
+param accountsCookie string = ''
+
 // Mêmes expressions que main.bicep (resourceToken, tags) et resources.bicep (orgEnv)
 var resourceToken = toLower(uniqueString(subscription().id, environmentName, location))
 var tags = {
@@ -239,6 +242,12 @@ var orgEnv = concat(
     {
       name: 'ORG_SHAREPOINT_PHOTOS_FOLDER'
       value: sharePointPhotosFolder
+    }
+  ],
+  empty(accountsCookie) ? [] : [
+    {
+      name: 'ORG_ACCOUNTS_COOKIE'
+      value: accountsCookie
     }
   ]
 )
