@@ -74,8 +74,9 @@
 # Outils téléchargés (ce ne sont pas des fichiers de configuration) : pour les garder dans le dossier du dépôt, par
 # exemple ORG_ANDROID_TOOLCHAIN="$PWD/.outils/android-toolchain" (JDK, SDK) et GRADLE_USER_HOME="$PWD/.outils/gradle-home"
 # (Gradle et ses dépendances ; par défaut ~/.gradle), après avoir ajouté « .outils/ » à .gitignore.
-# Les icônes et le logo de l'écran « Connexion impossible » se produisent à partir du logo de l'association, avant la
-# construction : ./scripts/android/icones.sh <logo.png | logo.svg>.
+# Les icônes et le logo de l'écran « Connexion impossible » d'une association se rangent dans son dossier d'habillage
+# (ORG_ANDROID_BRANDING_DIR, ci-dessus), jamais dans android/app/src/main/res/, dont les images neutres sont suivies
+# par git. ./scripts/android/icones.sh <logo.png | logo.svg> les y produit à partir du logo, avant la construction.
 # Exemple : ORG_SHORT_NAME=CNE ORG_ANDROID_APP_ID=org.exemple.cne ./scripts/android/build-apk.sh https://planning.cne.example
 
 set -euo pipefail

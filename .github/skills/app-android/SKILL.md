@@ -23,7 +23,7 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
 | `scripts/android/tests/adresse.sh` | `build-apk.sh` sans adresse du serveur : refus immédiat, rien de téléchargé ni de créé (quelques secondes, sans outils Android) |
 | `scripts/android/emplacement-config.sh` (test `scripts/android/tests/emplacement-cle.sh`) | Où `build-apk.sh` et `setup-push.sh` trouvent la clé de signature, son mot de passe et `google-services.json` : `.config/gestion-association/` du dépôt, sinon `~/.config/gestion-association/`. Test à faux outils et fausses clés (quelques secondes) |
 | `scripts/android/emplacement-config.sh`, fonction `reglages_locaux` (test `scripts/android/tests/reglages-locaux.sh`) | Réglages de l'association lus dans un fichier local, `android.env` (même dossier de configuration ; `ORG_ANDROID_ENV_FILE` en désigne un autre, `/dev/null` : aucun) : lignes `ORG_<NOM>=<valeur>` lues comme des données, jamais exécutées ; toute autre ligne (hors commentaire `#` et ligne vide : `export …`, espaces autour de `=`, minuscules) arrête le script, code 2, en nommant le fichier et le numéro de ligne ; le terminal l'emporte ; seuls les NOMS repris sont affichés — aucun secret dans ce fichier. `build-apk.sh`, `test-local.sh` et `setup-push.sh` l'appellent en premier. Le test (faux outils, quelques secondes) couvre aussi `ORG_APK_NAME`, `ORG_KEY_ALIAS` et le dossier de ressources ; tout test qui lance un de ces trois scripts pose `ORG_ANDROID_ENV_FILE=/dev/null` pour ne pas dépendre du poste |
-| `scripts/android/icones.sh` | Icônes de lancement et `res/drawable/logo.png` produits à partir d'un logo (`<logo.png \| logo.svg>`, ImageMagick) |
+| `scripts/android/icones.sh` (test `scripts/android/tests/icones.sh`) | Icônes de lancement et `res/drawable/logo.png` d'une association, produits à partir d'un logo (`<logo.png \| logo.svg> [dossier]`, ImageMagick) et écrits dans son dossier de ressources (hors dépôt) ; un dossier qui porte des fichiers suivis par git est refusé |
 
 ## Ce que l'application attend de la page web (à ne pas casser)
 
@@ -146,10 +146,9 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
   (`res/mipmap-*/ic_launcher*.png`, `res/drawable/logo.png`) sont neutres et **le restent** : celles d'une
   association vivent hors des fichiers suivis, dans son dossier de ressources (`.config/gestion-association/android/res/…`,
   mêmes noms et dimensions ; `ORG_ANDROID_BRANDING_DIR`, chemin absolu), où elles l'emportent sur celles du dépôt à
-  la construction. Attention : `scripts/android/icones.sh <logo>` les redessine toutes mais écrit dans
-  `android/app/src/main/res/` (fichiers suivis) — ne pas commiter son résultat : le déplacer dans le dossier de
-  ressources, puis rétablir ces seuls fichiers, pas le dossier entier (d'autres retouches en cours y seraient perdues) :
-  `git checkout -- 'android/app/src/main/res/mipmap-*/ic_launcher*.png' android/app/src/main/res/drawable/logo.png`.
+  la construction. `scripts/android/icones.sh <logo> [dossier]` les redessine toutes et les écrit dans ce dossier de
+  ressources (argument, sinon `ORG_ANDROID_BRANDING_DIR`, sinon `.config/gestion-association/android/` du dépôt) ; il
+  refuse d'écrire dans un dossier qui porte des fichiers suivis par git — ne pas contourner ce refus.
   Ne jamais écrire en dur le nom, l'adresse ou l'identifiant d'une association dans le code, ni ajouter ses images
   au dépôt.
 - `google-services.json` (copié par `setup-push.sh` dans `.config/gestion-association/` du dépôt ; cherché ensuite
