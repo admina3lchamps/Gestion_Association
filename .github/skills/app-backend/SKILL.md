@@ -112,7 +112,13 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
 - **Sauvegarde, import** : format `<nom>-backup`, où le nom vient de `backup/BackupName` (`ORG_BACKUP_NAME`, par défaut
   `gestion-association` ; il nomme aussi le fichier exporté et les fichiers déposés dans SharePoint, donc la purge ;
   une valeur invalide empêche le démarrage) ; l'annulation d'un import ne restaure que les tables
-  suivies par l'Historique.
+  suivies par l'Historique. Le serveur **annonce** ce nom à l'écran Administration › Sauvegarde dans l'état qu'il lit
+  déjà (`SharePointBackupService.Status` : `backupName`, `backupFormat`, rendus même sans SharePoint ; route réservée
+  aux administrateurs) : l'écran refuse sans confirmation ni appel le fichier d'un autre format et ne recompose jamais
+  le format à partir du nom — la règle `<nom>-backup` reste dans `BackupName` seul. Fichier choisi avant la réponse de
+  l'état : l'écran attend cette réponse pour juger. Lecture de l'état en échec : l'écran n'écarte que ce qui ne finit
+  pas par `-backup`, et le serveur tranche (`BackupService.validate` : 400, message qui cite le format reçu, coupé à
+  60 caractères, et le format attendu).
 - **Réglages généraux** : `SettingsService` (table `app_settings`, clé / valeur) ; un nouveau réglage = constante, champ du
   record `Settings`, lecture avec valeur par défaut, méthode de mise à jour, champ de `SettingsController.SettingsPayload`
   (`PUT /api/settings` est réservé aux administrateurs).

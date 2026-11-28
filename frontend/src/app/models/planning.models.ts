@@ -207,6 +207,10 @@ export interface SharePointBackupStatus {
   lastErrorAt?: string | null;
   /** Phrase écrite par le serveur, sans donnée confidentielle */
   lastError?: string | null;
+  /** Nom de sauvegarde de l'installation (réglage `ORG_BACKUP_NAME` du serveur) : il nomme ses fichiers */
+  backupName: string;
+  /** Format de ses fichiers de sauvegarde, exigé à l'import ; donné par le serveur, jamais recomposé à partir du nom */
+  backupFormat: string;
 }
 
 /** Propriétaire possible d'une entrée administrative (choix par un administrateur). */

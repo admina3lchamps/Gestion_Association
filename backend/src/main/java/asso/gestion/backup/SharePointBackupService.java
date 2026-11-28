@@ -62,12 +62,17 @@ public class SharePointBackupService {
     /**
      * État affiché dans Administration › Sauvegarde.
      *
-     * @param configured un site SharePoint est configuré sur ce serveur
-     * @param daily      la sauvegarde planifiée existe dans cet environnement (jamais dans le dev)
-     * @param keep       nombre de sauvegardes gardées dans le dossier
+     * @param configured   un site SharePoint est configuré sur ce serveur
+     * @param daily        la sauvegarde planifiée existe dans cet environnement (jamais dans le dev)
+     * @param keep         nombre de sauvegardes gardées dans le dossier
+     * @param backupName   nom de sauvegarde de l'installation ({@link BackupName#value}), annoncé à l'écran : il nomme
+     *                     les fichiers, y compris sans SharePoint
+     * @param backupFormat format des fichiers de l'installation ({@link BackupName#format}) : l'écran refuse tout de
+     *                     suite un fichier d'un autre format, sans le recomposer à partir du nom
      */
     public record Status(boolean configured, boolean daily, String folder, String library, int keep,
-                         String lastSuccessAt, String lastFile, String lastErrorAt, String lastError) {}
+                         String lastSuccessAt, String lastFile, String lastErrorAt, String lastError,
+                         String backupName, String backupFormat) {}
 
     /** Sauvegarde quotidienne en retard : dernière réussite (null : aucune) et erreur survenue depuis (null : aucune). */
     public record Late(LocalDateTime lastSuccessAt, String lastError) {}
@@ -108,7 +113,8 @@ public class SharePointBackupService {
     public Status status() {
         SettingsService.BackupState state = settings.backupState();
         return new Status(folder.enabled(), !environment.dev(), folder.name(), folder.library(), keep,
-                text(state.lastSuccessAt()), state.lastFile(), text(state.lastErrorAt()), state.lastError());
+                text(state.lastSuccessAt()), state.lastFile(), text(state.lastErrorAt()), state.lastError(),
+                backup.name().value(), backup.name().format());
     }
 
     /**

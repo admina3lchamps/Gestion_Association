@@ -278,7 +278,9 @@ class SharePointBackupTests {
         mvc.perform(post("/api/backup/sharepoint").with(admin()).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lastSuccessAt").value("2026-11-23T18:00:00"))
-                .andExpect(jsonPath("$.lastFile").value("gestion-association-2026-11-23.json"));
+                .andExpect(jsonPath("$.lastFile").value("gestion-association-2026-11-23.json"))
+                .andExpect(jsonPath("$.backupName").value("gestion-association"))
+                .andExpect(jsonPath("$.backupFormat").value("gestion-association-backup"));
         assertEquals(List.of("gestion-association-2026-11-23.json"), new ArrayList<>(files.keySet()));
         assertNotEquals("Sauvegarde automatique", json.readTree(files.get("gestion-association-2026-11-23.json")).get("exportedBy").asText());
         assertTrue(calls.stream().allMatch(c -> APP.equals(c.authorization())));
@@ -535,6 +537,24 @@ class SharePointBackupTests {
         assertTrue(calls.stream().allMatch(c -> "Bearer jeton-marie".equals(c.authorization())), calls.toString());
     }
 
+    /**
+     * L'état annonce à l'écran le nom de sauvegarde de l'installation et le format de ses fichiers (il refuse ainsi tout
+     * de suite la sauvegarde d'une autre installation), avant tout dépôt. Autre nom : {@link AutreNom} ; sans
+     * SharePoint : {@code SharePointBackupDisabledTests} ; réservé aux administrateurs : test suivant.
+     */
+    @Test
+    void theBackupStatusAnnouncesTheNameAndFormatOfTheInstallation() throws Exception {
+        mvc.perform(get("/api/backup/sharepoint").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastSuccessAt").doesNotExist())
+                .andExpect(jsonPath("$.backupName").value("gestion-association"))
+                .andExpect(jsonPath("$.backupFormat").value("gestion-association-backup"));
+        // Les deux champs sont ajoutés en fin de réponse : ceux d'avant gardent leur place
+        JsonNode state = body(mvc.perform(get("/api/backup/sharepoint").with(admin())));
+        assertEquals(List.of("configured", "daily", "folder", "library", "keep", "lastSuccessAt", "lastFile", "lastErrorAt",
+                "lastError", "backupName", "backupFormat"), new ArrayList<>(state.propertyNames()));
+    }
+
     @Test
     void routesAreForAdministratorsOnlyAndTheStateIsNeitherExportedNorReplacedByAnImport() throws Exception {
         // Droits : membre, bureau, sans connexion, sans jeton CSRF, « Vue comme »
@@ -619,6 +639,7 @@ class SharePointBackupTests {
     @TestPropertySource(properties = "asso.backup.name=essai-club")
     class AutreNom {
 
+        @Autowired private MockMvc mvc;
         @Autowired private ObjectMapper json;
         @Autowired private SharePointBackupService backups;
         @Autowired private BackupService backup;
@@ -626,6 +647,20 @@ class SharePointBackupTests {
         @Autowired private SettingsService settings;
         @Autowired private ObjectProvider<Clock> clocks;
         @Autowired private TestClock clock;
+
+        /** L'état annonce le nom réglé, à la lecture comme dans la réponse de « Sauvegarder maintenant ». */
+        @Test
+        void theBackupStatusAnnouncesTheNameAndFormatOfTheInstallation() throws Exception {
+            mvc.perform(get("/api/backup/sharepoint").with(admin()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.backupName").value("essai-club"))
+                    .andExpect(jsonPath("$.backupFormat").value("essai-club-backup"));
+            mvc.perform(post("/api/backup/sharepoint").with(admin()).with(csrf()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.lastFile").value("essai-club-2026-11-23.json"))
+                    .andExpect(jsonPath("$.backupName").value("essai-club"))
+                    .andExpect(jsonPath("$.backupFormat").value("essai-club-backup"));
+        }
 
         @Test
         void theConfiguredNameNamesTheStoredFilesAndThePruning() throws Exception {

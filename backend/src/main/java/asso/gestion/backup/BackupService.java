@@ -60,6 +60,9 @@ public class BackupService {
 
     private static final Logger log = LoggerFactory.getLogger(BackupService.class);
 
+    /** Longueur montrée du format d'un fichier refusé (au-delà : coupé, suivi de « … »). */
+    private static final int SHOWN_FORMAT_LENGTH = 60;
+
     /** Version du format : un fichier d'une version plus récente est refusé. */
     static final int VERSION = 1;
 
@@ -235,10 +238,29 @@ public class BackupService {
 
     // ------------------------------------------------------------------------------------------------
 
+    /**
+     * Suite du message de refus quand le fichier porte un autre format — la sauvegarde d'une autre installation (autre
+     * {@code ORG_BACKUP_NAME}) : format reçu et format attendu. Le format reçu vient d'un fichier quelconque : il est
+     * coupé à {@link #SHOWN_FORMAT_LENGTH} caractères (sans séparer les deux moitiés d'un caractère) et n'entre que dans
+     * ce message. Vide dans les autres cas (pas de format, format qui n'est pas un texte, format attendu sans tables).
+     */
+    private String otherFormat(JsonNode file) {
+        JsonNode format = file == null ? null : file.get("format");
+        if (format == null || !format.isString() || format.stringValue().isEmpty() || name.format().equals(format.stringValue())) {
+            return "";
+        }
+        String received = format.stringValue();
+        if (received.length() > SHOWN_FORMAT_LENGTH) {
+            int cut = Character.isHighSurrogate(received.charAt(SHOWN_FORMAT_LENGTH - 1)) ? SHOWN_FORMAT_LENGTH - 1 : SHOWN_FORMAT_LENGTH;
+            received = received.substring(0, cut) + "…";
+        }
+        return " (format « " + received + " » ; attendu : « " + name.format() + " »)";
+    }
+
     /** Vérifie le format et renvoie les lignes de chaque table (table optionnelle absente = liste vide). */
     private Map<String, List<JsonNode>> validate(JsonNode file) {
         if (file == null || !name.format().equals(JsonValues.text(file.path("format"))) || !file.path("tables").isObject()) {
-            throw new IllegalArgumentException("Ce fichier n'est pas une sauvegarde " + organization.appName());
+            throw new IllegalArgumentException("Ce fichier n'est pas une sauvegarde " + organization.appName() + otherFormat(file));
         }
         if (JsonValues.asInt(file.path("version")) > VERSION) {
             throw new IllegalArgumentException("Sauvegarde produite par une version plus récente de l'application");

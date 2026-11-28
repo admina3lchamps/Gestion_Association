@@ -62,7 +62,9 @@ class OtherOrganizationTests extends OrganizationScenario {
         assertTrue(t.accessDenied().contains("membres@cne.example"), t.accessDenied());
         assertTrue(t.loginError().contains("<title>Connexion impossible - CNE Planning</title>"), t.loginError());
         assertTrue(t.loginError().contains("<strong>@cne.example</strong>"), t.loginError());
-        assertEquals("Ce fichier n'est pas une sauvegarde CNE Planning", t.importError());
+        // Le scénario importe un fichier d'un autre format (« autre ») : le refus nomme l'application, puis dit les deux formats
+        assertEquals("Ce fichier n'est pas une sauvegarde CNE Planning (format « autre » ; attendu : « gestion-association-backup »)",
+                t.importError());
         assertEquals("Identifiant de compte invalide (ex. prenom.nom@cne.example)", t.accountError());
         assertEquals("Envoi refusé par Microsoft 365 (boîte contact@cne.example et permission Mail.Send à vérifier)", t.graphError());
 

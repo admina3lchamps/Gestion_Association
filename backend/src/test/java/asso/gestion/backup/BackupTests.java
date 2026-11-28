@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import asso.gestion.config.Organization;
 import asso.gestion.repository.AdminAccountRepository;
 import asso.gestion.repository.PlanningTaskRepository;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Export / import de toutes les données : aller-retour, annulation de l'import, ancien format et fichier invalide. */
@@ -38,6 +40,7 @@ class BackupTests {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlanningTaskRepository tasks;
     @Autowired private AdminAccountRepository adminAccounts;
+    @Autowired private Organization organization;
 
     private static RequestPostProcessor admin() {
         return user("admin").roles("MEMBRE", "BUREAU", "ADMIN");
@@ -184,6 +187,59 @@ class BackupTests {
 
         mvc.perform(post("/api/backup/import").with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("format", "gestion-association-backup")))).andExpect(status().isForbidden());
+    }
+
+    /**
+     * Sauvegarde d'une autre installation (autre {@code ORG_BACKUP_NAME}) : le refus dit le format reçu et le format
+     * attendu — seule explication de qui importe par l'API, ou par l'écran quand celui-ci n'a pas pu lire le nom. Le
+     * format reçu vient d'un fichier quelconque : il est coupé. Fichier qui n'est pas une sauvegarde : message inchangé.
+     */
+    @Test
+    void aBackupOfAnotherInstallationIsRefusedWithBothFormats() throws Exception {
+        long before = tasks.count();
+        String notABackup = "Ce fichier n'est pas une sauvegarde " + organization.appName();
+        String expected = " ; attendu : « gestion-association-backup »)";
+        ObjectNode file = (ObjectNode) json.readTree(mvc.perform(post("/api/backup/export").with(admin()).with(csrf()))
+                .andReturn().getResponse().getContentAsString());
+
+        file.put("format", "autre-nom-backup");
+        assertRefused(file, notABackup + " (format « autre-nom-backup »" + expected);
+
+        // Format démesuré : ses 60 premiers caractères, suivis de « … » ; 60 caractères tout juste : entier
+        String sixty = "0123456789".repeat(6);
+        file.put("format", sixty.repeat(3) + "-la-fin-n-entre-pas-");
+        assertEquals(200, file.get("format").asText().length());
+        assertRefused(file, notABackup + " (format « " + sixty + "… »" + expected);
+        file.put("format", sixty);
+        assertRefused(file, notABackup + " (format « " + sixty + " »" + expected);
+        // 61 caractères : un seul de trop, et la coupe se fait déjà
+        file.put("format", sixty + "X");
+        assertEquals(61, file.get("format").asText().length());
+        assertRefused(file, notABackup + " (format « " + sixty + "… »" + expected);
+        // La coupe ne sépare jamais les deux moitiés d'un caractère codé sur deux (émoji) : pas de demi-caractère affiché
+        file.put("format", "a".repeat(59) + "😀-backup");
+        assertRefused(file, notABackup + " (format « " + "a".repeat(59) + "… »" + expected);
+
+        // Pas de format, format qui n'est pas un texte, format vide, bon format sans les tables : le message d'avant
+        file.remove("format");
+        assertRefused(file, notABackup);
+        file.put("format", 12);
+        assertRefused(file, notABackup);
+        file.putNull("format");
+        assertRefused(file, notABackup);
+        file.put("format", "");
+        assertRefused(file, notABackup);
+        file.put("format", "gestion-association-backup");
+        file.remove("tables");
+        assertRefused(file, notABackup);
+        assertEquals(before, tasks.count(), "import refusé : aucune donnée modifiée");
+    }
+
+    private void assertRefused(JsonNode file, String message) throws Exception {
+        mvc.perform(post("/api/backup/import").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(file)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(message));
     }
 
     private static JsonNode findByName(JsonNode rows, String name) {

@@ -220,7 +220,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     });
   }
 
-  /** Administration › Sauvegarde : import en cours */
+  /** Administration › Sauvegarde : import en cours, ou fichier choisi dont le format attend la lecture de l'état */
   importInProgress = false;
 
   /** Export en cours (bouton désactivé) */
@@ -235,7 +235,9 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     this.api.exportBackup().subscribe({
       next: (response) => {
         this.exportInProgress = false;
-        const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'gestion-association-sauvegarde.json';
+        // Réponse sans en-tête Content-Disposition : nom de repli, au nom de sauvegarde de l'installation s'il est connu
+        const fallback = this.backupStatus?.backupName ? `${this.backupStatus.backupName}-sauvegarde.json` : 'sauvegarde.json';
+        const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? fallback;
         if (response.body) {
           downloadBlob(name, response.body);
         }
@@ -263,44 +265,66 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
         this.state.showToast(`Fichier illisible : ce n'est pas une sauvegarde ${this.state.org.appName}`.trimEnd());
         return;
       }
-      // Le format exact (« <nom>-backup », nom réglé par ORG_BACKUP_NAME) n'est connu que du serveur, qui refuse la
-      // sauvegarde d'une autre installation : ici, seul ce qui n'est visiblement pas une sauvegarde est écarté.
-      if (typeof data?.format !== 'string' || !data.format.endsWith('-backup')) {
-        this.state.showToast(`Ce fichier n'est pas une sauvegarde ${this.state.org.appName}`.trimEnd());
+      const format = data?.format;
+      const refuse = () => this.state.showToast(`Ce fichier n'est pas une sauvegarde ${this.state.org.appName}`.trimEnd());
+      // Sans format, ce n'est la sauvegarde d'aucune installation
+      if (typeof format !== 'string') {
+        refuse();
         return;
       }
-      const when = (data.exportedAt ?? '?').replace('T', ' à ');
-      if (!window.confirm(`Remplacer TOUTES les données actuelles par la sauvegarde du ${when}` +
-          (data.exportedBy ? ` (${data.exportedBy})` : '') + ` ?\n\n` +
-          `Saisons, événements, tâches, ${this.tab('todo')}, membres, adhérents, présences, ${this.tab('admin')}, messages, comptes rendus, ` +
-          `${this.tab('notes')}, ${this.tab('stocks')}, ${this.tab('polls')}, ${this.tab('gym')}, comptes (préférences, thèmes) et paramètres seront remplacés.\n` +
-          `L'opération est enregistrée dans l'onglet « ${this.tab('history')} » et peut être annulée.`)) {
-        return;
-      }
+      // Le format des sauvegardes de l'installation est annoncé par le serveur avec l'état de la sauvegarde : le
+      // fichier d'une autre installation est refusé par l'écran, sans confirmation ni appel. Fichier choisi avant la
+      // réponse de l'état : l'écran l'attend pour juger (pas de second fichier d'ici là). Lecture en échec : seul ce
+      // qui n'est visiblement pas une sauvegarde est écarté, et le serveur tranche.
       this.importInProgress = true;
-      this.api.importBackup(data).subscribe({
-        next: (summary) => {
-          this.importInProgress = false;
-          const tasks = summary.rows['planning_tasks'] ?? 0;
-          const entries = summary.rows['admin_accounts'] ?? 0;
-          this.state.showToast(`Import terminé : ${tasks} tâches, ${entries} entrées administratives`);
-          this.state.importRemindersFailed = false;
-          this.reloadAfterImport();
-        },
-        error: (e: HttpErrorResponse) => {
-          this.importInProgress = false;
-          // Erreur 500 portant « imported » : l'import est FAIT, seule la reprise propre à l'installation a échoué.
-          // Les données sont relues comme après un import réussi, et l'avertissement reste jusqu'à sa fermeture.
-          if (e.error?.imported === true) {
-            this.state.importRemindersFailed = true;
-            this.reloadAfterImport();
-            return;
-          }
-          this.state.showToast(e.error?.message ?? 'Import impossible');
+      this.whenBackupStatusAnswered(() => {
+        this.importInProgress = false;
+        const expected = this.backupStatus?.backupFormat;
+        if (expected ? format !== expected : !format.endsWith('-backup')) {
+          refuse();
+          return;
         }
+        this.confirmAndImport(data);
       });
     };
     reader.readAsText(file);
+  }
+
+  /** Le fichier est une sauvegarde de l'installation : confirmation, puis import. */
+  private confirmAndImport(data: { format?: string; exportedAt?: string; exportedBy?: string }): void {
+    const when = (data.exportedAt ?? '?').replace('T', ' à ');
+    if (!window.confirm(`Remplacer TOUTES les données actuelles par la sauvegarde du ${when}` +
+        (data.exportedBy ? ` (${data.exportedBy})` : '') + ` ?\n\n` +
+        `Saisons, événements, tâches, ${this.tab('todo')}, membres, adhérents, présences, ${this.tab('admin')}, messages, comptes rendus, ` +
+        `${this.tab('notes')}, ${this.tab('stocks')}, ${this.tab('polls')}, ${this.tab('gym')}, comptes (préférences, thèmes) et paramètres seront remplacés.\n` +
+        `L'opération est enregistrée dans l'onglet « ${this.tab('history')} » et peut être annulée.`)) {
+      return;
+    }
+    this.importInProgress = true;
+    this.api.importBackup(data).subscribe({
+      next: (summary) => {
+        this.importInProgress = false;
+        const tasks = summary.rows['planning_tasks'] ?? 0;
+        const entries = summary.rows['admin_accounts'] ?? 0;
+        this.state.showToast(`Import terminé : ${tasks} tâches, ${entries} entrées administratives`);
+        this.state.importRemindersFailed = false;
+        this.reloadAfterImport();
+      },
+      error: (e: HttpErrorResponse) => {
+        this.importInProgress = false;
+        // Erreur 500 portant « imported » : l'import est FAIT, seule la reprise propre à l'installation a échoué.
+        // Les données sont relues comme après un import réussi, et l'avertissement reste jusqu'à sa fermeture ;
+        // le message passager le signale aussi à qui a quitté l'écran de la sauvegarde pendant l'import.
+        if (e.error?.imported === true) {
+          this.state.importRemindersFailed = true;
+          this.state.showToast(`Import fait, mais la reprise propre à l'installation a échoué : voir ${this.nav.pathLabel('admin', 'backup')}`,
+            AppStateService.ERROR_TOAST_MS);
+          this.reloadAfterImport();
+          return;
+        }
+        this.state.showToast(e.error?.message ?? 'Import impossible');
+      }
+    });
   }
 
   /** Les données viennent d'être remplacées par un import : tout ce que l'application garde en mémoire est relu. */
@@ -330,6 +354,10 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
   /** « Sauvegarder maintenant » en cours (bouton désactivé : pas de second dépôt) */
   sharePointBackupInProgress = false;
   private backupStatusRequested = false;
+  /** Une lecture de l'état est partie, sa réponse n'est pas arrivée */
+  private backupStatusLoading = false;
+  /** Ce qui attend la réponse de la lecture en cours */
+  private backupStatusWaiters: (() => void)[] = [];
 
   /**
    * L'état se lit quand le bloc s'affiche : au démarrage, l'écran est créé avant que le rôle soit connu, et la route est
@@ -343,13 +371,38 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
   }
 
   private loadBackupStatus(): void {
+    this.backupStatusLoading = true;
+    const answered = () => {
+      this.backupStatusLoading = false;
+      this.backupStatusWaiters.splice(0).forEach((next) => next());
+    };
     this.api.sharePointBackupStatus().subscribe({
       next: (status) => {
         this.backupStatus = status;
         this.backupStatusFailed = false;
+        answered();
       },
-      error: () => this.backupStatusFailed = true
+      error: () => {
+        this.backupStatusFailed = true;
+        answered();
+      }
     });
+  }
+
+  /**
+   * Appelle `next` quand l'état est lu ou sa lecture en échec : tout de suite si c'est déjà le cas, sinon à la réponse
+   * de la lecture en cours — lancée ici si aucune ne l'est, jamais en double.
+   */
+  private whenBackupStatusAnswered(next: () => void): void {
+    if (this.backupStatus || this.backupStatusFailed) {
+      next();
+      return;
+    }
+    this.backupStatusWaiters.push(next);
+    if (!this.backupStatusLoading) {
+      this.backupStatusRequested = true;
+      this.loadBackupStatus();
+    }
   }
 
   /** La dernière erreur n'est montrée que si aucune sauvegarde n'a réussi depuis. */

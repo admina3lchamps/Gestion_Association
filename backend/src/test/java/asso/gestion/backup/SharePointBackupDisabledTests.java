@@ -38,6 +38,9 @@ class SharePointBackupDisabledTests {
         mvc.perform(get("/api/backup/sharepoint").with(admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.configured").value(false))
+                // Le nom de sauvegarde est annoncé à l'écran même sans SharePoint : l'export et l'import n'en dépendent pas
+                .andExpect(jsonPath("$.backupName").value("gestion-association"))
+                .andExpect(jsonPath("$.backupFormat").value("gestion-association-backup"))
                 .andExpect(jsonPath("$.lastSuccessAt").doesNotExist())
                 .andExpect(jsonPath("$.lastError").doesNotExist());
         // Ni passage du jour réservé, ni erreur enregistrée : rien n'a été tenté

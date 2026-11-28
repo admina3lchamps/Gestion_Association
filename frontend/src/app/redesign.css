@@ -230,6 +230,8 @@ button.status:not(:disabled):hover { outline: 1px solid var(--border-strong); }
 .set-row .txt { flex: 1; min-width: 0; }
 .set-row .txt b { display: block; font-weight: 600; }
 .set-row .txt small { color: var(--muted); font-size: 0.78rem; display: block; margin-top: 2px; }
+/* Aide de dev de la sauvegarde : elle cite le nom de sauvegarde, sans point de césure (40 caractères au plus) */
+.set-row .txt small.backup-dev-help { overflow-wrap: anywhere; }
 .set-row .ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .threshold-ctl label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.81rem; }
 .threshold-ctl .input { width: 76px; text-align: center; }
