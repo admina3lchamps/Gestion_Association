@@ -12,13 +12,16 @@
 # 3. Clé nulle part : créée dans le dossier du dépôt (dossier 700, fichiers 600), avec l'avertissement de sauvegarde.
 #    Jamais de clé neuve tant qu'il en existe une dans l'un des trois dossiers, même apparue pendant la construction ;
 #    le mot de passe n'est ni affiché ni passé sur une ligne de commande.
-# 4. Variables ORG_KEYSTORE_… et ORG_GOOGLE_SERVICES_FILE : prioritaires.
+# 4. Variables ORG_KEYSTORE_… et ORG_GOOGLE_SERVICES_FILE : prioritaires. ORG_KEY_ALIAS seule : alias de la clé du
+#    dossier de configuration (sans elle : « gestionassociation »). ORG_KEYSTORE_FILE désignant un fichier absent
+#    (chemin relatif écrit dans android.env compris) : arrêt — jamais un APK signé de la clé de débogage.
 # 5. google-services.json : dépôt, puis dossier personnel, puis android/app/ ; setup-push.sh le dépose dans le dépôt.
 # 6. .config/ est ignoré par git ; le script avertit si ce n'est pas le cas.
 #
 # RIEN DE RÉEL N'EST TOUCHÉ : les scripts sont copiés dans un faux dépôt sous $TMPDIR (dont le chemin contient des
 # espaces), avec un faux dossier personnel, de faux java, keytool, sdkmanager, gradlew et curl, et de fausses clés.
-# Ni le dossier .config/ du vrai dépôt ni ~/.config ne sont lus.
+# Ni le dossier .config/ du vrai dépôt ni ~/.config ne sont lus, et aucun fichier de réglages android.env
+# (ORG_ANDROID_ENV_FILE=/dev/null : scripts/android/tests/reglages-locaux.sh en fait l'essai).
 #
 # Usage : bash scripts/android/tests/emplacement-cle.sh        (quelques secondes)
 set -u
@@ -105,7 +108,8 @@ verifie() { # verifie <libellé> <commande…>
 }
 # Aucun réglage du terminal ne doit entrer dans le test
 SANS=(-u XDG_CONFIG_HOME -u ORG_APP_URL -u ORG_APK_OUT -u ORG_SHORT_NAME -u ORG_NAME -u ORG_ANDROID_APP_ID
-  -u ORG_START_PATH -u ORG_USE_AZD)
+  -u ORG_START_PATH -u ORG_USE_AZD -u ORG_APK_NAME -u ORG_ANDROID_PREFS_NAME -u ORG_ANDROID_CHANNEL_ID
+  -u ORG_ANDROID_BRANDING_DIR -u ORG_ANDROID_ENV_FILE)
 for nom in KEYSTORE_FILE KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD GOOGLE_SERVICES_FILE; do SANS+=(-u "ORG_$nom"); done
 
 vide() { # plus aucun fichier de configuration nulle part
@@ -131,8 +135,8 @@ construit() {
   rm -rf "$TMP/outils" "$DEPOT/android"/*.apk
   AVANT="$(etat)"
   SORTIE="$(env "${SANS[@]}" "PATH=$TMP/bin:$PATH" "HOME=$PERSO" "JAVA_HOME=$TMP/jdk" "ANDROID_HOME=$TMP/sdk" \
-    "ORG_ANDROID_TOOLCHAIN=$TMP/outils" "ORG_ENV_FILE=$TMP/absent" "FAUX_GRADLE_JOURNAL=$TMP/gradle" \
-    "FAUX_KEYTOOL_JOURNAL=$TMP/keytool" "$@" bash "$DEPOT/scripts/android/build-apk.sh" https://essai.invalid 2>&1)"; CODE=$?
+    "ORG_ANDROID_TOOLCHAIN=$TMP/outils" "ORG_ENV_FILE=$TMP/absent" "ORG_ANDROID_ENV_FILE=/dev/null" \
+    "FAUX_GRADLE_JOURNAL=$TMP/gradle" "FAUX_KEYTOOL_JOURNAL=$TMP/keytool" "$@" bash "$DEPOT/scripts/android/build-apk.sh" https://essai.invalid 2>&1)"; CODE=$?
   APRES="$(etat)"
   # Ni fausse clé ni faux mot de passe dans ce que le script affiche
   [[ "$SORTIE" != *"FAUSSE CLE"* && "$SORTIE" != *"faux-mot-de-passe"* ]] || FUITES=$((FUITES + 1))
@@ -276,6 +280,15 @@ for tardive in "$CONFIG_DEPOT" "$CONFIG_PERSO"; do
 done
 
 # --- 4. clé fournie par les variables -----------------------------------------------------------------------------
+echo "— alias de la clé du dossier de configuration (ORG_KEY_ALIAS)"
+vide; cle "$CONFIG_DEPOT" A
+construit
+verifie "clé du dossier de configuration, sans ORG_KEY_ALIAS : alias « $ALIAS » (code $CODE)" \
+  eval 'construit_avec "$CONFIG_DEPOT" && gradle_recoit "alias=$ALIAS"'
+construit ORG_KEY_ALIAS=autrealias
+verifie "clé du dossier de configuration et ORG_KEY_ALIAS=autrealias : le faux gradlew reçoit alias=autrealias (code $CODE)" \
+  eval 'construit_avec "$CONFIG_DEPOT" && gradle_recoit "alias=autrealias"'
+
 echo "— clé de signature fournie (ORG_KEYSTORE_…)"
 vide; cle "$CONFIG_DEPOT" A; cle "$CONFIG_PERSO" B; cle "$TMP/clé fournie" C sans-mot-de-passe
 FOURNIE=("ORG_KEYSTORE_FILE=$TMP/clé fournie/android-release.jks" ORG_KEYSTORE_PASSWORD=fourni-par-variable
@@ -287,6 +300,36 @@ vide
 construit "${FOURNIE[@]}"
 verifie "ORG_KEYSTORE_FILE sans aucune clé dans les dossiers : aucune clé créée, aucun dossier créé (code $CODE)" \
   eval '[[ "$CODE" == 0 && ! -s "$TMP/keytool" && ! -e "$DEPOT/.config" && ! -e "$PERSO/.config" ]]'
+
+echo "— clé de signature fournie mais introuvable (ORG_KEYSTORE_FILE) : refus, jamais un APK signé de la clé de débogage"
+COMPAGNES=(ORG_KEYSTORE_PASSWORD=fourni-par-variable ORG_KEY_ALIAS=alias-fourni ORG_KEY_PASSWORD=fourni-par-variable
+  FAUX_MOT_DE_PASSE_FOURNI=fourni-par-variable)
+vide; cle "$CONFIG_DEPOT" A; mkdir -p "$TMP/clé fournie"
+construit "ORG_KEYSTORE_FILE=$TMP/clé fournie/absente.jks" "${COMPAGNES[@]}"
+verifie "fichier absent (chemin absolu) : arrêt avant tout, variable et chemin cherché nommés (code $CODE)" \
+  eval 'arrete "$TMP/clé fournie/absente.jks" && [[ "$CODE" == 2 && "$SORTIE" == *"ORG_KEYSTORE_FILE"* ]]'
+construit "ORG_KEYSTORE_FILE=$TMP/clé fournie" "${COMPAGNES[@]}"
+verifie "un dossier à la place du fichier : arrêt (code $CODE)" eval 'arrete "$TMP/clé fournie" && [[ "$CODE" == 2 ]]'
+construit "ORG_KEYSTORE_FILE=.config/$NOM/ma-cle.jks" "${COMPAGNES[@]}"
+verifie "chemin relatif, fichier absent : arrêt, le chemin cherché part de la racine du dépôt (code $CODE)" \
+  eval 'arrete "$DEPOT/.config/$NOM/ma-cle.jks" && [[ "$CODE" == 2 ]]'
+printf 'ORG_KEYSTORE_FILE=.config/%s/ma-cle.jks\nORG_KEY_ALIAS=alias-du-fichier\n' "$NOM" > "$TMP/android.env"
+construit "ORG_ANDROID_ENV_FILE=$TMP/android.env" ORG_KEYSTORE_PASSWORD=fourni-par-variable ORG_KEY_PASSWORD=fourni-par-variable
+verifie "chemin relatif écrit dans android.env, fichier absent : arrêt, chemin cherché nommé (code $CODE)" \
+  eval 'arrete "$DEPOT/.config/$NOM/ma-cle.jks" && [[ "$CODE" == 2 ]]'
+printf 'FAUSSE CLE relative\n' > "$CONFIG_DEPOT/ma-cle.jks"
+construit "ORG_ANDROID_ENV_FILE=$TMP/android.env" ORG_KEYSTORE_PASSWORD=fourni-par-variable ORG_KEY_PASSWORD=fourni-par-variable \
+  FAUX_MOT_DE_PASSE_FOURNI=fourni-par-variable
+verifie "chemin relatif écrit dans android.env, fichier présent : Gradle reçoit le chemin ABSOLU de cette clé (code $CODE)" \
+  eval '[[ "$CODE" == 0 && ! -s "$TMP/keytool" && "$AVANT" == "$APRES" && -f "$DEPOT/android/$APK" ]] && gradle_recoit "cle=$DEPOT/.config/$NOM/ma-cle.jks" && gradle_recoit "alias=alias-du-fichier" && gradle_recoit "mot-de-passe=celui de la variable"'
+chmod 000 "$CONFIG_DEPOT/ma-cle.jks"
+if [[ -r "$CONFIG_DEPOT/ma-cle.jks" ]]; then
+  echo "   (cas non essayé : ce compte lit un fichier sans droits — administrateur)"
+else
+  construit "ORG_KEYSTORE_FILE=$CONFIG_DEPOT/ma-cle.jks" "${COMPAGNES[@]}"
+  verifie "fichier illisible (droits) : arrêt (code $CODE)" eval 'arrete "$CONFIG_DEPOT/ma-cle.jks" && [[ "$CODE" == 2 ]]'
+fi
+chmod 600 "$CONFIG_DEPOT/ma-cle.jks"; rm -f "$TMP/android.env"
 
 # --- 5. projet Firebase -------------------------------------------------------------------------------------------
 echo "— google-services.json : où il est pris"
@@ -320,7 +363,7 @@ vide; firebase "$CONFIG_PERSO/google-services.json"
 printf '{"project_info": {"project_id": "projet-essai"}, "client": [{"client_info": {"android_client_info": {"package_name": "%s"}}}]}\n' "$APPLI" > "$TMP/google essai.json"
 echo '{"type": "service_account", "project_id": "projet-essai", "private_key": "fausse", "client_email": "compte@projet-essai.invalid"}' > "$TMP/compte.json"
 : > "$TMP/env-push"
-SORTIE="$(env "${SANS[@]}" "HOME=$PERSO" "ORG_ENV_FILE=$TMP/env-push" bash "$DEPOT/scripts/android/setup-push.sh" "$TMP/google essai.json" "$TMP/compte.json" 2>&1)"; CODE=$?
+SORTIE="$(env "${SANS[@]}" "HOME=$PERSO" "ORG_ENV_FILE=$TMP/env-push" "ORG_ANDROID_ENV_FILE=/dev/null" bash "$DEPOT/scripts/android/setup-push.sh" "$TMP/google essai.json" "$TMP/compte.json" 2>&1)"; CODE=$?
 verifie "copié dans .config/$NOM/ du dépôt (code $CODE)" \
   eval '[[ "$CODE" == 0 ]] && cmp -s "$TMP/google essai.json" "$CONFIG_DEPOT/google-services.json" && [[ "$SORTIE" == *"$CONFIG_DEPOT"* ]]'
 verifie "    dossier 700, fichier 600" \

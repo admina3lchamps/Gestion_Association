@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034  # CLE_DOSSIER, CLE_A_CREER, PROJET_FIREBASE, CONFIG_DOSSIERS : lus par les scripts qui chargent ce fichier
 # Où se trouvent les fichiers de configuration locaux de l'application Android : la clé de signature
-# (android-release.jks), son mot de passe (android-release.pass) et le projet Firebase des notifications push
-# (google-services.json). Fichier à charger (« . ») : scripts/android/build-apk.sh et setup-push.sh le font.
+# (android-release.jks), son mot de passe (android-release.pass), le projet Firebase des notifications push
+# (google-services.json) et les réglages de l'association (android.env). Fichier à charger (« . ») :
+# scripts/android/build-apk.sh, test-local.sh et setup-push.sh le font.
 #
 # Dossiers lus, dans cet ordre :
 #   1. <dépôt>/.config/gestion-association/   dans le dossier du dépôt — ignoré par git (.gitignore) et jamais envoyé
@@ -24,6 +25,12 @@
 #   - un de ces dossiers existe mais est illisible (droits) : pas de clé neuve non plus, arrêt si aucune clé n'est
 #     trouvée ailleurs ;
 #   - une clé n'est créée que s'il n'y en a NULLE PART (aucun de ces dossiers), et elle l'est dans le dossier du dépôt.
+#
+# Réglages de l'association — android.env, facultatif : des lignes ORG_<NOM>=<valeur> (adresse du site, nom,
+# identifiant de l'application, alias de la clé…) que les scripts reprennent comme si elles avaient été tapées dans le
+# terminal ; le premier android.env trouvé dans l'ordre ci-dessus est lu, seul. Ce fichier ne porte aucun secret (ni
+# mot de passe ni clé) : fonction reglages_locaux, plus bas.
+#
 # Rien du contenu de ces fichiers n'est jamais affiché.
 
 CONFIG_NOM="gestion-association"
@@ -133,6 +140,84 @@ projet_firebase() {
   for dossier in "${CONFIG_DOSSIERS[@]}"; do
     if [[ -f "$dossier/google-services.json" ]]; then PROJET_FIREBASE="$dossier/google-services.json"; return 0; fi
   done
+}
+
+# reglages_locaux <racine du dépôt> : reprend les réglages de l'association écrits dans un fichier local — le fichier que
+# désigne ORG_ANDROID_ENV_FILE (/dev/null : aucun), sinon le premier android.env des dossiers de configuration. Sans
+# fichier : rien ne change, rien n'est affiché.
+#   - seules comptent les lignes ORG_<NOM>=<valeur> (nom en majuscules, chiffres et « _ ») ; les guillemets ou les
+#     apostrophes qui entourent la valeur sont retirés ; une variable donnée deux fois prend la dernière valeur ;
+#   - lignes vides et commentaires (« # » en début de ligne) sont passés ; toute AUTRE ligne (« export ORG_…= »,
+#     espaces autour de « = », nom en minuscules, commande) fait refuser le fichier ENTIER, sans rien en reprendre :
+#     un réglage perdu en silence ferait construire une autre application que celle déjà distribuée ;
+#   - le fichier est LU comme des données, jamais exécuté : une valeur « $(commande) » reste ce texte ;
+#   - une variable déjà définie dans le terminal, même vide, l'emporte ; les autres sont exportées ;
+#   - seuls les NOMS des variables sont affichés, jamais une valeur.
+# Code 1, avec un message sur la sortie d'erreur, si le fichier désigné ou trouvé ne peut pas être lu, ou s'il contient
+# une ligne non conforme (le message nomme le fichier et les numéros de ligne, jamais leur contenu).
+reglages_locaux() {
+  local LC_ALL=C  # noms et espaces comparés octet par octet, quelle que soit la langue du terminal
+  local fichier="" dossier ligne nom valeur numero=0 refusees="" repris=() gardees=() exports=()
+  local -A du_fichier=() du_terminal=()
+  if [[ -n "${ORG_ANDROID_ENV_FILE:-}" ]]; then
+    fichier="$ORG_ANDROID_ENV_FILE"
+    if [[ "$fichier" == /dev/null ]]; then return 0; fi
+    if [[ ! -f "$fichier" ]]; then
+      _config_refus "Fichier de réglages introuvable : $fichier (variable ORG_ANDROID_ENV_FILE)." \
+        "Sans lui, l'application serait construite avec les valeurs par défaut — une AUTRE application que celle déjà" \
+        "distribuée. Corrigez le chemin, ou retirez la variable pour lire android.env dans le dossier de configuration."
+      return 1
+    fi
+  else
+    config_dossiers "$1"
+    for dossier in "${CONFIG_DOSSIERS[@]}"; do
+      if [[ -f "$dossier/android.env" ]]; then fichier="$dossier/android.env"; break; fi
+    done
+    if [[ -z "$fichier" ]]; then return 0; fi
+  fi
+  if [[ ! -r "$fichier" ]]; then
+    _config_refus "Fichier de réglages illisible (droits) : $fichier"
+    return 1
+  fi
+  while IFS= read -r ligne || [[ -n "$ligne" ]]; do
+    numero=$((numero + 1))
+    ligne="${ligne%$'\r'}"
+    ligne="${ligne#"${ligne%%[![:space:]]*}"}"
+    ligne="${ligne%"${ligne##*[![:space:]]}"}"
+    if [[ -z "$ligne" || "$ligne" == \#* ]]; then continue; fi
+    if [[ ! "$ligne" =~ ^(ORG_[A-Z0-9_]+)=(.*)$ ]]; then refusees+="${refusees:+, }$numero"; continue; fi
+    nom="${BASH_REMATCH[1]}"
+    valeur="${BASH_REMATCH[2]}"
+    if [[ ${#valeur} -ge 2 && ( ( "$valeur" == \"* && "$valeur" == *\" ) || ( "$valeur" == \'* && "$valeur" == *\' ) ) ]]; then
+      valeur="${valeur:1:${#valeur}-2}"
+    fi
+    if [[ -z "${du_fichier[$nom]:-}" ]]; then
+      if [[ -v "$nom" ]]; then
+        if [[ -z "${du_terminal[$nom]:-}" ]]; then gardees+=("$nom"); du_terminal[$nom]=1; fi
+        continue
+      fi
+      repris+=("$nom")
+      du_fichier[$nom]=1
+    fi
+    exports+=("$nom=$valeur")
+  done < "$fichier"
+  if [[ -n "$refusees" ]]; then
+    _config_refus "Fichier de réglages refusé : $fichier, ligne(s) $refusees." \
+      "Chaque ligne est un réglage ORG_NOM=valeur (nom en majuscules, sans « export », sans espace autour de « = »)," \
+      "un commentaire (« # » en début de ligne) ou une ligne vide. Aucun réglage de ce fichier n'a été repris : avec un" \
+      "réglage perdu, l'application construite serait une AUTRE application que celle déjà distribuée."
+    return 1
+  fi
+  for ligne in ${exports[@]+"${exports[@]}"}; do export "${ligne%%=*}=${ligne#*=}"; done
+  printf "▶ Réglages de l'association : %s\n" "$fichier"
+  if (( ${#repris[@]} )); then
+    printf '  repris : %s\n' "${repris[*]}"
+  else
+    printf '  aucun réglage repris\n'
+  fi
+  if (( ${#gardees[@]} )); then
+    printf "  déjà définis dans le terminal, qui l'emporte : %s\n" "${gardees[*]}"
+  fi
 }
 
 # config_avertit_git <racine du dépôt> <fichier> : avertissement si ce fichier du dossier du dépôt pourrait être

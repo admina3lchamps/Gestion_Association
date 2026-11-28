@@ -2,6 +2,7 @@
 # scripts/android/build-apk.sh : l'adresse du site de l'association est obligatoire (aucune valeur par défaut). Sans
 # elle, le script s'arrête tout de suite, sur un message qui dit comment la donner, sans rien télécharger ni créer.
 # Faux curl et faux keytool qui échouent, dossier personnel et dossier des outils vides : rien de réel n'est touché.
+# Aucun fichier de réglages n'est lu (ORG_ANDROID_ENV_FILE=/dev/null) : celui du poste pourrait fournir l'adresse.
 #
 # Usage : bash scripts/android/tests/adresse.sh        (quelques secondes)
 set -u
@@ -21,8 +22,9 @@ essai() {
   while [[ $# -gt 0 && "$1" != "--" ]]; do variables+=("$1"); shift; done
   [[ $# -eq 0 ]] || shift
   rm -rf "$TMP/outils"
-  sortie="$(env -u ORG_APP_URL -u ORG_APK_OUT -u JAVA_HOME -u ANDROID_HOME PATH="$TMP/bin:$PATH" HOME="$TMP/perso" \
-    XDG_CONFIG_HOME="$TMP/perso/.config" ORG_ANDROID_TOOLCHAIN="$TMP/outils" ORG_ENV_FILE="$TMP/absent" \
+  sortie="$(env -u ORG_APP_URL -u ORG_APK_OUT -u ORG_APK_NAME -u JAVA_HOME -u ANDROID_HOME PATH="$TMP/bin:$PATH" \
+    HOME="$TMP/perso" XDG_CONFIG_HOME="$TMP/perso/.config" ORG_ANDROID_TOOLCHAIN="$TMP/outils" \
+    ORG_ENV_FILE="$TMP/absent" ORG_ANDROID_ENV_FILE=/dev/null \
     ${variables[@]+"${variables[@]}"} bash "$SCRIPT" "$@" 2>&1)"; code=$?
   if [[ "$code" == 2 && "$sortie" == *"$texte"* && ! -e "$TMP/outils" && -z "$(ls -A "$TMP/perso")" ]]; then
     echo "✅ $libelle (code $code)"

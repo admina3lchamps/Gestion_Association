@@ -16,13 +16,15 @@
 #   (.env.azure, ou « azd env set » avec ORG_USE_AZD=1) : il devient un secret de la Container App au déploiement.
 # Ensuite : ./scripts/azure/deploy.sh puis ./scripts/android/build-apk.sh, et installer le nouvel APK.
 #
-# Identifiant propre à l'association : lancez ce script ET build-apk.sh avec la même variable ORG_ANDROID_APP_ID.
-# Sans elle, l'identifiant attendu est celui par défaut (asso.gestion.app).
+# Identifiant propre à l'association : lancez ce script ET build-apk.sh avec la même variable ORG_ANDROID_APP_ID, ou
+# écrivez-la une fois dans le fichier android.env du dossier de configuration (.config/gestion-association/), que les
+# deux scripts lisent. Sans elle, l'identifiant attendu est celui par défaut (asso.gestion.app).
 
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../azure/common.sh"
 # shellcheck source=emplacement-config.sh
 . "$(dirname "${BASH_SOURCE[0]}")/emplacement-config.sh"
+reglages_locaux "$ORG_ROOT" || exit 2
 
 [[ $# -eq 2 ]] || fail "Usage : $0 <google-services.json> <compte-de-service.json>"
 GOOGLE_SERVICES="$1"

@@ -16,10 +16,11 @@
 #   désinstallation (scripts/android/verifier-mise-a-jour.sh : même identifiant, même signature, version supérieure).
 #
 # Usage :
-#   ./scripts/android/build-apk.sh URL_SERVEUR           application de production → android/asso.apk
+#   ./scripts/android/build-apk.sh [URL_SERVEUR]         application de production → android/asso.apk
 #   ./scripts/android/build-apk.sh --dev [URL_SERVEUR]   application « Asso dev » → android/asso-dev.apk
 # Exemples :
 #   ./scripts/android/build-apk.sh https://association.example
+#   ./scripts/android/build-apk.sh                       (adresse et réglages lus dans android.env, ci-dessous)
 #   ./scripts/android/build-apk.sh --dev
 #
 # L'adresse du serveur (le site de l'association) est obligatoire : en argument, ou dans la variable ORG_APP_URL.
@@ -30,7 +31,12 @@
 # lue dans .env.azure (DEV_WEB_URI, écrite par scripts/azure/deploy.sh --infra).
 #
 # Réglages de l'association — variables d'environnement du terminal (ce script ne lit pas .env.azure pour elles),
-# facultatives sauf l'adresse :
+# facultatives sauf l'adresse. Pour ne pas les retaper à chaque construction, écrivez-les dans le fichier
+# .config/gestion-association/android.env du dépôt (ignoré par git ; sinon celui de ~/.config/gestion-association/),
+# une ligne ORG_<NOM>=<valeur> par réglage : le script les reprend, sans jamais exécuter ce fichier, et nomme les
+# variables reprises (jamais leur valeur). Toute autre ligne, hors commentaire (#) et ligne vide, arrête le script avant
+# toute construction. Une variable du terminal l'emporte sur le fichier. Ce fichier ne porte aucun secret : ni mot de
+# passe, ni clé. ORG_ANDROID_ENV_FILE désigne un autre fichier (/dev/null : aucun).
 #   ORG_APP_URL               adresse du serveur, si elle n'est pas donnée en argument (aucune valeur par défaut).
 #                             Son hôte est aussi celui des liens que l'application propose d'ouvrir (liens des e-mails).
 #   ORG_SHORT_NAME            nom affiché sous l'icône (défaut : Asso ; « Asso dev » et « Asso local » pour les variantes).
@@ -39,13 +45,25 @@
 #                             présente sur le téléphone, sans reprendre sa connexion ni ses réglages, et ne la met pas à
 #                             jour. Ne le changez donc jamais pour une application déjà distribuée. Une mise à jour
 #                             exige le même identifiant ET la même clé de signature.
+#   ORG_ANDROID_PREFS_NAME, ORG_ANDROID_CHANNEL_ID   nom du fichier de préférences et identifiant du canal de
+#                             notification (défauts : android/app/build.gradle.kts) — à ne régler que pour reprendre
+#                             ceux d'une application déjà distribuée.
+#   ORG_ANDROID_BRANDING_DIR  dossier de ressources de l'association (res/… : icônes, logo), hors des fichiers suivis.
+#                             Défaut : .config/gestion-association/android/ du dépôt, s'il existe. Un chemin relatif
+#                             part de la racine du dépôt (Gradle reçoit toujours un chemin absolu).
 #   ORG_KEYSTORE_FILE, ORG_KEYSTORE_PASSWORD, ORG_KEY_ALIAS, ORG_KEY_PASSWORD   clé de signature fournie (sinon : celle
 #                             de .config/gestion-association/ dans le dépôt, sinon de ~/.config/gestion-association/ ;
-#                             à conserver précieusement, avec une sauvegarde hors du dépôt).
+#                             à conserver précieusement, avec une sauvegarde hors du dépôt). Un chemin relatif part
+#                             de la racine du dépôt ; un fichier introuvable arrête le script avant toute construction.
+#   ORG_KEY_ALIAS             seule : alias de la clé du dossier de configuration (défaut : gestionassociation) — celui
+#                             d'une clé créée avant, sous un autre alias.
 #   ORG_GOOGLE_SERVICES_FILE  google-services.json du projet Firebase (push) ; il doit déclarer ORG_ANDROID_APP_ID.
 #                             Sinon : .config/gestion-association/ du dépôt, ~/.config/gestion-association/, puis
 #                             android/app/.
-#   ORG_APK_OUT, ORG_START_PATH, ORG_ANDROID_TOOLCHAIN   fichier produit, page de départ, dossier de la chaîne d'outils.
+#   ORG_APK_NAME              nom des fichiers produits (défaut : asso) : android/<nom>.apk, <nom>-dev.apk et, pour
+#                             test-local.sh, <nom>-local.apk. Lettres sans accent, chiffres, « . », « _ », « - ».
+#   ORG_APK_OUT, ORG_START_PATH, ORG_ANDROID_TOOLCHAIN   fichier produit (l'emporte sur ORG_APK_NAME), page de départ,
+#                             dossier de la chaîne d'outils.
 # Outils téléchargés (ce ne sont pas des fichiers de configuration) : pour les garder dans le dossier du dépôt, par
 # exemple ORG_ANDROID_TOOLCHAIN="$PWD/.outils/android-toolchain" (JDK, SDK) et GRADLE_USER_HOME="$PWD/.outils/gradle-home"
 # (Gradle et ses dépendances ; par défaut ~/.gradle), après avoir ajouté « .outils/ » à .gitignore.
@@ -57,6 +75,26 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ANDROID_DIR="$REPO_ROOT/android"
+
+# Réglages de l'association écrits dans android.env (dossier de configuration) : repris avant toute autre lecture,
+# comme s'ils venaient du terminal — qui l'emporte
+# shellcheck source=emplacement-config.sh
+. "$REPO_ROOT/scripts/android/emplacement-config.sh"
+if ! reglages_locaux "$REPO_ROOT"; then
+  echo "  Rien n'a été téléchargé, compilé ni créé." >&2
+  exit 2
+fi
+
+# Nom des fichiers produits : un simple nom de fichier, jamais un chemin
+nom_de_fichier() { local LC_ALL=C; [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$ ]]; }
+NOM_APK="${ORG_APK_NAME:-asso}"
+if ! nom_de_fichier "$NOM_APK"; then
+  echo "ORG_APK_NAME : « $NOM_APK » n'est pas un nom de fichier — lettres sans accent, chiffres, « . », « _ » et « - »," \
+       "40 caractères au plus, en commençant par une lettre ou un chiffre (exemple : ORG_APK_NAME=club → android/club.apk)." \
+       "Rien n'a été téléchargé, compilé ni créé." >&2
+  exit 2
+fi
+
 VARIANT=""
 if [[ "${1:-}" == "--dev" ]]; then
   VARIANT="dev"
@@ -70,7 +108,7 @@ if [[ "${1:-}" == "--dev" ]]; then
     echo "Adresse de l'application de dev inconnue : donnez-la en argument (https://…), ou créez le dev (./scripts/azure/deploy.sh --infra)." >&2
     exit 2
   fi
-  OUT_APK="${ORG_APK_OUT:-$ANDROID_DIR/asso-dev.apk}"
+  OUT_APK="${ORG_APK_OUT:-$ANDROID_DIR/$NOM_APK-dev.apk}"
 else
   APP_URL="${1:-${ORG_APP_URL:-}}"
   if [[ "$APP_URL" != https://* && "$APP_URL" != http://* ]]; then
@@ -78,21 +116,33 @@ else
          "ou dans la variable ORG_APP_URL." >&2
     exit 2
   fi
-  OUT_APK="${ORG_APK_OUT:-$ANDROID_DIR/asso.apk}"
+  OUT_APK="${ORG_APK_OUT:-$ANDROID_DIR/$NOM_APK.apk}"
 fi
 
 NOM_APPLI="${ORG_SHORT_NAME:-Asso}"
 
 # 0. Clé de signature : où est-elle ? Dossier du dépôt (.config/gestion-association/), sinon dossier personnel. Décidé
 #    avant tout téléchargement : deux clés différentes, ou une clé et un mot de passe dépareillés, arrêtent le script ici.
-# shellcheck source=emplacement-config.sh
-. "$REPO_ROOT/scripts/android/emplacement-config.sh"
+#    Clé fournie (ORG_KEYSTORE_FILE) : un chemin relatif — écrit dans android.env, par exemple — part de la racine du
+#    dépôt, et le fichier doit exister. Sans lui, Gradle signerait l'APK de la clé de débogage du poste, sans un mot.
+cle_fournie_presente() { # cle_fournie_presente <fin du message>
+  [[ -f "$ORG_KEYSTORE_FILE" && -r "$ORG_KEYSTORE_FILE" ]] && return 0
+  echo "✖ ORG_KEYSTORE_FILE : clé de signature introuvable ou illisible — fichier cherché : $ORG_KEYSTORE_FILE" >&2
+  echo "  (un chemin relatif part de la racine du dépôt). Sans cette clé, l'APK serait signé d'une clé de débogage et" \
+       "ne mettrait pas à jour l'application installée : corrigez le chemin, ou retirez la variable pour prendre la" \
+       "clé du dossier de configuration." >&2
+  echo "  $1" >&2
+  exit 2
+}
 CLE_A_CREER=0
 if [[ -z "${ORG_KEYSTORE_FILE:-}" ]]; then
   if ! cle_de_signature "$REPO_ROOT"; then
     echo "  Rien n'a été téléchargé, compilé ni créé." >&2
     exit 2
   fi
+else
+  [[ "$ORG_KEYSTORE_FILE" == /* ]] || ORG_KEYSTORE_FILE="$REPO_ROOT/$ORG_KEYSTORE_FILE"
+  cle_fournie_presente "Rien n'a été téléchargé, compilé ni créé."
 fi
 
 TOOLCHAIN_DIR="${ORG_ANDROID_TOOLCHAIN:-/tmp/gestion-association-android-toolchain}"
@@ -161,7 +211,7 @@ if [[ -z "${ORG_KEYSTORE_FILE:-}" ]]; then
   fi
   ORG_KEYSTORE_FILE="$CLE_DOSSIER/android-release.jks"
   PASS_FILE="$CLE_DOSSIER/android-release.pass"
-  ORG_KEY_ALIAS="gestionassociation"
+  ORG_KEY_ALIAS="${ORG_KEY_ALIAS:-gestionassociation}"
   if (( CLE_A_CREER )); then
     echo "▶ Création de la clé de signature Android dans $ORG_KEYSTORE_FILE…"
     mkdir -p "$CLE_DOSSIER"
@@ -196,6 +246,9 @@ if [[ -z "${ORG_KEYSTORE_FILE:-}" ]]; then
   if [[ "$CLE_DOSSIER" == "$(config_depot "$REPO_ROOT")" ]]; then
     config_avertit_git "$REPO_ROOT" "$PASS_FILE"
   fi
+else
+  # Contrôle refait ici : une clé fournie retirée pendant les téléchargements ci-dessus arrête la construction
+  cle_fournie_presente "Rien n'a été compilé ni créé."
 fi
 # Gradle (android/app/build.gradle.kts) lit la clé de signature dans l'environnement
 for nom in KEYSTORE_FILE KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
@@ -227,6 +280,17 @@ fi
 IDENTITE_ARGS=()
 [[ -z "${ORG_SHORT_NAME:-}" ]] || IDENTITE_ARGS+=(-PORG_SHORT_NAME="$ORG_SHORT_NAME")
 [[ -z "${ORG_ANDROID_APP_ID:-}" ]] || IDENTITE_ARGS+=(-PORG_ANDROID_APP_ID="$ORG_ANDROID_APP_ID")
+[[ -z "${ORG_ANDROID_PREFS_NAME:-}" ]] || IDENTITE_ARGS+=(-PORG_ANDROID_PREFS_NAME="$ORG_ANDROID_PREFS_NAME")
+[[ -z "${ORG_ANDROID_CHANNEL_ID:-}" ]] || IDENTITE_ARGS+=(-PORG_ANDROID_CHANNEL_ID="$ORG_ANDROID_CHANNEL_ID")
+# Dossier de ressources de l'association : celui de la variable, sinon .config/gestion-association/android/ du dépôt
+# s'il existe. Gradle n'accepte qu'un chemin absolu : un chemin relatif part de la racine du dépôt.
+HABILLAGE="${ORG_ANDROID_BRANDING_DIR:-}"
+if [[ -z "$HABILLAGE" && -d "$(config_depot "$REPO_ROOT")/android" ]]; then
+  HABILLAGE="$(config_depot "$REPO_ROOT")/android"
+elif [[ -n "$HABILLAGE" && "$HABILLAGE" != /* ]]; then
+  HABILLAGE="$REPO_ROOT/$HABILLAGE"
+fi
+[[ -z "$HABILLAGE" ]] || IDENTITE_ARGS+=(-PORG_ANDROID_BRANDING_DIR="$HABILLAGE")
 
 # 6. Compilation de l'APK release signé (dans un répertoire build hors dépôt pour garder git propre)
 echo "▶ Compilation de l'APK Android « $NOM_APPLI » ($APP_URL)…"

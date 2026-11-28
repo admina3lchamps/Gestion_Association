@@ -22,6 +22,7 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
 | `scripts/android/tests/reglages.sh` | Test des réglages avec le vrai Gradle (quelques minutes) : valeurs par défaut, réglages d'une association, refus, sans compiler ; puis un APK de débogage construit avec un faux dossier de ressources, et sans lui |
 | `scripts/android/tests/adresse.sh` | `build-apk.sh` sans adresse du serveur : refus immédiat, rien de téléchargé ni de créé (quelques secondes, sans outils Android) |
 | `scripts/android/emplacement-config.sh` (test `scripts/android/tests/emplacement-cle.sh`) | Où `build-apk.sh` et `setup-push.sh` trouvent la clé de signature, son mot de passe et `google-services.json` : `.config/gestion-association/` du dépôt, sinon `~/.config/gestion-association/`. Test à faux outils et fausses clés (quelques secondes) |
+| `scripts/android/emplacement-config.sh`, fonction `reglages_locaux` (test `scripts/android/tests/reglages-locaux.sh`) | Réglages de l'association lus dans un fichier local, `android.env` (même dossier de configuration ; `ORG_ANDROID_ENV_FILE` en désigne un autre, `/dev/null` : aucun) : lignes `ORG_<NOM>=<valeur>` lues comme des données, jamais exécutées ; toute autre ligne (hors commentaire `#` et ligne vide : `export …`, espaces autour de `=`, minuscules) arrête le script, code 2, en nommant le fichier et le numéro de ligne ; le terminal l'emporte ; seuls les NOMS repris sont affichés — aucun secret dans ce fichier. `build-apk.sh`, `test-local.sh` et `setup-push.sh` l'appellent en premier. Le test (faux outils, quelques secondes) couvre aussi `ORG_APK_NAME`, `ORG_KEY_ALIAS` et le dossier de ressources ; tout test qui lance un de ces trois scripts pose `ORG_ANDROID_ENV_FILE=/dev/null` pour ne pas dépendre du poste |
 | `scripts/android/icones.sh` | Icônes de lancement et `res/drawable/logo.png` produits à partir d'un logo (`<logo.png \| logo.svg>`, ImageMagick) |
 
 ## Ce que l'application attend de la page web (à ne pas casser)
@@ -58,6 +59,15 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
 ./scripts/android/test-local.sh [admin|bureau|membre]     # → android/asso-local.apk, installé à côté, serveur local
 ./scripts/android/build-apk.sh --dev [URL]                # → android/asso-dev.apk, application de dev Azure
 ```
+
+- **Réglages de l'association sans rien retaper** : `.config/gestion-association/android.env` (ignoré par git), une ligne
+  `ORG_<NOM>=<valeur>` par réglage (`ORG_APP_URL`, `ORG_SHORT_NAME`, `ORG_ANDROID_APP_ID`, `ORG_KEY_ALIAS`,
+  `ORG_ANDROID_PREFS_NAME`, `ORG_ANDROID_CHANNEL_ID`, `ORG_APK_NAME`…) : `build-apk.sh` se lance alors sans argument.
+  `ORG_KEY_ALIAS` : alias de la clé du dossier de configuration (défaut `gestionassociation`). `ORG_APK_NAME` : nom des
+  fichiers produits (défaut `asso` → `asso.apk`, `asso-dev.apk`, `asso-local.apk`). Le dossier
+  `.config/gestion-association/android/` (ressources de l'association), s'il existe, est transmis à Gradle
+  (`ORG_ANDROID_BRANDING_DIR`, toujours en chemin absolu). L'assistant ne lit pas ce fichier : il ne porte aucun secret,
+  mais `.config/` voisine avec la clé (un `test -f` suffit).
 
 - La chaîne d'outils (JDK 21, SDK Android) est téléchargée si besoin (`ORG_ANDROID_TOOLCHAIN` pour en
   choisir le dossier, `GRADLE_USER_HOME` pour celui de Gradle : ce sont des outils, pas des fichiers de

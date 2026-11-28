@@ -596,6 +596,8 @@ Le script produit **`android/asso.apk`** (signé avec la clé de signature de vo
 |---|---|
 | `android-release.jks` et `android-release.pass` (clé de signature et son mot de passe, toujours pris **ensemble**, dans le même dossier) | 1. `ORG_KEYSTORE_FILE` et ses compagnes, si elles sont données ; 2. `.config/gestion-association/` du dépôt ; 3. `~/.config/gestion-association/` |
 | `google-services.json` (projet Firebase des notifications push) | 1. `ORG_GOOGLE_SERVICES_FILE` ; 2. `.config/gestion-association/` du dépôt (où `setup-push.sh` le dépose) ; 3. `~/.config/gestion-association/` ; 4. `android/app/` |
+| `android.env` (réglages de votre association : adresse, nom, identifiant… — facultatif, **aucun secret**) | 1. `ORG_ANDROID_ENV_FILE` (`/dev/null` : aucun) ; 2. `.config/gestion-association/` du dépôt ; 3. `~/.config/gestion-association/` |
+| `android/` (dossier de ressources de votre association : `res/…`, icônes et logo — facultatif) | 1. `ORG_ANDROID_BRANDING_DIR` ; 2. `.config/gestion-association/android/` du dépôt |
 
 - **La clé existe à plusieurs endroits** : identiques (comparaison d'octets), celle du dépôt est prise ; **différentes, `build-apk.sh` s'arrête** avant de télécharger ou de compiler quoi que ce soit, car un APK signé d'une autre clé ne mettrait plus à jour l'application installée. Il s'arrête de même devant une clé sans son mot de passe, un mot de passe sans sa clé, ou un de ces dossiers illisible quand aucune clé n'est trouvée ailleurs : jamais de clé neuve par-dessus.
 - **Une clé n'est créée que s'il n'y en a nulle part** (ni dans le dépôt, ni dans `~/.config`, ni dans `$XDG_CONFIG_HOME`), même si elle apparaît pendant la construction ; elle l'est dans `.config/gestion-association/` du dépôt (dossier réservé à l'utilisateur), et son mot de passe n'est ni affiché ni passé sur une ligne de commande.
@@ -607,11 +609,28 @@ Le script produit **`android/asso.apk`** (signé avec la clé de signature de vo
 - la **même clé de signature** : `android-release.jks` et son mot de passe `android-release.pass` (`.config/gestion-association/` du dépôt, sinon `~/.config/gestion-association/`) sont à sauvegarder précieusement, hors du dépôt — s'ils sont perdus, le script en crée d'autres et Android refuse la mise à jour (il faudrait désinstaller) ;
 - un `versionCode` **supérieur** (`android/app/build.gradle.kts`, où se lit aussi le numéro de version ; +1 à chaque APK distribué).
 
-`build-apk.sh` le vérifie lui-même quand l'APK précédent est encore à sa place (`android/asso.apk`, `android/asso-dev.apk`) : sa dernière ligne dit si le nouvel APK s'installera par-dessus, ou pourquoi Android le refuserait. Entre deux fichiers quelconques : `./scripts/android/verifier-mise-a-jour.sh <APK déjà distribué> <nouvel APK>` (lecture seule ; test : `bash scripts/android/tests/mise-a-jour.sh`).
+`build-apk.sh` le vérifie lui-même quand l'APK précédent est encore à sa place (`android/asso.apk`, `android/asso-dev.apk`, ou ceux que nomme `ORG_APK_NAME`) : sa dernière ligne dit si le nouvel APK s'installera par-dessus, ou pourquoi Android le refuserait. Entre deux fichiers quelconques : `./scripts/android/verifier-mise-a-jour.sh <APK déjà distribué> <nouvel APK>` (lecture seule ; test : `bash scripts/android/tests/mise-a-jour.sh`).
 
 **Ce que l'application annonce au site** : agent utilisateur `OrgAppAndroid/<version>`, pont JavaScript `OrgAndroid`, événements `org:resume` et `org:notifications`, en-tête `X-Org-Device` (jeton de l'appareil). Ces noms sont les mêmes pour toutes les associations ; l'APK et le serveur se mettent à jour séparément.
 
-**Réglages de la construction** — variables du terminal lues par `build-apk.sh` et `test-local.sh` :
+**Ne rien retaper : le fichier `android.env`.** Les réglages du tableau ci-dessous s'écrivent une fois pour toutes dans `.config/gestion-association/android.env` (dossier ignoré par git ; sinon `~/.config/gestion-association/android.env`), une ligne `ORG_<NOM>=<valeur>` par réglage :
+
+```
+# .config/gestion-association/android.env
+ORG_APP_URL=https://association.example
+ORG_SHORT_NAME=CNE
+ORG_ANDROID_APP_ID=org.exemple.cne
+ORG_APK_NAME=cne
+```
+
+`./scripts/android/build-apk.sh` se lance alors **sans argument** ; `test-local.sh` et `setup-push.sh` lisent le même fichier.
+- Le fichier est **lu comme des données, jamais exécuté** : seules comptent les lignes `ORG_<NOM>=<valeur>` (les guillemets ou apostrophes qui entourent la valeur sont retirés ; `#` en début de ligne : commentaire, pas de commentaire en fin de ligne). **Toute autre ligne arrête le script** avant toute construction — `export ORG_…=`, des espaces autour de `=`, un nom en minuscules — en nommant le fichier et le numéro de la ligne : un réglage perdu en silence ferait construire une autre application que celle déjà distribuée.
+- **Une variable du terminal l'emporte** sur le fichier, même vide. Le script nomme le fichier lu et les variables reprises, **jamais leur valeur**.
+- **Aucun secret** dans ce fichier : ni le mot de passe de la clé (il reste dans `android-release.pass`), ni une clé.
+- `--dev` ne prend pas son adresse dans `ORG_APP_URL` : elle se donne en argument, ou se lit dans `DEV_WEB_URI` (`.env.azure`).
+- `ORG_ANDROID_ENV_FILE=<fichier>` désigne un autre fichier (introuvable : le script s'arrête) ; `ORG_ANDROID_ENV_FILE=/dev/null` : aucun fichier n'est lu. Test : `bash scripts/android/tests/reglages-locaux.sh` (faux outils, quelques secondes).
+
+**Réglages de la construction** — variables du terminal, ou lignes du fichier `android.env`, lues par `build-apk.sh` et `test-local.sh` :
 
 | Variable | Sans réglage | Effet |
 |---|---|---|
@@ -619,7 +638,11 @@ Le script produit **`android/asso.apk`** (signé avec la clé de signature de vo
 | `ORG_SHORT_NAME` | Asso | Nom affiché sous l'icône (« Asso dev », « Asso local » pour les variantes), 30 caractères au plus |
 | `ORG_ANDROID_APP_ID` | `asso.gestion.app` | Identifiant de l'application (`.dev` et `.local` ajoutés pour les variantes). **Choisissez le vôtre** avant de distribuer l'application (un nom de domaine inversé qui vous appartient, ex. `org.exemple.cne`) : deux applications de même identifiant mais de clés différentes ne peuvent pas être installées sur un même téléphone. Un autre identifiant = une **autre** application, installée à côté, sans la session ni les réglages de la première ; le projet Firebase (push) doit le déclarer |
 | `ORG_KEYSTORE_FILE`, `ORG_KEYSTORE_PASSWORD`, `ORG_KEY_ALIAS`, `ORG_KEY_PASSWORD` | clé de `.config/gestion-association/` dans le dépôt, sinon de `~/.config/gestion-association/` ; créée dans le dépôt s'il n'y en a nulle part | Clé de signature fournie (prioritaire : les deux dossiers ne sont alors pas consultés) |
+| `ORG_KEY_ALIAS` (seule) | `gestionassociation` | Alias de la clé du dossier de configuration : à régler quand la clé a été créée sous un autre alias (sans quoi la signature échoue) |
 | `ORG_GOOGLE_SERVICES_FILE` | `google-services.json` de `.config/gestion-association/` dans le dépôt, sinon de `~/.config/gestion-association/`, sinon d'`android/app/` | Projet Firebase des notifications push |
+| `ORG_ANDROID_PREFS_NAME`, `ORG_ANDROID_CHANNEL_ID` | `org_notifications`, `org_rappels` | Fichier de préférences et canal de notification : à ne régler que pour reprendre ceux d'une application **déjà distribuée** sous d'autres noms (ses réglages et ses notifications sont alors conservés) |
+| `ORG_ANDROID_BRANDING_DIR` | `.config/gestion-association/android/` du dépôt s'il existe ; sinon les icônes du dépôt | Dossier de ressources de votre association (`res/…` : icônes, logo), hors des fichiers suivis par git. Un chemin relatif part de la racine du dépôt (Gradle n'accepte qu'un chemin absolu) |
+| `ORG_APK_NAME` | `asso` | Nom des fichiers produits : `android/<nom>.apk`, `<nom>-dev.apk`, `<nom>-local.apk` (lettres sans accent, chiffres, `.`, `_`, `-` ; un chemin est refusé). `ORG_APK_OUT` l'emporte |
 | `ORG_APK_OUT`, `ORG_START_PATH`, `ORG_ANDROID_TOOLCHAIN` | `android/asso.apk` (`asso-dev.apk` avec `--dev`), `/?source=android`, `/tmp/gestion-association-android-toolchain` | Fichier produit, page de départ (commence par `/`, sinon la construction s'arrête), dossier de la chaîne d'outils (JDK, SDK Android, cache de construction) |
 
 Avec Android Studio ou `./gradlew` directement : l'adresse, le sigle, l'identifiant et la page de départ sont des propriétés Gradle du même nom (`-PORG_APP_URL=…`), la variante se donne par `-PORG_VARIANT` (`prod`, `local` ou `dev`) et le projet Firebase par `-PORG_GOOGLE_SERVICES` (et non `…_FILE`). La clé de signature ne se lit que dans les variables d'environnement : sans elles, `assembleRelease` signe avec la clé de débogage, et un APK ainsi distribué ne pourrait plus être mis à jour par un APK signé avec la vraie clé.
