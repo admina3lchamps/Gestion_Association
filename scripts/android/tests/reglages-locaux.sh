@@ -12,8 +12,9 @@
 #    minuscules, commande) ARRÊTE la construction : un réglage perdu en silence donnerait une autre application.
 # 5. Le chargement n'affiche que des NOMS de variables, jamais une valeur.
 # 6. Où il est lu : dépôt, puis dossier personnel ; ORG_ANDROID_ENV_FILE (/dev/null : aucun).
-# 7. Dossier de ressources de l'association (.config/gestion-association/android/) : transmis à Gradle s'il existe,
-#    toujours par un chemin absolu.
+# 7. Dossier de ressources de l'association — l'habillage (.config/gestion-association/android/ du dépôt, sinon du
+#    dossier personnel) : transmis à Gradle s'il existe, toujours par un chemin absolu ; la construction annonce
+#    toujours « Habillage : … » ; un dossier DÉSIGNÉ (ORG_ANDROID_BRANDING_DIR) absent ou vide l'arrête.
 # 8. ORG_APK_NAME refusé s'il n'est pas un simple nom de fichier.
 # 9. test-local.sh et setup-push.sh lisent le même fichier.
 #
@@ -303,7 +304,9 @@ mkdir -p "$CONFIG_DEPOT/android/res"
 construit
 verifie "dossier .config/$NOM/android/ présent : transmis, par son chemin absolu (code $CODE)" \
   eval '[[ "$CODE" == 0 ]] && gradle_recoit "argument=-PORG_ANDROID_BRANDING_DIR=$CONFIG_DEPOT/android"'
-mkdir -p "$TMP/autre config/habillage" "$DEPOT/habillage relatif"
+# (les dossiers désignés portent une ressource : désigné et vide, la construction est refusée — cas plus bas)
+mkdir -p "$TMP/autre config/habillage/res/values" "$DEPOT/habillage relatif/res/values"
+echo "<resources/>" > "$TMP/autre config/habillage/res/values/strings.xml"; echo "<resources/>" > "$DEPOT/habillage relatif/res/values/strings.xml"
 construit "ORG_ANDROID_BRANDING_DIR=$TMP/autre config/habillage"
 verifie "ORG_ANDROID_BRANDING_DIR absolu : il l'emporte sur le dossier de configuration" \
   gradle_recoit "argument=-PORG_ANDROID_BRANDING_DIR=$TMP/autre config/habillage"
@@ -314,6 +317,61 @@ reglages "$CONFIG_DEPOT/android.env" "${COMPLET[@]}" "ORG_ANDROID_BRANDING_DIR=h
 DEPUIS="$TMP" construit
 verifie "ORG_ANDROID_BRANDING_DIR relatif (android.env), script lancé d'un autre dossier : même chemin absolu (code $CODE)" \
   eval '[[ "$CODE" == 0 ]] && gradle_recoit "argument=-PORG_ANDROID_BRANDING_DIR=$DEPOT/habillage relatif"'
+
+echo "— habillage : toujours annoncé ; désigné et absent ou vide : refus"
+habillage_dit() { grep -qxF -- "▶ Habillage : $1" <<< "$SORTIE"; }
+vide; reglages "$CONFIG_DEPOT/android.env" "${COMPLET[@]}"
+construit
+verifie "aucun dossier : « Habillage : aucun (apparence générique du dépôt) » (code $CODE)" \
+  eval '[[ "$CODE" == 0 ]] && habillage_dit "aucun (apparence générique du dépôt)"'
+mkdir -p "$CONFIG_DEPOT/android/res"
+construit
+verifie "dossier du dépôt vide (non désigné) : construit, annoncé « 0 ressource », avec un avertissement (code $CODE)" \
+  eval '[[ "$CODE" == 0 ]] && habillage_dit "$CONFIG_DEPOT/android — 0 ressource, fragment de manifeste : non" && [[ "$SORTIE" == *"⚠"*"vide"* ]]'
+mkdir -p "$CONFIG_DEPOT/android/res/mipmap-mdpi" "$CONFIG_DEPOT/android/res/values"
+echo "icone" > "$CONFIG_DEPOT/android/res/mipmap-mdpi/ic_launcher.png"; echo "<resources/>" > "$CONFIG_DEPOT/android/res/values/strings.xml"
+construit
+verifie "dossier du dépôt avec deux ressources : « 2 ressources, fragment de manifeste : non », sans avertissement (code $CODE)" \
+  eval '[[ "$CODE" == 0 ]] && habillage_dit "$CONFIG_DEPOT/android — 2 ressources, fragment de manifeste : non" && [[ "$SORTIE" != *"⚠"*"vide"* ]]'
+echo "<manifest/>" > "$CONFIG_DEPOT/android/AndroidManifest.xml"
+construit
+verifie "    avec un fragment AndroidManifest.xml : « fragment de manifeste : oui » (code $CODE)" \
+  eval '[[ "$CODE" == 0 ]] && habillage_dit "$CONFIG_DEPOT/android — 2 ressources, fragment de manifeste : oui"'
+mkdir -p "$TMP/autre config/fragment seul"; echo "<manifest/>" > "$TMP/autre config/fragment seul/AndroidManifest.xml"
+construit "ORG_ANDROID_BRANDING_DIR=$TMP/autre config/fragment seul"
+verifie "dossier désigné ne portant qu'un fragment : accepté, annoncé (code $CODE)" \
+  eval '[[ "$CODE" == 0 ]] && habillage_dit "$TMP/autre config/fragment seul — 0 ressource, fragment de manifeste : oui" && gradle_recoit "argument=-PORG_ANDROID_BRANDING_DIR=$TMP/autre config/fragment seul"'
+construit "ORG_ANDROID_BRANDING_DIR=$TMP/autre config/absent"
+verifie "dossier désigné absent : refus qui nomme la variable et le dossier cherché, rien de compilé (code $CODE)" \
+  eval '[[ "$CODE" == 2 && "$SORTIE" == *"ORG_ANDROID_BRANDING_DIR"* && "$SORTIE" == *"$TMP/autre config/absent"* ]] && rien_de_compile'
+reglages "$CONFIG_DEPOT/android.env" "${COMPLET[@]}" "ORG_ANDROID_BRANDING_DIR=habillage absent"
+construit
+verifie "dossier désigné dans android.env (chemin relatif) et absent : refus, dossier cherché depuis la racine du dépôt (code $CODE)" \
+  eval '[[ "$CODE" == 2 && "$SORTIE" == *"$DEPOT/habillage absent"* ]] && rien_de_compile'
+reglages "$CONFIG_DEPOT/android.env" "${COMPLET[@]}"
+mkdir -p "$TMP/autre config/habillage vide/res/values"
+construit "ORG_ANDROID_BRANDING_DIR=$TMP/autre config/habillage vide"
+verifie "dossier désigné vide (ni ressource ni fragment) : refus, rien de compilé (code $CODE)" \
+  eval '[[ "$CODE" == 2 && "$SORTIE" == *"ORG_ANDROID_BRANDING_DIR"* && "$SORTIE" == *"$TMP/autre config/habillage vide"* && "$SORTIE" == *"vide"* ]] && rien_de_compile'
+echo "pas un dossier" > "$TMP/autre config/fichier"
+construit "ORG_ANDROID_BRANDING_DIR=$TMP/autre config/fichier"
+verifie "un fichier désigné à la place du dossier : refus (code $CODE)" eval '[[ "$CODE" == 2 ]] && rien_de_compile'
+
+echo "— habillage : cherché dans les mêmes dossiers que android.env (dépôt, puis dossier personnel)"
+vide; reglages "$CONFIG_DEPOT/android.env" "${COMPLET[@]}"
+mkdir -p "$CONFIG_PERSO/android/res/values"; echo "<resources/>" > "$CONFIG_PERSO/android/res/values/strings.xml"
+construit
+verifie "dossier android/ du dossier personnel seul : pris, annoncé, transmis (code $CODE)" \
+  eval '[[ "$CODE" == 0 ]] && habillage_dit "$CONFIG_PERSO/android — 1 ressource, fragment de manifeste : non" && gradle_recoit "argument=-PORG_ANDROID_BRANDING_DIR=$CONFIG_PERSO/android"'
+mkdir -p "$TMP/autre config/$NOM/android/res/values"; echo "<resources/>" > "$TMP/autre config/$NOM/android/res/values/strings.xml"
+construit "XDG_CONFIG_HOME=$TMP/autre config"
+verifie "    \$XDG_CONFIG_HOME/$NOM/android/ passe avant ~/.config (code $CODE)" \
+  eval '[[ "$CODE" == 0 ]] && gradle_recoit "argument=-PORG_ANDROID_BRANDING_DIR=$TMP/autre config/$NOM/android"'
+mkdir -p "$CONFIG_DEPOT/android/res/values"; echo "<resources/>" > "$CONFIG_DEPOT/android/res/values/strings.xml"
+construit "XDG_CONFIG_HOME=$TMP/autre config"
+verifie "    le dossier du dépôt passe avant les deux autres (code $CODE)" \
+  eval '[[ "$CODE" == 0 ]] && gradle_recoit "argument=-PORG_ANDROID_BRANDING_DIR=$CONFIG_DEPOT/android" && habillage_dit "$CONFIG_DEPOT/android — 1 ressource, fragment de manifeste : non"'
+rm -rf "$TMP/autre config/$NOM"
 
 # --- 8. nom des fichiers APK --------------------------------------------------------------------------------------
 echo "— ORG_APK_NAME : un simple nom de fichier"

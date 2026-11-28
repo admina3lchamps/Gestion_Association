@@ -48,9 +48,16 @@
 #   ORG_ANDROID_PREFS_NAME, ORG_ANDROID_CHANNEL_ID   nom du fichier de préférences et identifiant du canal de
 #                             notification (défauts : android/app/build.gradle.kts) — à ne régler que pour reprendre
 #                             ceux d'une application déjà distribuée.
-#   ORG_ANDROID_BRANDING_DIR  dossier de ressources de l'association (res/… : icônes, logo), hors des fichiers suivis.
-#                             Défaut : .config/gestion-association/android/ du dépôt, s'il existe. Un chemin relatif
-#                             part de la racine du dépôt (Gradle reçoit toujours un chemin absolu).
+#   ORG_ANDROID_BRANDING_DIR  dossier de ressources de l'association — l'habillage — (res/… : icônes, logo, textes ;
+#                             et, facultatif, un fragment AndroidManifest.xml), hors des fichiers suivis. Défaut : le
+#                             dossier android/ de .config/gestion-association/ du dépôt, sinon celui du dossier
+#                             personnel (mêmes dossiers, même ordre que android.env), s'il existe. Un chemin relatif
+#                             part de la racine du dépôt (Gradle reçoit toujours un chemin absolu). Un dossier DÉSIGNÉ
+#                             par cette variable et absent, ou vide (ni ressource ni fragment), arrête le script avant
+#                             toute construction. ⚠ Tout ce dossier entre dans l'APK signé, et son fragment de
+#                             manifeste y est fusionné (autorisations, activités…) : il a le pouvoir du code — à relire
+#                             comme tel. Le script annonce toujours, avant de compiler, « Habillage : <dossier> — N
+#                             ressources, fragment de manifeste : oui / non », ou « Habillage : aucun ».
 #   ORG_KEYSTORE_FILE, ORG_KEYSTORE_PASSWORD, ORG_KEY_ALIAS, ORG_KEY_PASSWORD   clé de signature fournie (sinon : celle
 #                             de .config/gestion-association/ dans le dépôt, sinon de ~/.config/gestion-association/ ;
 #                             à conserver précieusement, avec une sauvegarde hors du dépôt). Un chemin relatif part
@@ -143,6 +150,41 @@ if [[ -z "${ORG_KEYSTORE_FILE:-}" ]]; then
 else
   [[ "$ORG_KEYSTORE_FILE" == /* ]] || ORG_KEYSTORE_FILE="$REPO_ROOT/$ORG_KEYSTORE_FILE"
   cle_fournie_presente "Rien n'a été téléchargé, compilé ni créé."
+fi
+
+# 0 bis. Habillage — dossier de ressources de l'association : celui que désigne ORG_ANDROID_BRANDING_DIR (un chemin
+#    relatif part de la racine du dépôt : Gradle n'accepte qu'un chemin absolu), sinon le premier dossier android/ des
+#    dossiers de configuration (dépôt, puis dossier personnel : comme android.env). Décidé avant tout téléchargement :
+#    désigné et absent, ou vide, il arrête le script ici — l'APK sortirait sous l'apparence générique du dépôt, bien
+#    signé, sans un mot.
+HABILLAGE="${ORG_ANDROID_BRANDING_DIR:-}"
+HABILLAGE_RESSOURCES=0
+HABILLAGE_FRAGMENT="non"
+if [[ -n "$HABILLAGE" ]]; then
+  [[ "$HABILLAGE" == /* ]] || HABILLAGE="$REPO_ROOT/$HABILLAGE"
+else
+  config_dossiers "$REPO_ROOT"
+  for dossier in "${CONFIG_DOSSIERS[@]}"; do
+    if [[ -d "$dossier/android" ]]; then HABILLAGE="$dossier/android"; break; fi
+  done
+fi
+HABILLAGE_VIDE=1
+if [[ -d "$HABILLAGE" ]]; then
+  [[ ! -d "$HABILLAGE/res" ]] || HABILLAGE_RESSOURCES="$(find -L "$HABILLAGE/res" -type f | wc -l)"
+  [[ ! -f "$HABILLAGE/AndroidManifest.xml" ]] || HABILLAGE_FRAGMENT="oui"
+  if (( HABILLAGE_RESSOURCES > 0 )) || [[ "$HABILLAGE_FRAGMENT" == oui ]]; then HABILLAGE_VIDE=0; fi
+fi
+if [[ -n "${ORG_ANDROID_BRANDING_DIR:-}" ]] && (( HABILLAGE_VIDE )); then
+  if [[ -d "$HABILLAGE" ]]; then
+    echo "✖ ORG_ANDROID_BRANDING_DIR : dossier d'habillage vide — ni fichier sous res/, ni AndroidManifest.xml dans : $HABILLAGE" >&2
+  else
+    echo "✖ ORG_ANDROID_BRANDING_DIR : dossier d'habillage introuvable — dossier cherché : $HABILLAGE" >&2
+  fi
+  echo "  (un chemin relatif part de la racine du dépôt). Sans lui, l'APK sortirait sous l'apparence générique du dépôt" \
+       "(icônes, logo, textes) et sans le fragment de manifeste de l'association : corrigez le chemin, ou retirez la" \
+       "variable pour prendre le dossier android/ du dossier de configuration." >&2
+  echo "  Rien n'a été téléchargé, compilé ni créé." >&2
+  exit 2
 fi
 
 TOOLCHAIN_DIR="${ORG_ANDROID_TOOLCHAIN:-/tmp/gestion-association-android-toolchain}"
@@ -282,15 +324,19 @@ IDENTITE_ARGS=()
 [[ -z "${ORG_ANDROID_APP_ID:-}" ]] || IDENTITE_ARGS+=(-PORG_ANDROID_APP_ID="$ORG_ANDROID_APP_ID")
 [[ -z "${ORG_ANDROID_PREFS_NAME:-}" ]] || IDENTITE_ARGS+=(-PORG_ANDROID_PREFS_NAME="$ORG_ANDROID_PREFS_NAME")
 [[ -z "${ORG_ANDROID_CHANNEL_ID:-}" ]] || IDENTITE_ARGS+=(-PORG_ANDROID_CHANNEL_ID="$ORG_ANDROID_CHANNEL_ID")
-# Dossier de ressources de l'association : celui de la variable, sinon .config/gestion-association/android/ du dépôt
-# s'il existe. Gradle n'accepte qu'un chemin absolu : un chemin relatif part de la racine du dépôt.
-HABILLAGE="${ORG_ANDROID_BRANDING_DIR:-}"
-if [[ -z "$HABILLAGE" && -d "$(config_depot "$REPO_ROOT")/android" ]]; then
-  HABILLAGE="$(config_depot "$REPO_ROOT")/android"
-elif [[ -n "$HABILLAGE" && "$HABILLAGE" != /* ]]; then
-  HABILLAGE="$REPO_ROOT/$HABILLAGE"
+# Habillage retenu à l'étape 0 bis : toujours annoncé — c'est le seul témoin, à chaque construction, de ce qui entre
+# dans l'APK en plus des fichiers du dépôt (ressources et fragment de manifeste : à relire comme du code)
+if [[ -z "$HABILLAGE" ]]; then
+  echo "▶ Habillage : aucun (apparence générique du dépôt)"
+else
+  IDENTITE_ARGS+=(-PORG_ANDROID_BRANDING_DIR="$HABILLAGE")
+  pluriel="s"; (( HABILLAGE_RESSOURCES > 1 )) || pluriel=""
+  echo "▶ Habillage : $HABILLAGE — $HABILLAGE_RESSOURCES ressource$pluriel, fragment de manifeste : $HABILLAGE_FRAGMENT"
+  if (( HABILLAGE_VIDE )); then
+    echo "⚠ Ce dossier d'habillage est vide (ni fichier sous res/, ni AndroidManifest.xml) : l'APK aura l'apparence" \
+         "générique du dépôt. Remplissez-le, ou supprimez-le." >&2
+  fi
 fi
-[[ -z "$HABILLAGE" ]] || IDENTITE_ARGS+=(-PORG_ANDROID_BRANDING_DIR="$HABILLAGE")
 
 # 6. Compilation de l'APK release signé (dans un répertoire build hors dépôt pour garder git propre)
 echo "▶ Compilation de l'APK Android « $NOM_APPLI » ($APP_URL)…"

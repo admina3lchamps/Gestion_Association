@@ -96,6 +96,15 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   par elle (`script-src 'self'` inchangé) : le relire comme du code de l'application. Une image construite autrement
   que par `deploy.sh` (`docker compose build`, `azd`) ne contient aucun de ces fichiers, sauf pose à la main (essai
   du README : `scripts/installation.sh poser backend/src/installation`, puis `docker compose build`).
+- **Habillage de l'application Android** (`.config/gestion-association/android/` du dépôt, sinon du dossier
+  personnel ; `ORG_ANDROID_BRANDING_DIR`) : pendant des fichiers de l'installation, mais **sans liste fermée** — tout
+  son `res/` entre dans l'APK **signé** (il l'emporte sur les ressources du dépôt : `res/xml/file_paths.xml`,
+  `res/layout/…` compris), et son fragment `AndroidManifest.xml`, s'il en porte un, est **fusionné** dans le manifeste
+  (autorisation ajoutée, activité exportée, `tools:replace`…). Il a donc le pouvoir du code, hors de git : le relire
+  comme tel. Seul témoin : la ligne « ▶ Habillage : <dossier> — N ressources, fragment de manifeste : oui / non »
+  (ou « aucun ») que `build-apk.sh` affiche à chaque construction ; un dossier désigné et absent ou vide est un refus
+  (test `scripts/android/tests/reglages-locaux.sh`). Dans une revue : comparer les manifestes des APK avant / après
+  (`aapt dump xmltree … AndroidManifest.xml`), et tenir pour un défaut toute construction qui n'annonce pas l'habillage.
 - **Aucune association dans les fichiers suivis** : ni nom, ni domaine, ni identifiant, ni donnée réelle (code, tests,
   documentation, messages de commit) ; ses réglages et ses fichiers restent dans `.env.azure` et `.config/`, ignorés
   par git (`git status --short` ne doit jamais les proposer au suivi).

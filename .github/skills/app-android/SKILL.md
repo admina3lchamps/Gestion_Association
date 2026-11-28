@@ -111,6 +111,18 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
   `android/` ; `assembleRelease` signe avec la clé de débogage ; si `gradlew` ne peut pas télécharger Gradle à travers
   un mandataire, employer un Gradle de la même version téléchargé par `curl`), puis demander à l'utilisateur de
   lancer les commandes.
+- **Ni sans les réglages, ni sans l'habillage de l'installation.** Même contrôle préalable, au même endroit, pour
+  `android.env` (`test -f .config/gestion-association/android.env`, si l'installation en a un : sans lui, identifiant
+  et nom par défaut — une autre application) et pour le dossier de ressources — l'**habillage**
+  (`test -d .config/gestion-association/android`, si elle en a un ; cherché dans le dépôt, puis dans le dossier
+  personnel, comme `android.env`). `build-apk.sh` annonce toujours, avant de compiler, « ▶ Habillage : <dossier> —
+  N ressources, fragment de manifeste : oui / non » ou « ▶ Habillage : aucun (apparence générique du dépôt) » :
+  **lire cette ligne et la rapporter** — un APK sans l'habillage attendu est bien signé, se pose par-dessus
+  l'application installée, mais porte les icônes et les textes neutres et pas le fragment de manifeste. Un dossier
+  désigné par `ORG_ANDROID_BRANDING_DIR` et absent ou vide arrête la construction (test
+  `scripts/android/tests/reglages-locaux.sh`). Ce dossier peut porter un fragment `AndroidManifest.xml`, **fusionné**
+  dans l'APK signé (autorisations, activités, alias…) : il a le pouvoir du code, sans passer par git — le relire
+  comme tel, n'y rien ajouter sans qu'on le demande (skill `app-securite`).
 - **Versions des outils** (version 1.5.2) : plugin Android Gradle 9.5 et Gradle 9.9 (lanceur
   `android/gradlew`), Kotlin 2.4, JDK 21, `compileSdk 37` (exigé par `androidx.core` 1.19 ; plate-forme
   `platforms;android-37.0`, build-tools 36.0.0), **`targetSdk 35` et `minSdk 26` inchangés** (monter `targetSdk` change

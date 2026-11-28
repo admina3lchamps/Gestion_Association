@@ -103,6 +103,15 @@ clés diffèrent. Si elle n'est visible à aucun de ces endroits (`test -f
 en créerait une nouvelle, et l'APK ne mettrait plus à jour l'application déjà installée : vérifier la compilation, le
 dire, et donner les commandes à l'utilisateur.
 
+Avant de reconstruire un APK, vérifier donc **la clé ET les réglages ET l'habillage** de l'installation, là où l'on
+construit : `test -f .config/gestion-association/android-release.jks`, `test -f .config/gestion-association/android.env`
+(si l'installation en a un : sans lui, l'application sortirait sous l'identifiant et le nom par défaut — une autre
+application) et, si elle a un dossier de ressources, `test -d .config/gestion-association/android`. Puis **lire, dans
+la sortie de `build-apk.sh`, la ligne « ▶ Habillage : … »** (dossier retenu, nombre de ressources, fragment de
+manifeste oui / non — ou « aucun (apparence générique du dépôt) ») et la rapporter dans la réponse : un APK bien
+signé mais sans l'habillage attendu ne se distribue pas. Ce dossier entre dans l'APK signé et son fragment
+`AndroidManifest.xml` y est fusionné : il a le pouvoir du code — ne rien y écrire sans qu'on le demande.
+
 ## À la fin d'une demande
 
 Dire en français, brièvement : ce qui a été fait, les choix retenus, ce qui a été vérifié et ce qui ne l'a pas été,

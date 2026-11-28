@@ -96,7 +96,8 @@ français** : répondre et écrire en français.
    existe — dans la même demande (skill `app-android`, « Quand reconstruire » : numéro de version, et jamais avec
    une autre clé de signature — la clé est dans `.config/gestion-association/` du dépôt, sinon dans
    `~/.config/gestion-association/` ; si elle n'est visible à aucun des deux endroits, vérifier la compilation et
-   le dire).
+   le dire ; vérifier de même `android.env` et le dossier de ressources de l'installation, et lire la ligne
+   « ▶ Habillage : … » de `build-apk.sh`).
 11. **Commiter en local**, une fois la demande vérifiée : un commit sur la branche en cours, **à l'identité du
    projet** — jamais celle d'une personne ni celle qu'impose l'environnement de l'assistant —, message
    en français sans nom d'association, `VERSION` joint s'il a été modifié par un déploiement, jamais de fichier ignoré
