@@ -103,6 +103,10 @@ asso:
     # AGPL-3.0 : qui met en service une version modifiée indique ici l'adresse de SON code) ; vide = le dépôt d'origine,
     # https://github.com/admina3lchamps/Gestion_Association. Une adresse invalide empêche le démarrage (config/SourceCode).
     source-url: ${ORG_SOURCE_URL:}
+    # false : le lien « Code source » n'est pas affiché dans « À propos » (permis à qui met en service l'application
+    # sans la modifier, ou propose le code de sa version à ses utilisateurs par un autre moyen : article 13 de la
+    # licence). true ou vide = lien affiché. Toute autre valeur empêche le démarrage (config/SourceCode).
+    source-link: ${ORG_SOURCE_LINK:true}
     # Année de création, affichée dans « À propos » (« 1986 – 2026 ») ; vide ou absente = non affichée
     since: ${ORG_SINCE:}
     # true : au tout premier démarrage sur une base neuve, les données d'exemple (fictives, mises par les

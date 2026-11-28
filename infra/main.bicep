@@ -88,6 +88,14 @@ param orgStartEmpty string = 'false'
 @description('Adresse du code source de l\'application, proposée aux utilisateurs dans « À propos » (licence AGPL-3.0) ; vide = celle du projet Gestion Association, connue de l\'application')
 param orgSourceUrl string = ''
 
+@description('Lien « Code source » de la fenêtre « À propos » : « false » le masque (permis à qui met en service l\'application sans la modifier, ou propose le code de sa version par un autre moyen : article 13 de la licence AGPL-3.0) ; « true » ou vide = lien affiché. Chaîne, et non booléen, pour être transmise telle quelle depuis une variable d\'environnement (ORG_SOURCE_LINK).')
+@allowed([
+  ''
+  'true'
+  'false'
+])
+param orgSourceLink string = ''
+
 @description('Adresse https:// du lien « SharePoint » du menu Microsoft ; vide = accueil du SharePoint qui héberge le site des documents')
 param sharePointUrl string = ''
 
@@ -178,6 +186,7 @@ module resources 'resources.bicep' = {
     orgWelcome: orgWelcome
     orgStartEmpty: orgStartEmpty
     orgSourceUrl: orgSourceUrl
+    orgSourceLink: orgSourceLink
     sharePointUrl: sharePointUrl
     backupSharePointFolder: backupSharePointFolder
     backupName: backupName

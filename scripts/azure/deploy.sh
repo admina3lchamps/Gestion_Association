@@ -115,7 +115,7 @@ exige_dev() {
 }
 
 # Réglages de .env.azure transmis à Bicep, vérifiés avant tout provisionnement ; renseigne DEV_ENABLED, START_EMPTY,
-# PREFIXE et BASE_DEV_VOULUE
+# SOURCE_LINK, PREFIXE et BASE_DEV_VOULUE
 valide_reglages() {
   DEV_ENABLED=false
   case "${ORG_DEV_ENABLED:-false}" in true|TRUE|True|1|oui) DEV_ENABLED=true ;; esac
@@ -149,6 +149,19 @@ valide_reglages() {
     *) fail_source_url ;;
   esac
   case "${ORG_SOURCE_URL:-}" in *[[:space:]]*) fail_source_url ;; esac
+  # Lien « Code source » d'« À propos » : même règle que l'application (config/SourceCode), qui refuse de démarrer avec
+  # autre chose que true ou false, sans égard à la casse ni aux espaces qui l'entourent. Vide : non réglé, le lien
+  # reste affiché. Transmis en minuscules, sans ces espaces.
+  SOURCE_LINK="${ORG_SOURCE_LINK:-}"
+  SOURCE_LINK="${SOURCE_LINK#"${SOURCE_LINK%%[![:space:]]*}"}"
+  SOURCE_LINK="${SOURCE_LINK%"${SOURCE_LINK##*[![:space:]]}"}"
+  case "$SOURCE_LINK" in
+    "") ;;
+    [Tt][Rr][Uu][Ee]) SOURCE_LINK=true ;;
+    [Ff][Aa][Ll][Ss][Ee]) SOURCE_LINK=false ;;
+    *) fail "ORG_SOURCE_LINK : valeur « $ORG_SOURCE_LINK » inconnue (valeurs acceptées : true, false ; vide = true, lien
+   « Code source » affiché dans « À propos »). Rien n'a été provisionné." ;;
+  esac
   # Lien « SharePoint » du menu, dossier des sauvegardes et dossier des photos : de même, l'application refuse de
   # démarrer avec une valeur qu'elle n'accepte pas (settings/SettingsService, sharepoint/SharePointService).
   case "${ORG_SHAREPOINT_URL:-}" in
@@ -363,6 +376,7 @@ if [ "$MODE" = "infra-dev" ]; then
                  sharePointSite="${ORG_SHAREPOINT_SITE:-}" sharePointLibrary="${ORG_SHAREPOINT_LIBRARY:-Documents}"
                  devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}"
                  devImageName="$CURRENT_DEV_IMAGE"
+                 orgSourceLink="$SOURCE_LINK"
                  backupName="${ORG_BACKUP_NAME:-}"
                  resourcePrefix="$PREFIXE" devDatabaseName="$BASE_DEV_VOULUE"
                  orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}"
@@ -550,6 +564,7 @@ GABARIT_COMPLET=(--name "$DEPLOYMENT" --location "$AZURE_LOCATION"
                devEnabled="$DEV_ENABLED" devImageName="$CURRENT_DEV_IMAGE"
                devAdmins="${ORG_DEV_ADMINS:-}" devMailTo="${ORG_DEV_MAIL_TO:-}"
                devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}"
+               orgSourceLink="$SOURCE_LINK"
                backupName="${ORG_BACKUP_NAME:-}"
                resourcePrefix="$PREFIXE" devDatabaseName="$BASE_DEV_VOULUE"
                orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}"

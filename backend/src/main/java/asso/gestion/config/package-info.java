@@ -14,7 +14,8 @@
  * d'environnement propres à l'installation ({@code ORG_TENANT_DOMAIN}, groupes, administrateurs, boîte d'envoi…), sans
  * valeur par défaut et exigées au démarrage.
  * <p>
- * {@link asso.gestion.config.SourceCode} : adresse du code source proposée dans « À propos » (licence AGPL-3.0).
+ * {@link asso.gestion.config.SourceCode} : adresse du code source proposée dans « À propos » (licence AGPL-3.0),
+ * lien que l'association peut masquer ({@code ORG_SOURCE_LINK}).
  * <p>
  * {@link asso.gestion.config.AppEnvironment} : environnement de l'application ({@code prod} ou {@code dev}) ;
  * {@link asso.gestion.config.GraphAppTokenProvider} : jeton d'application Microsoft Graph (sans utilisateur

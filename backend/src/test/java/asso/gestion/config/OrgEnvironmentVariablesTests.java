@@ -60,6 +60,7 @@ class OrgEnvironmentVariablesTests {
             new Setting("WELCOME", "asso.org.welcome", ""),
             new Setting("START_EMPTY", "asso.org.start-empty", "false"),
             new Setting("SOURCE_URL", "asso.org.source-url", ""),
+            new Setting("SOURCE_LINK", "asso.org.source-link", "true"),
             new Setting("SHAREPOINT_SITE", "asso.sharepoint.site", ""),
             new Setting("SHAREPOINT_LIBRARY", "asso.sharepoint.library", "Documents"),
             new Setting("SHAREPOINT_ROOT_FOLDER", "asso.sharepoint.root-folder", ""),

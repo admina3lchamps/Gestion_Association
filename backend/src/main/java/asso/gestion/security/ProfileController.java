@@ -55,10 +55,17 @@ public class ProfileController {
     /**
      * Version de l'application, environnement (« prod » ou « dev » : bandeau de l'application de développement) et
      * adresse du code source, proposée à tous les membres dans « À propos » (licence AGPL-3.0, {@link SourceCode}).
+     * Sans le champ {@code sourceUrl} quand l'association a masqué le lien : « À propos » ne l'affiche alors pas.
      */
     @GetMapping("/api/version")
     public Map<String, String> version() {
-        return Map.of("version", version, "environment", environment.name(), "sourceUrl", sourceCode.url());
+        Map<String, String> body = new LinkedHashMap<>();
+        body.put("version", version);
+        body.put("environment", environment.name());
+        if (sourceCode.linkShown()) {
+            body.put("sourceUrl", sourceCode.url());
+        }
+        return body;
     }
 
     /** Nom, rôle, identifiant Microsoft, connexion précédente et image. */

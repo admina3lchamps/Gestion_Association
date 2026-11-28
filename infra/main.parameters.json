@@ -24,6 +24,7 @@
     "orgWelcome": { "value": "${ORG_WELCOME=}" },
     "orgStartEmpty": { "value": "${ORG_START_EMPTY=false}" },
     "orgSourceUrl": { "value": "${ORG_SOURCE_URL=}" },
+    "orgSourceLink": { "value": "${ORG_SOURCE_LINK=}" },
     "sharePointUrl": { "value": "${ORG_SHAREPOINT_URL=}" },
     "backupSharePointFolder": { "value": "${ORG_BACKUP_SHAREPOINT_FOLDER=}" },
     "backupName": { "value": "${ORG_BACKUP_NAME=}" },

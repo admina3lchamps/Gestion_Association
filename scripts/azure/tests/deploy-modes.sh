@@ -417,6 +417,43 @@ for valeur in a/b "'Deux Mots'" -x "${QUARANTE}e" Club club_nautique club.nautiq
 done
 export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="$NOUVELLE"
 
+echo "— lien « Code source » d'« À propos » (ORG_SOURCE_LINK) : transmis à Bicep, refusé s'il n'est ni true ni false"
+export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="" FAUX_DEV_ACTIF=0 FAUX_ARGUMENTS="$TMP/arguments"
+for mode in "" "--infra" "--infra --what-if"; do
+  fichier_env; : > "$FAUX_ARGUMENTS"
+  # shellcheck disable=SC2086
+  lance deploy.sh $mode
+  verifie "deploy.sh ${mode:-(sans option)}, ORG_SOURCE_LINK absent : transmis vide ($CODE ; Bicep ne pose alors aucune variable, le lien reste affiché : infra-bicep.sh)" \
+    eval '[ "$CODE" = "0" ] && grep -qx "orgSourceLink=" "$FAUX_ARGUMENTS"'
+  fichier_env; printf 'ORG_SOURCE_LINK=false\n' >> "$ORG_ENV_FILE"; : > "$FAUX_ARGUMENTS"
+  # shellcheck disable=SC2086
+  lance deploy.sh $mode
+  verifie "deploy.sh ${mode:-(sans option)}, ORG_SOURCE_LINK=false : accepté ($CODE), orgSourceLink=false transmis" \
+    eval '[ "$CODE" = "0" ] && grep -qx "orgSourceLink=false" "$FAUX_ARGUMENTS"'
+  verifie "   il s'insère avant backupName= : la fin de la liste des paramètres ne change pas" \
+    journal_contient " orgSourceLink=false backupName= resourcePrefix=asso devDatabaseName=gestion_association_dev orgName= orgShortName= "
+done
+fichier_env; printf 'ORG_SOURCE_LINK=\n' >> "$ORG_ENV_FILE"; : > "$FAUX_ARGUMENTS"
+lance deploy.sh --infra
+verifie "ORG_SOURCE_LINK présent mais vide : transmis vide ($CODE)" eval '[ "$CODE" = "0" ] && grep -qx "orgSourceLink=" "$FAUX_ARGUMENTS"'
+# Mêmes valeurs que l'application (config/SourceCode) : true ou false, casse et espaces indifférents ; transmises en minuscules
+for essai in "true|true" "TRUE|true" "True|true" "' true '|true" "FALSE|false" "False|false" "' FALSE '|false"; do
+  fichier_env; printf 'ORG_SOURCE_LINK=%s\n' "${essai%%|*}" >> "$ORG_ENV_FILE"; : > "$FAUX_ARGUMENTS"
+  lance deploy.sh --infra
+  verifie "ORG_SOURCE_LINK=${essai%%|*} : accepté ($CODE), orgSourceLink=${essai##*|} transmis" \
+    eval '[ "$CODE" = "0" ] && grep -qx "orgSourceLink=${essai##*|}" "$FAUX_ARGUMENTS"'
+done
+unset FAUX_ARGUMENTS
+VARIABLE=ORG_SOURCE_LINK
+for valeur in non oui 0 1 faux vrai-ou-faux "'true false'"; do
+  for mode in "" "--infra" "--infra --what-if"; do
+    fichier_env; printf 'ORG_SOURCE_LINK=%s\n' "$valeur" >> "$ORG_ENV_FILE"
+    refus "deploy.sh ${mode:-(sans option)}, ORG_SOURCE_LINK=$valeur (ni true ni false)" "$mode"
+    verifie "   le message donne les valeurs admises" eval 'sortie_contient "true" && sortie_contient "false"'
+  done
+done
+export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="$NOUVELLE"
+
 echo "— option inconnue"
 fichier_env
 lance deploy.sh --prod

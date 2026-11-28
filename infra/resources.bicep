@@ -79,6 +79,14 @@ param orgStartEmpty string = 'false'
 @description('Adresse du code source de l\'application, proposée aux utilisateurs dans « À propos » (licence AGPL-3.0) ; vide = celle du projet Gestion Association, connue de l\'application')
 param orgSourceUrl string = ''
 
+@description('Lien « Code source » de la fenêtre « À propos » : « false » le masque (permis à qui met en service l\'application sans la modifier, ou propose le code de sa version par un autre moyen : article 13 de la licence AGPL-3.0) ; « true » ou vide = lien affiché. Chaîne, et non booléen, pour être transmise telle quelle depuis une variable d\'environnement (ORG_SOURCE_LINK).')
+@allowed([
+  ''
+  'true'
+  'false'
+])
+param orgSourceLink string = ''
+
 @description('Adresse https:// du lien « SharePoint » du menu Microsoft ; vide = accueil du SharePoint qui héberge le site des documents')
 param sharePointUrl string = ''
 
@@ -301,9 +309,9 @@ resource containerAppsEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
-// Variables facultatives de l'association (identité, texte d'accueil, base neuve vide, adresse du code source, lien
-// SharePoint du menu, dossiers des sauvegardes et des photos, nom de la sauvegarde), pour les conteneurs de production
-// et de dev.
+// Variables facultatives de l'association (identité, texte d'accueil, base neuve vide, adresse du code source et
+// affichage de son lien, lien SharePoint du menu, dossiers des sauvegardes et des photos, nom de la sauvegarde), pour
+// les conteneurs de production et de dev.
 // Elles ne sont posées QUE si elles sont réglées : une variable absente vaut
 // sa valeur par défaut dans l'application (application.yml) — nom « Mon association », sigle « Asso », année de
 // création non affichée, ORG_START_EMPTY=false. ORG_START_EMPTY n'est lue qu'au tout premier démarrage sur une base
@@ -349,6 +357,12 @@ var orgEnv = concat(
     {
       name: 'ORG_SOURCE_URL'
       value: orgSourceUrl
+    }
+  ],
+  empty(orgSourceLink) ? [] : [
+    {
+      name: 'ORG_SOURCE_LINK'
+      value: orgSourceLink
     }
   ],
   empty(sharePointUrl) ? [] : [

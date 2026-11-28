@@ -64,7 +64,8 @@ RICHE=(environmentName=essai location=westeurope entraTenantId=tenant-riche tena
 SANS_REGLAGE=(orgName= orgShortName= orgAppName= orgSince= orgWelcome= orgStartEmpty=false orgSourceUrl=
   sharePointUrl= backupSharePointFolder= sharePointPhotosFolder=
   resourcePrefix=asso devDatabaseName=gestion_association_dev
-  backupName=)
+  backupName=
+  orgSourceLink=)
 # Lien « SharePoint » du menu, dossier des sauvegardes, dossier des photos (ORG_SHAREPOINT_URL,
 # ORG_BACKUP_SHAREPOINT_FOLDER, ORG_SHAREPOINT_PHOTOS_FOLDER)
 SHAREPOINT_AUTRE=(sharePointUrl=https://cne.exemple.invalid/sites/accueil "backupSharePointFolder=Sauvegardes de l'Étang"
@@ -78,6 +79,8 @@ evalue() { python3 "$EVALUE" "$@"; }
 FACULTATIVES='^ORG_(NAME|SHORT_NAME|APP_NAME|SINCE|WELCOME|START_EMPTY|SOURCE_URL|SHAREPOINT_URL|BACKUP_SHAREPOINT_FOLDER|SHAREPOINT_PHOTOS_FOLDER)='
 # Nom de la sauvegarde (ORG_BACKUP_NAME)
 FACULTATIVES="$FACULTATIVES|^ORG_BACKUP_NAME="
+# Lien « Code source » d'« À propos » (ORG_SOURCE_LINK)
+FACULTATIVES="$FACULTATIVES|^ORG_SOURCE_LINK="
 org_de() { grep -E "$FACULTATIVES" "$1" | tr '\n' '|'; }
 ATTENDU_AUTRE="ORG_NAME=Club nautique de l'Étang|ORG_SHORT_NAME=CNE|ORG_APP_NAME=CNE Agenda|ORG_SINCE=1902|ORG_WELCOME=Club nautique de l'Étang. Bienvenue à bord !|ORG_START_EMPTY=true|ORG_SOURCE_URL=https://code.exemple.invalid/cne/agenda|"
 ATTENDU_SHAREPOINT="ORG_SHAREPOINT_URL=https://cne.exemple.invalid/sites/accueil|ORG_BACKUP_SHAREPOINT_FOLDER=Sauvegardes de l'Étang|ORG_SHAREPOINT_PHOTOS_FOLDER=Médias/Photos|"
@@ -399,5 +402,37 @@ for gabarit in main resources dev-only; do
 nom = json.load(open(sys.argv[1], encoding="utf-8"))["parameters"].get("backupName", {})
 sys.exit(0 if nom.get("type") == "string" and nom.get("defaultValue") == "" else 1)' "$TMP/modeles/$gabarit.json"
 done
+
+# ------------------------------------------------------------------------------------------------
+echo "— lien « Code source » d'« À propos » masquable (ORG_SOURCE_LINK)"
+evalue env prod "$ACTUEL" "${AVEC_DEV[@]}" orgSourceLink=false > "$TMP/env-prod-lien" 2> "$TMP/erreurs" || cat "$TMP/erreurs"
+evalue env dev "$ACTUEL" "${AVEC_DEV[@]}" orgSourceLink=false > "$TMP/env-dev-lien" 2> /dev/null
+verifie "main.bicep, orgSourceLink=false : ORG_SOURCE_LINK=false sur le conteneur de production et sur celui de dev, et elle seule" \
+  eval '[ "$(org_de "$TMP/env-prod-lien")" = "ORG_SOURCE_LINK=false|" ] && [ "$(org_de "$TMP/env-dev-lien")" = "ORG_SOURCE_LINK=false|" ]'
+verifie "   les autres variables des deux conteneurs sont inchangées" \
+  eval '[ -s "$TMP/env-prod-minimal" ] && cmp -s "$TMP/env-prod-minimal" <(grep -v "^ORG_SOURCE_LINK=" "$TMP/env-prod-lien") && cmp -s "$TMP/env-dev-minimal" <(grep -v "^ORG_SOURCE_LINK=" "$TMP/env-dev-lien")'
+evalue ressources "$ACTUEL" "${AVEC_DEV[@]}" orgSourceLink=false > "$TMP/lien.json" 2> /dev/null
+verifie "   hors de cette variable, le modèle entier est le même (2 lignes ajoutées = 1 variable × 2 conteneurs)" \
+  eval '[ -s "$TMP/lien.json" ] && [ "$(diff "$TMP/minimal.json" "$TMP/lien.json" | grep -c "^<")" = "0" ] && [ "$(diff "$TMP/minimal.json" "$TMP/lien.json" | grep -c "\"name\": \"ORG_")" = "2" ] && [ "$(diff "$TMP/minimal.json" "$TMP/lien.json" | grep -c "\"name\": \"ORG_SOURCE_LINK\"")" = "2" ]'
+verifie "   non réglé (orgSourceLink= ou paramètre absent) : la variable n'est pas posée, l'application affiche le lien" \
+  eval '[ -z "$(evalue env prod "$ACTUEL" "${AVEC_DEV[@]}" orgSourceLink= | grep "^ORG_SOURCE_LINK=")" ] && [ -z "$(evalue env dev "$ACTUEL" "${AVEC_DEV[@]}" orgSourceLink= | grep "^ORG_SOURCE_LINK=")" ] && ! grep -q "^ORG_SOURCE_LINK=" "$TMP/env-prod-minimal" "$TMP/env-dev-minimal" "$TMP/env-dev-minimal-seul"'
+evalue env prod "$ACTUEL" "${AVEC_DEV[@]}" orgSourceLink=true > "$TMP/env-une" 2> /dev/null
+verifie "   orgSourceLink=true (réglé à sa valeur par défaut) : ORG_SOURCE_LINK=true posée" [ "$(org_de "$TMP/env-une")" = "ORG_SOURCE_LINK=true|" ]
+pour_dev "${AVEC_DEV[@]}" orgSourceLink=false
+evalue env dev "$DEV_SEUL" "${DEV_PARAMS[@]}" > "$TMP/env-dev-lien-seul" 2> "$TMP/erreurs" || cat "$TMP/erreurs"
+verifie "dev-only.bicep, orgSourceLink=false : ORG_SOURCE_LINK=false sur le conteneur de dev, et elle seule ; autres variables inchangées" \
+  eval '[ "$(org_de "$TMP/env-dev-lien-seul")" = "ORG_SOURCE_LINK=false|" ] && [ -s "$TMP/env-dev-minimal-seul" ] && cmp -s "$TMP/env-dev-minimal-seul" <(grep -v "^ORG_SOURCE_LINK=" "$TMP/env-dev-lien-seul")'
+meme_dev "lien « Code source » masqué" "${AVEC_DEV[@]}" orgSourceLink=false
+for gabarit in main resources dev-only; do
+  verifie "$gabarit.bicep, déclaration : orgSourceLink, chaîne vide par défaut, valeurs admises « », true, false" \
+    python3 -c 'import json, sys
+lien = json.load(open(sys.argv[1], encoding="utf-8"))["parameters"].get("orgSourceLink", {})
+sys.exit(0 if lien.get("type") == "string" and lien.get("defaultValue") == "" and lien.get("allowedValues") == ["", "true", "false"] else 1)' "$TMP/modeles/$gabarit.json"
+done
+SORTIE="$(evalue env prod "$ACTUEL" "${AVEC_DEV[@]}" orgSourceLink=non 2>&1)"; CODE=$?
+verifie "main.bicep, orgSourceLink=non : refusée par le modèle ($CODE)" eval '[ "$CODE" != "0" ] && sortie_contient "orgSourceLink"'
+pour_dev "${AVEC_DEV[@]}" orgSourceLink=non
+SORTIE="$(evalue env dev "$DEV_SEUL" "${DEV_PARAMS[@]}" 2>&1)"; CODE=$?
+verifie "dev-only.bicep, orgSourceLink=non : refusée par le modèle ($CODE)" eval '[ "$CODE" != "0" ] && sortie_contient "orgSourceLink"'
 
 bilan

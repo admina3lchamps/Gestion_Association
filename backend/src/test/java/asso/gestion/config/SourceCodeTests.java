@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -32,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Adresse du code source proposée à tous les utilisateurs dans « À propos » (licence AGPL-3.0, article 13) :
  * {@code ORG_SOURCE_URL}, par défaut le dépôt d'origine ; jamais une adresse qui ne serait pas en https://.
+ * Le lien est affiché par défaut ; {@code ORG_SOURCE_LINK=false} le masque.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -92,6 +94,32 @@ class SourceCodeTests {
         }
     }
 
+    @Test
+    void anUnknownValueOfTheLinkSettingPreventsStartup() throws Exception {
+        // Lien affiché sans réglage ; « true » et « false » se lisent sans égard à la casse ni aux espaces
+        assertTrue(new SourceCode("").linkShown());
+        assertTrue(new SourceCode("", null).linkShown());
+        assertTrue(new SourceCode("", "").linkShown());
+        assertTrue(new SourceCode("", "   ").linkShown());
+        assertTrue(new SourceCode("", "true").linkShown());
+        assertTrue(new SourceCode("", " TRUE ").linkShown());
+        assertFalse(new SourceCode("", "false").linkShown());
+        assertFalse(new SourceCode("", " False ").linkShown());
+        // Masquer le lien ne change pas l'adresse réglée
+        assertEquals("https://forge.asso.example/club/planning", new SourceCode("https://forge.asso.example/club/planning", "false").url());
+
+        // Toute autre valeur empêche le démarrage : ni lien masqué en silence, ni lien affiché malgré le réglage
+        for (String value : List.of("non", "oui", "0", "1", "faux", "true false")) {
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> new SourceCode("", value), value);
+            assertTrue(e.getMessage().contains("ORG_SOURCE_LINK") && e.getMessage().contains("true")
+                    && e.getMessage().contains("false"), e.getMessage());
+        }
+
+        // La variable d'environnement ORG_SOURCE_LINK alimente la propriété asso.org.source-link (application.yml)
+        assertEquals("true", environment(Map.of()).getProperty("asso.org.source-link"));
+        assertEquals("false", environment(Map.of("ORG_SOURCE_LINK", "false")).getProperty("asso.org.source-link"));
+    }
+
     /** Association qui a modifié l'application : l'adresse de SON code source. */
     @Nested
     @TestPropertySource(properties = "asso.org.source-url= https://forge.asso.example/club/planning ")
@@ -103,6 +131,23 @@ class SourceCodeTests {
         void theConfiguredAddressReplacesTheOriginalRepository() throws Exception {
             mvc.perform(get("/api/version").with(membre())).andExpect(status().isOk())
                     .andExpect(jsonPath("$.sourceUrl").value("https://forge.asso.example/club/planning"));
+        }
+    }
+
+    /** Association qui ne veut pas du lien dans « À propos » : {@code ORG_SOURCE_LINK=false}. */
+    @Nested
+    @TestPropertySource(properties = "asso.org.source-link=false")
+    class LienMasque {
+
+        @Autowired private MockMvc mvc;
+
+        @Test
+        void theSourceLinkCanBeHidden() throws Exception {
+            // Sans le champ sourceUrl, « À propos » n'affiche pas le lien ; la version reste lue
+            mvc.perform(get("/api/version").with(membre())).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.version").exists())
+                    .andExpect(jsonPath("$.environment").value("prod"))
+                    .andExpect(jsonPath("$.sourceUrl").doesNotExist());
         }
     }
 

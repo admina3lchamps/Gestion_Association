@@ -31,7 +31,9 @@ association »). Dépôt : <https://github.com/admina3lchamps/Gestion_Associatio
 En proposant une modification, vous acceptez qu'elle soit publiée sous la licence du projet (AGPL-3.0), avec les
 permissions additionnelles que le projet accorde (README, section « Licence »). Qui met en
 service une version modifiée doit en proposer le code source à ses utilisateurs : indiquer son adresse dans
-`ORG_SOURCE_URL` (lien « Code source » de la fenêtre « À propos »).
+`ORG_SOURCE_URL` (lien « Code source » de la fenêtre « À propos »). Ce lien se masque avec `ORG_SOURCE_LINK=false` :
+ce n'est permis qu'à qui ne modifie pas le code, ou propose le code de sa version à ses utilisateurs par un autre moyen
+(article 13 de l'AGPL).
 
 Les logos et icônes fournis sont neutres et couverts par la même licence ; le nom et le logo qu'une association met
 dans son installation restent les siens. Composants tiers : [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

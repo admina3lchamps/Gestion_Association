@@ -193,6 +193,9 @@ verifie "ORG_BACKUP_SHAREPOINT_FOLDER avec une barre oblique : refus ($CODE), au
 fichier_env avec-dev; printf 'ORG_BACKUP_NAME=a/b\n' >> "$ORG_ENV_FILE"
 lance deploy.sh --infra-dev
 verifie "ORG_BACKUP_NAME avec une barre oblique : refus ($CODE), aucun appel" eval '[ "$CODE" = "1" ] && sortie_contient "ORG_BACKUP_NAME" && aucun_appel'
+fichier_env avec-dev; printf 'ORG_SOURCE_LINK=non\n' >> "$ORG_ENV_FILE"
+lance deploy.sh --infra-dev
+verifie "ORG_SOURCE_LINK ni true ni false : refus ($CODE), aucun appel" eval '[ "$CODE" = "1" ] && sortie_contient "ORG_SOURCE_LINK" && aucun_appel'
 fichier_env avec-dev; printf 'ORG_POSTGRES_SERVER_NAME=psql-restaure\n' >> "$ORG_ENV_FILE"
 lance deploy.sh --infra-dev
 verifie "serveur PostgreSQL de remplacement pas encore pris par la production (psql-restaure ≠ psql-essai) : refus ($CODE) qui renvoie à --infra, aucun appel" \
@@ -262,6 +265,7 @@ ORG_SHAREPOINT_URL=https://cne.exemple.invalid/sites/accueil
 ORG_BACKUP_SHAREPOINT_FOLDER="Sauvegardes de l'Étang"
 ORG_SHAREPOINT_PHOTOS_FOLDER=Médias/Photos
 ORG_BACKUP_NAME=club-nautique
+ORG_SOURCE_LINK=false
 ENV
 }
 reglages_riches; export FAUX_TENANT=tenant-cne FAUX_ARGUMENTS="$TMP/arguments"
@@ -277,6 +281,7 @@ verifie "   dont : texte avec espaces, apostrophe et accents, dossier d'essai, a
 verifie "   dont : lien SharePoint du menu, dossier des sauvegardes, dossier des photos" \
   eval 'grep -qx "sharePointUrl=https://cne.exemple.invalid/sites/accueil" "$TMP/parametres-infra-dev" && grep -qx "backupSharePointFolder=Sauvegardes de l'"'"'Étang" "$TMP/parametres-infra-dev" && grep -qx "sharePointPhotosFolder=Médias/Photos" "$TMP/parametres-infra-dev"'
 verifie "   dont : nom de la sauvegarde (ORG_BACKUP_NAME)" grep -qx "backupName=club-nautique" "$TMP/parametres-infra-dev"
+verifie "   dont : lien « Code source » d'« À propos » masqué (ORG_SOURCE_LINK)" grep -qx "orgSourceLink=false" "$TMP/parametres-infra-dev"
 DECLARES="$(sed -n 's/^param \([A-Za-z]*\) .*/\1/p' "$RACINE/infra/dev-only.bicep" | sort | tr '\n' ' ')"
 verifie "   ce sont exactement les paramètres que déclare infra/dev-only.bicep, tous transmis" \
   eval '[ -n "$DECLARES" ] && [ "$(cut -d= -f1 "$TMP/parametres-infra-dev" | sort | tr "\n" " ")" = "$DECLARES" ]'
