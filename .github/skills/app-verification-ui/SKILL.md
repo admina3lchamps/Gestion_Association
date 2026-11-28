@@ -107,4 +107,6 @@ sur le serveur réel le code **et** l'absence d'effet.
   pilote : les faire sous Chrome.
 - Réglage changé par un autre compte : l'application ouverte le relit au retour au premier plan (événement
   `visibilitychange`) et en changeant d'écran après 15 s ; attendre que l'enregistrement soit fait côté serveur avant.
-- Les captures et scénarios restent hors du dépôt.
+- Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
+  refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
+  montrent change ; chacune se regarde avant d'être commitée.

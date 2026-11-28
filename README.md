@@ -4,6 +4,34 @@
 
 **Logiciel libre** sous licence [GNU AGPL version 3](LICENSE) : voir [Licence](#licence).
 
+## Aperçu
+
+L'application telle que ce dépôt la sert, sans aucun réglage : nom et logo neutres, données d'exemple (activités, tâches et membres fictifs).
+
+![Accueil sur ordinateur : menu latéral des rubriques, compteurs de mes tâches et du prochain événement, liste « Mes tâches », favoris et points à traiter par le bureau](docs/captures/accueil-ordinateur.png)
+
+*Accueil — ses tâches, le prochain événement et, pour le bureau, ce qui reste à traiter.*
+
+![Planning en liste sur ordinateur : les activités de la saison et leur avancement ; l'activité « Marché de Noël » est dépliée sur ses catégories et ses tâches, avec échéance, statut et responsable](docs/captures/planning-liste-ordinateur.png)
+
+*Planning › Liste — chaque activité se déplie sur ses catégories et ses tâches : échéance, statut, responsable.*
+
+![Planning en chronologie sur ordinateur, thème sombre : une ligne par activité, les tâches placées mois par mois, le Jour J en losange et la date du jour en trait rouge](docs/captures/planning-chronologie-sombre-ordinateur.png)
+
+*Planning › Chronologie, en thème sombre — la saison d'un coup d'œil : tâches, Jour J de chaque activité, date du jour.*
+
+![Présences sur ordinateur : tableau des membres en lignes et des événements en colonnes, chaque case indiquant « Présent », « Absent » ou rien](docs/captures/presences-ordinateur.png)
+
+*Présences — qui vient à quel événement.*
+
+Sur smartphone (navigateur ou application Android) :
+
+| Accueil | Planning › Liste | Ressources › Stocks |
+|:---:|:---:|:---:|
+| <img src="docs/captures/accueil-smartphone.png" alt="Accueil sur smartphone : compteurs, liste « Mes tâches » avec leurs échéances, barre des rubriques en bas de l'écran" width="240"> | <img src="docs/captures/planning-smartphone.png" alt="Planning sur smartphone : l'activité « Marché de Noël » dépliée, ses catégories et ses tâches avec responsable et statut, bouton flottant « + »" width="240"> | <img src="docs/captures/stocks-smartphone.png" alt="Stocks sur smartphone : articles et quantités, l'article à racheter signalé en rouge, onglets de la rubrique Ressources en haut de l'écran" width="240"> |
+
+Pour refaire ces captures après une évolution de l'interface : démarrer l'application en local sur une base neuve, sans réglage ni fichier propre à une installation (voir [Démarrage en local](#démarrage-en-local)), puis lancer `scripts/dev/captures-readme.mjs` avec `node`, depuis un dossier où `puppeteer-core` est installé — la marche à suivre est en tête du script, qui refuse de photographier une application réglée au nom d'une association. Chaque image se regarde avant d'être commitée.
+
 ## Fonctionnalités
 
 > **Interface (refonte).** L'application s'organise en **rubriques** : **menu latéral** sur ordinateur, où chaque rubrique se
