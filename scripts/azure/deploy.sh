@@ -3,6 +3,7 @@
 #
 #   ./scripts/azure/deploy.sh                    production : infrastructure, construction de l'image, mise à jour
 #   ./scripts/azure/deploy.sh --infra            infrastructure seule, production ET dev (Bicep, clés, URI de redirection), images conservées
+#   ./scripts/azure/deploy.sh --infra --what-if       aperçu de ce que --infra demanderait à Azure, sans rien modifier
 #   ./scripts/azure/deploy.sh --infra-dev        infrastructure du dev SEULE (base et application de dev) : la production n'est pas modifiée
 #   ./scripts/azure/deploy.sh --infra-dev --what-if   aperçu de ce que --infra-dev demanderait à Azure, sans rien modifier
 #   ./scripts/azure/deploy.sh --dev              construit l'arbre de travail et met à jour UNIQUEMENT l'application de dev
@@ -28,6 +29,10 @@
 # pas entra-app.sh, ne touche pas aux rôles de l'identité partagée, n'ajoute que l'URI de redirection du dev et
 # n'enregistre que les trois variables du dev dans .env.azure. La première création de l'infrastructure reste --infra.
 #
+# --what-if (avec --infra ou --infra-dev) : aperçu de ce que le provisionnement demanderait à Azure (az deployment
+# sub what-if / group what-if), avec les mêmes paramètres et après les mêmes contrôles. Rien n'est créé ni modifié,
+# .env.azure n'est pas écrit ; entra-app.sh n'est pas appelé : l'inscription Entra ID doit déjà être dans .env.azure.
+#
 # Réglages obligatoires de .env.azure, propres à chaque association et sans valeur par défaut : ORG_ENTRA_TENANT_ID,
 # ORG_TENANT_DOMAIN, ORG_MEMBERS_GROUP, ORG_BUREAU_GROUP, ORG_ADMINS, ORG_MAIL_SENDER (et AZURE_ENV_NAME). S'il en manque
 # un, les commandes qui provisionnent (sans option, --infra, --infra-dev) s'arrêtent avant tout appel à Azure en le nommant.
@@ -37,7 +42,7 @@ set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
 usage() {
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 MODE=""
@@ -58,8 +63,8 @@ MODE="${MODE:-prod}"
 if [ "$FROM_PROD" = "1" ] && [ "$MODE" != "dev" ]; then
   printf -- '--from-prod ne s'"'"'utilise qu'"'"'avec --dev\n\n' >&2; usage >&2; exit 2
 fi
-if [ "$WHAT_IF" = "1" ] && [ "$MODE" != "infra-dev" ]; then
-  printf -- '--what-if ne s'"'"'utilise qu'"'"'avec --infra-dev\n\n' >&2; usage >&2; exit 2
+if [ "$WHAT_IF" = "1" ] && [ "$MODE" != "infra-dev" ] && [ "$MODE" != "infra" ]; then
+  printf -- '--what-if ne s'"'"'utilise qu'"'"'avec --infra-dev ou --infra\n\n' >&2; usage >&2; exit 2
 fi
 
 load_env_file
@@ -409,6 +414,8 @@ fi
 
 # ------------------------------------------------------------------------------------------------
 # Production (sans option) et --infra : provisionnement
+# --infra --what-if : aperçu de ce provisionnement. Mêmes contrôles, mêmes lectures (images en place, domaines
+# personnalisés) et mêmes paramètres, puis « az deployment sub what-if » au lieu de « create » : aucune écriture.
 # ------------------------------------------------------------------------------------------------
 # Tout est vérifié avant le premier appel à Azure
 [ -n "${AZURE_ENV_NAME:-}" ] || fail "AZURE_ENV_NAME manquant dans .env.azure"
@@ -419,10 +426,20 @@ exige_prefixe AZURE_CONTAINER_APP_NAME "ca-$PREFIXE-"
 exige_base POSTGRES_DATABASE "${ORG_POSTGRES_DATABASE:-gestion_association}" ORG_POSTGRES_DATABASE
 # La base de dev n'est provisionnée que si le dev est activé
 [ "$DEV_ENABLED" != "true" ] || exige_base POSTGRES_DATABASE_DEV "$BASE_DEV_VOULUE" ORG_POSTGRES_DEV_DATABASE
+if [ "$WHAT_IF" = "1" ]; then
+  # entra-app.sh n'est pas appelé (il écrit dans l'inscription Entra ID) : elle doit déjà être dans .env.azure
+  for variable in ORG_ENTRA_CLIENT_ID ORG_ENTRA_CLIENT_CERTIFICATE; do
+    [ -n "${!variable:-}" ] || fail "$variable manquant dans .env.azure : --infra --what-if est un aperçu, il ne crée ni ne modifie
+   l'inscription d'application Entra ID. Créez-la d'abord : ./scripts/azure/entra-app.sh   (ou ./scripts/azure/deploy.sh --infra ,
+   qui l'appelle). Rien n'a été modifié."
+  done
+fi
 require_az_login
 
-"$ORG_ROOT/scripts/azure/entra-app.sh"
-load_env_file
+if [ "$WHAT_IF" != "1" ]; then
+  "$ORG_ROOT/scripts/azure/entra-app.sh"
+  load_env_file
+fi
 
 if [ -n "${AZURE_SUBSCRIPTION_ID:-}" ]; then
   az account set --subscription "$AZURE_SUBSCRIPTION_ID"
@@ -443,7 +460,8 @@ if [ -n "${ORG_POSTGRES_SERVER_NAME:-}" ]; then
    Les applications redémarrent sur ce serveur avec l'image qu'elles portent, qui y applique ses migrations.
    Après une restauration, revenez D'ABORD à la version précédente (./scripts/azure/rollback.sh) : sinon la
    nouvelle version rejoue sa migration sur la base restaurée."
-    confirme "Brancher les applications sur $ORG_POSTGRES_SERVER_NAME ?" || fail "Abandon : rien n'a été provisionné"
+    # Aperçu : rien n'est branché, donc rien à confirmer
+    [ "$WHAT_IF" = "1" ] || confirme "Brancher les applications sur $ORG_POSTGRES_SERVER_NAME ?" || fail "Abandon : rien n'a été provisionné"
   fi
 fi
 
@@ -495,11 +513,52 @@ if [ "$GROUPE" = "0" ]; then
 fi
 [ "$CUSTOM_DOMAINS" = "[]" ] || info "Domaines personnalisés conservés : $(echo "$CUSTOM_DOMAINS" | python3 -c 'import json,sys; print(", ".join(d["name"] for d in json.load(sys.stdin)))')"
 
-if [ "$MODE" = "infra" ]; then
+if [ "$MODE" = "infra" ] && [ "$WHAT_IF" != "1" ]; then
   warn "Infrastructure seule : aucune image n'est construite ni déployée. Si un réglage de l'application de production
    a changé dans le Bicep, Azure la redémarre avec son image actuelle."
 fi
 [ "$DEV_ENABLED" = "true" ] && info "Environnement de développement activé (ORG_DEV_ENABLED=true)"
+
+DEPLOYMENT="gestion-association-$AZURE_ENV_NAME"
+# Mêmes arguments pour l'aperçu (what-if) et pour le provisionnement (create) : l'aperçu montre ce qui serait demandé
+GABARIT_COMPLET=(--name "$DEPLOYMENT" --location "$AZURE_LOCATION"
+  --template-file "$ORG_ROOT/infra/main.bicep"
+  --parameters environmentName="$AZURE_ENV_NAME" location="$AZURE_LOCATION"
+               entraTenantId="$ORG_ENTRA_TENANT_ID" tenantDomain="$ORG_TENANT_DOMAIN"
+               entraClientId="$ORG_ENTRA_CLIENT_ID" entraClientCertificate="$ORG_ENTRA_CLIENT_CERTIFICATE"
+               fcmServiceAccount="${ORG_FCM_SERVICE_ACCOUNT:-}"
+               membersGroup="$ORG_MEMBERS_GROUP" bureauGroup="$ORG_BUREAU_GROUP" admins="$ORG_ADMINS"
+               sharePointSite="${ORG_SHAREPOINT_SITE:-}" sharePointLibrary="${ORG_SHAREPOINT_LIBRARY:-Documents}"
+               sharePointRootFolder="${ORG_SHAREPOINT_ROOT_FOLDER:-}"
+               mailSender="$ORG_MAIL_SENDER" appUrl="${ORG_APP_URL:-}"
+               postgresSkuName="${ORG_POSTGRES_SKU:-Standard_B1ms}"
+               postgresDatabaseName="${ORG_POSTGRES_DATABASE:-gestion_association}"
+               postgresServerName="${ORG_POSTGRES_SERVER_NAME:-}"
+               webImageName="$CURRENT_IMAGE"
+               customDomains="$CUSTOM_DOMAINS"
+               devEnabled="$DEV_ENABLED" devImageName="$CURRENT_DEV_IMAGE"
+               devAdmins="${ORG_DEV_ADMINS:-}" devMailTo="${ORG_DEV_MAIL_TO:-}"
+               devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}"
+               resourcePrefix="$PREFIXE" devDatabaseName="$BASE_DEV_VOULUE"
+               orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}"
+               orgSince="${ORG_SINCE:-}"
+               orgWelcome="${ORG_WELCOME:-}" orgStartEmpty="$START_EMPTY" orgSourceUrl="${ORG_SOURCE_URL:-}"
+               sharePointUrl="${ORG_SHAREPOINT_URL:-}" backupSharePointFolder="${ORG_BACKUP_SHAREPOINT_FOLDER:-}"
+               sharePointPhotosFolder="${ORG_SHAREPOINT_PHOTOS_FOLDER:-}")
+
+if [ "$WHAT_IF" = "1" ]; then
+  info "Aperçu (what-if) du provisionnement complet ($RG, $AZURE_LOCATION) : rien n'est modifié"
+  az deployment sub what-if "${GABARIT_COMPLET[@]}"
+  info "À y lire : sur une installation en place, aucune création (+) n'est attendue — hors la base et l'application
+   de dev si ORG_DEV_ENABLED vient d'être activé — ni aucune suppression de ressource (-) ; des modifications (~) sur
+   les applications (ca-$PREFIXE-…) sont normales. Un « + » sur une application, un coffre de clés (kv-$PREFIXE-…) ou
+   une base annonce une seconde installation à côté de celle qui existe : ne provisionnez pas, revoyez
+   ORG_RESOURCE_PREFIX et les noms des bases dans .env.azure. Première installation : tout est à créer (+).
+   Azure peut ne pas détailler l'application de dev (module dont les paramètres se lisent sur les ressources
+   existantes) : il le signale alors par un diagnostic, et l'aperçu ne dit rien d'elle — pour le dev,
+   voyez deploy.sh --infra-dev --what-if."
+  exit 0
+fi
 
 # Le provisionnement modifie les applications : aucune ne doit avoir d'opération en cours. Dev désactivé : seule la
 # production est modifiée, l'application de dev (si elle existe) n'est pas attendue.
@@ -509,33 +568,8 @@ else
   attend_operations "$RG" "${AZURE_CONTAINER_APP_NAME:-}" || operation_bloquee "$RG" "Rien n'a été provisionné ni déployé."
 fi
 
-DEPLOYMENT="gestion-association-$AZURE_ENV_NAME"
 info "Provisionnement de l'infrastructure ($RG, $AZURE_LOCATION) : comptez 10 à 15 minutes la première fois"
-az deployment sub create --name "$DEPLOYMENT" --location "$AZURE_LOCATION" \
-  --template-file "$ORG_ROOT/infra/main.bicep" \
-  --parameters environmentName="$AZURE_ENV_NAME" location="$AZURE_LOCATION" \
-               entraTenantId="$ORG_ENTRA_TENANT_ID" tenantDomain="$ORG_TENANT_DOMAIN" \
-               entraClientId="$ORG_ENTRA_CLIENT_ID" entraClientCertificate="$ORG_ENTRA_CLIENT_CERTIFICATE" \
-               fcmServiceAccount="${ORG_FCM_SERVICE_ACCOUNT:-}" \
-               membersGroup="$ORG_MEMBERS_GROUP" bureauGroup="$ORG_BUREAU_GROUP" admins="$ORG_ADMINS" \
-               sharePointSite="${ORG_SHAREPOINT_SITE:-}" sharePointLibrary="${ORG_SHAREPOINT_LIBRARY:-Documents}" \
-               sharePointRootFolder="${ORG_SHAREPOINT_ROOT_FOLDER:-}" \
-               mailSender="$ORG_MAIL_SENDER" appUrl="${ORG_APP_URL:-}" \
-               postgresSkuName="${ORG_POSTGRES_SKU:-Standard_B1ms}" \
-               postgresDatabaseName="${ORG_POSTGRES_DATABASE:-gestion_association}" \
-               postgresServerName="${ORG_POSTGRES_SERVER_NAME:-}" \
-               webImageName="$CURRENT_IMAGE" \
-               customDomains="$CUSTOM_DOMAINS" \
-               devEnabled="$DEV_ENABLED" devImageName="$CURRENT_DEV_IMAGE" \
-               devAdmins="${ORG_DEV_ADMINS:-}" devMailTo="${ORG_DEV_MAIL_TO:-}" \
-               devSharePointRootFolder="${ORG_DEV_SHAREPOINT_ROOT_FOLDER:-}" \
-               resourcePrefix="$PREFIXE" devDatabaseName="$BASE_DEV_VOULUE" \
-               orgName="${ORG_NAME:-}" orgShortName="${ORG_SHORT_NAME:-}" orgAppName="${ORG_APP_NAME:-}" \
-               orgSince="${ORG_SINCE:-}" \
-               orgWelcome="${ORG_WELCOME:-}" orgStartEmpty="$START_EMPTY" orgSourceUrl="${ORG_SOURCE_URL:-}" \
-               sharePointUrl="${ORG_SHAREPOINT_URL:-}" backupSharePointFolder="${ORG_BACKUP_SHAREPOINT_FOLDER:-}" \
-               sharePointPhotosFolder="${ORG_SHAREPOINT_PHOTOS_FOLDER:-}" \
-  --output none
+az deployment sub create "${GABARIT_COMPLET[@]}" --output none
 
 # Azure CLI modifie la casse des noms de sorties (ex. AZURE_LOCATION → azurE_LOCATION) : recherche insensible à la casse
 sorties_illisibles() {

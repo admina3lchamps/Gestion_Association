@@ -10,6 +10,14 @@ PROVISOIRE="mcr.microsoft.com/azuredocs/containerapps-helloworld:latest"
 aucun_appel() { [ ! -s "$JOURNAL" ]; }
 garde_env() { cp "$ORG_ENV_FILE" "$TMP/env-avant"; }
 env_intact() { cmp -s "$ORG_ENV_FILE" "$TMP/env-avant"; }
+# Écritures hors de « az config set » (réglage local d'Azure CLI : installation automatique de l'extension containerapp)
+ecritures_azure() { ecritures | grep -v '^config set '; }
+# Aucun appel d'entra-app.sh : ni lecture des permissions, ni création, ni certificat, ni consentement
+sans_entra_app() {
+  ! grep -Eq 'requiredResourceAccess|^ad app (list|create|credential|permission)|^ad sp |required-resource-accesses' "$JOURNAL"
+}
+# Paramètres passés au déploiement (un par ligne) : parametres <fichier FAUX_ARGUMENTS>
+parametres() { sed -n '/^--parameters$/,/^--output$/p' "$1" | grep '='; }
 
 echo "— sans option, dev non activé : déploiement de production inchangé"
 fichier_env; export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="" FAUX_DEV_ACTIF=0
@@ -48,6 +56,56 @@ verifie "message : rien n'a été déployé, et la commande de mise en productio
   eval 'sortie_contient "aucune version de l'"'"'application n'"'"'a été construite ni déployée" && sortie_contient "en production : ./scripts/azure/deploy.sh"'
 verifie "message : --dev présenté comme l'essai dans le dev, pas comme la suite du déploiement de production" \
   eval 'sortie_contient "dans le dev, sans toucher à la production : ./scripts/azure/deploy.sh --dev" && ! sortie_contient "Y déployer la version de travail"'
+
+echo "— --infra --what-if : aperçu, sans rien modifier"
+DOMAINE='[{"name":"www.exemple.invalid","certificateId":"/certificats/www","bindingType":"SniEnabled"}]'
+fichier_env avec-dev; garde_env
+export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="$NOUVELLE" FAUX_DEV_ACTIF=1 FAUX_DOMAINES="$DOMAINE" FAUX_ARGUMENTS="$TMP/arguments"
+: > "$FAUX_ARGUMENTS"; lance deploy.sh --infra; parametres "$FAUX_ARGUMENTS" > "$TMP/parametres-reel"
+cp "$TMP/env-avant" "$ORG_ENV_FILE"
+# Une opération en cours sur une application ferait attendre le vrai provisionnement : l'aperçu ne l'attend pas
+export FAUX_OPERATION_EN_COURS="$PROD"
+: > "$FAUX_ARGUMENTS"; lance deploy.sh --infra --what-if; parametres "$FAUX_ARGUMENTS" > "$TMP/parametres-apercu"
+unset FAUX_OPERATION_EN_COURS
+verifie "code de retour 0 ($CODE)" [ "$CODE" = "0" ]
+verifie "« az deployment sub what-if » : même nom de déploiement, même région, même gabarit que le provisionnement" \
+  journal_contient "deployment sub what-if --name gestion-association-essai --location francecentral --template-file"
+verifie "mêmes paramètres que le provisionnement réel ($(grep -c . "$TMP/parametres-apercu"))" \
+  eval '[ -s "$TMP/parametres-apercu" ] && cmp -s "$TMP/parametres-reel" "$TMP/parametres-apercu"'
+verifie "   dont ce qui se lit sur l'installation en place : images des deux applications, domaine personnalisé" \
+  eval 'grep -qxF "webImageName=$ANCIENNE" "$TMP/parametres-apercu" && grep -qxF "devImageName=$NOUVELLE" "$TMP/parametres-apercu" && grep -qxF "customDomains=$DOMAINE" "$TMP/parametres-apercu"'
+verifie "aucun provisionnement" journal_sans "deployment sub create"
+verifie "aucune construction" journal_sans "acr build"
+verifie "inscription Entra ID ni lue ni modifiée : pas d'entra-app.sh, aucune URI de redirection" eval 'journal_sans "ad app" && sans_entra_app'
+verifie "aucune clé de coffre" journal_sans "rest --method"
+verifie "aucune écriture sur Azure, aucune attente d'opération en cours" eval '[ -z "$(ecritures_azure)" ] && journal_sans "provisioningState"'
+verifie ".env.azure intact" env_intact
+verifie "VERSION inchangé ($(version))" [ "$(version)" = "0.1.53" ]
+verifie "message : ce qu'il faut lire dans l'aperçu, et rien n'est annoncé comme fait" \
+  eval 'sortie_contient "À y lire" && sortie_contient "rien n'"'"'est modifié" && ! sortie_contient "Infrastructure à jour"'
+verifie "message : la réserve de --infra-dev --what-if y est aussi (Azure peut ne pas détailler l'application de dev)" \
+  eval 'sortie_contient "Azure peut ne pas détailler l'"'"'application de dev" && sortie_contient "diagnostic"'
+unset FAUX_DOMAINES
+# L'aperçu n'appelle pas entra-app.sh, qui écrit dans Entra ID : l'inscription doit déjà être dans .env.azure
+for variable in ORG_ENTRA_CLIENT_ID ORG_ENTRA_CLIENT_CERTIFICATE; do
+  fichier_env avec-dev; sed -i "/^$variable=/d" "$ORG_ENV_FILE"; garde_env
+  lance deploy.sh --infra --what-if
+  verifie "$variable absente : arrêt ($CODE) qui la nomme et renvoie à entra-app.sh, aucun appel à az, .env.azure intact" \
+    eval '[ "$CODE" = "1" ] && sortie_contient "$variable" && sortie_contient "./scripts/azure/entra-app.sh" && aucun_appel && env_intact'
+done
+# Changement de serveur PostgreSQL : le vrai provisionnement le fait confirmer ; l'aperçu ne branche rien
+fichier_env avec-dev; printf 'ORG_POSTGRES_SERVER_NAME=psql-restaure\n' >> "$ORG_ENV_FILE"; garde_env
+REPONSE="non" lance deploy.sh --infra --what-if
+verifie "changement de serveur PostgreSQL : annoncé sans question, l'aperçu porte le serveur demandé ($CODE), .env.azure intact" \
+  eval '[ "$CODE" = "0" ] && sortie_contient "Changement de serveur PostgreSQL" && ! sortie_contient "(oui / non)" && journal_contient " postgresServerName=psql-restaure " && journal_sans "deployment sub create" && env_intact'
+# Première installation : le groupe de ressources n'existe pas, rien à lire ; l'aperçu montre alors ce qui serait créé
+fichier_env; sed -i -E '/^(AZURE_RESOURCE_GROUP|AZURE_CONTAINER_APP_NAME|AZURE_CONTAINER_REGISTRY_NAME|AZURE_CONTAINER_REGISTRY_ENDPOINT|WEB_URI|POSTGRES_SERVER_NAME|POSTGRES_DATABASE)=/d' "$ORG_ENV_FILE"; garde_env
+export FAUX_GROUPE_ABSENT=1
+lance deploy.sh --infra --what-if
+verifie "groupe de ressources absent (première installation) : aperçu rendu ($CODE), aucune image à conserver, .env.azure intact" \
+  eval '[ "$CODE" = "0" ] && journal_contient "deployment sub what-if " && journal_contient " webImageName= customDomains=[] " && [ -z "$(ecritures_azure)" ] && env_intact'
+unset FAUX_GROUPE_ABSENT; export FAUX_IMAGE_DEV=""
+unset FAUX_ARGUMENTS
 
 echo "— --infra : identité d'une autre association transmise à Bicep"
 fichier_env; export FAUX_DEV_ACTIF=0 FAUX_ARGUMENTS="$TMP/arguments"
@@ -261,7 +319,7 @@ refus "ORG_POSTGRES_DEV_DATABASE=gestion_association, base de production par dé
 
 echo "— garde-fou : le préfixe ne correspond pas à l'installation connue de .env.azure (une seconde installation serait créée)"
 VARIABLE=ORG_RESOURCE_PREFIX
-for mode in "" "--infra"; do
+for mode in "" "--infra" "--infra --what-if"; do
   # .env.azure d'une installation en ca-xyz-… où ORG_RESOURCE_PREFIX a été oublié
   fichier_env; garde_env
   # shellcheck disable=SC2086
@@ -282,7 +340,7 @@ verifie "les commandes qui ne provisionnent pas ne sont pas concernées : --prom
 
 echo "— garde-fou : la base ne correspond pas à celle que connaît .env.azure (une seconde base, vide, serait créée)"
 export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="" FAUX_DEV_ACTIF=0
-for mode in "" "--infra"; do
+for mode in "" "--infra" "--infra --what-if"; do
   # .env.azure d'une installation dont la base s'appelle autre_base, où ORG_POSTGRES_DATABASE a été oublié
   fichier_env; sed -i 's/^POSTGRES_DATABASE=.*/POSTGRES_DATABASE=autre_base/' "$ORG_ENV_FILE"
   VARIABLE=ORG_POSTGRES_DATABASE
@@ -331,5 +389,17 @@ verifie "aucun appel à az" [ ! -s "$JOURNAL" ]
 lance deploy.sh --infra --from-prod
 verifie "--from-prod sans --dev : code de retour 2 ($CODE)" [ "$CODE" = "2" ]
 verifie "aucun appel à az" [ ! -s "$JOURNAL" ]
+for options in "--what-if" "--dev --what-if" "--promote --what-if"; do
+  # shellcheck disable=SC2086
+  lance deploy.sh $options
+  verifie "$options : code de retour 2 ($CODE), le message nomme les deux modes qui admettent --what-if, aucun appel à az" \
+    eval '[ "$CODE" = "2" ] && sortie_contient "--what-if ne s'"'"'utilise qu'"'"'avec --infra-dev ou --infra" && aucun_appel'
+done
+
+echo "— --help"
+lance deploy.sh --help
+verifie "code de retour 0 ($CODE), aucun appel à az" eval '[ "$CODE" = "0" ] && aucun_appel'
+verifie "l'aide présente --infra --what-if, et toujours --promote (dernière ligne)" \
+  eval 'sortie_contient "--infra --what-if" && sortie_contient "--promote"'
 
 bilan

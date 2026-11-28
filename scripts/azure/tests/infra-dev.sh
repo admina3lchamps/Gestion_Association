@@ -413,7 +413,7 @@ verifie "ORG_SHAREPOINT_SITE absente : acceptée ($CODE), transmise vide (Docume
 echo "— mode exclusif des autres"
 etat_neutre; fichier_env avec-dev
 for options in "--infra-dev --dev" "--dev --infra-dev" "--infra-dev --promote" "--infra-dev --infra" "--infra --infra-dev" \
-               "--infra-dev --from-prod" "--infra-dev --infra-dev" "--what-if" "--infra --what-if" "--dev --what-if" "--promote --what-if"; do
+               "--infra-dev --from-prod" "--infra-dev --infra-dev" "--what-if" "--dev --what-if" "--promote --what-if"; do
   # shellcheck disable=SC2086
   lance deploy.sh $options
   verifie "$options : erreur d'usage, code 2 ($CODE), aucun appel à az" eval '[ "$CODE" = "2" ] && aucun_appel'
