@@ -8,6 +8,7 @@ import { DetailService } from '../services/detail.service';
 import { DateInputComponent } from '../components/date-input.component';
 import { ColorPickerComponent } from '../components/color-picker.component';
 import { FavoriteStarComponent } from '../components/favorite-star.component';
+import { PersonComponent } from '../components/person.component';
 
 /**
  * Onglet Événements : activités de la saison, modifiables directement dans le tableau par le bureau
@@ -16,7 +17,7 @@ import { FavoriteStarComponent } from '../components/favorite-star.component';
 @Component({
   selector: 'section[app-events-tab]',
   standalone: true,
-  imports: [FavoriteStarComponent, CommonModule, FormsModule, DateInputComponent, ColorPickerComponent],
+  imports: [FavoriteStarComponent, PersonComponent, CommonModule, FormsModule, DateInputComponent, ColorPickerComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './events-tab.component.html'
 })

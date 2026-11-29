@@ -47,7 +47,12 @@ async function closeStartup(page) {
   }
 }
 
-/** Session d'un compte simulé dans son propre contexte de navigateur, animations coupées. */
+/**
+ * Session d'un compte simulé dans son propre contexte de navigateur, animations coupées : le compte choisit
+ * « Réduites » pour cet appareil (Paramètres › Apparence). Demander au navigateur de réduire les animations ne
+ * suffit pas : sans choix, l'application les joue (réglage de départ « Activées »), et la vague du message d'accueil
+ * serait saisie en cours de route.
+ */
 async function session(as, viewport, dark = false) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
@@ -58,7 +63,15 @@ async function session(as, viewport, dark = false) {
   ]);
   page.on('pageerror', (e) => console.log(`ERREUR[${as}]`, String(e).slice(0, 300)));
   await page.goto(`${BASE}/dev-login?as=${as}`, { waitUntil: 'networkidle0' });
+  const still = await api(page, 'PUT', '/api/me/appearance', { device: viewport.isMobile ? 'mobile' : 'desktop', appearance: { motion: 'reduced' } });
+  if (still.status !== 200) {
+    fail(`compte « ${as} » : animations non réduites (réponse ${still.status})`);
+  }
+  await page.reload({ waitUntil: 'networkidle0' });
   await sleep(800);
+  if (!(await page.evaluate(() => document.documentElement.classList.contains('motion-reduce')))) {
+    fail(`compte « ${as} » : le réglage « Réduites » n'est pas appliqué`);
+  }
   await closeStartup(page);
   return page;
 }

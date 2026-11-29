@@ -174,7 +174,8 @@
             <option *ngFor="let o of admin.ownerOptions" [value]="o.username">{{ o.displayName }} ({{ o.username }})</option>
           </select>
           <ng-template #ownerText>
-            <span class="owner-text">{{ panel.draft.ownerName || 'Aucun — modifiable par le bureau et les administrateurs uniquement' }}</span>
+            <span class="owner-text"><app-person *ngIf="panel.draft.ownerName; else noOwner" [name]="panel.draft.ownerName" [inline]="true"></app-person>
+              <ng-template #noOwner>Aucun — modifiable par le bureau et les administrateurs uniquement</ng-template></span>
           </ng-template>
         </div>
         </div>
@@ -247,7 +248,7 @@
     <!-- Membre : présences enregistrées immédiatement -->
     <ng-container *ngSwitchCase="'member'">
       <ng-container *ngIf="detail.detailMember as m">
-        <h3 *ngIf="m.category === 'MEMBRE' || !state.canEditSeasonBureau">{{ m.name }}</h3>
+        <h3 class="member-title" *ngIf="m.category === 'MEMBRE' || !state.canEditSeasonBureau"><app-person [name]="m.name" [inline]="true"></app-person></h3>
         <!-- Participant supplémentaire : nom modifiable par le bureau -->
         <div class="form-row member-rename" *ngIf="m.category !== 'MEMBRE' && state.canEditSeasonBureau">
           <label>Nom du participant</label>

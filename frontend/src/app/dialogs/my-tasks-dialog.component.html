@@ -3,7 +3,7 @@
   <button type="button" class="modal-close" (click)="myTasks.showMyTasks = false" title="Fermer" aria-label="Fermer">✕</button>
   <h3><app-icon class="win-icon" name="todo"></app-icon> Mes tâches à venir</h3>
   <!-- Le membre relié au compte est deviné d'après le nom, ou fixé par un administrateur : on ne le demande pas -->
-  <p class="my-member-fixed" *ngIf="mine.memberName"><strong>{{ mine.memberName }}</strong></p>
+  <p class="my-member-fixed" *ngIf="mine.memberName"><strong><app-person [name]="mine.memberName" [inline]="true"></app-person></strong></p>
   <p class="hint" *ngIf="!mine.memberName">Votre compte n'est pas relié à un membre de l'association : un administrateur peut le faire ({{ nav.pathLabel('admin', 'accounts') }}).</p>
   <p class="hint" *ngIf="mine.memberName && mine.tasks.length === 0">Aucune tâche en cours pour {{ mine.memberName }} : bravo ! 🎉</p>
   <p class="my-tasks-summary" *ngIf="mine.tasks.length > 0">

@@ -16,10 +16,12 @@
          [attr.aria-describedby]="nav.canArrange ? 'side-reorder-help' : null">
     <p class="visually-hidden" id="side-reorder-help">Pour ranger votre menu : sur une ligne, Alt + flèche haut ou bas la déplace ; à la souris, faites-la glisser.</p>
     <div class="visually-hidden" aria-live="polite" aria-atomic="true" data-side-announce></div>
-    <div class="side-brand">
+    <!-- Logo et nom de l'association : un clic ramène à l'Accueil -->
+    <button type="button" class="side-brand" (click)="nav.go('home')" [title]="nav.labelOf('home')">
       <img class="side-logo" [src]="state.logoUrl" alt="" />
-      <div class="side-brand-text"><div class="side-name" [title]="state.org.shortName">{{ state.org.shortName }}</div><div class="side-sub" [title]="state.org.name">{{ state.org.name }}</div></div>
-    </div>
+      <span class="visually-hidden">{{ nav.labelOf('home') }} : </span>
+      <span class="side-brand-text"><span class="side-name" [title]="state.org.shortName">{{ state.org.shortName }}</span>&ngsp;<span class="side-sub" [title]="state.org.name">{{ state.org.name }}</span></span>
+    </button>
     <!-- Un menu : son bouton (ouvre le premier onglet ; sur le menu affiché, replie ou déplie ses onglets), un
          chevron qui déplie ses onglets sans y aller, puis ses onglets — ceux que les administrateurs y ont rangés : ils
          peuvent venir d'une autre rubrique (s.page), d'où nav.go(s.page, s.id) et nav.isCurrent(s).
@@ -78,22 +80,28 @@
 
   <!-- ==================== BARRE SUPÉRIEURE ==================== -->
   <header class="top">
-    <!-- Smartphone (pas de barre latérale) : logo avant le nom de l'écran -->
-    <img class="top-logo" [src]="state.logoUrl" alt="" />
+    <!-- Smartphone (pas de barre latérale) : logo avant le nom de l'écran ; un appui ramène à l'Accueil -->
+    <button type="button" class="top-logo" (click)="nav.go('home')" [attr.aria-label]="nav.labelOf('home')" [title]="nav.labelOf('home')"><img [src]="state.logoUrl" alt="" /></button>
     <div class="crumbs">
       <ng-container *ngIf="nav.visibleSubs().length > 1 && nav.currentSub as sub; else onlyPage">
         <span class="crumb-section">{{ nav.currentMenu.label }}</span><span class="crumb-sep" aria-hidden="true">/</span><h1 class="crumb-page">{{ sub.label }}</h1>
       </ng-container>
       <!-- Écran d'arrivée pas encore choisi (nav.arriving : rôle attendu) : pas de nom d'écran, il changerait aussitôt -->
       <ng-template #onlyPage><h1 class="crumb-page">{{ nav.arriving ? '\u00a0' : nav.currentMenu.label }}</h1></ng-template>
-      <!-- Annuler ma dernière action (services/undo.service.ts) : affiché seulement quand il y en a une -->
+      <!-- Annuler ma dernière action (services/undo.service.ts) : affiché seulement quand il y en a une, à droite du nom de l'écran -->
       <button type="button" class="icon-btn undo-btn" *ngIf="undo.available && undo.last as change" (click)="undo.undo()"
               [attr.aria-disabled]="undo.busy ? 'true' : null" [attr.aria-label]="'Annuler ma dernière action : ' + change.label"
               [title]="'Annuler : ' + change.label"><app-icon name="undo"></app-icon></button>
     </div>
     <div class="pop-anchor">
       <button type="button" class="season-chip" (click)="toggleSeasonMenu()" [attr.aria-expanded]="state.showSeasonMenu" aria-haspopup="menu"
-              title="Changer d'année">{{ state.seasonLabel }} <app-icon class="sm" name="chev-down"></app-icon></button>
+              title="Changer d'année">
+        <!-- Smartphone : saison en abrégé (« 26–27 »), la place allant au nom de l'écran ; le libellé entier est lu à sa suite -->
+        <ng-container *ngIf="appearance.isMobile && state.seasonShortLabel !== state.seasonLabel; else fullSeason">
+          {{ state.seasonShortLabel }}<span class="visually-hidden"> (saison {{ state.seasonLabel }})</span>
+        </ng-container>
+        <ng-template #fullSeason>{{ state.seasonLabel }}</ng-template>
+        <app-icon class="sm" name="chev-down"></app-icon></button>
       <div class="popover season-pop" *ngIf="state.showSeasonMenu" role="menu">
         <button type="button" class="menu-item" role="menuitem" *ngFor="let s of state.seasons; trackBy: state.trackById" (click)="state.selectSeason(s)">
           <b *ngIf="s.id === state.season?.id; else otherSeason">{{ s.label }}</b>

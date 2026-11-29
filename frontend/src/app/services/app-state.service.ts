@@ -444,6 +444,23 @@ export class AppStateService {
     return this.dashboard?.season?.label ?? '';
   }
 
+  /**
+   * Saison en abrégé (« 26–27 » pour « 2026–2027 ») : barre du haut du smartphone, où la place manque pour le nom de
+   * l'écran. Un libellé d'une autre forme reste entier.
+   */
+  get seasonShortLabel(): string {
+    const label = this.seasonLabel;
+    if (label !== this.shortLabelOf) {
+      const years = /^\s*(?:19|20)(\d\d)\s*[-–—/]\s*(?:19|20)(\d\d)\s*$/.exec(label);
+      this.shortLabelOf = label;
+      this.shortLabel = years ? `${years[1]}–${years[2]}` : label;
+    }
+    return this.shortLabel;
+  }
+
+  private shortLabelOf?: string;
+  private shortLabel = '';
+
   /** Saison non terminée : planning et présences modifiables. */
   get canEditSeason(): boolean {
     return !!this.dashboard?.season?.editable && !this.readOnlyView && !this.readOnlyBlocked;

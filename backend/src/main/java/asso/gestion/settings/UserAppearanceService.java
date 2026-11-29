@@ -20,9 +20,11 @@ import java.util.Set;
  * le smartphone ({@code mobile}). L'application détecte automatiquement le type d'appareil et applique uniquement le
  * thème correspondant. La taille des vignettes de la galerie photos ({@code photoSize}), choisie dans l'écran Photos,
  * y est gardée de la même façon : une valeur par appareil, absente tant que la personne suit la taille par défaut.
- * De même le réglage « Animations » ({@code motion}) : absent tant que l'application suit le réglage du système.
+ * De même le réglage « Animations » ({@code motion}, {@code motionAuto}) : absent tant que la personne garde le
+ * réglage de départ de l'interface (animations jouées).
  * Et la disposition des blocs de l'Accueil ({@code homeLayout}) : deux listes d'identifiants de blocs (colonne 1,
- * colonne 2), absente tant que la personne garde la disposition d'origine.
+ * colonne 2), absente tant que la personne garde la disposition d'origine ; le nombre de lignes montrées dans chaque
+ * bloc ({@code homeRows}) : bloc → nombre, absent tant qu'elle garde le nombre d'origine.
  * Le menu latéral que chacun range pour lui ({@code navLayout}, {@link PersonalNavLayout}) n'existe que pour
  * l'ordinateur : absent tant que la personne suit l'organisation réglée par les administrateurs.
  */
@@ -43,7 +45,10 @@ public class UserAppearanceService {
     private static final Set<String> PHOTO_SIZES = Set.of("xsmall", "small", "large", "xlarge");
     /**
      * Réglage « Animations » de Paramètres › Apparence : toujours jouées ({@code on}) ou toujours réduites
-     * ({@code reduced}) ; « Automatique » (suivre le réglage du système) est l'absence de valeur.
+     * ({@code reduced}). Sans valeur : réglage de départ, que l'interface décide (animations jouées, sur ordinateur
+     * comme sur smartphone) — sauf si la personne a choisi « Automatique » (suivre le réglage de l'appareil), gardé à
+     * part dans {@code motionAuto} : ces deux valeurs restent ainsi les seules de {@code motion}, et la version
+     * précédente de l'application, qui lit son absence comme « Automatique », fonctionne sur ces préférences.
      */
     private static final Set<String> MOTIONS = Set.of("on", "reduced");
     /**
@@ -54,6 +59,14 @@ public class UserAppearanceService {
     private static final Set<String> HOME_BLOCKS = Set.of("myTasks", "todos", "favorites", "bureau", "myEvents", "upcoming", "activity");
     /** L'Accueil a deux colonnes (une seule à l'écran sur smartphone : colonne 1 puis colonne 2) */
     private static final int HOME_COLUMNS = 2;
+    /**
+     * Blocs de l'Accueil qui portent une liste, dont chacun règle le nombre de lignes par la poignée du bas du bloc :
+     * la même liste que {@code HOME_DEFAULT_ROWS} de {@code frontend/src/app/utils/home-layout.ts} (« Bureau · à
+     * traiter » n'a pas de liste). Le nombre d'origine de chaque bloc n'est connu que de l'interface.
+     */
+    private static final Set<String> HOME_ROW_BLOCKS = Set.of("myTasks", "todos", "favorites", "myEvents", "upcoming", "activity");
+    private static final int HOME_ROWS_MIN = 1;
+    private static final int HOME_ROWS_MAX = 30;
 
     public record DeviceAppearancePayload(String device, Map<String, Object> appearance) {}
 
@@ -79,8 +92,8 @@ public class UserAppearanceService {
         }
         Map<String, Object> row = rows.getFirst();
         return new UserAppearances(
-                withKnownHomeLayout(withKnownNavLayout(parseJson((String) row.get("desktop_appearance")))),
-                withKnownHomeLayout(parseJson((String) row.get("mobile_appearance"))));
+                withKnownHome(withKnownNavLayout(parseJson((String) row.get("desktop_appearance")))),
+                withKnownHome(parseJson((String) row.get("mobile_appearance"))));
     }
 
     public UserAppearances save(String username, String displayName, DeviceAppearancePayload payload) {
@@ -144,8 +157,23 @@ public class UserAppearanceService {
             }
             clean.put("motion", motion);
         }
+        if (raw.containsKey("motionAuto") && raw.get("motionAuto") != null) {
+            if (!(raw.get("motionAuto") instanceof Boolean auto)) {
+                throw new IllegalArgumentException("Animations : réglage inconnu");
+            }
+            // « Activées » ou « Réduites » l'emporte : « Automatique » ne se garde pas avec lui
+            if (auto && !clean.containsKey("motion")) {
+                clean.put("motionAuto", true);
+            }
+        }
         if (raw.containsKey("homeLayout") && raw.get("homeLayout") != null) {
             clean.put("homeLayout", homeLayout(raw.get("homeLayout")));
+        }
+        if (raw.containsKey("homeRows") && raw.get("homeRows") != null) {
+            Map<String, Integer> homeRows = homeRows(raw.get("homeRows"));
+            if (!homeRows.isEmpty()) {
+                clean.put("homeRows", homeRows);
+            }
         }
         // Menu latéral rangé par la personne : ordinateur seulement (ignoré dans le profil du smartphone)
         if (!mobile && raw.get("navLayout") != null) {
@@ -211,6 +239,76 @@ public class UserAppearanceService {
             layout.add(ids);
         }
         return layout;
+    }
+
+    /**
+     * Nombre de lignes des blocs de l'Accueil : bloc qui porte une liste → entier de {@value #HOME_ROWS_MIN} à
+     * {@value #HOME_ROWS_MAX}. Tout le reste est refusé : rien n'est corrigé en silence.
+     */
+    private static Map<String, Integer> homeRows(Object raw) {
+        if (!(raw instanceof Map<?, ?> rows)) {
+            throw new IllegalArgumentException("Accueil : nombre de lignes des blocs invalide");
+        }
+        Map<String, Integer> clean = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> row : rows.entrySet()) {
+            if (!(row.getKey() instanceof String id) || !HOME_ROW_BLOCKS.contains(id)) {
+                throw new IllegalArgumentException("Accueil : bloc inconnu, ou sans lignes à régler");
+            }
+            Integer count = homeRowCount(row.getValue());
+            if (count == null) {
+                throw new IllegalArgumentException("Accueil : nombre de lignes invalide (de " + HOME_ROWS_MIN + " à " + HOME_ROWS_MAX + ")");
+            }
+            clean.put(id, count);
+        }
+        return clean;
+    }
+
+    /** Nombre de lignes d'un bloc, s'il est valable : un entier dans les bornes ; null sinon. */
+    private static Integer homeRowCount(Object raw) {
+        if (!(raw instanceof Integer) && !(raw instanceof Long)) {
+            return null;
+        }
+        long count = ((Number) raw).longValue();
+        return count >= HOME_ROWS_MIN && count <= HOME_ROWS_MAX ? (int) count : null;
+    }
+
+    /**
+     * Préférences relues, dont l'Accueil et les animations ne gardent que ce qui est encore valable : l'interface
+     * renvoie l'enregistrement entier à chaque réglage, et un champ ancien ou abîmé ferait alors refuser le thème.
+     */
+    private static Map<String, Object> withKnownHome(Map<String, Object> appearance) {
+        return withKnownMotion(withKnownHomeRows(withKnownHomeLayout(appearance)));
+    }
+
+    /** Nombre de lignes des blocs relu : seuls restent les blocs connus dont le nombre est dans les bornes. */
+    private static Map<String, Object> withKnownHomeRows(Map<String, Object> appearance) {
+        if (appearance != null && appearance.containsKey("homeRows")) {
+            Map<String, Integer> rows = new LinkedHashMap<>();
+            if (appearance.get("homeRows") instanceof Map<?, ?> stored) {
+                for (Map.Entry<?, ?> row : stored.entrySet()) {
+                    Integer count = homeRowCount(row.getValue());
+                    if (row.getKey() instanceof String id && HOME_ROW_BLOCKS.contains(id) && count != null) {
+                        rows.put(id, count);
+                    }
+                }
+            }
+            if (rows.isEmpty()) {
+                appearance.remove("homeRows");
+            } else {
+                appearance.put("homeRows", rows);
+            }
+        }
+        return appearance;
+    }
+
+    /** « Automatique » relu : gardé seulement s'il vaut vrai, sans choix « Activées » ou « Réduites » à côté de lui. */
+    private static Map<String, Object> withKnownMotion(Map<String, Object> appearance) {
+        if (appearance != null && appearance.containsKey("motionAuto")
+                && (!Boolean.TRUE.equals(appearance.get("motionAuto"))
+                        || (appearance.get("motion") instanceof String motion && MOTIONS.contains(motion)))) {
+            appearance.remove("motionAuto");
+        }
+        return appearance;
     }
 
     /**

@@ -6,6 +6,7 @@ import { PlanningApiService } from '../services/planning-api.service';
 import { AppStateService } from '../services/app-state.service';
 import { MyTasksService } from '../services/my-tasks.service';
 import { IconComponent } from '../components/icon.component';
+import { PersonComponent } from '../components/person.component';
 import { AccountLink, MemberLinks } from '../models/planning.models';
 
 /**
@@ -16,7 +17,7 @@ import { AccountLink, MemberLinks } from '../models/planning.models';
 @Component({
   selector: 'div[app-member-links-dialog]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent, PersonComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './member-links-dialog.component.html'
 })

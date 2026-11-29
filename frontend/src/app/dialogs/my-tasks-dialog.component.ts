@@ -5,6 +5,7 @@ import { MyTasksService } from '../services/my-tasks.service';
 import { DetailService } from '../services/detail.service';
 import { NavService } from '../services/nav.service';
 import { IconComponent } from '../components/icon.component';
+import { PersonComponent } from '../components/person.component';
 import { MyTasks } from '../models/planning.models';
 
 /**
@@ -15,7 +16,7 @@ import { MyTasks } from '../models/planning.models';
 @Component({
   selector: 'div[app-my-tasks-dialog]',
   standalone: true,
-  imports: [CommonModule, IconComponent],
+  imports: [CommonModule, IconComponent, PersonComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './my-tasks-dialog.component.html'
 })

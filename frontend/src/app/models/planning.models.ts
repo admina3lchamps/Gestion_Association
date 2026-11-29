@@ -277,10 +277,14 @@ export interface DeviceAppearance {
   subNav?: UiSubNav;
   /** Galerie photos : taille des vignettes choisie dans l'écran Photos (absente : taille par défaut) */
   photoSize?: PhotoSize;
-  /** Animations : « on » (toujours jouées) ou « reduced » (toujours réduites) ; absent : « Automatique », suit le réglage du système */
+  /** Animations : « on » (toujours jouées) ou « reduced » (toujours réduites) ; absent : réglage de départ, « Activées » — sauf `motionAuto` (`utils/motion.ts`) */
   motion?: UiMotion;
+  /** Animations : « Automatique » choisi par la personne (suit le réglage de l'appareil) ; n'accompagne jamais `motion` */
+  motionAuto?: boolean;
   /** Accueil : blocs de la colonne 1 puis de la colonne 2 (identifiants de `utils/home-layout.ts`) ; absent : disposition d'origine */
   homeLayout?: string[][];
+  /** Accueil : nombre de lignes montrées dans un bloc (identifiant → 1 à 30, `utils/home-layout.ts`) ; bloc absent : nombre d'origine */
+  homeRows?: { [block: string]: number };
   /** Ordinateur seulement : menu latéral rangé par la personne (absent : organisation réglée par les administrateurs) ; `utils/nav-personal.ts` */
   navLayout?: { order: string[]; moves: { [tabKey: string]: string } };
 }

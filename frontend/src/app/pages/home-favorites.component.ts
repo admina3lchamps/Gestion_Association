@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, afterNextRender, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, Input, OnInit, afterNextRender, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -17,6 +17,7 @@ import { FavoriteItem, FavoriteKind } from '../models/planning.models';
 import { formatDateFr, relativeDayLabel, todayIso } from '../utils/dates';
 import { scrollBehavior } from '../utils/motion';
 import { itemWritten } from '../utils/item-writes';
+import { HOME_DEFAULT_ROWS } from '../utils/home-layout';
 
 /** Type d'élément favori : son nom dans le bloc, son icône, et l'onglet où il vit (absent : jamais masqué). */
 interface KindDef {
@@ -52,7 +53,8 @@ const KINDS: KindDef[] = [
  * par type, du plus récemment ajouté au plus ancien. Un clic ouvre l'élément — sa fiche (tâche, événement, « À faire »,
  * entrée administrative, article du stock), sinon son écran positionné sur lui (note, compte rendu, sondage) — ;
  * l'étoile de la ligne le retire sur place. Un type dont l'onglet n'est pas proposé à la personne sur cet appareil
- * n'est pas affiché (le serveur retire déjà ceux masqués partout). Liste longue : les premières lignes, puis « Tout voir ».
+ * n'est pas affiché (le serveur retire déjà ceux masqués partout). Liste longue : les premières lignes — leur nombre
+ * se règle par la poignée du bas du bloc (`rows`, Accueil) —, puis « Tout voir ».
  * Les lignes viennent du serveur (GET /api/me/favorites) : relues à chaque arrivée sur l'Accueil et, tant que le bloc
  * est affiché, après chaque écriture réussie sur un élément (`utils/item-writes.ts`). Le bloc ne change pas de hauteur
  * en attendant : au démarrage l'Accueil attend la première lecture (`FavoritesService.starting`), au retour sur
@@ -71,7 +73,7 @@ const KINDS: KindDef[] = [
   template: `
     <section class="card" *ngIf="favorites.available">
       <div class="card-head"><h3 tabindex="-1">Favoris<span class="head-count" *ngIf="count > 0"> · {{ count }}</span></h3>
-        <button type="button" class="link" *ngIf="count > maxRows" (click)="expanded = !expanded" [attr.aria-expanded]="expanded">
+        <button type="button" class="link" *ngIf="count > rows" (click)="expanded = !expanded" [attr.aria-expanded]="expanded">
           {{ expanded ? 'Réduire' : 'Tout voir' }}</button></div>
       <!-- Lecture pas encore reçue (changement de compte ou de vue, démarrage trop lent) ou en échec : la place de l'état
            vide est gardée (son contenu, invisible, donne la hauteur) et porte l'état de la lecture -->
@@ -93,7 +95,7 @@ const KINDS: KindDef[] = [
           <app-favorite-star [kind]="f.kind" [id]="f.id" [label]="f.label"></app-favorite-star>
         </div>
       </ng-container>
-      <p class="card-more" *ngIf="!expanded && count > maxRows">et {{ count - maxRows }} autre(s)</p>
+      <p class="card-more" *ngIf="!expanded && count > rows">et {{ count - rows }} autre(s)</p>
     </section>`
 })
 export class HomeFavoritesComponent implements OnInit {
@@ -109,9 +111,25 @@ export class HomeFavoritesComponent implements OnInit {
   private readonly injector = inject(Injector);
   private readonly today = todayIso();
 
-  /** Lignes montrées tant que « Tout voir » n'a pas été choisi */
-  protected readonly maxRows = 8;
+  private rowsValue: number = HOME_DEFAULT_ROWS.favorites;
   protected expanded = false;
+
+  /**
+   * Lignes montrées tant que « Tout voir » n'a pas été choisi : réglé par la poignée du bas du bloc (Accueil). Un
+   * nouveau nombre fait quitter « Tout voir » : le bloc montre ce qui vient d'être réglé (sans cela, un bloc resté
+   * déplié alors qu'il n'avait plus rien à déplier ne suivrait pas sa poignée).
+   */
+  @Input() set rows(count: number) {
+    if (count !== this.rowsValue) {
+      this.rowsValue = count;
+      this.expanded = false;
+    }
+  }
+
+  get rows(): number {
+    return this.rowsValue;
+  }
+
   private total = 0;
 
   private groupsCache: Group[] = [];
@@ -135,14 +153,14 @@ export class HomeFavoritesComponent implements OnInit {
     const visible = KINDS.filter((k) => !k.page || this.nav.isVisible(k.page, k.sub!));
     // Nom de l'onglet tel qu'affiché (les administrateurs peuvent le renommer)
     const labels = visible.map((k) => (k.tab && this.nav.labelOfTab(k.tab)) || k.label);
-    const key = `${this.expanded}|${labels.join('|')}`;
+    const key = `${this.expanded}|${this.rows}|${labels.join('|')}`;
     if (this.favorites.items !== this.groupsSource || key !== this.groupsKey) {
       const before = this.groupsCache.flatMap((g) => g.items);
       this.groupsSource = this.favorites.items;
       this.groupsKey = key;
       const shown = this.favorites.items.filter((i) => visible.some((k) => k.kind === i.kind));
       this.total = shown.length;
-      const rows = this.expanded ? shown : shown.slice(0, this.maxRows);
+      const rows = this.expanded ? shown : shown.slice(0, this.rows);
       this.groupsCache = visible.map((def, i) => ({ def, label: labels[i], items: rows.filter((r) => r.kind === def.kind) }))
         .filter((g) => g.items.length > 0);
       this.keepFocus(before);
@@ -178,9 +196,14 @@ export class HomeFavoritesComponent implements OnInit {
     }, { injector: this.injector });
   }
 
-  /** Nombre de favoris affichables (au-delà de {@link maxRows} : « Tout voir »). */
+  /** Nombre de favoris affichables (au-delà de {@link rows} : « Tout voir »). */
   protected get count(): number {
     return this.groups && this.total;
+  }
+
+  /** Lignes que la poignée du bas du bloc peut régler : toutes — aucune tant que « Tout voir » les montre toutes. */
+  get resizableLines(): number {
+    return this.expanded && this.count > this.rows ? 0 : this.count;
   }
 
   protected trackGroup(_i: number, g: Group): string {

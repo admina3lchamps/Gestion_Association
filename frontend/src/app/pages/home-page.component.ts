@@ -18,7 +18,8 @@ import { HomeFavoritesComponent } from './home-favorites.component';
 import { FavoritesService } from '../services/favorites.service';
 import { AssociationEvent, DashboardResponse, PlanningTask, TodoItem } from '../models/planning.models';
 import { computeTaskDate, relativeDayLabel, todayIso } from '../utils/dates';
-import { HOME_DEFAULT_LAYOUT, HomeBlockId, HomeLayout, moveHomeBlock, normalizeHomeLayout, sameHomeLayout, storedHomeLayout } from '../utils/home-layout';
+import { HOME_DEFAULT_LAYOUT, HOME_DEFAULT_ROWS, HOME_ROWS_MAX, HOME_ROWS_MIN, HomeBlockId, HomeLayout, HomeRowBlockId, HomeRows, moveHomeBlock,
+  normalizeHomeLayout, normalizeHomeRows, resizedHomeRows, sameHomeLayout, storedHomeLayout, storedHomeRows } from '../utils/home-layout';
 import { guardTouchDrag, pointerDrag } from '../utils/pointer-drag';
 import { reducedMotion } from '../utils/motion';
 
@@ -46,6 +47,9 @@ interface UpcomingEvent {
  * Les blocs sont déplaçables par leur poignée — souris, clavier (flèches), doigt après un appui long
  * (`utils/pointer-drag.ts`) — dans leur colonne ou vers l'autre. La disposition est gardée par compte et par appareil
  * avec le thème (`AppearanceService.homeLayout`, `utils/home-layout.ts`) ; « Rétablir la disposition » la retire.
+ * Les blocs qui portent une liste se redimensionnent par la poignée de leur bord bas — glisser vers le bas ou le haut,
+ * flèches du clavier — pour montrer plus ou moins de lignes (`rowsOf`, `firstRows`) ; le nombre choisi est gardé de la
+ * même façon (`AppearanceService.homeRows`) et « Rétablir la disposition » le remet aussi à l'origine.
  * Ajouter un bloc : son identifiant dans `utils/home-layout.ts` et `UserAppearanceService` (serveur), une entrée de
  * `blocks` ci-dessous et un `@case` dans le gabarit.
  */
@@ -89,6 +93,11 @@ export class HomePageComponent implements OnInit, OnDestroy {
     activity: { label: 'Activité récente', shown: () => this.state.isAdmin && this.history.changes.length > 0 }
   };
   private readonly isShown = (id: HomeBlockId): boolean => !!this.blocks[id]?.shown();
+
+  /** Nom d'un bloc, lu dans ses poignées et dans les annonces */
+  blockLabel(id: HomeBlockId): string {
+    return this.blocks[id]?.label ?? '';
+  }
 
   /** Une seule colonne à l'écran : même seuil que `.home-grid` dans redesign.css */
   private readonly narrow = window.matchMedia('(max-width: 1100px)');
@@ -147,13 +156,13 @@ export class HomePageComponent implements OnInit, OnDestroy {
     return this.columnsCache;
   }
 
-  /** La disposition diffère de celle d'origine : le lien « Rétablir la disposition » est proposé. */
+  /** La disposition ou la taille d'un bloc diffère de celle d'origine : le lien « Rétablir la disposition » est proposé. */
   get layoutChanged(): boolean {
-    return !sameHomeLayout(this.layout, HOME_DEFAULT_LAYOUT);
+    return !sameHomeLayout(this.layout, HOME_DEFAULT_LAYOUT) || !!storedHomeRows(this.rows);
   }
 
   resetLayout(): void {
-    this.appearance.setHomeLayout(undefined, (e) => this.state.onWriteError(e));
+    this.appearance.resetHome((e) => this.state.onWriteError(e));
     this.moveMessage = 'Disposition d\'origine rétablie';
     this.focusGrip(this.columns.flat()[0]);
   }
@@ -305,6 +314,129 @@ export class HomePageComponent implements OnInit, OnDestroy {
     }
   }
 
+  // ===== Blocs redimensionnables : nombre de lignes, par la poignée du bord bas =====
+
+  /** Lignes d'un bloc dans la page : leur hauteur moyenne donne le pas du glisser */
+  private static readonly ROW = '.card .row, .card .next-ev, .card .activity';
+
+  private rowsCache: HomeRows = { ...HOME_DEFAULT_ROWS };
+  private rowsSource: unknown = null;
+
+  /** Nombre de lignes réglé pour chaque bloc, d'après ce qui est gardé pour cet appareil. */
+  private get rows(): HomeRows {
+    const source = this.appearance.homeRows ?? null;
+    if (source !== this.rowsSource) {
+      this.rowsSource = source;
+      this.rowsCache = normalizeHomeRows(source);
+    }
+    return this.rowsCache;
+  }
+
+  /** Redimensionnement en cours (null : aucun) : le bloc saisi et le nombre de lignes montré pendant le geste */
+  protected sizing: { id: HomeRowBlockId; rows: number } | null = null;
+
+  /** Nombre de lignes qu'un bloc montre au plus. */
+  rowsOf(id: HomeRowBlockId): number {
+    return this.sizing?.id === id ? this.sizing.rows : this.rows[id];
+  }
+
+  private readonly firstRowsCache: { [id in HomeRowBlockId]?: { all: unknown[]; rows: number; first: unknown[] } } = {};
+
+  /** Les premières lignes d'un bloc, au nombre réglé (tableau gardé tant que ni la liste ni le nombre ne changent). */
+  firstRows<T>(id: HomeRowBlockId, all: T[]): T[] {
+    const rows = this.rowsOf(id);
+    const kept = this.firstRowsCache[id];
+    if (kept && kept.all === all && kept.rows === rows) {
+      return kept.first as T[];
+    }
+    const first = all.length > rows ? all.slice(0, rows) : all;
+    this.firstRowsCache[id] = { all, rows, first };
+    return first;
+  }
+
+  private static linesShown(count: number): string {
+    return count > 1 ? `${count} lignes affichées` : 'une ligne affichée';
+  }
+
+  /** Enregistre le nombre de lignes d'un bloc qui en a `lines` à montrer, et l'annonce aux lecteurs d'écran. */
+  private setRows(id: HomeRowBlockId, rows: number, lines: number): void {
+    this.appearance.setHomeRows(storedHomeRows({ ...this.rows, [id]: rows }), (e) => this.state.onWriteError(e));
+    const shown = Math.min(rows, lines);
+    this.moveMessage = `${this.blocks[id]?.label} : ${HomePageComponent.linesShown(shown)}` + (shown < lines ? ` sur ${lines}` : '');
+  }
+
+  /** Clavier, sur la poignée du bas : flèche bas, une ligne de plus ; flèche haut, une de moins. */
+  onSizeKey(event: KeyboardEvent, id: HomeRowBlockId, lines: number): void {
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (!step || this.drop || this.sizing) {
+      return;
+    }
+    event.preventDefault();
+    const limit = this.rows[id];
+    const rows = resizedHomeRows(id, limit, lines, step);
+    if (rows === limit) {
+      // Rien ne change : dit pourquoi
+      this.moveMessage = `${this.blocks[id]?.label} : ${HomePageComponent.linesShown(Math.min(limit, lines))}, `
+        + (step < 0 ? 'c\'est le minimum' : limit >= lines ? 'il n\'y en a pas d\'autre' : 'c\'est le maximum');
+      return;
+    }
+    this.setRows(id, rows, lines);
+    // Le bord du bloc s'est déplacé : la poignée, qui garde le focus, reste à l'écran
+    this.cdr.detectChanges();
+    this.blockElement(id)?.querySelector<HTMLElement>('.home-size')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+
+  /** Appui sur la poignée du bas (souris, stylet, doigt) : le bord du bloc suit le pointeur, ligne par ligne. */
+  onSizeDown(event: PointerEvent, id: HomeRowBlockId, lines: number): void {
+    const block = this.blockElement(id);
+    if (!block || this.drop || this.sizing) {
+      return;
+    }
+    const limit = this.rows[id];
+    const shown = Math.min(limit, lines);
+    let rowHeight = 44;
+    // Défilement de la page pendant le geste (bord de l'écran atteint, molette) : il compte comme un déplacement du pointeur
+    let scrolled = 0;
+    let scrollY = 0;
+    this.zone.runOutsideAngular(() => pointerDrag(event, {
+      start: () => {
+        const rows = Array.from(block.querySelectorAll<HTMLElement>(HomePageComponent.ROW));
+        if (rows.length > 0) {
+          rowHeight = Math.max(24, (rows[rows.length - 1].getBoundingClientRect().bottom - rows[0].getBoundingClientRect().top) / rows.length);
+        }
+        scrollY = window.scrollY;
+        this.sizing = { id, rows: limit };
+        this.cdr.detectChanges();
+      },
+      move: (_x, y) => {
+        const pointer = y - event.clientY;
+        const before = pointer + scrolled;
+        const by = window.scrollY - scrollY;
+        // Le défilement ne compte que jusqu'à ce que le bloc peut montrer : au-delà, il faudrait revenir d'autant
+        const least = (HOME_ROWS_MIN - shown) * rowHeight;
+        const most = (Math.min(lines, HOME_ROWS_MAX) - shown) * rowHeight;
+        const after = by > 0 ? Math.min(before + by, Math.max(before, most)) : by < 0 ? Math.max(before + by, Math.min(before, least)) : before;
+        scrolled = after - pointer;
+        const rows = resizedHomeRows(id, limit, lines, Math.round(after / rowHeight));
+        if (this.sizing && this.sizing.rows !== rows) {
+          this.sizing = { id, rows };
+          this.cdr.detectChanges();
+        }
+        // Relu APRÈS le rendu : un bloc raccourci tout en bas de la page la fait remonter d'elle-même — ce
+        // déplacement-là n'est pas celui du pointeur, et le compter ferait disparaître les lignes une à une
+        scrollY = window.scrollY;
+      },
+      end: (dropped) => this.zone.run(() => {
+        const rows = this.sizing?.rows ?? limit;
+        this.sizing = null;
+        if (dropped && rows !== limit) {
+          this.setRows(id, rows, lines);
+        }
+        this.cdr.markForCheck();
+      })
+    }));
+  }
+
   private mineCache: PlanningTask[] = [];
   private mineSource?: PlanningTask[];
 
@@ -331,13 +463,13 @@ export class HomePageComponent implements OnInit, OnDestroy {
   private upcomingCache: UpcomingEvent[] = [];
   private upcomingSource?: unknown;
 
-  /** Les quatre prochaines activités, avec leur avancement. */
+  /** Les prochaines activités de la saison, avec leur avancement (le bloc en montre les premières : `firstRows`). */
   get upcoming(): UpcomingEvent[] {
     const d = this.state.dashboard;
     if (d !== this.upcomingSource) {
       this.upcomingSource = d;
       this.upcomingCache = (d?.events ?? []).filter((e) => e.dateJ >= this.today)
-        .sort((a, b) => a.dateJ.localeCompare(b.dateJ)).slice(0, 4)
+        .sort((a, b) => a.dateJ.localeCompare(b.dateJ))
         .map((event) => this.withProgress(event, d!));
     }
     return this.upcomingCache;
@@ -372,24 +504,16 @@ export class HomePageComponent implements OnInit, OnDestroy {
     return this.nav.isVisible('planning', 'todo');
   }
 
-  private static readonly TODO_ROWS = 6;
   private openTodosCache: TodoItem[] = [];
-  private todoRowsCache: TodoItem[] = [];
   private openTodosSource?: TodoItem[];
 
-  /** Éléments « À faire » non faits, dans l'ordre de la liste commune (tableaux mis en cache). */
+  /** Éléments « À faire » non faits, dans l'ordre de la liste commune (tableau mis en cache ; l'encadré en montre les premiers : `firstRows`). */
   get openTodos(): TodoItem[] {
     if (this.todos.items !== this.openTodosSource) {
       this.openTodosSource = this.todos.items;
       this.openTodosCache = this.todos.items.filter((t) => !t.done);
-      this.todoRowsCache = this.openTodosCache.slice(0, HomePageComponent.TODO_ROWS);
     }
     return this.openTodosCache;
-  }
-
-  /** Les premiers éléments « À faire », affichés dans l'encadré. */
-  get todoRows(): TodoItem[] {
-    return this.openTodos.length ? this.todoRowsCache : [];
   }
 
   /** Événement lié et responsable, sous le titre d'un élément « À faire ». */

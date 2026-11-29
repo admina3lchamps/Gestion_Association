@@ -15,7 +15,7 @@
     </div></div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Animations</b><small>« Automatique » suit le réglage de l'appareil (« réduire les animations »). « Activées » les joue toujours ; « Réduites » supprime déplacements et transitions.</small></div>
+    <div class="txt"><b>Animations</b><small>« Activées » (réglage de départ) les joue toujours. « Automatique » suit le réglage de l'appareil (« réduire les animations ») ; « Réduites » supprime déplacements et transitions.</small></div>
     <div class="ctl"><div class="seg motion-seg" role="group" aria-label="Animations">
       <button type="button" [class.on]="appearance.motionMode === 'auto'" [attr.aria-pressed]="appearance.motionMode === 'auto'" (click)="appearance.setMotionMode('auto')">Automatique</button>
       <button type="button" [class.on]="appearance.motionMode === 'on'" [attr.aria-pressed]="appearance.motionMode === 'on'" (click)="appearance.setMotionMode('on')">Activées</button>

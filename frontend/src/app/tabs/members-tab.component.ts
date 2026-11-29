@@ -12,11 +12,12 @@ import { DashboardResponse } from '../models/planning.models';
  * presenceLevels) ; présences et retrait : MembersService (PUT /api/attendances, DELETE /api/members/{id}).
  */
 import { DismissibleHintComponent } from '../components/dismissible-hint.component';
+import { PersonComponent } from '../components/person.component';
 
 @Component({
   selector: 'section[app-members-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, DismissibleHintComponent],
+  imports: [CommonModule, FormsModule, DismissibleHintComponent, PersonComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './members-tab.component.html'
 })

@@ -11,6 +11,10 @@
  * `home-page.component.html`. Un bloc absent d'une disposition déjà enregistrée s'affiche à la fin de sa colonne
  * d'origine ; un bloc masqué pour le rôle ou l'état du moment — ou connu ici sans être encore affiché — garde sa
  * place enregistrée.
+ *
+ * Les blocs qui portent une liste se redimensionnent par la poignée de leur bord bas : plus ou moins de lignes
+ * (`HOME_DEFAULT_ROWS` : nombre d'origine de chacun). Le nombre choisi est gardé de la même façon
+ * (`DeviceAppearance.homeRows` : identifiant → nombre, pour les seuls blocs qui s'écartent de l'origine).
  */
 export const HOME_BLOCKS = ['myTasks', 'todos', 'favorites', 'bureau', 'myEvents', 'upcoming', 'activity'] as const;
 export type HomeBlockId = (typeof HOME_BLOCKS)[number];
@@ -77,4 +81,63 @@ export function moveHomeBlock(layout: HomeLayout, id: HomeBlockId, column: numbe
   }
   target.splice(at, 0, id);
   return next;
+}
+
+/**
+ * Blocs qui portent une liste, et nombre de lignes que chacun montre à l'origine (« Mes événements » les montre
+ * tous ; « Bureau · à traiter » n'a pas de liste). Un bloc à lignes ajouté ici s'ajoute à `HOME_ROW_BLOCKS` de
+ * `UserAppearanceService` (serveur : un bloc inconnu, un nombre hors bornes sont refusés) et reçoit sa poignée dans
+ * `home-page.component.html`.
+ */
+export const HOME_DEFAULT_ROWS = { myTasks: 8, todos: 6, favorites: 8, myEvents: 30, upcoming: 4, activity: 5 } as const satisfies { [id in HomeBlockId]?: number };
+export type HomeRowBlockId = keyof typeof HOME_DEFAULT_ROWS;
+/** Nombre de lignes montrées au plus dans chaque bloc à lignes */
+export type HomeRows = { [id in HomeRowBlockId]: number };
+export const HOME_ROWS_MIN = 1;
+export const HOME_ROWS_MAX = 30;
+
+const isRowBlock = (id: string): id is HomeRowBlockId => Object.prototype.hasOwnProperty.call(HOME_DEFAULT_ROWS, id);
+const isRowCount = (count: unknown): count is number =>
+  typeof count === 'number' && Number.isInteger(count) && count >= HOME_ROWS_MIN && count <= HOME_ROWS_MAX;
+
+/**
+ * Nombre de lignes de chaque bloc à partir de ce qui est enregistré (peut-être abîmé ou ancien) : bloc inconnu et
+ * nombre hors bornes ignorés, bloc absent au nombre d'origine.
+ */
+export function normalizeHomeRows(raw: unknown): HomeRows {
+  const rows: HomeRows = { ...HOME_DEFAULT_ROWS };
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [id, count] of Object.entries(raw)) {
+      if (isRowBlock(id) && isRowCount(count)) {
+        rows[id] = count;
+      }
+    }
+  }
+  return rows;
+}
+
+/** Ce qui s'enregistre : les seuls blocs dont le nombre de lignes diffère de celui d'origine, ou rien (`undefined`). */
+export function storedHomeRows(rows: HomeRows): { [block: string]: number } | undefined {
+  const changed = Object.entries(rows).filter(([id, count]) => isRowBlock(id) && isRowCount(count) && count !== HOME_DEFAULT_ROWS[id]);
+  return changed.length > 0 ? Object.fromEntries(changed) : undefined;
+}
+
+/**
+ * Nombre de lignes du bloc `id` après un déplacement de `steps` lignes de son bord bas (négatif : vers le haut), pour
+ * un bloc réglé sur `limit` lignes qui en a `lines` à montrer. Le compte part de ce qui est AFFICHÉ et reste entre une
+ * ligne et ce que le bloc peut montrer ; si rien ne change à l'écran, le réglage ne change pas (tirer vers le bas un
+ * bloc qui montre déjà tout ne l'abaisse pas à ce qui est affiché). Un bloc ramené à tout montrer alors qu'il a moins
+ * de lignes qu'à l'origine reprend son nombre d'origine : l'écran est le même, et une ligne qui arrive plus tard n'est
+ * pas masquée par un réglage plus bas que celui que la personne a connu.
+ */
+export function resizedHomeRows(id: HomeRowBlockId, limit: number, lines: number, steps: number): number {
+  if (lines < HOME_ROWS_MIN) {
+    return limit;
+  }
+  const shown = Math.min(limit, lines);
+  const next = Math.max(HOME_ROWS_MIN, Math.min(shown + steps, lines, HOME_ROWS_MAX));
+  if (next === shown) {
+    return limit;
+  }
+  return next >= lines && next < HOME_DEFAULT_ROWS[id] ? HOME_DEFAULT_ROWS[id] : next;
 }

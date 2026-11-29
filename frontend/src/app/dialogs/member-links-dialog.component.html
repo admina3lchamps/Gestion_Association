@@ -8,7 +8,7 @@
     <div class="link-row" *ngFor="let a of ml.accounts; trackBy: trackByUsername">
       <div class="link-account">
         <ng-container *ngIf="renamingUser !== a.username; else renameTpl">
-          <strong>{{ a.displayName }}</strong>
+          <strong><app-person [name]="a.displayName" [inline]="true"></app-person></strong>
         </ng-container>
         <ng-template #renameTpl>
           <span class="link-rename">

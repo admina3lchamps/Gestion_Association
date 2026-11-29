@@ -1,9 +1,9 @@
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { DeviceAppearance, PhotoSize, UiCloseMode, UiDensity, UiDetailNav, UiMotion, UiSubNav } from '../models/planning.models';
+import { DeviceAppearance, PhotoSize, UiCloseMode, UiDensity, UiDetailNav, UiSubNav } from '../models/planning.models';
 import { PlanningApiService } from './planning-api.service';
 import { isAndroidApp } from '../utils/android';
-import { applyMotion } from '../utils/motion';
+import { applyMotion, MotionMode, motionModeOf } from '../utils/motion';
 import { localPrefs } from '../utils/storage';
 
 /** Apparence : densité, taille du texte, flèches des fiches et fermeture des fenêtres (smartphone) */
@@ -127,7 +127,7 @@ export class AppearanceService {
     const active = this.personal;
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     this.applyTheme(active.dark ?? prefersDark);
-    applyMotion(this.personalAppearance.motion);
+    applyMotion(this.motionMode);
     this.applyAppearance();
   }
 
@@ -220,28 +220,27 @@ export class AppearanceService {
   }
 
   /**
-   * Animations : « auto » suit le réglage du système (« réduire les animations »), « on » les joue toujours,
-   * « reduced » les réduit toujours. Propre à l'appareil courant et, comme le thème, toujours au choix de chacun.
+   * Animations : « on » les joue toujours (réglage de départ, sur ordinateur comme sur smartphone), « auto » suit le
+   * réglage du système (« réduire les animations »), « reduced » les réduit toujours. Propre à l'appareil courant et,
+   * comme le thème, toujours au choix de chacun.
    */
-  get motionMode(): 'auto' | UiMotion {
-    const m = this.personalAppearance.motion;
-    return m === 'on' || m === 'reduced' ? m : 'auto';
+  get motionMode(): MotionMode {
+    return motionModeOf(this.personalAppearance);
   }
 
-  /** Paramètres › Apparence › Animations : appliqué aussitôt (classe sur <html>, `utils/motion.ts`) et enregistré pour le type d'appareil courant. */
-  setMotionMode(mode: 'auto' | UiMotion): void {
-    const current = { ...this.personalAppearance };
-    if (mode === 'auto') {
-      delete current.motion;
-    } else {
-      current.motion = mode;
-    }
+  /**
+   * Paramètres › Apparence › Animations : appliqué aussitôt (classe sur <html>, `utils/motion.ts`) et enregistré pour
+   * le type d'appareil courant — « Automatique » dans `motionAuto`, les deux autres dans `motion`.
+   */
+  setMotionMode(mode: MotionMode): void {
+    const { motion: _choice, motionAuto: _auto, ...rest } = this.personalAppearance;
+    const current: DeviceAppearance = mode === 'auto' ? { ...rest, motionAuto: true } : { ...rest, motion: mode };
     if (this.isMobile) {
       this.mobilePersonal = current;
     } else {
       this.desktopPersonal = current;
     }
-    applyMotion(current.motion);
+    applyMotion(mode);
     this.persistCurrentDevice();
   }
 
@@ -337,23 +336,60 @@ export class AppearanceService {
   }
 
   /**
-   * Accueil : enregistre la disposition des blocs pour l'appareil courant (`undefined` : retour à celle d'origine).
-   * À la différence des autres réglages, un refus du serveur n'est pas ignoré : la disposition précédente est remise
-   * et `failed` est appelé (message habituel de l'application). En « Vue comme une personne », comme le thème, le
-   * choix n'est gardé que dans le navigateur.
+   * Accueil : nombre de lignes choisi pour les blocs de l'appareil courant (identifiant → nombre,
+   * `utils/home-layout.ts`), tel qu'il est gardé — à normaliser avant emploi ; absent : nombres d'origine. Personnel
+   * comme la disposition.
    */
+  get homeRows(): unknown {
+    return this.left ? undefined : this.personalAppearance.homeRows;
+  }
+
+  /** Accueil : enregistre la disposition des blocs pour l'appareil courant (`undefined` : retour à celle d'origine). */
   setHomeLayout(layout: string[][] | undefined, failed: (e: HttpErrorResponse) => void): void {
+    this.setHome({ homeLayout: layout ?? null }, failed);
+  }
+
+  /** Accueil : enregistre le nombre de lignes des blocs pour l'appareil courant (`undefined` : retour aux nombres d'origine). */
+  setHomeRows(rows: { [block: string]: number } | undefined, failed: (e: HttpErrorResponse) => void): void {
+    this.setHome({ homeRows: rows ?? null }, failed);
+  }
+
+  /** Accueil, « Rétablir la disposition » : disposition et nombres de lignes d'origine, en un seul enregistrement. */
+  resetHome(failed: (e: HttpErrorResponse) => void): void {
+    this.setHome({ homeLayout: null, homeRows: null }, failed);
+  }
+
+  /**
+   * Accueil : enregistre, pour l'appareil courant, les champs cités (null : retiré). À la différence des autres
+   * réglages, un refus du serveur n'est pas ignoré : la valeur précédente de ces champs — eux seuls, les autres
+   * préférences ont pu changer entre-temps — est remise et `failed` est appelé (message habituel de l'application).
+   * En « Vue comme une personne », comme le thème, le choix n'est gardé que dans le navigateur.
+   */
+  private setHome(change: { homeLayout?: string[][] | null; homeRows?: { [block: string]: number } | null },
+                  failed: (e: HttpErrorResponse) => void): void {
     if (this.left) {
       return;
     }
     const device = this.activeDevice;
-    const previous = this.personalAppearance.homeLayout;
-    const apply = (value: string[][] | undefined): DeviceAppearance => {
+    const before = this.personalAppearance;
+    const previous: typeof change = {};
+    if ('homeLayout' in change) {
+      previous.homeLayout = before.homeLayout ?? null;
+    }
+    if ('homeRows' in change) {
+      previous.homeRows = before.homeRows ?? null;
+    }
+    const apply = (values: typeof change): DeviceAppearance => {
       const current = { ...(device === 'mobile' ? this.mobilePersonal : this.desktopPersonal) };
-      if (value) {
-        current.homeLayout = value;
-      } else {
+      if (values.homeLayout) {
+        current.homeLayout = values.homeLayout;
+      } else if ('homeLayout' in values) {
         delete current.homeLayout;
+      }
+      if (values.homeRows) {
+        current.homeRows = values.homeRows;
+      } else if ('homeRows' in values) {
+        delete current.homeRows;
       }
       if (device === 'mobile') {
         this.mobilePersonal = current;
@@ -363,7 +399,7 @@ export class AppearanceService {
       this.writeLocalDevice(device === 'mobile' ? AppearanceService.MOBILE_STORAGE_KEY : AppearanceService.DESKTOP_STORAGE_KEY, current);
       return current;
     };
-    const current = apply(layout);
+    const current = apply(change);
     if (this.canSyncToServer) {
       this.api.setMyAppearance(device, Object.keys(current).length > 0 ? current : null).subscribe({
         error: (e: HttpErrorResponse) => {
@@ -391,7 +427,7 @@ export class AppearanceService {
 
   /**
    * Le compte affiché change (autre compte de l'appareil, ajout d'un compte, déconnexion) : ce que le compte quitté a
-   * rangé pour lui — son menu, les blocs de son Accueil — n'est plus appliqué, et sa copie dans le navigateur est
+   * rangé pour lui — son menu, les blocs de son Accueil et leur taille — n'est plus appliqué, et sa copie dans le navigateur est
    * retirée (ordinateur et smartphone) : le compte suivant ne doit pas le voir, même le temps que le serveur réponde ou
    * que la page se recharge. Rien n'est écrit sur le serveur, et plus rien ne lui est envoyé d'ici là ; les préférences
    * du compte affiché ensuite arrivent avec GET /api/me ({@link loadUserAppearances}). Appelé par
@@ -400,9 +436,9 @@ export class AppearanceService {
   leaveAccount(): void {
     this.left = true;
     this.canSyncToServer = false;
-    const { navLayout: _menu, homeLayout: _blocks, ...desktop } = this.desktopPersonal;
+    const { navLayout: _menu, homeLayout: _blocks, homeRows: _rows, ...desktop } = this.desktopPersonal;
     this.writeLocalDevice(AppearanceService.DESKTOP_STORAGE_KEY, desktop);
-    const { homeLayout: _phoneBlocks, ...mobile } = this.mobilePersonal;
+    const { homeLayout: _phoneBlocks, homeRows: _phoneRows, ...mobile } = this.mobilePersonal;
     this.writeLocalDevice(AppearanceService.MOBILE_STORAGE_KEY, mobile);
   }
 
@@ -427,7 +463,7 @@ export class AppearanceService {
     });
   }
 
-  /** Réinitialise uniquement le thème de l'appareil courant (ordinateur ou smartphone) ; la taille des vignettes se règle dans Photos ; les animations, la disposition de l'Accueil et le menu rangé gardent leur réglage. */
+  /** Réinitialise uniquement le thème de l'appareil courant (ordinateur ou smartphone) ; la taille des vignettes se règle dans Photos ; les animations, la disposition de l'Accueil, la taille de ses blocs et le menu rangé gardent leur réglage. */
   forgetPersonalAppearance(): void {
     const keepDark = this.personalAppearance.dark;
     const reset: DeviceAppearance = keepDark !== undefined ? { dark: keepDark } : {};
@@ -437,8 +473,14 @@ export class AppearanceService {
     if (this.personalAppearance.motion) {
       reset.motion = this.personalAppearance.motion;
     }
+    if (this.personalAppearance.motionAuto) {
+      reset.motionAuto = this.personalAppearance.motionAuto;
+    }
     if (this.personalAppearance.homeLayout) {
       reset.homeLayout = this.personalAppearance.homeLayout;
+    }
+    if (this.personalAppearance.homeRows) {
+      reset.homeRows = this.personalAppearance.homeRows;
     }
     if (this.personalAppearance.navLayout) {
       reset.navLayout = this.personalAppearance.navLayout;

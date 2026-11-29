@@ -23,7 +23,7 @@
     <app-favorite-star kind="event" [id]="ev.id" [label]="ev.name"></app-favorite-star>
     <span class="my-task-main">
       <span class="ev-pill ev-pill-wrap" [style.background]="ev.taskColor">{{ ev.name }}</span>
-      <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(ev.globalResponsible)">Resp. global : {{ ev.globalResponsible }}</span>
+      <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(ev.globalResponsible)">Resp. global : <app-person [name]="ev.globalResponsible" [inline]="true"></app-person></span>
       <span class="lock-badge" *ngIf="state.lockedBy('event', ev.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
     </span>
     <span class="entry-card-side entry-chevron" aria-hidden="true">›</span>

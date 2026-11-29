@@ -33,8 +33,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Les préférences personnelles vivent dans UN enregistrement par appareil ({@code PUT /api/me/appearance}) : thème,
- * animations, taille du texte, taille des vignettes, disposition des blocs de l'Accueil ({@code homeLayout}), menu
- * rangé ({@code navLayout}, ordinateur). L'interface renvoie l'enregistrement ENTIER à chaque réglage : ce que le
+ * animations, taille du texte, taille des vignettes, disposition des blocs de l'Accueil ({@code homeLayout}) et nombre
+ * de lignes de chacun ({@code homeRows}), menu rangé ({@code navLayout}, ordinateur). L'interface renvoie l'enregistrement ENTIER à chaque réglage : ce que le
  * serveur rend par {@code GET /api/me} doit donc toujours être accepté tel quel, sinon un réglage sans rapport (le
  * thème) serait refusé et perdu à cause d'un autre champ.
  */
@@ -48,7 +48,8 @@ class PersonalPreferencesTogetherTests {
     private static final String NAV = "{\"order\":[\"home\",\"people\",\"planning\",\"resources\",\"comms\",\"bureau\",\"admin\"],"
             + "\"moves\":{\"resources:notes\":\"people\",\"bureau:gym\":\"planning\"}}";
     private static final String DESKTOP = "{\"dark\":true,\"density\":\"comfort\",\"fontScale\":120,\"detailNav\":\"sides\","
-            + "\"photoSize\":\"small\",\"motion\":\"reduced\",\"homeLayout\":" + HOME + ",\"navLayout\":" + NAV + "}";
+            + "\"photoSize\":\"small\",\"motion\":\"reduced\",\"homeLayout\":" + HOME + ",\"homeRows\":{\"myTasks\":12,\"upcoming\":2},"
+            + "\"navLayout\":" + NAV + "}";
 
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
@@ -92,6 +93,8 @@ class PersonalPreferencesTogetherTests {
         change(membre(), "desktop", a -> a.remove("dark"));
         change(membre(), "desktop", a -> a.put("motion", "on"));
         change(membre(), "desktop", a -> a.remove("motion"));
+        change(membre(), "desktop", a -> a.put("motionAuto", true));
+        change(membre(), "desktop", a -> { a.remove("motionAuto"); a.put("motion", "reduced"); });
         change(membre(), "desktop", a -> a.put("photoSize", "xlarge"));
         change(membre(), "desktop", a -> a.put("fontScale", 150));
         change(membre(), "desktop", a -> a.put("density", "compact"));
@@ -99,6 +102,8 @@ class PersonalPreferencesTogetherTests {
         change(membre(), "desktop", a -> a.set("navLayout", json.readTree("{\"order\":[\"comms\",\"home\"],\"moves\":{}}")));
         change(membre(), "desktop", a -> a.remove("navLayout"));
         change(membre(), "desktop", a -> a.remove("homeLayout"));
+        change(membre(), "desktop", a -> a.set("homeRows", json.readTree("{\"todos\":1,\"activity\":30}")));
+        change(membre(), "desktop", a -> a.remove("homeRows"));
         change(membre(), "desktop", a -> { a.set("homeLayout", json.readTree(HOME)); a.set("navLayout", json.readTree(NAV)); });
 
         // Une valeur que le serveur ne connaît pas (taille du texte hors liste) : refusée avec un message, rien n'est perdu
@@ -112,13 +117,14 @@ class PersonalPreferencesTogetherTests {
         // Smartphone, même compte : son enregistrement à lui ; un menu rangé qui y serait joint est ignoré, pas refusé
         String mobile = "{\"dark\":false,\"fontScale\":135,\"photoSize\":\"xsmall\",\"motion\":\"on\","
                 + "\"homeLayout\":[[\"upcoming\",\"myTasks\",\"todos\"],[\"favorites\",\"bureau\",\"myEvents\",\"activity\"]],"
-                + "\"closeMode\":\"swipe\",\"subNav\":\"menu\",\"detailSwipe\":true}";
+                + "\"homeRows\":{\"favorites\":3},\"closeMode\":\"swipe\",\"subNav\":\"menu\",\"detailSwipe\":true}";
         ObjectNode sentMobile = (ObjectNode) json.readTree(mobile).deepCopy();
         sentMobile.set("navLayout", json.readTree(NAV));
         save(membre(), "mobile", sentMobile.toString()).andExpect(status().isOk());
         assertEquals(json.readTree(mobile), appearance(membre(), "mobile"));
         change(membre(), "mobile", a -> a.put("dark", true));
         change(membre(), "mobile", a -> a.remove("homeLayout"));
+        change(membre(), "mobile", a -> a.set("homeRows", json.readTree("{\"favorites\":3,\"myEvents\":2}")));
         change(membre(), "mobile", a -> a.put("closeMode", "cross"));
         assertEquals(before, appearance(membre(), "desktop"));
 
@@ -145,17 +151,23 @@ class PersonalPreferencesTogetherTests {
                 .content("{\"device\":\"desktop\",\"appearance\":" + asMember + "}")).andExpect(status().isOk());
         assertEquals(asMember, appearance(admin, "desktop"));
 
-        // Enregistrement ancien ou abîmé (bloc retiré de l'Accueil depuis, doublon, colonne en trop) : ce qui n'est plus
+        // Enregistrement ancien ou abîmé (bloc retiré de l'Accueil depuis, doublon, colonne en trop, nombre de lignes hors
+        // bornes, « Automatique » illisible ou gardé avec un choix d'animations) : ce qui n'est plus
         // valable est écarté à la lecture, pour que le réglage suivant — le thème — ne soit pas refusé à cause de lui
         jdbc.update("UPDATE app_users SET desktop_appearance = ? WHERE username = ?",
                 "{\"dark\":true,\"homeLayout\":[[\"todos\",\"ancien\",\"todos\"],[\"myTasks\",7,\"favorites\"],[\"bureau\"]],"
+                        + "\"homeRows\":{\"myTasks\":12,\"ancien\":4,\"todos\":0,\"upcoming\":\"2\",\"bureau\":3,\"activity\":31},"
+                        + "\"motion\":\"on\",\"motionAuto\":true,"
                         + "\"navLayout\":{\"order\":[\"people\",\"ancien\"],\"moves\":{}}}", "colette@association.example");
         assertEquals(json.readTree("{\"dark\":true,\"homeLayout\":[[\"todos\"],[\"myTasks\",\"favorites\"]],"
+                + "\"homeRows\":{\"myTasks\":12},\"motion\":\"on\","
                 + "\"navLayout\":{\"order\":[\"people\"],\"moves\":{}}}"), appearance(membre(), "desktop"));
         change(membre(), "desktop", a -> a.put("dark", false));
         jdbc.update("UPDATE app_users SET mobile_appearance = ? WHERE username = ?",
-                "{\"subNav\":\"menu\",\"homeLayout\":\"todos\"}", "colette@association.example");
+                "{\"subNav\":\"menu\",\"homeLayout\":\"todos\",\"homeRows\":[8],\"motionAuto\":\"oui\"}", "colette@association.example");
         assertFalse(appearance(membre(), "mobile").has("homeLayout"));
+        assertFalse(appearance(membre(), "mobile").has("homeRows"));
+        assertFalse(appearance(membre(), "mobile").has("motionAuto"));
         change(membre(), "mobile", a -> a.put("dark", false));
     }
 }

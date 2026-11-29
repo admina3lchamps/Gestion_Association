@@ -17,12 +17,13 @@ import { AdminCategoriesDialogComponent } from '../dialogs/admin-categories-dial
  */
 import { DismissibleHintComponent } from '../components/dismissible-hint.component';
 import { IconComponent } from '../components/icon.component';
+import { PersonComponent } from '../components/person.component';
 import { FavoriteStarComponent } from '../components/favorite-star.component';
 
 @Component({
   selector: 'section[app-admin-tab]',
   standalone: true,
-  imports: [FavoriteStarComponent, CommonModule, FormsModule, AdminCategoriesDialogComponent, DismissibleHintComponent, IconComponent],
+  imports: [FavoriteStarComponent, PersonComponent, CommonModule, FormsModule, AdminCategoriesDialogComponent, DismissibleHintComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './admin-tab.component.html'
 })

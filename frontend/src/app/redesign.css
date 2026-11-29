@@ -83,7 +83,11 @@
 
 .avatar {
   --h: 220; width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 700; font-size: 0.75rem;
-  color: #fff; background: hsl(var(--h) 55% 40%); flex: none; overflow: hidden; text-transform: uppercase;
+  /* Fond de la teinte du nom (--h, posée sur la pastille elle-même), initiales blanches. Clarté de 40 %, ramenée à
+     30 % pour les teintes claires — jaune, vert, cyan : de 34 à 196 —, où le blanc n'aurait pas le contraste de 4,5:1
+     (WCAG 1.4.3 ; chaque clamp vaut 1 dans l'intervalle, 0 au-dehors) */
+  --avatar-l: calc(40% - 10% * clamp(0, (var(--h) - 33.5) * 1000, 1) * clamp(0, (196.5 - var(--h)) * 1000, 1));
+  color: #fff; background: hsl(var(--h) 55% var(--avatar-l)); flex: none; overflow: hidden; text-transform: uppercase;
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .avatar.sm { width: 24px; height: 24px; font-size: 0.62rem; }
@@ -663,16 +667,24 @@ html.has-overlay .scroll-top { display: none; }
 .rte-collapsed { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .rte-toggle { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 
-/* Smartphone : logo avant le nom de l'écran (affiché sous 768 px, quand la barre latérale disparaît) */
+/* Smartphone : logo avant le nom de l'écran (affiché sous 768 px, quand la barre latérale disparaît) ; c'est un bouton,
+   un appui ramène à l'Accueil (forme et zone tactile : bloc « accueil18 », en fin de fichier) */
 .top-logo { display: none; }
 @media (max-width: 768px) {
-  .top-logo { display: block; width: 26px; height: 26px; object-fit: contain; flex: none; margin-right: 2px; }
+  .top-logo { display: grid; flex: none; }
   /* Place rendue au nom de l'écran : marges et boutons de la barre du haut resserrés, titre sur deux lignes au besoin */
   .top { padding: 0 6px 0 10px; }
   .top .search-trigger, .top > .icon-btn { width: 36px; }
-  .top .season-chip { padding: 4px 6px; gap: 2px; font-size: 0.74rem; }
-  .crumbs { white-space: normal; }
-  .crumbs h1 { line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
+  /* Saison en abrégé (« 26–27 », AppStateService.seasonShortLabel) et sans chevron : la place va au nom de l'écran */
+  .top .season-chip { padding: 4px 7px; gap: 2px; font-size: min(0.74rem, calc(0.814rem / var(--font-scale, 1))); }
+  .top .season-chip app-icon { display: none; }
+  /* Texte agrandi (Paramètres › Apparence) : le nom de l'écran et la saison ne grandissent que jusqu'à 110 % — au-delà,
+     la barre n'a plus la place et le nom serait tronqué (« Vue d'ensemble », « Comptes rendus » : trois lignes, dont
+     deux affichées). Même limite avec ou sans la flèche « Annuler » : le nom ne change pas de taille quand elle
+     apparaît. Un mot trop long pour sa ligne (texte agrandi et flèche affichée) se coupe à la syllabe si le navigateur
+     le sait (hyphens), sinon là où il le faut */
+  .crumbs { white-space: normal; gap: 4px; font-size: min(1rem, calc(1.1rem / var(--font-scale, 1))); }
+  .crumbs h1 { line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; hyphens: auto; }
 }
 /* Très petit écran : le nom de l'écran passe avant le logo */
 @media (max-width: 339px) {
@@ -1697,7 +1709,7 @@ html.motion-reduce .home-greeting.wave-on .wave-letter { animation-name: home-wa
    Un bloc rendu par un composant (<app-home-favorites> : il rend lui-même sa .card) : son élément hôte ne fait pas de
    boîte, la carte se comporte comme celle des autres blocs. */
 .home-block { position: relative; min-width: 0; }
-.home-block > :not(.card):not(.home-grip) { display: contents; }
+.home-block > :not(.card):not(.home-grip):not(.home-size) { display: contents; }
 .home-block .card-head { padding-left: 44px; }
 /* Même hauteur d'en-tête pour tous les blocs, avec ou sans lien à droite (« Favoris » n'en a pas tant que la liste est
    courte) : un étai invisible et sans largeur, de la hauteur d'un lien (.link : même taille de texte, mêmes 4 px de
@@ -2002,20 +2014,75 @@ app-favorite-star:empty { display: none; }
 .person { vertical-align: middle; }
 .person.person-inline { font-size: inherit; gap: 6px; max-width: 100%; }
 .person.person-inline .avatar.sm { margin-block: -4px; }
-.chat-sender .chat-sender-avatar { width: 22px; height: 22px; font-size: 0.58rem; margin-right: 6px; vertical-align: middle; background: hsl(var(--h) 55% 40%); }
+.chat-sender .chat-sender-avatar { width: 22px; height: 22px; font-size: 0.58rem; margin-right: 6px; vertical-align: middle; }
 .account-note { margin: 6px 0 10px; color: var(--muted); font-size: 0.78rem; }
 
 /* ===================== Barre du haut : bouton « Annuler » à côté du nom de l'écran (annuler17) =====================
-   Affiché seulement quand la personne a une action à annuler. Ordinateur : à droite du nom de l'écran. Smartphone : à
-   360 px il ne reste qu'une centaine de pixels au nom de l'écran (« Chronologie » serait coupé en deux) — le bouton
-   se place donc à gauche du nom, à la place du logo, qui s'efface tant qu'il est là : le nom garde toute sa place.
-   Zone tactile agrandie par un ::after, vers le bord de l'écran et sans recouvrir le nom. */
+   Affiché seulement quand la personne a une action à annuler, à droite du nom de l'écran, sur ordinateur comme sur
+   smartphone. Smartphone : le logo garde sa place (il ramène à l'Accueil) ; à 360 px, le nom de l'écran et le bouton
+   tiennent ensemble parce que la saison s'écrit en abrégé, sans chevron (« Administratif », le mot le plus long, sur
+   une ligne à 100 %). Zone tactile de 44 px par un ::after, en hauteur et vers le nom (qui n'est pas une commande) —
+   jamais vers la saison. */
 .crumbs .undo-btn { flex: none; margin-left: 4px; color: var(--primary-text); }
 .crumbs .undo-btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 @media (max-width: 768px) {
-  .app-shell .crumbs .undo-btn { order: -1; position: relative; width: 28px; min-width: 28px; height: 30px; min-height: 30px; margin: 0 0 0 -2px; }
-  .top:has(.undo-btn) .top-logo { display: none; }
+  .app-shell .crumbs .undo-btn { position: relative; width: 28px; min-width: 28px; height: 30px; min-height: 30px; margin: 0; }
 }
 @media (max-width: 768px) and (pointer: coarse) {
-  .app-shell .crumbs .undo-btn::after { content: ''; position: absolute; inset: -7px 0 -7px -8px; }
+  .app-shell .crumbs .undo-btn::after { content: ''; position: absolute; inset: -7px 0 -7px -16px; }
 }
+
+/* ===================== Accueil : blocs redimensionnables (taille18) =====================
+   Poignée du bord bas d'un bloc à lignes (pages/home-page.component, gabarit #sizer) : un trait court, centré sur le
+   bord, que l'on glisse vers le bas ou vers le haut pour montrer plus ou moins de lignes (clavier : flèches bas et
+   haut). Enfant de .home-block, hors de la carte : à cheval sur son bord bas et sur l'intervalle entre deux blocs.
+   Même glisser que la poignée de déplacement (utils/pointer-drag.ts) : `touch-action: pan-y`, le défilement vertical
+   reste au navigateur tant que rien n'est attrapé. */
+.app-shell .home-size {
+  position: absolute; z-index: 1; left: 50%; bottom: -9px; width: 64px; min-width: 64px; height: 18px; min-height: 18px; margin: 0 0 0 -32px; padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent;
+  cursor: ns-resize; touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; scroll-margin-block: 96px;
+}
+.app-shell .home-size::before { content: ""; width: 34px; height: 4px; border-radius: 999px; background: var(--muted); transition: width .12s ease, background-color .12s ease; }
+.app-shell .home-size:hover::before, .app-shell .home-size:focus-visible::before, .app-shell .home-size.on::before { width: 48px; background: var(--primary); }
+.home-block.home-lifted .home-size { visibility: hidden; }
+/* La poignée ne recouvre aucune ligne : une carte dont la dernière ligne touche le bord bas garde une marge sous elle
+   (les autres finissent par un texte ou par la marge de .card-body) */
+.home-block:has(> .home-size) .card:has(> .row:last-child) { padding-bottom: 10px; }
+@media (pointer: coarse) {
+  .app-shell .home-size { width: 96px; min-width: 96px; margin-left: -48px; height: 30px; min-height: 30px; bottom: -15px; }
+  .app-shell .home-size::before { width: 40px; height: 5px; }
+  .home-block:has(> .home-size) .card:has(> .row:last-child) { padding-bottom: 16px; }
+}
+
+/* ===================== Logo : un clic ramène à l'Accueil (accueil18) =====================
+   Ordinateur : le logo et le nom de l'association, en tête du menu latéral, sont un bouton. Smartphone : le logo de
+   la barre du haut. */
+.app-shell .side-brand { width: 100%; margin: 0 0 10px; padding: 6px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.app-shell .side-brand:hover, .app-shell .side-brand:focus-visible { background: var(--surface-2); }
+.side-brand .side-name, .side-brand .side-sub { display: block; }
+@media (max-width: 768px) {
+  .app-shell .top .top-logo { place-items: center; position: relative; width: 26px; min-width: 26px; height: 26px; min-height: 26px; margin: 0 2px 0 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+  .top .top-logo img { display: block; width: 26px; height: 26px; object-fit: contain; }
+}
+@media (max-width: 768px) and (pointer: coarse) {
+  /* Zone tactile de 44 px : vers le bord de l'écran et, de 8 px, sur le début du nom de l'écran (pas une commande) */
+  .app-shell .top .top-logo::after { content: ''; position: absolute; inset: -9px -8px -9px -10px; }
+}
+
+/* ===================== Pastille de profil avant un nom (profil18) =====================
+   Dans un titre (fiche d'un membre, « Mes tâches à venir »), un nom long passe à la ligne au lieu d'être coupé.
+   « Comptes et membres » : la ligne du nom prend la hauteur de la pastille (les lignes de détail la suivent de près). */
+.member-title .person-name, .my-member-fixed .person-name { white-space: normal; overflow-wrap: anywhere; }
+.link-account .person.person-inline .avatar.sm { margin-block: 0; }
+/* Administratif (ordinateur) : référent de l'entrée, à droite de la carte */
+.admin-entry-admin .person.person-inline { max-width: 100%; }
+.admin-entry-admin .person.person-inline .avatar.sm { margin-block: 0; }
+/* Présences sur smartphone : la colonne des noms, toujours visible, s'élargit de la pastille — un nom long y passe à
+   la ligne au lieu de pousser les présences hors de l'écran (largeur du nom : la sienne, 34 % de l'écran au plus ; les
+   mots restent entiers) */
+@media (max-width: 768px) {
+  td.member-name .person-name { flex: none; width: max-content; max-width: 34vw; white-space: normal; overflow-wrap: break-word; }
+}
+/* « et N autre(s) » dans le corps d'une carte (Accueil, « Mes événements ») : les marges du corps suffisent */
+.card-more.in-body { padding: 6px 0 0; }

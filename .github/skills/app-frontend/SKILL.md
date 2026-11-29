@@ -47,8 +47,8 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   (une ligne recréée fait perdre des clics, surtout sous Firefox). Ne jamais y rendre de copies (`{ ...p }`) ; toute
   nouvelle source d'organisation entre dans la signature. La directive ne modifie pas le DOM des lignes pendant le
   geste (repères seulement).
-  **Changement de compte** : le menu rangé, la disposition des blocs de l'Accueil et les favoris appartiennent au
-  compte. Dès que le compte affiché change sans attendre le serveur (`state.previewAccountSwitch`), à l'ajout d'un
+  **Changement de compte** : le menu rangé, la disposition et la taille des blocs de l'Accueil et les favoris
+  appartiennent au compte. Dès que le compte affiché change sans attendre le serveur (`state.previewAccountSwitch`), à l'ajout d'un
   compte et à la déconnexion, `state.leaveAccount()` — le SEUL endroit — cesse d'appliquer le menu et les blocs du
   compte quitté, retire leur copie du navigateur (`appearance.leaveAccount()`, rien n'est écrit sur le serveur) et fait
   oublier ses favoris (`FavoritesService` lit `state.accountLeft` et ne relit qu'une fois le compte suivant connu : une
@@ -121,9 +121,18 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   l'emporter.
 - Smartphone : largeur ≤ 768 px (`appearance.isMobile`, `@media (max-width: 768px)`). Barre du bas fixe (68 px) : un
   élément fixe ou plein écran doit en tenir compte ; le clavier réduit `window.visualViewport`.
-- Barre du haut sur smartphone : à 360 px il ne reste qu'une centaine de pixels pour le nom de l'écran (logo, saison,
-  recherche, cloche, compte). Tout ajout dans cette barre se mesure à 360 px sur plusieurs écrans (titres longs :
-  « Chronologie », « Comptes rendus », « Accès et affichage »), sinon les titres sont coupés.
+- Barre du haut sur smartphone : à 360 px il reste 139 px pour le nom de l'écran, 107 px quand la flèche « Annuler »
+  est affichée (logo, nom, flèche, saison, recherche, cloche, compte) — « Administratif », le mot le plus long, y
+  tient sur une ligne à 100 % (99 px ; 106 px avec la police de repli de Firefox). C'est pourquoi la saison y est
+  écrite en abrégé (`state.seasonShortLabel` : « 26–27 », sans chevron ; le nom lu la donne en entier) et pourquoi,
+  texte agrandi, le nom de l'écran et la saison ne grandissent que jusqu'à 110 % (un mot trop long se coupe alors à
+  la syllabe, sur deux lignes au plus). Tout ajout dans cette barre se mesure à 360 px sur TOUS les écrans, avec et
+  sans la flèche, à 100, 120 et 150 % (titres longs : « Administratif », « Comptes rendus », « Vue d'ensemble »,
+  « Accès et affichage »), sous Chrome et Firefox, sinon les titres sont coupés ou tronqués.
+- **Logo → Accueil** : le logo en haut à gauche est un bouton qui ouvre l'Accueil (`nav.go('home')`, nom lu :
+  `nav.labelOf('home')`) — `button.side-brand` en tête du menu latéral (logo et nom de l'association ; il occupe
+  exactement la place de l'ancien bloc, menu déplié ou réduit), `button.top-logo` dans la barre du haut du
+  smartphone (zone tactile de 44 px par `::after`, vers le bord de l'écran).
 - La taille du texte est réglable jusqu'à 150 % (et le téléphone peut l'agrandir encore) : un libellé sur une ligne dans
   une colonne étroite déborde. Barre du bas : `AppComponent.fitBottomNav` réduit les libellés (`--bnav-scale`), relancé
   au redimensionnement. Vérifier les écrans touchés avec le texte à 150 % (Paramètres › Apparence, bouton « A+ »).
@@ -286,9 +295,18 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   `[compact]="true"` pour la pastille seule (nom lu par les lecteurs d'écran). Ne plus écrire un nom de responsable
   ou d'auteur en texte nu ; une pastille propre à un écran (messagerie) lit `avatars.urlOf(nom)`.
   `MenuSelectComponent` a la même entrée `compact` (en-tête d'activité de la Liste sur smartphone).
+  **La pastille se met AVANT le nom d'un membre partout où ce nom est affiché seul** : Présences (tableau et titre
+  de la fiche), Événements (carte du smartphone), Administratif (référent, propriétaire), « Comptes et membres »,
+  « Mes tâches à venir »… Pas dans une liste déroulante native, ni au milieu d'une phrase (« modifié par… », lignes
+  de l'Historique sur smartphone). Dans un titre, le nom passe à la ligne au lieu d'être coupé (bloc « profil18 »
+  de `redesign.css`) ; dans la colonne des noms des Présences sur smartphone, il passe à la ligne au-delà de 34 % de
+  l'écran. **Teinte** : la variable `--h` (`hueOf(nom)`) se pose sur la pastille ELLE-MÊME (`.avatar`), jamais sur
+  un parent : `.avatar` en déduit la clarté de son fond (`--avatar-l` : 40 %, 30 % pour les teintes claires de 34 à
+  196), ce qui garde aux initiales blanches un contraste de 4,5:1 pour toute teinte (vérifié sur les 360).
 - **Bouton « Annuler »** (`services/undo.service.ts`, `undo`) : dans `.crumbs`, affiché seulement quand la personne
-  a une action à annuler (`undo.available`). Ordinateur : à droite du nom de l'écran. Smartphone : à gauche, à la
-  PLACE du logo (`.top:has(.undo-btn) .top-logo`), pour ne rien prendre au nom de l'écran. `undo.last` se relit après
+  a une action à annuler (`undo.available`), à droite du nom de l'écran, sur ordinateur comme sur smartphone (le
+  logo garde sa place : il ramène à l'Accueil ; zone tactile de 44 px par `::after`, étendue vers le nom, jamais
+  vers la saison). `undo.last` se relit après
   chaque écriture réussie sur des données métier : signal `dataWritten` de `utils/item-writes.ts`, émis par
   l'intercepteur — une nouvelle famille de routes que l'Historique ne suit pas s'ajoute à `UNTRACKED_URL`. Après une
   annulation, la coquille relit ce qui est affiché (`undo.undone`).
@@ -366,6 +384,21 @@ filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des fil
     clavier (poignée = bouton, flèches, annonce dans une zone `aria-live`, focus remis sur la poignée après le rendu).
   - Un refus du serveur remet la disposition précédente et passe par `state.onWriteError` ; en « Vue comme une
     personne », comme le thème, rien n'est envoyé (gardé dans le navigateur seulement).
+  - **Blocs redimensionnables** : un bloc qui porte une liste a, au milieu de son bord bas, une poignée
+    (`button.home-size`, gabarit `#sizer` de `home-page.component.html`, rendu à la fin du `@case` du bloc avec le
+    nombre de lignes qu'il a à montrer ; absente sous deux lignes) : glisser vers le bas ou le haut — même
+    `pointerDrag`, aperçu pendant le geste (`sizing`), enregistrement au lâcher, `Échap` annule — ou flèches bas /
+    haut, avec annonce. Le nombre de lignes de chaque bloc (`HOME_DEFAULT_ROWS` de `utils/home-layout.ts` : nombre
+    d'origine ; 1 à 30) est gardé comme la disposition (`appearance.homeRows` / `setHomeRows`, champ `homeRows` :
+    seuls les blocs qui s'écartent de l'origine ; `HOME_ROW_BLOCKS` de `UserAppearanceService` refuse un bloc sans
+    liste ou un nombre hors bornes) ; « Rétablir la disposition » remet les deux (`appearance.resetHome`). Le gabarit
+    rend les lignes par `firstRows('<id>', liste)` (tableau gardé : lignes non recréées) et « et N autre(s) » par
+    `rowsOf('<id>')` ; un bloc rendu par un composant reçoit `[rows]="rowsOf('<id>')"` et dit combien de lignes sa
+    poignée peut régler (Favoris : `resizableLines`, zéro tant que « Tout voir » montre tout ; un nouveau nombre lui
+    fait quitter « Tout voir »). `resizedHomeRows`
+    compte à partir de ce qui est AFFICHÉ ; un bloc ramené à tout montrer reprend son nombre d'origine. La poignée
+    ne recouvre aucune ligne (marge basse de la carte, bloc « taille18 » de `redesign.css`) : à vérifier par
+    `elementFromPoint` au bas de la dernière ligne, à 100 et 150 %.
 
 ## Accessibilité (vérifiée par axe-core, WCAG 2.1 AA)
 
@@ -388,11 +421,14 @@ filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des fil
   Animations réduites → même tour de rôle en simple fondu, bleuté, sans déplacement ni halo : `styles.css` ramène
   toute durée d'animation à zéro, une animation voulue dans ce mode redéclare donc sa durée avec `!important` sous un
   sélecteur plus précis.
-- **Animations et réglage « Animations »** (Paramètres › Apparence : Automatique / Activées / Réduites, par appareil,
-  `appearance.motionMode` / `setMotionMode`, champ `motion` des préférences d'apparence). Une seule décision, décrite
-  dans `utils/motion.ts` : classe `motion-on` (« Activées ») ou `motion-reduce` (« Réduites ») sur `<html>`, aucune en
-  « Automatique » (le réglage du système décide) ; posée avant Angular par `public/boot.js`. Toute nouvelle animation
-  la respecte :
+- **Animations et réglage « Animations »** (Paramètres › Apparence : Activées / Automatique / Réduites, par appareil,
+  `appearance.motionMode` / `setMotionMode`). **« Activées » est le réglage de départ**, sur ordinateur comme sur
+  smartphone : sans choix enregistré, les animations jouent même si le système demande de les réduire. Ce qui est
+  gardé : champ `motion` (`on` ou `reduced`) pour « Activées » ou « Réduites », champ `motionAuto` pour
+  « Automatique » (jamais les deux ; `motionModeOf` de `utils/motion.ts` décide, `public/boot.js` applique la même
+  règle avant Angular). Une seule décision, décrite dans `utils/motion.ts` : classe `motion-on` (« Activées ») ou
+  `motion-reduce` (« Réduites ») sur `<html>`, aucune en « Automatique » (le réglage du système décide). Toute
+  nouvelle animation la respecte :
   - une animation ou transition ordinaire n'a rien à faire : la règle générale de `styles.css` ramène ses durées à
     zéro quand les animations sont réduites ;
   - une règle propre au mouvement réduit s'écrit **deux fois**, jamais sous la seule requête du système :

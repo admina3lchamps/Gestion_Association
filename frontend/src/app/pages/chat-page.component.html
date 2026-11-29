@@ -52,7 +52,7 @@
         <div class="chat-day" *ngIf="showDay(i)"><span>{{ dayLabel(m.createdAt) }}</span></div>
         <div class="chat-msg" [class.mine]="m.mine">
           <div class="chat-bubble">
-            <b class="chat-sender" *ngIf="showSender(i, c)" [style.--h]="hue(m.senderName)"><span class="avatar sm chat-sender-avatar" aria-hidden="true"><img *ngIf="avatars.urlOf(m.senderName) as src; else senderInitials" [src]="src" alt="" loading="lazy" /><ng-template #senderInitials>{{ initials(m.senderName) }}</ng-template></span>{{ m.senderName }}</b>
+            <b class="chat-sender" *ngIf="showSender(i, c)"><span class="avatar sm chat-sender-avatar" [style.--h]="hue(m.senderName)" aria-hidden="true"><img *ngIf="avatars.urlOf(m.senderName) as src; else senderInitials" [src]="src" alt="" loading="lazy" /><ng-template #senderInitials>{{ initials(m.senderName) }}</ng-template></span>{{ m.senderName }}</b>
             <span class="visually-hidden" *ngIf="!showSender(i, c)">{{ m.mine ? 'Vous' : m.senderName }} : </span>
             <button type="button" class="chat-photo" *ngIf="m.image" (click)="zoomId = m.id" [attr.aria-label]="'Agrandir la photo de ' + (m.mine ? 'vous' : m.senderName)">
               <img [src]="imageUrl(m)" alt="Photo" (load)="onImageLoad()" /></button>

@@ -35,6 +35,18 @@
      des déplacements pour les lecteurs d'écran. Disposition : utils/home-layout.ts ; glisser : utils/pointer-drag.ts -->
 <p id="home-move-help" class="visually-hidden">Pour déplacer ce bloc : glissez la poignée, ou utilisez les flèches du clavier — haut et bas dans la colonne, gauche et droite pour changer de colonne. Au doigt : maintenez la poignée appuyée, puis glissez.</p>
 <p id="home-move-live" class="visually-hidden" role="status" aria-live="polite">{{ moveMessage }}</p>
+<p id="home-size-help" class="visually-hidden">Pour afficher plus ou moins de lignes dans ce bloc : glissez la poignée vers le bas ou vers le haut, ou utilisez les flèches bas et haut du clavier. Au doigt : maintenez la poignée appuyée, puis glissez.</p>
+
+<!-- Poignée du bord bas d'un bloc à lignes : plus ou moins de lignes (souris, clavier, doigt après un appui long).
+     `lines` : ce que le bloc a à montrer — sans au moins deux lignes, il n'y a rien à régler. Rendue à la fin du
+     @case de chaque bloc à lignes ; nombre gardé : rowsOf(id), utils/home-layout.ts -->
+<ng-template #sizer let-id let-lines="lines">
+  @if (lines > 1) {
+    <button type="button" class="home-size" [class.on]="sizing?.id === id" (pointerdown)="onSizeDown($event, id, lines)" (keydown)="onSizeKey($event, id, lines)"
+            (contextmenu)="$event.preventDefault()" [attr.aria-label]="'Redimensionner le bloc ' + blockLabel(id)"
+            [title]="'Redimensionner le bloc ' + blockLabel(id) + ' : glisser vers le bas ou le haut'" aria-describedby="home-size-help"></button>
+  }
+</ng-template>
 
 <!-- Deux colonnes (une seule sur smartphone et fenêtre étroite). Pendant un glisser, l'ordre des blocs ne change pas :
      le bloc saisi suit le pointeur (home-lifted) et un repère de sa hauteur (home-drop) montre où il se posera. -->
@@ -57,13 +69,14 @@
                   <div class="empty-ill"><app-icon name="check"></app-icon></div><h3>Rien à faire pour le moment</h3>
                   <p>{{ myTasks.myMemberName ? 'Aucune tâche ouverte à votre nom.' : 'Votre compte n\'est pas relié à un membre de l\'association : un administrateur peut le faire.' }}</p>
                 </div>
-                <div class="row tappable my-row" *ngFor="let t of mine.slice(0, 8); trackBy: state.trackById" (click)="detail.openMyTask(t)" title="Ouvrir la fiche de la tâche">
+                <div class="row tappable my-row" *ngFor="let t of firstRows('myTasks', mine); trackBy: state.trackById" (click)="detail.openMyTask(t)" title="Ouvrir la fiche de la tâche">
                   <button type="button" class="check-btn" (click)="complete(t, $event)" [disabled]="!state.canEditSeason" [attr.aria-label]="'Marquer comme fait : ' + t.description"
                           title="Marquer comme fait"><app-icon class="sm" name="check"></app-icon></button>
                   <span class="row-desc">{{ t.description }}<small>{{ t.eventName }}</small></span>
                   <span class="row-rel" [class.late]="!!t.taskDate && t.taskDate < today">{{ rel(t.taskDate) }}</span>
                 </div>
               </section>
+              <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: mine.length }"></ng-container>
             }
             @case ('todos') {
               <!-- Liste « À faire » commune à tous (Planning › À faire) : éléments non faits -->
@@ -74,18 +87,20 @@
                   <div class="empty-ill"><app-icon name="check"></app-icon></div><h3>Rien à faire pour le moment</h3>
                   <p>Les décisions à prendre et les choses à faire de l'association apparaissent ici, pour tous.</p>
                 </div>
-                <div class="row tappable my-row" *ngFor="let t of todoRows; trackBy: state.trackById" (click)="detail.openTodoDetail(t)" title="Ouvrir la fiche">
+                <div class="row tappable my-row" *ngFor="let t of firstRows('todos', openTodos); trackBy: state.trackById" (click)="detail.openTodoDetail(t)" title="Ouvrir la fiche">
                   <button type="button" class="check-btn" (click)="completeTodo(t, $event)" [disabled]="!state.canEditTodos" [attr.aria-label]="'Marquer comme fait : ' + t.title"
                           title="Marquer comme fait"><app-icon class="sm" name="check"></app-icon></button>
                   <span class="row-desc">{{ t.title }}<small *ngIf="todoMeta(t) as meta">{{ meta }}</small></span>
                   <span class="row-rel" [class.late]="!!t.dueDate && t.dueDate < today">{{ rel(t.dueDate) }}</span>
                 </div>
-                <p class="card-more" *ngIf="openTodos.length > todoRows.length">et {{ openTodos.length - todoRows.length }} autre(s)</p>
+                <p class="card-more" *ngIf="openTodos.length > rowsOf('todos')">et {{ openTodos.length - rowsOf('todos') }} autre(s)</p>
               </section>
+              <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: openTodos.length }"></ng-container>
             }
             @case ('favorites') {
               <!-- Favoris personnels de la saison en cours (HomeFavoritesComponent rend sa propre carte) -->
-              <app-home-favorites></app-home-favorites>
+              <app-home-favorites #fav [rows]="rowsOf('favorites')"></app-home-favorites>
+              <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: fav.resizableLines }"></ng-container>
             }
             @case ('bureau') {
               <section class="card">
@@ -113,37 +128,42 @@
                 <div class="card-head"><h3>Mes événements</h3><span class="muted head-note">responsable global</span></div>
                 <div class="card-body">
                   <p class="muted" *ngIf="myEvents.length === 0">Vous n'êtes responsable global d'aucun événement à venir cette saison.</p>
-                  <button type="button" class="next-ev" *ngFor="let u of myEvents" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
+                  <button type="button" class="next-ev" *ngFor="let u of firstRows('myEvents', myEvents)" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
                     <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
                     <span class="tx"><b>{{ u.event.name }}</b><small>{{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }} tâches</small>
                       <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.background]="u.event.dayJColor"></span></span></span>
                   </button>
+                  <!-- Ce bloc n'a ni lien « Tout voir » ni compteur : ce que la taille choisie masque est dit ici -->
+                  <p class="card-more in-body" *ngIf="myEvents.length > rowsOf('myEvents')">et {{ myEvents.length - rowsOf('myEvents') }} autre(s)</p>
                 </div>
               </section>
+              <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: myEvents.length }"></ng-container>
             }
             @case ('upcoming') {
               <section class="card">
                 <div class="card-head"><h3>Prochains événements</h3><button type="button" class="link" (click)="nav.go('planning', 'timeline')">{{ nav.pathLabel('planning', 'timeline') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
                 <div class="card-body">
                   <p class="muted" *ngIf="upcoming.length === 0">Aucun événement à venir cette saison.</p>
-                  <button type="button" class="next-ev" *ngFor="let u of upcoming" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
+                  <button type="button" class="next-ev" *ngFor="let u of firstRows('upcoming', upcoming)" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
                     <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
                     <span class="tx"><b>{{ u.event.name }}</b><small>{{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }} tâches</small>
                       <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.background]="u.event.dayJColor"></span></span></span>
                   </button>
                 </div>
               </section>
+              <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: upcoming.length }"></ng-container>
             }
             @case ('activity') {
               <section class="card">
                 <div class="card-head"><h3>Activité récente</h3><button type="button" class="link" (click)="nav.go('admin', 'history')">{{ nav.pathLabel('admin', 'history') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
                 <div class="card-body">
-                  <div class="activity" *ngFor="let c of history.changes.slice(0, 5)">
+                  <div class="activity" *ngFor="let c of firstRows('activity', history.changes)">
                     <app-person [name]="c.displayName" [compact]="true"></app-person>
                     <div class="tx"><b>{{ c.label }}</b><small>{{ c.displayName }} · {{ c.createdAt | date:'d MMM, HH:mm' }}</small></div>
                   </div>
                 </div>
               </section>
+              <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: history.changes.length }"></ng-container>
             }
           }
         </div>

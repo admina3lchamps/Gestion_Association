@@ -107,6 +107,12 @@ sur le serveur réel le code **et** l'absence d'effet.
   pilote : les faire sous Chrome.
 - Réglage changé par un autre compte : l'application ouverte le relit au retour au premier plan (événement
   `visibilitychange`) et en changeant d'écran après 15 s ; attendre que l'enregistrement soit fait côté serveur avant.
+- Animations : un compte neuf les joue (réglage de départ « Activées »), même si le navigateur demande de les réduire —
+  `emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])` ne les coupe donc plus. Pour une capture
+  ou une mesure stable (la vague du message d'accueil dure environ 2 s), enregistrer d'abord le réglage « Réduites » du
+  compte, puis recharger : `api(page, 'PUT', '/api/me/appearance', { device: 'desktop', appearance: { motion: 'reduced' } })`
+  (`'mobile'` sur smartphone ; l'enregistrement de l'appareil est remplacé en entier), comme le fait
+  `scripts/dev/captures-readme.mjs`.
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
   refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
   montrent change ; chacune se regarde avant d'être commitée.

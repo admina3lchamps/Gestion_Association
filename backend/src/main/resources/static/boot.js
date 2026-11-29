@@ -11,6 +11,10 @@
   // Choix enregistré pour ce type d'appareil (AppearanceService : « org.appearance.mobile » / « .desktop ») ; sans choix
   // (thème « Auto »), celui du système
   var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  // Réglage « Animations » du même appareil (src/app/utils/motion.ts, motionModeOf) : posé avant le premier affichage,
+  // pour qu'aucune animation ne parte sous le mauvais régime. Sans choix : « Activées » (classe motion-on) ;
+  // « Réduites » : motion-reduce ; « Automatique » (aucune classe) suit le réglage du système
+  var motion = 'motion-on';
   try {
     var mobile = window.matchMedia('(max-width: 768px)').matches
       || (/Android.*Mobile|iPhone|iPod|Windows Phone/i.test(navigator.userAgent || '') && window.innerWidth <= 900);
@@ -18,13 +22,16 @@
     if (saved && typeof saved.dark === 'boolean') {
       dark = saved.dark;
     }
-    // Réglage « Animations » du même appareil (src/app/utils/motion.ts) : posé avant le premier affichage, pour qu'aucune
-    // animation ne parte sous le mauvais régime ; « Automatique » (aucune classe) suit le réglage du système
-    if (saved && (saved.motion === 'on' || saved.motion === 'reduced')) {
-      document.documentElement.classList.add(saved.motion === 'on' ? 'motion-on' : 'motion-reduce');
+    if (saved && saved.motion === 'reduced') {
+      motion = 'motion-reduce';
+    } else if (saved && saved.motion !== 'on' && saved.motionAuto === true) {
+      motion = '';
     }
   } catch (e) {
-    // Stockage indisponible ou valeur illisible : thème du système
+    // Stockage indisponible ou valeur illisible : thème du système, animations jouées
+  }
+  if (motion) {
+    document.documentElement.classList.add(motion);
   }
   document.documentElement.style.background = dark ? '#0d1117' : '#f5f7fb';
 
