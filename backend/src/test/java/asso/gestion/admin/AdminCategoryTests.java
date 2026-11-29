@@ -183,6 +183,43 @@ class AdminCategoryTests {
         assertEquals("Administratif", entry(dashboard(marie()).get("adminAccounts"), "Microsoft 365").get("categoryName").asText());
     }
 
+    /** Glisser-déposer de la fenêtre « Catégories » : tout l'ordre en une seule écriture, donc une seule action de l'Historique. */
+    @Test
+    void theBureauOrdersCategoriesInOneAction() throws Exception {
+        JsonNode before = categories(bureau());
+        long contacts = idOf(before, "Contacts");
+        long gestion = idOf(before, "Gestion association");
+        String label = "Nouvel ordre des catégories administratives";
+
+        // Un simple membre ne range pas ; sans connexion non plus
+        order(marie(), "{\"ids\":[" + gestion + "," + contacts + "]}").andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin-categories/order").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"ids\":[" + gestion + "]}")).andExpect(status().isUnauthorized());
+        assertEquals(List.of("Contacts", "Administratif", "IT", "Gestion association"), names(categories(marie())));
+
+        // Le bureau : les catégories citées d'abord, dans l'ordre donné ; les autres suivent ; un identifiant inconnu est ignoré
+        JsonNode answer = json.readTree(order(bureau(), "{\"ids\":[" + gestion + ",999999," + contacts + "]}")
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        List<String> wanted = List.of("Gestion association", "Contacts", "Administratif", "IT");
+        assertEquals(wanted, names(answer), "la réponse rend les catégories dans le nouvel ordre");
+        assertEquals(wanted, names(categories(marie())));
+        assertEquals(List.of(1, 2, 3, 4), jdbc.queryForList("SELECT display_order FROM admin_categories ORDER BY display_order", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM change_log WHERE label = ?", Integer.class, label));
+
+        // Charges refusées : rien n'est écrit
+        order(bureau(), "{}").andExpect(status().isBadRequest());
+        order(bureau(), "{\"ids\":[]}").andExpect(status().isBadRequest());
+        order(bureau(), "{\"ids\":[" + contacts + "," + contacts + "]}").andExpect(status().isBadRequest());
+        order(bureau(), "{\"ids\":[" + contacts + ",null]}").andExpect(status().isBadRequest());
+        assertEquals(wanted, names(categories(marie())));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM change_log WHERE label = ?", Integer.class, label));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions order(RequestPostProcessor who, String body) throws Exception {
+        return mvc.perform(put("/api/admin-categories/order").with(who).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
     private JsonNode categories(RequestPostProcessor who) throws Exception {
         return json.readTree(mvc.perform(get("/api/admin-categories").with(who)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());

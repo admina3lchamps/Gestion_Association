@@ -36,6 +36,15 @@ public class AdminCategoryController {
         return changeLog.record("Ajout de la catégorie administrative « " + name + " »", () -> categories.create(payload));
     }
 
+    /** Glisser-déposer : nouvel ordre des catégories (identifiants dans l'ordre voulu), en une seule action de l'Historique. */
+    public record OrderPayload(List<Long> ids) {}
+
+    @PutMapping("/order")
+    public List<CategoryDto> reorder(@RequestBody(required = false) OrderPayload payload) {
+        return changeLog.record("Nouvel ordre des catégories administratives",
+                () -> categories.reorder(payload == null ? null : payload.ids()));
+    }
+
     /** Renommage (name) et/ou déplacement (displayOrder : nouvelle position, 1 = première). */
     @PutMapping("/{id}")
     public CategoryDto update(@PathVariable Long id, @RequestBody CategoryPayload payload) {

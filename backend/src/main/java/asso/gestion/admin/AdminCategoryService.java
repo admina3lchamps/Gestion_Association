@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,9 @@ public class AdminCategoryService {
 
     /** Corps des requêtes POST et PUT ; displayOrder : nouvelle position (PUT uniquement, facultatif). */
     public record CategoryPayload(String name, Integer displayOrder) {}
+
+    /** Nombre de catégories qu'un seul déplacement peut citer */
+    private static final int MAX_ORDERED = 500;
 
     private final JdbcTemplate jdbc;
 
@@ -129,6 +133,27 @@ public class AdminCategoryService {
             }
         }
         return find(id);
+    }
+
+    /**
+     * Glisser-déposer de la fenêtre « Catégories » : les catégories citées prennent l'ordre donné, les autres suivent
+     * dans leur ordre ; un identifiant inconnu est ignoré. Positions renumérotées 1, 2, 3… : seules les lignes
+     * réellement déplacées changent.
+     */
+    @Transactional
+    public List<CategoryDto> reorder(List<Long> ids) {
+        if (ids == null || ids.isEmpty() || ids.size() > MAX_ORDERED || ids.contains(null)
+                || new HashSet<>(ids).size() != ids.size()) {
+            throw new IllegalArgumentException("Ordre des catégories incorrect");
+        }
+        List<Long> current = jdbc.queryForList("SELECT id FROM admin_categories ORDER BY display_order, id", Long.class);
+        List<Long> wanted = new ArrayList<>(ids.stream().filter(current::contains).toList());
+        current.stream().filter(id -> !wanted.contains(id)).forEach(wanted::add);
+        for (int i = 0; i < wanted.size(); i++) {
+            jdbc.update("UPDATE admin_categories SET display_order = ? WHERE id = ? AND display_order <> ?",
+                    i + 1, wanted.get(i), i + 1);
+        }
+        return list();
     }
 
     /** Suppression d'une catégorie vide ; la dernière catégorie ne peut pas être supprimée. */

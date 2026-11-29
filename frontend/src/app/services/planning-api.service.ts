@@ -460,6 +460,11 @@ export class PlanningApiService {
     return this.http.put<AdminCategory>(`${this.baseUrl}/admin-categories/${id}`, change);
   }
 
+  /** PUT /api/admin-categories/order — catégories dans l'ordre voulu (glisser-déposer), en une seule action. Qui : bureau. */
+  reorderAdminCategories(ids: number[]): Observable<AdminCategory[]> {
+    return this.http.put<AdminCategory[]>(`${this.baseUrl}/admin-categories/order`, { ids });
+  }
+
   /** DELETE /api/admin-categories/{id} — uniquement une catégorie vide (sinon erreur 400 avec un message). Qui : bureau. */
   deleteAdminCategory(id: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/admin-categories/${id}`);

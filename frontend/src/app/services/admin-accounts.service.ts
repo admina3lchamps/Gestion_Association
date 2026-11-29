@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { LatestWrite } from '../utils/latest-write';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
@@ -67,8 +68,13 @@ export class AdminAccountsService {
 
   /** GET /api/admin-categories ; sous-onglet choisi supprimé entre-temps : retour à « Toutes ». */
   loadCategories(): void {
+    const request = ++this.categoriesRequest;
     this.api.getAdminCategories().subscribe({
       next: (list) => {
+        // Seule la dernière relecture s'applique, et pas pendant l'enregistrement d'un ordre (sa réponse rendra la liste)
+        if (request !== this.categoriesRequest || this.categoryOrder.pending) {
+          return;
+        }
         this.categories = list;
         if (this.selectedCategoryId !== null && !list.some((c) => c.id === this.selectedCategoryId)) {
           this.selectCategory(null);
@@ -162,16 +168,41 @@ export class AdminAccountsService {
     });
   }
 
-  /** ▲ / ▼ : déplace la catégorie d'un rang (PUT /api/admin-categories/{id}, nouvelle position). */
-  moveCategory(c: AdminCategory, delta: -1 | 1): void {
-    const index = this.categories.indexOf(c);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= this.categories.length) return;
-    this.api.updateAdminCategory(c.id, { displayOrder: target + 1 }).subscribe({
-      error: (e: HttpErrorResponse) => this.state.onWriteError(e),
-      next: () => this.loadCategories()
-    });
+  private categoriesRequest = 0;
+  private categoryIdsOf?: AdminCategory[];
+  private cachedCategoryIds: string[] = [];
+
+  /** Identifiants des catégories, dans l'ordre affiché (lignes à glisser de la fenêtre « Catégories » ; tableau gardé). */
+  get categoryIds(): string[] {
+    if (this.categoryIdsOf !== this.categories) {
+      this.categoryIdsOf = this.categories;
+      this.cachedCategoryIds = this.categories.map((c) => String(c.id));
+    }
+    return this.cachedCategoryIds;
   }
+
+  /** Glisser-déposer d'une catégorie : nouvel ordre affiché aussitôt, enregistré pour tous en une seule action. */
+  reorderCategories(order: string[]): void {
+    const byId = new Map(this.categories.map((c) => [String(c.id), c]));
+    const categories = order.map((id) => byId.get(id)).filter((c): c is AdminCategory => !!c);
+    if (categories.length !== this.categories.length) {
+      return;
+    }
+    this.categories = categories;
+    // Une relecture partie avant ce déplacement rendrait l'ordre d'avant
+    this.categoriesRequest++;
+    this.categoryOrder.push(categories.map((c) => c.id));
+  }
+
+  /** Un enregistrement d'ordre à la fois ; flèche tenue enfoncée : seul le dernier ordre demandé part ensuite. */
+  private readonly categoryOrder = new LatestWrite<number[], AdminCategory[]>(
+    (ids) => this.api.reorderAdminCategories(ids),
+    (list) => (this.categories = list ?? []),
+    (e) => {
+      this.state.onWriteError(e as HttpErrorResponse);
+      this.loadCategories();
+    }
+  );
 
   /** DELETE /api/admin-categories/{id} : catégorie vide uniquement (bouton désactivé sinon ; vérifié par le serveur). */
   deleteCategory(c: AdminCategory): void {

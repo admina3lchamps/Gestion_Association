@@ -2,7 +2,8 @@ import { ChangeDetectorRef, Directive, ElementRef, EventEmitter, Input, NgZone, 
 import { guardTouchDrag, pointerDrag } from '../utils/pointer-drag';
 
 /**
- * Lignes d'une liste à ordonner par leur poignée : fenêtres « Sections » des Notes et « Catégories » des Stocks.
+ * Lignes d'une liste à ordonner par leur poignée : fenêtres « Sections » des Notes, « Catégories » des Stocks et de
+ * l'Administratif.
  *
  * Usage : `<div [appRowSort]="ids" [sortLabel]="nomDe" (sorted)="enregistrer($event)">` ; chaque ligne porte
  * `data-sort-id="…"` et contient sa poignée, `<button type="button" class="row-grip" data-sort-grip aria-label="…">`.

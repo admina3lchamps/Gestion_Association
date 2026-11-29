@@ -258,10 +258,11 @@ le cite pas, il vient donc après les onglets cités de son menu, sans rien dép
   (`FavoritesTests` le vérifie) : aucun des huit types n'est réservé au bureau ; un type qui le serait devrait
   vérifier le rôle à l'ajout ET à la lecture.
 
-## Listes ordonnées en glissant : sections des Notes, catégories des Stocks
+## Listes ordonnées en glissant : sections des Notes, catégories des Stocks et de l'Administratif
 
 - Un déplacement = UNE écriture, donc une seule action de l'Historique (et un seul « Annuler ») : une route d'ordre
-  qui reçoit la liste entière (`PUT /api/notes/sections/order` `{ids}`, `PUT /api/stocks/categories/order` `{names}`,
+  qui reçoit la liste entière (`PUT /api/notes/sections/order` `{ids}`, `PUT /api/admin-categories/order` `{ids}`,
+  `PUT /api/stocks/categories/order` `{names}`,
   comme `/api/notes/pages/order`, `/api/todos/order`, `/api/stocks/order`), jamais une écriture par ligne.
 - **Catégories des Stocks** (`stock/StockCategoryService`, `/api/stocks/categories`) : la catégorie d'un article RESTE
   le texte de `stock_items.category` (la version précédente de l'application fonctionne sur la même base) ; la table

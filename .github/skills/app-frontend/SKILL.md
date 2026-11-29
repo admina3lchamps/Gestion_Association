@@ -355,7 +355,8 @@ filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des fil
 - Liste d'une rubrique (Stocks, Administratif, Notes) : actions (`.stocks-header-actions`), filtre en puces `.admin-cats`
   sur ordinateur et en liste déroulante `.stock-filter-select` sur smartphone, recherche `.stock-search-input`, puis une
   carte `.entry-card.stock-card` par ligne ; le détail est dans la fiche. Pas de tableau large ni d'émoji : `<app-icon>`.
-- **Lignes à ordonner par leur poignée** (fenêtres « Sections… » des Notes et « Catégories… » des Stocks) :
+- **Lignes à ordonner par leur poignée** (fenêtres « Sections… » des Notes, « Catégories… » des Stocks et de
+  l'Administratif) :
   `components/row-sort.directive.ts` — `<div [appRowSort]="ids" [sortLabel]="nomDe" (sorted)="enregistrer($event)">`,
   chaque ligne porte `data-sort-id` et contient `<button class="row-grip" data-sort-grip aria-label="Déplacer …">`
   (icône `grip`). Glisser à la souris comme au doigt, sans appui long (la poignée ne sert qu'à cela :
@@ -363,8 +364,9 @@ filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des fil
   directive), focus gardé ; `Échap` annule. L'ordre du DOM ne change qu'au lâcher (ligne saisie et voisines déplacées
   par `transform`) ; la directive émet le nouvel ordre, que le service applique AUSSITÔT à sa liste (tableau
   d'identifiants gardé : même référence tant que la liste ne change pas) puis enregistre en UN appel — une seule
-  action de l'Historique. Dans une fenêtre, c'est la fenêtre qui défile près de ses bords (`scroller` de
-  `pointerDrag`), jamais la page derrière. Pas de boutons ▲ ▼ en plus. À réemployer pour toute liste courte à
+  action de l'Historique, par `utils/latest-write.ts` (`LatestWrite` : un enregistrement à la fois, la dernière
+  demande fait foi — flèche tenue enfoncée, réseau lent). Dans une fenêtre, c'est la fenêtre qui défile près de ses
+  bords (`scroller` de `pointerDrag`), jamais la page derrière. Pas de boutons ▲ ▼ en plus. À réemployer pour toute liste courte à
   ordonner dans une fenêtre ; les listes d'un écran (pages de Notes, « À faire », articles) gardent
   `TileReorderDirective` (appui long sur la ligne entière).
 - **Catégories des Stocks** (`StocksService`) : `managedCategories` est la liste du serveur (ordre choisi, catégories

@@ -2087,7 +2087,7 @@ app-favorite-star:empty { display: none; }
 /* « et N autre(s) » dans le corps d'une carte (Accueil, « Mes événements ») : les marges du corps suffisent */
 .card-more.in-body { padding: 6px 0 0; }
 
-/* ===== Lignes à ordonner par leur poignée : fenêtres « Sections » (Notes) et « Catégories » (Stocks) =====
+/* ===== Lignes à ordonner par leur poignée : fenêtres « Sections » (Notes), « Catégories » (Stocks, Administratif) =====
    components/row-sort.directive.ts — la poignée (un bouton, en tête de ligne) se glisse à la souris comme au doigt
    (touch-action: none : elle ne sert qu'à cela), ou se déplace aux flèches. Pendant le glisser, la ligne saisie suit le
    pointeur et ses voisines lui font place par « transform » ; l'ordre du DOM ne change qu'au lâcher. */
