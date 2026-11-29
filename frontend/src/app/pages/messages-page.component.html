@@ -39,7 +39,7 @@
     <section class="card msg-card" *ngFor="let m of messages.managed; trackBy: state.trackById" [class.expired]="m.state === 'EXPIRED'">
       <div class="mh"><app-icon class="sm" name="pin" *ngIf="m.pinned"></app-icon><b>{{ m.title }}</b>
         <span class="badge" [ngClass]="m.state === 'ACTIVE' ? 'ok' : m.state === 'UPCOMING' ? 'warn' : 'muted'">{{ messages.messageStateLabel(m) }}</span></div>
-      <div class="meta">{{ messages.messagePeriod(m) }} · par {{ m.createdBy }}</div>
+      <div class="meta">{{ messages.messagePeriod(m) }} · par <app-person [name]="m.createdBy" [inline]="true"></app-person></div>
       <p *ngIf="m.body">{{ m.body }}</p>
       <div class="acts">
         <button class="btn" *ngIf="canWrite" (click)="messages.togglePinMessage(m)"><app-icon class="sm" name="pin"></app-icon>{{ m.pinned ? 'Désépingler' : 'Épingler' }}</button>

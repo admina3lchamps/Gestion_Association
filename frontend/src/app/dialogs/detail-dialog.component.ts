@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
+import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -26,7 +27,7 @@ import { AdminFieldsComponent } from './admin-fields.component';
 @Component({
   selector: 'div[app-detail-dialog]',
   standalone: true,
-  imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, ColorPickerComponent, CommentsComponent, AutoGrowDirective, AdminFieldsComponent],
+  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, ColorPickerComponent, CommentsComponent, AutoGrowDirective, AdminFieldsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './detail-dialog.component.html'
 })

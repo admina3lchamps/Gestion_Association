@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
+import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -16,7 +17,7 @@ import { OnlyMineComponent } from './only-mine.component';
 @Component({
   selector: 'section[app-upcoming-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, TaskFiltersComponent, OnlyMineComponent],
+  imports: [PersonComponent, CommonModule, FormsModule, TaskFiltersComponent, OnlyMineComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './upcoming-tab.component.html'
 })

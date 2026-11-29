@@ -86,6 +86,10 @@
       </ng-container>
       <!-- Écran d'arrivée pas encore choisi (nav.arriving : rôle attendu) : pas de nom d'écran, il changerait aussitôt -->
       <ng-template #onlyPage><h1 class="crumb-page">{{ nav.arriving ? '\u00a0' : nav.currentMenu.label }}</h1></ng-template>
+      <!-- Annuler ma dernière action (services/undo.service.ts) : affiché seulement quand il y en a une -->
+      <button type="button" class="icon-btn undo-btn" *ngIf="undo.available && undo.last as change" (click)="undo.undo()"
+              [attr.aria-disabled]="undo.busy ? 'true' : null" [attr.aria-label]="'Annuler ma dernière action : ' + change.label"
+              [title]="'Annuler : ' + change.label"><app-icon name="undo"></app-icon></button>
     </div>
     <div class="pop-anchor">
       <button type="button" class="season-chip" (click)="toggleSeasonMenu()" [attr.aria-expanded]="state.showSeasonMenu" aria-haspopup="menu"

@@ -4,6 +4,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import asso.gestion.security.CurrentUserService;
+import asso.gestion.service.SeasonReadOnlyException;
 import asso.gestion.service.SeasonService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -12,6 +13,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -20,10 +23,13 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.sql.Types;
@@ -49,7 +55,8 @@ import java.util.stream.Collectors;
  * <p>
  * Tables de l'historique : {@code change_log} (une ligne par action : date, auteur, libellé, liens d'annulation) et
  * {@code change_log_row} (une ligne par ligne métier modifiée : JSON avant / après). La consultation et l'annulation
- * sont réservées aux administrateurs (SecurityConfig, {@code /api/changes/**}).
+ * sont réservées aux administrateurs (SecurityConfig, {@code /api/changes/**}) ; chaque membre annule en plus ses
+ * propres actions récentes ({@link #undoOwn}, {@code /api/my-changes/**}).
  */
 @Service
 public class ChangeLogService {
@@ -365,6 +372,193 @@ public class ChangeLogService {
             }
         }
         return conflicts;
+    }
+
+    // ---- Annulation par l'auteur lui-même (bouton « Annuler » de la barre du haut) ------------------------
+
+    /** Chacun annule lui-même ses actions pendant ce nombre d'heures ; au-delà, seuls les administrateurs (Historique). */
+    static final int OWN_UNDO_HOURS = 24;
+    /**
+     * Au-delà de ce nombre de lignes, une action (import, activité entière supprimée, saison préparée) ne s'annule
+     * que par l'Historique des administrateurs : le bouton de chacun reste celui des petites erreurs, et la recherche
+     * de la dernière action annulable, faite après chaque écriture, reste légère.
+     */
+    static final int OWN_UNDO_MAX_ROWS = 200;
+    /** Nombre d'actions récentes examinées pour trouver la dernière qui s'annule encore. */
+    private static final int OWN_UNDO_SCAN = 30;
+
+    /**
+     * Dernière action de la personne connectée qu'elle peut encore annuler elle-même : la sienne, de moins de
+     * {@value #OWN_UNDO_HOURS} heures, ni annulée ni annulation, que ses droits et la saison permettent de défaire, et
+     * dont les données n'ont pas changé depuis. Une action qui ne s'annule plus est sautée : la précédente est
+     * proposée. Rien en « Vue comme une personne » : ce sont les actions d'un autre.
+     */
+    public Optional<OwnChangeDto> lastUndoableOwn() {
+        if (currentUserService.viewAs() != null) {
+            return Optional.empty();
+        }
+        List<ChangeHeader> headers = jdbc.query(
+                "SELECT " + HEADER_COLUMNS + " FROM change_log WHERE username = ? AND reverted_by_id IS NULL "
+                        + "AND revert_of_id IS NULL AND created_at >= ? ORDER BY id DESC LIMIT " + OWN_UNDO_SCAN,
+                HEADER_MAPPER, currentUserService.current().username(), Timestamp.valueOf(ownUndoLimit()));
+        if (headers.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<Long, List<RowChange>> rowsByChange = loadRows(headers.stream().map(ChangeHeader::id).toList());
+        return headers.stream()
+                .filter(h -> ownUndoRefusal(rowsByChange.getOrDefault(h.id(), List.of())) == null)
+                .findFirst()
+                .map(ChangeLogService::toOwn);
+    }
+
+    /**
+     * Annule une action de la personne connectée, sans jamais forcer : introuvable (404) si elle n'est pas à elle,
+     * refusée si c'est une annulation, si elle a plus de {@value #OWN_UNDO_HOURS} heures, si ses droits ou la saison
+     * ne le permettent plus, ou si les mêmes données ont été modifiées depuis.
+     */
+    public OwnChangeDto undoOwn(long changeId) {
+        writeLock.lock();
+        try {
+            String me = currentUserService.current().username();
+            ChangeHeader header = loadHeader(changeId)
+                    .filter(h -> h.username() != null && h.username().equalsIgnoreCase(me))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+            if (header.revertOfId() != null) {
+                throw new IllegalArgumentException("Une annulation ne se défait que par l'Historique, réservé aux administrateurs.");
+            }
+            if (header.createdAt().isBefore(ownUndoLimit())) {
+                throw new IllegalArgumentException("Cette action a plus de " + OWN_UNDO_HOURS
+                        + " heures : seul un administrateur peut encore l'annuler, par l'Historique.");
+            }
+            if (header.revertedById() == null) {
+                RuntimeException refusal = ownUndoRefusal(loadRows(List.of(changeId)).getOrDefault(changeId, List.of()));
+                if (refusal != null) {
+                    throw refusal;
+                }
+            }
+            undo(changeId, false);
+            return toOwn(header);
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    private static LocalDateTime ownUndoLimit() {
+        return LocalDateTime.now().minusHours(OWN_UNDO_HOURS);
+    }
+
+    private static OwnChangeDto toOwn(ChangeHeader h) {
+        return new OwnChangeDto(h.id(), h.createdAt(), h.label());
+    }
+
+    /** Raison pour laquelle l'auteur ne peut pas, ou plus, annuler lui-même ces lignes ; null s'il le peut. */
+    private RuntimeException ownUndoRefusal(List<RowChange> rows) {
+        if (rows.isEmpty()) {
+            return new IllegalArgumentException("Cette entrée est une simple mention : il n'y a rien à annuler");
+        }
+        if (rows.size() > OWN_UNDO_MAX_ROWS) {
+            return new ChangeConflictException("Cette action a modifié trop d'éléments pour être annulée ici : "
+                    + "un administrateur peut l'annuler par l'Historique.", List.of());
+        }
+        try {
+            checkUndoAllowed(rows);
+        } catch (RuntimeException e) {
+            return e;
+        }
+        if (!seasonsOf(rows).stream().allMatch(this::seasonEditable)) {
+            return new SeasonReadOnlyException("Cette action concerne une saison terminée, conservée en consultation seule.");
+        }
+        if (hasDependents(rows)) {
+            return new ChangeConflictException("D'autres éléments ont été ajoutés depuis à ce que cette action a créé "
+                    + "(un commentaire, par exemple) : elle ne peut plus être annulée ici.", List.of());
+        }
+        List<String> conflicts = findConflicts(rows);
+        return conflicts.isEmpty() ? null : new ChangeConflictException(
+                "Ces données ont été modifiées depuis : cette action ne peut plus être annulée.", conflicts);
+    }
+
+    /**
+     * Annuler une création supprime la ligne créée, et avec elle ce qui en dépend (suppression en cascade : les
+     * commentaires d'une tâche, les tâches d'un événement…). L'auteur ne peut donc plus annuler lui-même une création
+     * à laquelle une autre action a rattaché des lignes : il emporterait le travail d'un autre. Une ligne rattachée
+     * par cette même action (créée avec elle) ne compte pas.
+     */
+    private boolean hasDependents(List<RowChange> rows) {
+        Set<String> own = rows.stream().map(r -> r.table() + ":" + r.rowId()).collect(Collectors.toSet());
+        for (RowChange created : rows) {
+            if (created.before() != null) {
+                continue;
+            }
+            for (Reference reference : references().getOrDefault(created.table(), List.of())) {
+                List<Long> children = jdbc.queryForList("SELECT id FROM " + checkTable(reference.table()) + " WHERE "
+                        + reference.column() + " = ?", Long.class, created.rowId());
+                if (children.stream().anyMatch(child -> !own.contains(reference.table() + ":" + child))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Colonne d'une table suivie qui désigne une ligne d'une autre table suivie (clé étrangère). */
+    private record Reference(String table, String column) {}
+
+    /** Clés étrangères entre tables suivies, lues une fois dans la base : table désignée → colonnes qui la désignent. */
+    private volatile Map<String, List<Reference>> references;
+
+    private Map<String, List<Reference>> references() {
+        Map<String, List<Reference>> known = references;
+        if (known == null) {
+            known = jdbc.execute((ConnectionCallback<Map<String, List<Reference>>>) connection -> {
+                Map<String, List<Reference>> found = new HashMap<>();
+                DatabaseMetaData meta = connection.getMetaData();
+                for (String table : TABLES) {
+                    String name = meta.storesUpperCaseIdentifiers() ? table.toUpperCase(Locale.ROOT) : table;
+                    try (ResultSet keys = meta.getExportedKeys(connection.getCatalog(), connection.getSchema(), name)) {
+                        while (keys.next()) {
+                            String child = keys.getString("FKTABLE_NAME").toLowerCase(Locale.ROOT);
+                            String column = keys.getString("FKCOLUMN_NAME").toLowerCase(Locale.ROOT);
+                            if (TABLES.contains(child) && column.matches("[a-z0-9_]+")) {
+                                found.computeIfAbsent(table, k -> new ArrayList<>()).add(new Reference(child, column));
+                            }
+                        }
+                    }
+                }
+                return found;
+            });
+            references = known;
+        }
+        return known;
+    }
+
+    /** Saisons auxquelles ces lignes sont rattachées : colonne season_id, ou saison de l'événement désigné par event_id. */
+    private Set<Long> seasonsOf(List<RowChange> rows) {
+        Set<Long> seasons = new LinkedHashSet<>();
+        Set<Long> events = new LinkedHashSet<>();
+        for (RowChange r : rows) {
+            for (Map<String, Object> state : Arrays.asList(r.before(), r.after())) {
+                if (state == null) {
+                    continue;
+                }
+                if (state.get("season_id") instanceof Number season) {
+                    seasons.add(season.longValue());
+                }
+                if (state.get("event_id") instanceof Number event) {
+                    events.add(event.longValue());
+                }
+            }
+        }
+        for (Long event : events) {
+            seasons.addAll(jdbc.queryForList(
+                    "SELECT season_id FROM association_events WHERE id = ? AND season_id IS NOT NULL", Long.class, event));
+        }
+        return seasons;
+    }
+
+    /** Saison encore modifiable ; une saison supprimée depuis ne l'est pas. */
+    private boolean seasonEditable(Long seasonId) {
+        Integer known = jdbc.queryForObject("SELECT COUNT(*) FROM seasons WHERE id = ?", Integer.class, seasonId);
+        return known != null && known > 0 && seasonService.isEditable(seasonId);
     }
 
     /** Dernières modifications (de la plus récente à la plus ancienne), au plus {@value #MAX_LIST_LIMIT}. */

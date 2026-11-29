@@ -37,7 +37,7 @@
       <h3 class="poll-title fav-end"><span class="fav-text">{{ p.title }}</span><app-favorite-star kind="poll" [id]="p.id" [label]="p.title"></app-favorite-star></h3>
       <p class="poll-desc" *ngIf="p.description">{{ p.description }}</p>
       <div class="poll-meta">
-        <span *ngIf="p.createdBy">Proposé par <strong>{{ p.createdBy }}</strong></span>
+        <span *ngIf="p.createdBy">Proposé par <strong><app-person [name]="p.createdBy" [inline]="true"></app-person></strong></span>
         <span>· {{ p.totalVoters }} participant{{ p.totalVoters > 1 ? 's' : '' }}</span>
       </div>
     </div>

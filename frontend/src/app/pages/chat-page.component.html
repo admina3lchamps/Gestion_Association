@@ -11,7 +11,7 @@
               [attr.aria-current]="c.id === chat.activeId ? 'true' : null" (click)="chat.open(c.id)">
         <span class="avatar chat-avatar" [class.general]="c.kind === 'GENERAL'" [style.--h]="hue(c.title)" aria-hidden="true">
           <app-icon *ngIf="c.kind !== 'DIRECT'; else directInitials" name="users"></app-icon>
-          <ng-template #directInitials>{{ initials(c.title) }}</ng-template>
+          <ng-template #directInitials><img *ngIf="avatars.urlOf(c.title) as src; else directInitialsText" [src]="src" alt="" loading="lazy" /><ng-template #directInitialsText>{{ initials(c.title) }}</ng-template></ng-template>
         </span>
         <span class="chat-item-text"><b>{{ c.title }}</b><small>{{ preview(c) }}</small></span>
         <span class="chat-item-meta">
@@ -36,7 +36,7 @@
       </div>
       <span class="avatar chat-avatar" [class.general]="c.kind === 'GENERAL'" [style.--h]="hue(c.title)" aria-hidden="true">
         <app-icon *ngIf="c.kind !== 'DIRECT'; else headInitials" name="users"></app-icon>
-        <ng-template #headInitials>{{ initials(c.title) }}</ng-template>
+        <ng-template #headInitials><img *ngIf="avatars.urlOf(c.title) as src; else headInitialsText" [src]="src" alt="" loading="lazy" /><ng-template #headInitialsText>{{ initials(c.title) }}</ng-template></ng-template>
       </span>
       <div class="chat-head-text"><h3>{{ c.title }}</h3><small>{{ subtitle(c) }}</small></div>
       <button type="button" class="btn sm" *ngIf="c.kind === 'GROUP'" (click)="openInfo(c)"><app-icon class="sm" name="users"></app-icon>Groupe</button>
@@ -52,7 +52,7 @@
         <div class="chat-day" *ngIf="showDay(i)"><span>{{ dayLabel(m.createdAt) }}</span></div>
         <div class="chat-msg" [class.mine]="m.mine">
           <div class="chat-bubble">
-            <b class="chat-sender" *ngIf="showSender(i, c)" [style.--h]="hue(m.senderName)">{{ m.senderName }}</b>
+            <b class="chat-sender" *ngIf="showSender(i, c)" [style.--h]="hue(m.senderName)"><span class="avatar sm chat-sender-avatar" aria-hidden="true"><img *ngIf="avatars.urlOf(m.senderName) as src; else senderInitials" [src]="src" alt="" loading="lazy" /><ng-template #senderInitials>{{ initials(m.senderName) }}</ng-template></span>{{ m.senderName }}</b>
             <span class="visually-hidden" *ngIf="!showSender(i, c)">{{ m.mine ? 'Vous' : m.senderName }} : </span>
             <button type="button" class="chat-photo" *ngIf="m.image" (click)="zoomId = m.id" [attr.aria-label]="'Agrandir la photo de ' + (m.mine ? 'vous' : m.senderName)">
               <img [src]="imageUrl(m)" alt="Photo" (load)="onImageLoad()" /></button>
@@ -137,10 +137,10 @@
     <div class="chat-people">
       <ng-container *ngFor="let u of people; trackBy: trackByUsername">
         <button type="button" class="chat-person" *ngIf="!newGroup" (click)="startDirect(u)">
-          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true">{{ initials(u.name) }}</span><span>{{ u.name }}</span></button>
+          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true"><img *ngIf="avatars.urlOf(u.name) as src; else userInitials" [src]="src" alt="" loading="lazy" /><ng-template #userInitials>{{ initials(u.name) }}</ng-template></span><span>{{ u.name }}</span></button>
         <label class="chat-person" *ngIf="newGroup">
           <input type="checkbox" [checked]="picked.has(u.username)" (change)="toggle(u.username)" />
-          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true">{{ initials(u.name) }}</span><span>{{ u.name }}</span></label>
+          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true"><img *ngIf="avatars.urlOf(u.name) as src; else userInitials" [src]="src" alt="" loading="lazy" /><ng-template #userInitials>{{ initials(u.name) }}</ng-template></span><span>{{ u.name }}</span></label>
       </ng-container>
       <p class="chat-none" *ngIf="people.length === 0">{{ chat.users.length === 0 ? 'Aucune autre personne n\'a encore ouvert l\'application.' : 'Personne ne correspond.' }}</p>
     </div>
@@ -164,13 +164,13 @@
       <div class="chat-people">
         <label class="chat-person" *ngFor="let u of people; trackBy: trackByUsername">
           <input type="checkbox" [checked]="picked.has(u.username)" (change)="toggle(u.username)" />
-          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true">{{ initials(u.name) }}</span><span>{{ u.name }}</span></label>
+          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true"><img *ngIf="avatars.urlOf(u.name) as src; else userInitials" [src]="src" alt="" loading="lazy" /><ng-template #userInitials>{{ initials(u.name) }}</ng-template></span><span>{{ u.name }}</span></label>
       </div>
     </ng-container>
     <ng-template #membersOnly>
       <div class="chat-people">
         <div class="chat-person" *ngFor="let u of g.members; trackBy: trackByUsername">
-          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true">{{ initials(u.name) }}</span><span>{{ u.name }}</span></div>
+          <span class="avatar sm" [style.--h]="hue(u.name)" aria-hidden="true"><img *ngIf="avatars.urlOf(u.name) as src; else userInitials" [src]="src" alt="" loading="lazy" /><ng-template #userInitials>{{ initials(u.name) }}</ng-template></span><span>{{ u.name }}</span></div>
       </div>
     </ng-template>
     <div class="modal-actions chat-group-actions">

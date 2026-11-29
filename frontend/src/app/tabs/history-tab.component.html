@@ -70,7 +70,7 @@
         class="tappable" (click)="detail.onRowClick($event, 'change', c)" title="Cliquer pour ouvrir le détail">
       <td class="nowrap">{{ c.id }}</td>
       <td class="nowrap">{{ c.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
-      <td>{{ changeHistory.changeAuthor(c) }}</td>
+      <td><app-person [name]="changeHistory.changeAuthor(c)" [inline]="true"></app-person></td>
       <td class="nowrap">{{ changeHistory.changeTab(c) }}</td>
       <td>
         <div class="change-label">

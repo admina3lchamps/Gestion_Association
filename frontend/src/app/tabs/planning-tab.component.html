@@ -1,5 +1,6 @@
 <!-- Planning › Liste : une carte par activité (liseré à sa couleur, repliable ; « Tout déplier » ouvre toutes ses catégories),
-     tâches regroupées par catégorie dépliable -->
+     tâches regroupées par catégorie dépliable. Smartphone : seule la pastille du responsable global, sur la ligne du nom ;
+     « Tout déplier » sur la ligne de la date (redesign.css, « Liste sur smartphone : en-tête d'activité ») -->
 <div app-planning-toolbar [collapsible]="true"></div>
 
 <div class="card empty" app-planning-empty icon="calendar" *ngIf="tasks.filteredEventGroups.length === 0"></div>
@@ -17,7 +18,7 @@
       <span class="ev-rel">{{ relEvent(tasks.dayJDate(group)) }}</span></button>
     <span class="ev-resp" (click)="$event.stopPropagation()" title="Responsable global">
       <app-menu-select kind="person" ariaLabel="Responsable global" [options]="globalOptions" [value]="group.event.globalResponsible"
-                       [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', group.event.id)"
+                       [compact]="appearance.isMobile" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', group.event.id)"
                        (picked)="group.event.globalResponsible = $event; events.onEventChange(group.event)"></app-menu-select></span>
     <span class="ev-progress" [attr.aria-label]="done(group) + ' tâches faites sur ' + group.tasks.length">
       <span class="progress"><span [style.width.%]="pct(group)"></span></span><small>{{ done(group) }}/{{ group.tasks.length }}</small></span>
@@ -52,8 +53,10 @@
           </span>
           <span class="row-date">{{ task.taskDate | date:'d MMM' }}</span>
           <span class="row-rel" [class.late]="tasks.isLate(task)">{{ task.status === 'Fait' ? '' : rel(task.taskDate) }}</span>
-          <span class="row-status" (click)="$event.stopPropagation()"><app-status [task]="task"></app-status></span>
-          <span class="row-person" (click)="$event.stopPropagation()">
+          <!-- Statut et responsable : leurs boutons se modifient sur place (le clic d'un bouton n'ouvre jamais la fiche,
+               detail.onRowClick) ; l'espace vide autour d'eux appartient à la ligne et ouvre la fiche -->
+          <span class="row-status"><app-status [task]="task"></app-status></span>
+          <span class="row-person">
             <app-menu-select kind="person" ariaLabel="Responsable" [options]="responsibleOptions" [value]="task.responsible"
                              [disabled]="!tasks.canEdit(task)" (picked)="task.responsible = $event; tasks.onTaskChange(task)"></app-menu-select></span>
         </div>

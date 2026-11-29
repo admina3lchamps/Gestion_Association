@@ -33,7 +33,7 @@
     <span class="my-task-main">
       <span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.background]="t.eventColor">{{ t.eventName }}</span>
       <span class="my-task-desc todo-title">{{ t.title }}</span>
-      <span class="entry-card-sub" *ngIf="t.responsible" [class.unassigned-text]="state.isUnassigned(t.responsible)">{{ t.responsible }}</span>
+      <span class="entry-card-sub" *ngIf="t.responsible" [class.unassigned-text]="state.isUnassigned(t.responsible)"><app-person [name]="t.responsible" [inline]="true"></app-person></span>
       <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who">🔒 En cours d'édition par {{ who }}</span>
     </span>
     <label class="entry-card-side entry-check" (click)="$event.stopPropagation()">
@@ -77,7 +77,7 @@
           {{ t.dueDate | date:'dd/MM/yyyy' }}
           <span class="up-rel" *ngIf="todos.isTodoLate(t)">En retard</span>
         </td>
-        <td [class.unassigned-text]="state.isUnassigned(t.responsible || '')">{{ t.responsible }}</td>
+        <td [class.unassigned-text]="state.isUnassigned(t.responsible || '')"><app-person *ngIf="t.responsible" [name]="t.responsible" [inline]="true"></app-person></td>
       </tr>
     </tbody>
   </table>

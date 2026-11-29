@@ -9,9 +9,23 @@ import { Subject } from 'rxjs';
  */
 export const itemWritten = new Subject<void>();
 
-const ITEM_URL = /^\/api\/(tasks|events|todos|admin-accounts|admin-categories|notes|cr-links|stocks|polls|seasons|changes)(\/|\?|$)/;
+const ITEM_URL = /^\/api\/(tasks|events|todos|admin-accounts|admin-categories|notes|cr-links|stocks|polls|seasons|changes|my-changes)(\/|\?|$)/;
 
 /** Requête d'écriture (tout sauf GET) sur l'une de ces données. */
 export function isItemWrite(method: string, url: string): boolean {
   return method !== 'GET' && ITEM_URL.test(url);
+}
+
+/**
+ * Une écriture vient de réussir sur des données que suit l'Historique : le bouton « Annuler » de la barre du haut
+ * (`services/undo.service.ts`) relit alors la dernière action annulable. Émis par l'intercepteur HTTP.
+ */
+export const dataWritten = new Subject<void>();
+
+/** Ce que l'Historique ne suit pas : préférences, messagerie, verrous, appareil, photos et documents, réglages. */
+const UNTRACKED_URL = /^\/api\/(me|chat|locks|device|photos|sharepoint|settings|my-changes\/last)(\/|\?|$)/;
+
+/** Requête d'écriture (tout sauf GET) sur des données métier. */
+export function isDataWrite(method: string, url: string): boolean {
+  return method !== 'GET' && url.startsWith('/api/') && !UNTRACKED_URL.test(url);
 }

@@ -1,4 +1,5 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
+import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -14,7 +15,7 @@ import { FavoriteStarComponent } from '../components/favorite-star.component';
 @Component({
   selector: 'section[app-cr-tab]',
   standalone: true,
-  imports: [FavoriteStarComponent, CommonModule, FormsModule, DateInputComponent],
+  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, DateInputComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './cr-tab.component.html'
 })

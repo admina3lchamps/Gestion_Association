@@ -1,4 +1,5 @@
 import { AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
+import { AvatarsService } from '../services/avatars.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -38,6 +39,8 @@ export class ChatPageComponent implements OnInit, AfterViewChecked, OnDestroy {
   private readonly api = inject(PlanningApiService);
   private readonly polls = inject(PollsService);
   protected readonly photos = inject(PhotosService);
+  /** Images de profil : la pastille d'une personne porte l'image qu'elle a choisie */
+  protected readonly avatars = inject(AvatarsService);
 
   /** Photos partagées dont l'image n'existe plus (supprimées de la galerie depuis) */
   readonly goneShared = new Set<number>();

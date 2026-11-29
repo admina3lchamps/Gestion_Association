@@ -1,4 +1,5 @@
 import { Component, EventEmitter, Output, inject, ChangeDetectionStrategy } from '@angular/core';
+import { AvatarsService } from '../services/avatars.service';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from '../services/planning-api.service';
@@ -30,6 +31,7 @@ export class AccountDialogComponent {
   @Output() readonly closed = new EventEmitter<void>();
 
   private readonly api = inject(PlanningApiService);
+  private readonly avatars = inject(AvatarsService);
 
   /** Image recadrée (AvatarCropperComponent) : PUT /api/me/avatar, ou DELETE si l'image est retirée (null). */
   onAvatarCropped(image: string | null): void {
@@ -37,6 +39,7 @@ export class AccountDialogComponent {
     request.subscribe({
       next: (p) => {
         this.state.profile = p;
+        this.avatars.load();
         this.state.showToast(image ? 'Image enregistrée' : 'Image retirée : initiales affichées');
       },
       error: (e: HttpErrorResponse) => this.state.showToast(e.error?.message ?? "Erreur lors de l'enregistrement de l'image")

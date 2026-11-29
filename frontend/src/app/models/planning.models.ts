@@ -982,3 +982,17 @@ export interface Favorites {
   keys: { [kind: string]: number[] };
   items: FavoriteItem[];
 }
+
+/** Image de profil d'un compte, telle que l'annuaire la désigne (GET /api/avatars) : identifiant et version de son adresse, noms sous lesquels la personne est affichée. */
+export interface AvatarEntry {
+  id: string;
+  v: string;
+  names: string[];
+}
+
+/** Une de mes actions encore annulable (bouton « Annuler » de la barre du haut, GET /api/my-changes/last). */
+export interface OwnChange {
+  id: number;
+  createdAt: string;
+  label: string;
+}

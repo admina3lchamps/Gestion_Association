@@ -19,12 +19,13 @@ export interface MenuOption {
   standalone: true,
   imports: [CommonModule, IconComponent, PersonComponent],
   template: `
-    <button type="button" class="ms-btn" [ngClass]="kind === 'status' ? 'status ' + tone : 'pick-btn'" [disabled]="disabled" (click)="toggle($event)"
-            aria-haspopup="listbox" [attr.aria-expanded]="open" [attr.title]="ariaLabel">
+    <button type="button" class="ms-btn" [ngClass]="kind === 'status' ? 'status ' + tone : 'pick-btn'" [class.pick-compact]="compact"
+            [disabled]="disabled" (click)="toggle($event)"
+            aria-haspopup="listbox" [attr.aria-expanded]="open" [attr.title]="compact ? ariaLabel + ' : ' + (value || 'non attribué') : ariaLabel">
       <span class="visually-hidden">{{ ariaLabel }} : </span>
       <ng-container *ngIf="kind === 'status'"><span class="status-dot" aria-hidden="true"></span>{{ label || value }}</ng-container>
-      <ng-container *ngIf="kind === 'person'"><app-person [name]="value"></app-person></ng-container>
-      <app-icon class="sm pick-caret" name="chev-down" *ngIf="kind !== 'status' && !disabled"></app-icon>
+      <ng-container *ngIf="kind === 'person'"><app-person [name]="value" [compact]="compact"></app-person></ng-container>
+      <app-icon class="sm pick-caret" name="chev-down" *ngIf="kind !== 'status' && !disabled && !compact"></app-icon>
     </button>
     <div class="popover pick-menu" *ngIf="open" role="listbox" [attr.aria-label]="ariaLabel" [style.top.px]="top" [style.left.px]="left"
          [style.maxHeight.px]="maxHeight" (click)="$event.stopPropagation()">
@@ -47,6 +48,8 @@ export class MenuSelectComponent {
   @Input() tone = '';
   @Input() disabled = false;
   @Input() ariaLabel = '';
+  /** Personne réduite à sa pastille (le nom reste lu, et dans l'infobulle) : en-tête d'activité sur smartphone */
+  @Input() compact = false;
   @Output() readonly picked = new EventEmitter<string>();
 
   private static current?: MenuSelectComponent;

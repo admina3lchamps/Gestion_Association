@@ -7,7 +7,7 @@ import java.util.Optional;
  * Type d'une image ou d'une vidéo reconnu par la signature de son contenu : le nom et le type annoncés par le navigateur
  * sont ignorés.
  */
-final class ImageSignature {
+public final class ImageSignature {
 
     static final String JPEG = "image/jpeg";
     static final String PNG = "image/png";
@@ -27,7 +27,7 @@ final class ImageSignature {
     }
 
     /** @return {@code image/jpeg}, {@code image/png} ou {@code image/webp} ; vide pour tout autre contenu */
-    static Optional<String> detect(byte[] head) {
+    public static Optional<String> detect(byte[] head) {
         if (head == null) {
             return Optional.empty();
         }

@@ -25,6 +25,8 @@ import { MyTasksService } from './services/my-tasks.service';
 import { DetailService } from './services/detail.service';
 import { DeepLinkService } from './services/deep-link.service';
 import { FavoritesService } from './services/favorites.service';
+import { UndoService } from './services/undo.service';
+import { AvatarsService } from './services/avatars.service';
 import { IconComponent } from './components/icon.component';
 import { SwipeDownDirective } from './components/swipe-down.directive';
 import { SettingsMenuComponent } from './shell/settings-menu.component';
@@ -158,6 +160,8 @@ export class AppComponent implements OnInit, AfterViewChecked {
     protected readonly myTasks: MyTasksService,
     protected readonly detail: DetailService,
     private readonly favorites: FavoritesService,
+    protected readonly undo: UndoService,
+    private readonly avatars: AvatarsService,
     private readonly deepLink: DeepLinkService,
     private readonly zone: NgZone
   ) {}
@@ -209,6 +213,23 @@ export class AppComponent implements OnInit, AfterViewChecked {
       }
       this.loadFor();
       window.scrollTo(0, 0);
+      // Bouton « Annuler » et images de profil : suivis d'un écran à l'autre (action expirée, image changée)
+      this.undo.refresh();
+      this.avatars.refreshIfOld();
+    });
+    // Action annulée : tout ce qui est affiché se relit
+    this.undo.undone.subscribe(() => {
+      this.state.loadDashboard();
+      if (this.stocks.loaded) {
+        this.stocks.loadStocks(false);
+      }
+      if (this.polls.loaded) {
+        this.polls.loadPolls(false);
+      }
+      if (this.gym.loaded) {
+        this.gym.load();
+      }
+      this.loadFor();
     });
     this.loadFor();
     this.state.loadMe(() => {
@@ -219,6 +240,9 @@ export class AppComponent implements OnInit, AfterViewChecked {
       this.nav.arrive();
       this.nav.ensureAllowed();
       this.loadForRole();
+      // Compte connu : images de profil des autres, et ma dernière action annulable
+      this.avatars.load();
+      this.undo.refresh();
     }, true);
     this.state.loadSettings();
     this.state.loadVersion();
@@ -245,6 +269,8 @@ export class AppComponent implements OnInit, AfterViewChecked {
       } else {
         this.messages.loadActiveMessages(false);
         this.state.refreshSettings(AppComponent.SETTINGS_MIN_AGE_MS);
+        this.undo.refresh();
+        this.avatars.refreshIfOld();
         if (hiddenSince && Date.now() - hiddenSince > 5 * 60_000 && !document.querySelector('.modal-backdrop')) {
           this.state.loadDashboard();
           this.state.refreshLocks();
@@ -343,6 +369,8 @@ export class AppComponent implements OnInit, AfterViewChecked {
   /** Recharge les données propres au profil après un changement de compte ou de vue. */
   private reloadForProfile(): void {
     this.nav.ensureAllowed();
+    this.undo.refresh();
+    this.avatars.load();
     this.state.loadSeasons();
     this.state.loadDashboard();
     if (this.stocks.loaded) {

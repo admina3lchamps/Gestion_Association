@@ -5,6 +5,7 @@ import { AppStateService } from '../services/app-state.service';
 import { TasksService } from '../services/tasks.service';
 import { EventsService } from '../services/events.service';
 import { DetailService } from '../services/detail.service';
+import { AppearanceService } from '../services/appearance.service';
 
 /**
  * Planning › Liste : activités et tâches regroupées par catégorie.
@@ -33,6 +34,7 @@ export class PlanningTabComponent {
   protected readonly tasks = inject(TasksService);
   protected readonly events = inject(EventsService);
   protected readonly detail = inject(DetailService);
+  protected readonly appearance = inject(AppearanceService);
 
   private readonly optionsCache = new WeakMap<string[], MenuOption[]>();
 

@@ -1,4 +1,5 @@
 import { TileReorderDirective } from '../components/tile-reorder.directive';
+import { PersonComponent } from '../components/person.component';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -17,7 +18,7 @@ import { FavoriteStarComponent } from '../components/favorite-star.component';
 @Component({
   selector: 'section[app-todo-tab]',
   standalone: true,
-  imports: [FavoriteStarComponent, CommonModule, FormsModule, OnlyMineComponent, TileReorderDirective],
+  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, OnlyMineComponent, TileReorderDirective],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './todo-tab.component.html'
 })

@@ -23,7 +23,7 @@
       <div class="my-task entry-card tappable" (click)="cr.openCr(l)">
         <span class="my-task-date">
           {{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : 'Sans date' }}
-          <span class="my-task-rel" *ngIf="l.createdBy">{{ l.createdBy }}</span>
+          <span class="my-task-rel" *ngIf="l.createdBy"><app-person [name]="l.createdBy" [inline]="true"></app-person></span>
         </span>
         <!-- La ligne de la date est prise par « Modifier » et « Supprimer » : l'étoile est au bout de la ligne du titre -->
         <span class="my-task-main fav-end">
@@ -77,7 +77,7 @@
                (click)="$event.stopPropagation(); cr.openCr(l, $event)">📄 {{ l.title }}</a>
             <app-favorite-star kind="minutes" [id]="l.id" [label]="l.title"></app-favorite-star></span>
           </td>
-          <td class="owner-cell">{{ l.createdBy }} · {{ l.createdAt | date:'dd/MM/yyyy' }}</td>
+          <td class="owner-cell"><app-person *ngIf="l.createdBy" [name]="l.createdBy" [inline]="true"></app-person> · {{ l.createdAt | date:'dd/MM/yyyy' }}</td>
           <td *ngIf="state.canEditSeasonBureau" class="center nowrap cr-actions" (click)="$event.stopPropagation()">
             <button class="btn btn-outline-dark" (click)="cr.editCrLink(l)" [title]="'Modifier « ' + l.title + ' »'">Modifier</button>
             <button class="btn-danger-sm" (click)="cr.deleteCrLink(l)" [title]="'Supprimer le lien « ' + l.title + ' »'">Supprimer</button>

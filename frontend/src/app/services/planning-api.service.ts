@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { catchError, Observable, of, switchMap, throwError } from 'rxjs';
-import { FavoriteKind, Favorites, OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult } from '../models/planning.models';
+import { FavoriteKind, Favorites, OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult, AvatarEntry, OwnChange } from '../models/planning.models';
 import { Photo, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoPage, PhotoTarget, PhotoUploadResult } from '../models/planning.models';
 import {
   AdminAccount,
@@ -127,6 +127,26 @@ export class PlanningApiService {
   /** DELETE /api/me/avatar — retire l'image (les initiales sont affichées). Qui : membres. */
   removeAvatar(): Observable<UserProfile> {
     return this.http.delete<UserProfile>(`${this.baseUrl}/me/avatar`);
+  }
+
+  /** GET /api/avatars — annuaire des images de profil (noms affichés → image), sans les images. Qui : membres. */
+  getAvatars(): Observable<AvatarEntry[]> {
+    return this.http.get<AvatarEntry[]>(`${this.baseUrl}/avatars`);
+  }
+
+  /** Adresse de l'image d'un compte (GET /api/avatars/{id}) : elle change avec l'image, le navigateur la garde en cache. */
+  avatarUrl(entry: AvatarEntry): string {
+    return `${this.baseUrl}/avatars/${encodeURIComponent(entry.id)}?v=${encodeURIComponent(entry.v)}`;
+  }
+
+  /** GET /api/my-changes/last — ma dernière action encore annulable (null : aucune). Qui : membres. */
+  getLastOwnChange(): Observable<OwnChange | null> {
+    return this.http.get<OwnChange | null>(`${this.baseUrl}/my-changes/last`);
+  }
+
+  /** POST /api/my-changes/{id}/undo — annule une de mes actions des 24 dernières heures. Qui : son auteur. */
+  undoOwnChange(id: number): Observable<{ undone: OwnChange; next: OwnChange | null }> {
+    return this.http.post<{ undone: OwnChange; next: OwnChange | null }>(`${this.baseUrl}/my-changes/${id}/undo`, {});
   }
 
   /** GET /api/me/notifications — préférences d'e-mail récapitulatif. Qui : membres. */

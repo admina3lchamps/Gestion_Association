@@ -1,6 +1,7 @@
-import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { initialsOf } from '../utils/text';
+import { AvatarsService } from '../services/avatars.service';
 
 const UNASSIGNED = ['', 'à définir', 'a definir', 'non attribué'];
 
@@ -13,15 +14,20 @@ export function hueOf(name: string): number {
   return h;
 }
 
-/** Personne : pastille d'initiales colorée et nom ; « Non attribué » en rouge si personne n'est désigné. */
+/**
+ * Personne : pastille ronde et nom ; « Non attribué » en rouge si personne n'est désigné. La pastille porte l'image
+ * de profil choisie par la personne (visible de tous, `AvatarsService`), à défaut ses initiales colorées.
+ */
 @Component({
   selector: 'app-person',
   standalone: true,
   imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <span class="person" [class.unassigned]="unassigned">
-      <span class="avatar sm" [class.none]="unassigned" [style.--h]="hue" aria-hidden="true">{{ unassigned ? '?' : initials }}</span>
+    <span class="person" [class.unassigned]="unassigned" [class.person-inline]="inline">
+      <span class="avatar sm" [class.none]="unassigned" [style.--h]="hue" aria-hidden="true">
+        <img *ngIf="image as src; else initialsTpl" [src]="src" alt="" loading="lazy" (error)="failed = src" />
+        <ng-template #initialsTpl>{{ unassigned ? '?' : initials }}</ng-template></span>
       <span class="person-name" *ngIf="!compact">{{ unassigned ? 'Non attribué' : name }}</span>
       <span class="visually-hidden" *ngIf="compact">{{ unassigned ? 'Non attribué' : name }}</span>
     </span>`
@@ -30,6 +36,17 @@ export class PersonComponent {
   @Input() name?: string | null;
   /** Pastille seule (le nom reste lu par les lecteurs d'écran) */
   @Input() compact = false;
+  /** Dans une phrase ou une ligne de détail : la taille du texte est celle du texte qui l'entoure */
+  @Input() inline = false;
+  /** Adresse d'une image qui n'a pas pu être chargée : les initiales reviennent */
+  protected failed: string | null = null;
+  private readonly avatars = inject(AvatarsService);
+
+  /** Image de profil de la personne, si elle en a choisi une. */
+  get image(): string | null {
+    const url = this.unassigned ? null : this.avatars.urlOf(this.name);
+    return url && url !== this.failed ? url : null;
+  }
 
   get unassigned(): boolean {
     return UNASSIGNED.includes((this.name ?? '').trim().toLowerCase());

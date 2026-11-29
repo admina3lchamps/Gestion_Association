@@ -92,6 +92,16 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
   verrou, et une transaction englobante ne serait validée qu'après la libération du verrou (une écriture concurrente
   se verrait attribuer les lignes de l'autre). Action sur une donnée non suivie (message de la messagerie supprimé) :
   `changeLog.note("Libellé")`, simple mention sans ligne métier, non annulable.
+- **Annulation par l'auteur** (`history/MyChangesController`, `/api/my-changes/last` et `/{id}/undo`, membres) : le
+  bouton « Annuler » de la barre du haut. Chacun annule ses propres actions des 24 dernières heures, sans jamais
+  forcer. Les routes sont **hors de `/api/me/`** à dessein (`ReadOnlyModeFilter` laisse passer `/api/me/**` : la
+  lecture seule doit refuser une annulation) ; ne pas les y déplacer. `ChangeLogService.ownUndoRefusal` est la SEULE
+  liste des refus, appliquée à la proposition (`lastUndoableOwn` saute l'action et propose la précédente) comme à
+  l'appel direct (`undoOwn`) : simple mention, plus de `OWN_UNDO_MAX_ROWS` lignes, table ou droit du bureau
+  (`checkUndoAllowed`), saison terminée, création dont dépendent des lignes d'une autre action (`hasDependents` : clés
+  étrangères entre tables suivies lues dans la base — l'annulation d'une création supprime en cascade), données
+  modifiées depuis. Action d'un autre : 404. Annulation d'une annulation et action de plus de 24 h : 400. Rien en
+  « Vue comme une personne ». Tests : `history/OwnUndoTests` ; un nouveau motif de refus s'y ajoute.
 - **Sauvegarde** : une nouvelle table métier s'ajoute à `BackupService.TABLES` (et `OPTIONAL_TABLES`, `IDENTITY_TABLES`
   si elle a un identifiant). Exception voulue : la messagerie (`chat_*`) n'est ni dans l'Historique ni dans la sauvegarde.
   Ne sont pas sauvegardées non plus : `user_notifications`, `user_devices`, `device_accounts`, `member_activity`, `app_access`.
@@ -247,6 +257,16 @@ le cite pas, il vient donc après les onglets cités de son menu, sans rien dép
   par H2). Une ligne du bloc n'a que `kind`, `id`, `label`, `sub`, `date`, `done`, les mêmes pour tous les rôles
   (`FavoritesTests` le vérifie) : aucun des huit types n'est réservé au bureau ; un type qui le serait devrait
   vérifier le rôle à l'ajout ET à la lecture.
+
+## Image de profil montrée aux autres (`security/AvatarController`)
+
+L'image choisie dans « Mon compte » (`app_users.avatar`, « data URL » de 300 000 caractères au plus) est visible de
+tous les membres. Deux lectures : `GET /api/avatars`, annuaire **sans les images** (identifiant, version, noms sous
+lesquels la personne est affichée : nom Microsoft, nom choisi par un administrateur, membre relié au compte par
+`MyTasksService.memberOf`), et `GET /api/avatars/{id}`, l'image, en cache privé d'un an (son adresse porte la version,
+qui change avec l'image). L'identifiant ne dit pas le compte (empreinte tronquée). Type renvoyé lu dans le contenu
+(`photo/ImageSignature`), jamais dans l'en-tête enregistré ; un compte retiré (`hidden`) n'y figure pas. Ne jamais
+mettre l'image dans un DTO : toute réponse qui nomme une personne en serait alourdie. Test : `security/AvatarDirectoryTests`.
 
 ## Données sensibles
 

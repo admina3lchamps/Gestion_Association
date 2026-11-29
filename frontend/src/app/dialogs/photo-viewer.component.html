@@ -107,7 +107,7 @@
         <p class="photo-meta" *ngIf="detail.comments.length === 0">Aucun commentaire pour l'instant.</p>
         <ul class="photo-comment-list">
           <li *ngFor="let c of detail.comments; trackBy: trackComment">
-            <p class="photo-comment-head"><b>{{ c.authorName }}</b> <span>{{ when(c.createdAt) }}</span>
+            <p class="photo-comment-head"><b><app-person [name]="c.authorName" [inline]="true"></app-person></b> <span>{{ when(c.createdAt) }}</span>
               <button type="button" class="photo-comment-del" *ngIf="c.deletable && photos.canWrite" (click)="photos.deleteComment(c)"
                       title="Supprimer ce commentaire" [attr.aria-label]="'Supprimer le commentaire de ' + c.authorName"><app-icon class="sm" name="trash"></app-icon></button>
             </p>

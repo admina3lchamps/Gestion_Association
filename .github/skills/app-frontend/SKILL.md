@@ -276,6 +276,27 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   d'écriture d'un type à étoile s'ajoute à `ITEM_URL`). En-tête : tous les blocs déplaçables ont la même hauteur
   d'en-tête, avec ou sans lien à droite (étai `.home-block .card-head::after`, `redesign.css`).
 
+## Personne affichée, image de profil, bouton « Annuler »
+
+- **Une personne s'affiche par `<app-person [name]="…">`** (`components/person.component.ts`) : pastille ronde de
+  28 px et nom. La pastille porte l'image que la personne a choisie dans « Mon compte », visible de tous
+  (`services/avatars.service.ts`, `avatars` : annuaire « noms → image » lu une fois le compte connu, relu après cinq
+  minutes et au changement de sa propre image ; un nom porté par deux comptes garde ses initiales), sinon ses
+  initiales. `[inline]="true"` dans une phrase ou une ligne de détail (le nom garde la taille du texte voisin),
+  `[compact]="true"` pour la pastille seule (nom lu par les lecteurs d'écran). Ne plus écrire un nom de responsable
+  ou d'auteur en texte nu ; une pastille propre à un écran (messagerie) lit `avatars.urlOf(nom)`.
+  `MenuSelectComponent` a la même entrée `compact` (en-tête d'activité de la Liste sur smartphone).
+- **Bouton « Annuler »** (`services/undo.service.ts`, `undo`) : dans `.crumbs`, affiché seulement quand la personne
+  a une action à annuler (`undo.available`). Ordinateur : à droite du nom de l'écran. Smartphone : à gauche, à la
+  PLACE du logo (`.top:has(.undo-btn) .top-logo`), pour ne rien prendre au nom de l'écran. `undo.last` se relit après
+  chaque écriture réussie sur des données métier : signal `dataWritten` de `utils/item-writes.ts`, émis par
+  l'intercepteur — une nouvelle famille de routes que l'Historique ne suit pas s'ajoute à `UNTRACKED_URL`. Après une
+  annulation, la coquille relit ce qui est affiché (`undo.undone`).
+- **Fiche** : la croix et les flèches sont au-dessus du titre (`z-index`, bloc « Fiche sur smartphone » de
+  `redesign.css`) ; tout élément positionné ajouté au titre d'une fiche doit le rester sous elles. **Ligne
+  cliquable** : ne pas arrêter le clic sur un élément qui s'étire dans la ligne (`stopPropagation` sur un `span` de
+  grille) — `detail.onRowClick` ignore déjà les boutons, les champs et les liens.
+
 ## Nom de l'association
 
 Jamais le nom, le sigle, le domaine ou une adresse d'une association en dur dans un écran (ni dans un exemple de

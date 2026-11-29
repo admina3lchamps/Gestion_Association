@@ -27,7 +27,7 @@
     <span class="my-task-main">
       <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
       <span class="my-task-desc">{{ task.description }}</span>
-      <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(task.responsible)">{{ task.responsible }}</span>
+      <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(task.responsible)"><app-person [name]="task.responsible" [inline]="true"></app-person></span>
       <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
     </span>
     <span class="entry-card-side" (click)="$event.stopPropagation()">

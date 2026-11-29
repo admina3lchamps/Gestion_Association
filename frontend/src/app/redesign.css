@@ -1963,3 +1963,59 @@ app-favorite-star:empty { display: none; }
 .fav-star.unknown:not([aria-disabled="true"]), .fav-star.unknown:not([aria-disabled="true"]):hover { opacity: .75; }
 /* « Réessayer » pendant la relecture qu'il a demandée : gardé à sa place (le foyer du clavier y reste), inactif */
 .home-favorites .fav-note .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+
+/* ===================== Fiche sur smartphone : croix et flèches au-dessus du titre (fiche17) =====================
+   Le titre d'une fiche à étoile est positionné (étoile posée à la place de l'icône du type) : placé après la croix et
+   les flèches dans la page, il passait par-dessus elles — l'appui au centre de la croix allait au titre, et il
+   fallait s'y reprendre. La croix et les flèches sont donc mises explicitement au-dessus du contenu de la fiche.
+   Sur smartphone, les flèches s'arrêtent aussi 4 px avant la croix, quelle que soit la taille des boutons (elles la
+   recouvraient de 2 à 10 px), et le titre leur laisse la place. */
+.detail-card .modal-close, .detail-card .detail-nav { z-index: 2; }
+@media (max-width: 768px) {
+  .detail-card { --fiche-croix: 36px; --fiche-fleche: max(2rem, 32px); }
+  .app-shell.comfort .detail-card { --fiche-croix: 44px; --fiche-fleche: max(2rem, 44px); }
+  .detail-card .detail-nav { right: calc(0.45rem + var(--fiche-croix) + 4px); }
+  .detail-card:has(.detail-nav) h3 { padding-right: calc(0.45rem + var(--fiche-croix) + 2 * var(--fiche-fleche) + 0.2rem + 12px); }
+}
+
+/* ===================== Liste sur smartphone : en-tête d'activité (liste17) =====================
+   Ligne 1 : chevron, nom de l'activité, pastille du responsable global (son nom reste lu et dans l'infobulle ; le menu
+   s'ouvre d'un appui) ; ligne 2 : date et « Tout déplier » ; ligne 3 : avancement. Le nom occupe ce que laissent le
+   chevron (44 px) et la pastille (48 px au plus) : la date ne tient donc jamais sur la première ligne. L'ordre du
+   code reste celui de l'ordinateur. */
+@media (max-width: 768px) {
+  .ev-head .ev-name { order: 1; flex: 1 1 calc(100% - 112px); min-width: 0; }
+  .ev-head .ev-resp { order: 2; margin-left: 0; flex: none; }
+  .ev-head .ev-date { order: 3; flex: 1 1 0; min-width: 0; margin-left: 42px; flex-wrap: wrap; row-gap: 0; text-align: left; }
+  .ev-head .ev-fold { order: 4; margin-left: 0; flex: none; }
+  .ev-head .ev-progress { order: 5; }
+}
+.pick-btn.pick-compact { padding: 2px; border-radius: 50%; }
+.pick-compact .person.unassigned .avatar.none { border-color: var(--danger); color: var(--danger); }
+
+/* ===================== Pastille de profil : image choisie, visible de tous, et un peu plus grande (profil17) =====================
+   La pastille ronde d'une personne passe de 24 à 28 px et porte l'image que la personne a choisie dans « Mon compte »
+   (app-person, messagerie) ; sans image, ses initiales. Dans une phrase ou une ligne de détail (person-inline), le nom
+   garde la taille du texte qui l'entoure et la pastille s'aligne sur lui sans agrandir la ligne. */
+.avatar.sm { width: 28px; height: 28px; font-size: 0.68rem; }
+.avatar img { display: block; border-radius: 50%; }
+.person { vertical-align: middle; }
+.person.person-inline { font-size: inherit; gap: 6px; max-width: 100%; }
+.person.person-inline .avatar.sm { margin-block: -4px; }
+.chat-sender .chat-sender-avatar { width: 22px; height: 22px; font-size: 0.58rem; margin-right: 6px; vertical-align: middle; background: hsl(var(--h) 55% 40%); }
+.account-note { margin: 6px 0 10px; color: var(--muted); font-size: 0.78rem; }
+
+/* ===================== Barre du haut : bouton « Annuler » à côté du nom de l'écran (annuler17) =====================
+   Affiché seulement quand la personne a une action à annuler. Ordinateur : à droite du nom de l'écran. Smartphone : à
+   360 px il ne reste qu'une centaine de pixels au nom de l'écran (« Chronologie » serait coupé en deux) — le bouton
+   se place donc à gauche du nom, à la place du logo, qui s'efface tant qu'il est là : le nom garde toute sa place.
+   Zone tactile agrandie par un ::after, vers le bord de l'écran et sans recouvrir le nom. */
+.crumbs .undo-btn { flex: none; margin-left: 4px; color: var(--primary-text); }
+.crumbs .undo-btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+@media (max-width: 768px) {
+  .app-shell .crumbs .undo-btn { order: -1; position: relative; width: 28px; min-width: 28px; height: 30px; min-height: 30px; margin: 0 0 0 -2px; }
+  .top:has(.undo-btn) .top-logo { display: none; }
+}
+@media (max-width: 768px) and (pointer: coarse) {
+  .app-shell .crumbs .undo-btn::after { content: ''; position: absolute; inset: -7px 0 -7px -8px; }
+}

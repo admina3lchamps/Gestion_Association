@@ -85,6 +85,9 @@ public class SecurityConfig {
                 .requestMatchers("/api/me/avatar", "/api/me/appearance", "/api/me/accounts/**").hasRole(Roles.MEMBRE)
                 // Favoris personnels (étoile d'une tâche, d'une note… et bloc « Favoris » de l'Accueil) : chacun les siens
                 .requestMatchers("/api/me/favorites", "/api/me/favorites/**").hasRole(Roles.MEMBRE)
+                // Bouton « Annuler » : chacun annule ses propres actions récentes (auteur, délai, droits et saison
+                // vérifiés par ChangeLogService) ; hors de /api/me/ : refusé en lecture seule
+                .requestMatchers("/api/my-changes/**").hasRole(Roles.MEMBRE)
                 // Mail récapitulatif : préférences de chacun ; envoi immédiat pour tous réservé aux administrateurs
                 .requestMatchers("/api/me/notifications", "/api/me/notifications/**").hasRole(Roles.MEMBRE)
                 .requestMatchers("/api/admin/mail/**", "/api/admin/report/**").hasRole(Roles.ADMIN)

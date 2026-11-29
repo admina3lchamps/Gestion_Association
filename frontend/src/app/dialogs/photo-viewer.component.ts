@@ -1,4 +1,5 @@
 import { Component, ElementRef, HostBinding, HostListener, inject, ChangeDetectionStrategy } from '@angular/core';
+import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PhotosService } from '../services/photos.service';
@@ -12,7 +13,7 @@ import { Photo, PhotoComment, PhotoTarget } from '../models/planning.models';
 @Component({
   selector: 'div[app-photo-viewer]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [PersonComponent, CommonModule, FormsModule, IconComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './photo-viewer.component.html'
 })

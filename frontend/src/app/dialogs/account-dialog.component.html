@@ -3,6 +3,7 @@
   <h3><app-icon class="win-icon" name="user"></app-icon> Mon compte</h3>
   <app-avatar-cropper *ngIf="!me.viewAsUser" [current]="state.profile?.avatar ?? null" [initials]="state.initials"
                       (cropped)="onAvatarCropped($event)"></app-avatar-cropper>
+  <p class="account-note" *ngIf="!me.viewAsUser">Cette image est visible des autres membres, à côté de votre nom.</p>
   <dl class="account-list">
     <dt>Nom</dt><dd>{{ me.displayName }}</dd>
     <dt *ngIf="state.profile?.microsoftName && state.profile?.microsoftName !== me.displayName">Nom Microsoft 365</dt>
