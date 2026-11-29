@@ -509,9 +509,14 @@ export class PlanningApiService {
     return this.http.post<NoteSection>(`${this.baseUrl}/notes/sections`, payload);
   }
 
-  /** PUT /api/notes/sections/{id} — renomme, recolore ou déplace une section. Qui : membres. */
+  /** PUT /api/notes/sections/{id} — renomme ou recolore une section. Qui : membres. */
   updateNoteSection(id: number, payload: { name?: string; color?: string; displayOrder?: number }): Observable<NoteSection> {
     return this.http.put<NoteSection>(`${this.baseUrl}/notes/sections/${id}`, payload);
+  }
+
+  /** PUT /api/notes/sections/order — sections dans l'ordre voulu (glisser-déposer), en une seule action. Qui : membres. */
+  reorderNoteSections(ids: number[]): Observable<NoteSection[]> {
+    return this.http.put<NoteSection[]>(`${this.baseUrl}/notes/sections/order`, { ids });
   }
 
   /** DELETE /api/notes/sections/{id} — supprime la section et ses pages. Qui : bureau. */
@@ -546,6 +551,34 @@ export class PlanningApiService {
   /** GET /api/stocks — tous les articles en stock. Qui : membres. */
   getStocks(): Observable<StockItem[]> {
     return this.http.get<StockItem[]>(`${this.baseUrl}/stocks`);
+  }
+
+  /**
+   * GET /api/stocks/categories — catégories du stock dans l'ordre affiché : celles de la fenêtre « Catégories… », puis
+   * celles que des articles portent sans y figurer. Qui : membres. Les trois écritures suivantes rendent cette liste.
+   */
+  getStockCategories(): Observable<string[]> {
+    return this.http.get<string[]>(`${this.baseUrl}/stocks/categories`);
+  }
+
+  /** POST /api/stocks/categories — ajoute une catégorie, à la fin. Qui : membres. */
+  addStockCategory(name: string): Observable<string[]> {
+    return this.http.post<string[]>(`${this.baseUrl}/stocks/categories`, { name });
+  }
+
+  /** PUT /api/stocks/categories/rename — renomme une catégorie ; ses articles suivent. Qui : membres. */
+  renameStockCategory(from: string, to: string): Observable<string[]> {
+    return this.http.put<string[]>(`${this.baseUrl}/stocks/categories/rename`, { from, to });
+  }
+
+  /** PUT /api/stocks/categories/order — catégories dans l'ordre voulu (glisser-déposer). Qui : membres. */
+  reorderStockCategories(names: string[]): Observable<string[]> {
+    return this.http.put<string[]>(`${this.baseUrl}/stocks/categories/order`, { names });
+  }
+
+  /** DELETE /api/stocks/categories?name=… — supprime une catégorie sans article. Qui : bureau. */
+  deleteStockCategory(name: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/stocks/categories?name=${encodeURIComponent(name)}`);
   }
 
   /** PUT /api/stocks/order — ordre de la liste choisi par glisser-déposer. Qui : membres. */

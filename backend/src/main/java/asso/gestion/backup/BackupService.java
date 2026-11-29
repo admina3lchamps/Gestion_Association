@@ -70,14 +70,15 @@ public class BackupService {
     static final List<String> TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "user_message_dismissals", "cr_links", "todo_items", "comments",
-            "note_sections", "note_pages", "stock_items", "polls", "poll_options", "poll_votes",
+            "note_sections", "note_pages", "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "app_users", "user_member_links", "app_settings", "org_logo");
 
     /** Tables apparues après les premières versions : absentes d'un ancien fichier = vides. */
     private static final Set<String> OPTIONAL_TABLES = Set.of("user_messages", "user_message_dismissals", "cr_links",
-            "todo_items", "comments", "note_sections", "note_pages", "stock_items", "polls", "poll_options", "poll_votes",
+            "todo_items", "comments", "note_sections", "note_pages", "stock_categories", "stock_items",
+            "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "user_member_links", "adherents", "app_users", "admin_categories", "org_logo");
@@ -86,7 +87,7 @@ public class BackupService {
     private static final List<String> IDENTITY_TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
-            "stock_items", "polls", "poll_options", "poll_votes",
+            "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries", "photos", "photo_comments");
 
     /**

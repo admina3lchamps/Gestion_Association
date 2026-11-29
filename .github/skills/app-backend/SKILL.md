@@ -258,6 +258,22 @@ le cite pas, il vient donc après les onglets cités de son menu, sans rien dép
   (`FavoritesTests` le vérifie) : aucun des huit types n'est réservé au bureau ; un type qui le serait devrait
   vérifier le rôle à l'ajout ET à la lecture.
 
+## Listes ordonnées en glissant : sections des Notes, catégories des Stocks
+
+- Un déplacement = UNE écriture, donc une seule action de l'Historique (et un seul « Annuler ») : une route d'ordre
+  qui reçoit la liste entière (`PUT /api/notes/sections/order` `{ids}`, `PUT /api/stocks/categories/order` `{names}`,
+  comme `/api/notes/pages/order`, `/api/todos/order`, `/api/stocks/order`), jamais une écriture par ligne.
+- **Catégories des Stocks** (`stock/StockCategoryService`, `/api/stocks/categories`) : la catégorie d'un article RESTE
+  le texte de `stock_items.category` (la version précédente de l'application fonctionne sur la même base) ; la table
+  `stock_categories` (V46) ne garde que la liste ordonnée des catégories enregistrées — vide tant que personne n'a
+  rien rangé, et aucune clé étrangère. `list()` = catégories enregistrées, dans l'ordre, puis celles que des articles
+  portent sans y figurer (ordre alphabétique, trié en Java : jamais par un `ORDER BY` sur un texte accentué). Une
+  catégorie se désigne par son nom : égalité exacte pour la retrouver, comparaison sans casse pour refuser un doublon
+  (pas de fusion). Toute écriture commence par enregistrer la liste telle qu'elle est affichée (`settle`, qui n'écrit
+  que les lignes qui changent). Renommer met à jour la ligne ET les articles dans la même action. Supprimer :
+  bureau, et seulement une catégorie sans article (400 qui dit combien il en reste) — un article n'est jamais retiré
+  ni reclassé d'office. Ne pas ajouter de contrainte entre les deux tables. Tests : `stock/StockCategoryTests`.
+
 ## Image de profil montrée aux autres (`security/AvatarController`)
 
 L'image choisie dans « Mon compte » (`app_users.avatar`, « data URL » de 300 000 caractères au plus) est visible de

@@ -5,7 +5,7 @@
  *  - souris, stylet : le glisser commence dès que le pointeur s'éloigne de quelques pixels (en deçà : simple clic) ;
  *  - doigt : il commence après un APPUI LONG sans bouger (vibration brève si le téléphone le permet) ; un toucher
  *    bref ou un glissement sans appui long est laissé au navigateur, qui fait défiler la page comme d'habitude ;
- *  - près du haut ou du bas de l'écran, la page défile toute seule ;
+ *  - près du haut ou du bas de l'écran, la page défile toute seule (ou, dans une fenêtre, l'élément `scroller`) ;
  *  - `Échap`, ou un geste repris par le navigateur (`pointercancel`), annule.
  *
  * Emploi (Accueil : `pages/home-page.component.ts`) :
@@ -23,6 +23,11 @@
 export interface PointerDrag {
   /** Doigt : durée de l'appui long qui attrape l'élément (ms ; défaut 450) ; 0 : glisser immédiat, comme à la souris. */
   longPress?: number;
+  /**
+   * Élément qui défile près de ses bords pendant le glisser, à la place de la page : liste dans une fenêtre (la page
+   * derrière ne doit pas bouger). Les lignes d'une fenêtre : `components/row-sort.directive.ts`.
+   */
+  scroller?: HTMLElement;
   /** Le glisser commence ; `touch` : au doigt. Suivi aussitôt d'un premier `move`. */
   start(touch: boolean): void;
   /** Position du pointeur dans la fenêtre (clientX, clientY) ; rappelé quand la page défile toute seule. */
@@ -45,6 +50,8 @@ const SCROLL_TOP_PX = 110;
 const SCROLL_BOTTOM_PX = 64;
 const SCROLL_BOTTOM_TOUCH_PX = 120;
 const SCROLL_STEP_PX = 12;
+/** Bande (px) en haut et en bas d'un élément qui défile lui-même (`scroller`) */
+const SCROLLER_EDGE_PX = 48;
 
 /** Un seul glisser à la fois */
 let busy = false;
@@ -92,6 +99,19 @@ export function pointerDrag(down: PointerEvent, drag: PointerDrag): void {
     drag.move(x, y);
     // Page plus haute que l'écran : elle défile tant que le pointeur reste près d'un bord
     scrollTimer = setInterval(() => {
+      const box = drag.scroller;
+      if (box) {
+        const edges = box.getBoundingClientRect();
+        const move = y < edges.top + SCROLLER_EDGE_PX ? -SCROLL_STEP_PX : y > edges.bottom - SCROLLER_EDGE_PX ? SCROLL_STEP_PX : 0;
+        const from = box.scrollTop;
+        if (move !== 0) {
+          box.scrollTop = from + move;
+        }
+        if (box.scrollTop !== from) {
+          drag.move(x, y);
+        }
+        return;
+      }
       const bottom = window.innerHeight - (touch ? SCROLL_BOTTOM_TOUCH_PX : SCROLL_BOTTOM_PX);
       const step = y < SCROLL_TOP_PX ? -SCROLL_STEP_PX : y > bottom ? SCROLL_STEP_PX : 0;
       if (step !== 0) {

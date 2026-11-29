@@ -1,9 +1,10 @@
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Subject, forkJoin } from 'rxjs';
+import { Subject } from 'rxjs';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import { NotePage, NoteSection } from '../models/planning.models';
+import { LatestWrite } from '../utils/latest-write';
 import { formatDateFr, todayIso } from '../utils/dates';
 
 export interface NoteSearchHit {
@@ -250,14 +251,28 @@ export class NotesService {
     });
   }
 
+  /** Relectures numérotées : seule la réponse de la dernière s'applique. */
+  private notesRequest = 0;
+
   loadNotes(preserveSelection = true): void {
+    const request = ++this.notesRequest;
     this.loading = true;
     this.api.getNotes().subscribe({
       next: (sections) => {
+        if (request !== this.notesRequest) {
+          return;
+        }
         this.loading = false;
-        this.applySections(sections, preserveSelection);
+        // Ordre des sections en cours d'enregistrement : sa réponse, plus récente, rendra toute la liste (appliquer
+        // celle-ci remettrait un instant l'ordre d'avant)
+        if (!this.sectionOrder.pending) {
+          this.applySections(sections, preserveSelection);
+        }
       },
       error: (e: HttpErrorResponse) => {
+        if (request !== this.notesRequest) {
+          return;
+        }
         this.loading = false;
         this.state.onReadError(e);
       }
@@ -343,7 +358,7 @@ export class NotesService {
     return !this.pageDirty || window.confirm('Abandonner les modifications non enregistrées de cette page ?');
   }
 
-  // ===== Fenêtre « Sections » (même principe que les catégories de l'Administratif) =====
+  // ===== Fenêtre « Sections » : ajouter, renommer, colorer, ordonner en glissant, supprimer =====
 
   showSectionsModal = false;
   newSectionName = '';
@@ -393,24 +408,43 @@ export class NotesService {
     });
   }
 
-  /** Monte ou descend une section : toutes les sections sont renumérotées dans le nouvel ordre. */
-  moveSection(section: NoteSection, delta: -1 | 1): void {
-    const order = [...this.sections];
-    const index = order.findIndex((s) => s.id === section.id);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= order.length) {
+  /** Identifiants des sections, dans l'ordre affiché (lignes à glisser de la fenêtre « Sections » ; tableau gardé). */
+  get sectionIds(): string[] {
+    if (this.sectionIdsOf !== this.sections) {
+      this.sectionIdsOf = this.sections;
+      this.cachedSectionIds = this.sections.map((s) => String(s.id));
+    }
+    return this.cachedSectionIds;
+  }
+
+  private sectionIdsOf?: NoteSection[];
+  private cachedSectionIds: string[] = [];
+
+  /** Glisser-déposer d'une section : nouvel ordre affiché aussitôt, enregistré pour tous en une seule action. */
+  reorderSections(order: string[]): void {
+    if (!this.canEdit) {
       return;
     }
-    [order[index], order[target]] = [order[target], order[index]];
-    this.sections = order;
-    forkJoin(order.map((s, i) => this.api.updateNoteSection(s.id, { name: s.name, color: s.color, displayOrder: i }))).subscribe({
-      next: () => this.loadNotes(true),
-      error: (e: HttpErrorResponse) => {
-        this.state.onWriteError(e);
-        this.loadNotes(true);
-      }
-    });
+    const byId = new Map(this.sections.map((s) => [String(s.id), s]));
+    const sections = order.map((id) => byId.get(id)).filter((s): s is NoteSection => !!s);
+    if (sections.length !== this.sections.length) {
+      return;
+    }
+    this.sections = sections;
+    // Une relecture partie avant ce déplacement rendrait l'ordre d'avant
+    this.notesRequest++;
+    this.sectionOrder.push(sections.map((s) => s.id));
   }
+
+  /** Un enregistrement d'ordre à la fois ; flèche tenue enfoncée : seul le dernier ordre demandé part ensuite. */
+  private readonly sectionOrder = new LatestWrite<number[], NoteSection[]>(
+    (ids) => this.api.reorderNoteSections(ids),
+    (rows) => this.applySections(rows ?? [], true),
+    (e) => {
+      this.state.onWriteError(e as HttpErrorResponse);
+      this.loadNotes(true);
+    }
+  );
 
   deleteSection(section: NoteSection): void {
     const count = section.pages.length;

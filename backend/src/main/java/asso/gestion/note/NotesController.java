@@ -30,6 +30,12 @@ public class NotesController {
         return notes.createSection(payload);
     }
 
+    /** Glisser-déposer : nouvel ordre des sections, en une seule action de l'Historique. Qui : membres. */
+    @PutMapping("/sections/order")
+    public List<NoteSectionDto> reorderSections(@RequestBody NotesService.SectionOrderPayload payload) {
+        return notes.reorderSections(payload);
+    }
+
     @PutMapping("/sections/{id}")
     public NoteSectionDto updateSection(@PathVariable long id, @RequestBody SectionPayload payload) {
         return notes.updateSection(id, payload);

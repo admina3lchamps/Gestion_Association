@@ -29,6 +29,8 @@ public class NotesService {
     private static final int MAX_PAGE_TITLE = 200;
     private static final int MAX_PAGE_BODY = 3_000_000;
     private static final String DEFAULT_COLOR = "#2563eb";
+    /** Nombre de sections qu'un seul déplacement peut citer */
+    private static final int MAX_ORDERED_SECTIONS = 500;
 
     public record NotePageDto(
             long id,
@@ -58,6 +60,9 @@ public class NotesService {
      * ({@code null} : pages principales de la section).
      */
     public record PageOrderPayload(Long sectionId, Long parentPageId, List<Long> pageIds) {}
+
+    /** Glisser-déposer des sections : identifiants dans l'ordre voulu. */
+    public record SectionOrderPayload(List<Long> ids) {}
 
     private final JdbcTemplate jdbc;
     private final CurrentUserService currentUser;
@@ -154,6 +159,25 @@ public class NotesService {
             }
             return sectionById(id);
         });
+    }
+
+    /**
+     * Glisser-déposer d'une section : les sections citées prennent l'ordre de la liste, en UNE action de l'Historique
+     * (annulée d'un seul geste par son auteur). Une section non citée garde son rang.
+     */
+    public List<NoteSectionDto> reorderSections(SectionOrderPayload payload) {
+        List<Long> ids = payload == null ? null : payload.ids();
+        if (ids == null || ids.isEmpty() || ids.size() > MAX_ORDERED_SECTIONS || ids.contains(null)
+                || new HashSet<>(ids).size() != ids.size()) {
+            throw new IllegalArgumentException("Ordre des sections incorrect");
+        }
+        changeLog.record("Notes : nouvel ordre des sections", () -> {
+            for (int i = 0; i < ids.size(); i++) {
+                jdbc.update("UPDATE note_sections SET display_order = ? WHERE id = ?", i + 1, ids.get(i));
+            }
+            return null;
+        });
+        return listAll();
     }
 
     public void deleteSection(long id) {

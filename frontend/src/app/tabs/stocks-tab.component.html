@@ -29,17 +29,23 @@
   </div>
 </div>
 
-<!-- Filtre sur smartphone : listes déroulantes (catégorie, puis sous-catégorie s'il y en a) -->
+<!-- Filtre sur smartphone : listes déroulantes (catégorie, puis sous-catégorie s'il y en a) ; à droite de la première,
+     le bouton de la fenêtre « Catégories… », réduit à une icône -->
 <div class="stock-filter-selects" *ngIf="appearance.isMobile">
-  <select class="stock-filter-select" [ngModel]="stocks.filterMode" (ngModelChange)="stocks.setFilter($event)"
-          aria-label="Filtrer les stocks">
-    <option value="all">Tous les articles ({{ stocks.items.length }})</option>
-    <option value="low">À racheter ({{ stocks.lowStockCount }})</option>
-    <option value="borrowed">Empruntés ({{ stocks.borrowedCount }})</option>
-    <optgroup label="Catégories" *ngIf="stocks.categories.length > 0">
-      <option *ngFor="let cat of stocks.categories" [value]="cat">{{ cat }} ({{ stocks.categoryCount(cat) }})</option>
-    </optgroup>
-  </select>
+  <div class="stock-filter-row">
+    <select class="stock-filter-select" [ngModel]="stocks.filterMode" (ngModelChange)="stocks.setFilter($event)"
+            aria-label="Filtrer les stocks">
+      <option value="all">Tous les articles ({{ stocks.items.length }})</option>
+      <option value="low">À racheter ({{ stocks.lowStockCount }})</option>
+      <option value="borrowed">Empruntés ({{ stocks.borrowedCount }})</option>
+      <optgroup label="Catégories" *ngIf="stocks.categories.length > 0">
+        <option *ngFor="let cat of stocks.categories" [value]="cat">{{ cat }} ({{ stocks.categoryCount(cat) }})</option>
+      </optgroup>
+    </select>
+    <button type="button" class="btn btn-outline-dark stock-cat-manage" *ngIf="stocks.canEdit" (click)="stocks.openCategories()"
+            aria-label="Catégories : ajouter, renommer, ordonner, supprimer"
+            title="Ajouter, renommer, ordonner ou supprimer les catégories"><app-icon name="sliders"></app-icon></button>
+  </div>
   <select class="stock-filter-select" *ngIf="stocks.activeSubcategories.length > 0"
           [ngModel]="stocks.subFilter ?? ''" (ngModelChange)="stocks.setSubFilter($event || null)"
           aria-label="Filtrer par sous-catégorie">
@@ -48,8 +54,10 @@
   </select>
 </div>
 
-<!-- Filtre sur ordinateur : onglets des catégories, puis sous-catégories de la catégorie choisie -->
-<div class="admin-cats" *ngIf="!appearance.isMobile" role="tablist" aria-label="Filtrer les stocks">
+<!-- Filtre sur ordinateur : onglets des catégories (bouton « Catégories… » à droite, comme « Sections… » des Notes),
+     puis sous-catégories de la catégorie choisie -->
+<div class="notes-sections-left stock-cats-row" *ngIf="!appearance.isMobile">
+<div class="admin-cats" role="tablist" aria-label="Filtrer les stocks">
   <button type="button" role="tab" class="admin-cat"
           [class.active]="stocks.filterMode === 'all'" [attr.aria-selected]="stocks.filterMode === 'all'"
           (click)="stocks.setFilter('all')">
@@ -75,6 +83,9 @@
     <span class="admin-cat-label">{{ cat }}</span>
     <span class="admin-cat-count">{{ stocks.categoryCount(cat) }}</span>
   </button>
+</div>
+  <button type="button" class="btn btn-outline-dark" *ngIf="stocks.canEdit" (click)="stocks.openCategories()"
+          title="Ajouter, renommer, ordonner ou supprimer les catégories">Catégories…</button>
 </div>
 
 <div class="stock-pills stock-subcats" *ngIf="!appearance.isMobile && stocks.activeSubcategories.length > 0" role="group"
@@ -165,8 +176,8 @@
         </select>
         <div class="stock-custom-row" *ngIf="stocks.customCategory">
           <input id="stock-cat-input" type="text" [(ngModel)]="stocks.draft.category" maxlength="80"
-                 placeholder="Nom de la nouvelle catégorie" />
-          <button type="button" class="btn btn-outline btn-sm" (click)="stocks.cancelCustomCategory()"
+                 placeholder="Nom de la nouvelle catégorie" list="stock-cat-suggestions" autocomplete="off" />
+          <button type="button" class="btn btn-outline btn-sm" *ngIf="stocks.categories.length > 0" (click)="stocks.cancelCustomCategory()"
                   title="Revenir à la liste des catégories" aria-label="Revenir à la liste des catégories">Liste</button>
         </div>
       </div>
@@ -259,3 +270,41 @@
     </div>
   </div>
 </div>
+
+<!-- Fenêtre « Catégories » : ajouter, renommer, ordonner en glissant la poignée (RowSortDirective), supprimer —
+     la même que « Sections » des Notes. Une catégorie se désigne par son nom ; seule une catégorie sans article se supprime. -->
+<div class="modal-backdrop" *ngIf="stocks.showCategoriesModal" (click)="stocks.showCategoriesModal = false">
+  <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Catégories">
+    <button type="button" class="modal-close" (click)="stocks.showCategoriesModal = false" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="box"></app-icon> Catégories</h3>
+    <p class="hint">Pour tous. Glissez la poignée pour changer l'ordre.
+      {{ stocks.canDelete ? 'Seule une catégorie sans article se supprime.' : 'La suppression est réservée au bureau.' }}</p>
+    <div [appRowSort]="stocks.categories" [sortDisabled]="!stocks.canEdit" (sorted)="stocks.reorderCategories($event)">
+      <div class="tile-row admin-cat-row" *ngFor="let cat of stocks.categories; trackBy: trackByName" [attr.data-sort-id]="cat">
+        <button type="button" class="row-grip" data-sort-grip *ngIf="stocks.canEdit" [attr.aria-label]="'Déplacer la catégorie ' + cat"
+                title="Glisser pour déplacer (ou flèches haut / bas)"><app-icon class="sm" name="grip"></app-icon></button>
+        <input #catInput type="text" [value]="cat" maxlength="80" [attr.aria-label]="'Nom de la catégorie ' + cat" [disabled]="!stocks.canEdit"
+               (blur)="stocks.renameCategory(cat, catInput)" (keydown.enter)="catInput.blur()" />
+        <span class="admin-cat-count" [title]="stocks.categoryCount(cat) + ' article(s)'">{{ stocks.categoryCount(cat) }}</span>
+        <button type="button" class="tile-move" [disabled]="!stocks.canDelete || stocks.categoryCount(cat) > 0"
+                (click)="stocks.deleteCategory(cat)" [title]="stocks.categoryDeleteHint(cat)"
+                [attr.aria-label]="'Supprimer la catégorie ' + cat">✕</button>
+      </div>
+    </div>
+    <p class="hint" *ngIf="stocks.categories.length === 0">Aucune catégorie pour le moment.</p>
+    <div class="admin-cat-add" *ngIf="stocks.canEdit">
+      <input type="text" [(ngModel)]="stocks.newCategoryName" maxlength="80" placeholder="Nouvelle catégorie"
+             list="stock-cat-suggestions" autocomplete="off"
+             aria-label="Nom de la nouvelle catégorie" (keydown.enter)="stocks.addCategory()" />
+      <button type="button" class="btn btn-primary" [disabled]="stocks.categorySaving || !stocks.newCategoryName.trim()" (click)="stocks.addCategory()">Ajouter</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" (click)="stocks.showCategoriesModal = false">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Noms d'origine de l'application qui ne sont pas encore des catégories : proposés à la saisie d'une nouvelle catégorie -->
+<datalist id="stock-cat-suggestions">
+  <option *ngFor="let c of stocks.categorySuggestions" [value]="c"></option>
+</datalist>

@@ -131,9 +131,10 @@ public class SecurityConfig {
                 // Notes : création et modification des sections et pages par tous les membres, suppression par le bureau
                 .requestMatchers(HttpMethod.POST, "/api/notes/sections", "/api/notes/pages").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.PUT, "/api/notes/sections/*", "/api/notes/pages/*").hasRole(Roles.MEMBRE)
-                // Stocks : ajout, modification et ajustement rapide (− / +) par tous les membres ; suppression par le bureau
-                .requestMatchers(HttpMethod.POST, "/api/stocks").hasRole(Roles.MEMBRE)
-                .requestMatchers(HttpMethod.PUT, "/api/stocks/*").hasRole(Roles.MEMBRE)
+                // Stocks : ajout, modification et ajustement rapide (− / +) par tous les membres ; suppression par le bureau.
+                // Catégories (fenêtre « Catégories… ») : de même, ajout, renommage et ordre par tous les membres
+                .requestMatchers(HttpMethod.POST, "/api/stocks", "/api/stocks/categories").hasRole(Roles.MEMBRE)
+                .requestMatchers(HttpMethod.PUT, "/api/stocks/*", "/api/stocks/categories/*").hasRole(Roles.MEMBRE)
                 // Sondages : création et vote par tous les membres ; modification / clôture / e-mail / suppression vérifiées par PollService (auteur ou bureau)
                 .requestMatchers(HttpMethod.POST, "/api/polls", "/api/polls/*/vote", "/api/polls/*/email").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.PUT, "/api/polls/*", "/api/polls/*/status").hasRole(Roles.MEMBRE)

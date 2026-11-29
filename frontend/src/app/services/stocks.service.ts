@@ -7,6 +7,7 @@ import { StockItem, StockItemPayload } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
 import { STOCK_CATEGORIES } from '../utils/stock-categories';
 import { mergeVisibleOrder } from '../utils/reorder';
+import { LatestWrite } from '../utils/latest-write';
 
 export type StockFilterMode = 'all' | 'low' | 'borrowed' | string;
 
@@ -20,7 +21,10 @@ export class StocksService {
   /** Valeur de l'option « Nouvelle catégorie… » / « Nouvelle sous-catégorie… » des listes de la fiche */
   static readonly CUSTOM = '__custom__';
   readonly customValue = StocksService.CUSTOM;
-  /** Catégories proposées et leurs sous-catégories (d'autres peuvent être ajoutées depuis la fiche). */
+  /**
+   * Catégories d'origine de l'application et leurs sous-catégories : de simples suggestions — noms proposés à la
+   * saisie d'une nouvelle catégorie, sous-catégories proposées dans la fiche pour une catégorie de même nom.
+   */
   readonly categoryTree = STOCK_CATEGORIES;
   readonly defaultCategories = this.categoryTree.map((c) => c.name);
   /** Fiche : saisie libre d'une nouvelle catégorie / sous-catégorie à la place de la liste */
@@ -28,6 +32,16 @@ export class StocksService {
   customSubcategory = false;
 
   items: StockItem[] = [];
+  /**
+   * Catégories dans l'ordre affiché, lues du serveur avec les articles (fenêtre « Catégories… » : ajouter, renommer,
+   * ordonner, supprimer) ; null tant qu'elles ne sont pas lues — les catégories sont alors celles des articles.
+   */
+  managedCategories: string[] | null = null;
+  /** Fenêtre « Catégories… » */
+  showCategoriesModal = false;
+  newCategoryName = '';
+  categorySaving = false;
+  private categoriesRequest = 0;
   loading = false;
   loaded = false;
   saving = false;
@@ -56,6 +70,7 @@ export class StocksService {
   private swipeStart?: { x: number; y: number; time: number };
   private cachedVisible: StockItem[] = [];
   private cachedCategories: string[] = [];
+  private cachedSuggestions: string[] = [];
   private cachedVisibleIds: string[] = [];
   private cachedSubcategories: { name: string; count: number }[] = [];
   private cachedSubSuggestions: string[] = [];
@@ -134,16 +149,17 @@ export class StocksService {
     return this.cachedCategories;
   }
 
-  /** Catégories de la liste de la fiche : catégories proposées, puis celles déjà utilisées et celle de l'article. */
+  /** Catégories de la liste de la fiche : celles de l'écran, dans leur ordre, et celle de l'article. */
   get categoryOptions(): string[] {
-    const set = new Set<string>(this.defaultCategories);
-    for (const c of this.categories) {
-      set.add(c);
-    }
-    if (!this.customCategory && this.draft.category.trim()) {
-      set.add(this.draft.category.trim());
-    }
-    return [...set];
+    const current = this.draft.category.trim();
+    const list = this.categories;
+    return this.customCategory || !current || list.includes(current) ? list : [...list, current];
+  }
+
+  /** Noms d'origine qui ne sont pas (encore) des catégories : proposés à la saisie d'une nouvelle catégorie. */
+  get categorySuggestions(): string[] {
+    this.recomputeIfNeeded();
+    return this.cachedSuggestions;
   }
 
   /** Sous-catégories de la liste de la fiche (celle de l'article comprise). */
@@ -202,7 +218,7 @@ export class StocksService {
   cancelCustomCategory(): void {
     this.customCategory = false;
     this.customSubcategory = false;
-    this.draft.category = this.defaultCategories[0];
+    this.draft.category = this.categories[0] ?? '';
     this.draft.subcategory = '';
   }
 
@@ -294,6 +310,126 @@ export class StocksService {
         this.state.onReadError(e);
       }
     });
+    this.loadCategories();
+  }
+
+  /** Relit les catégories (ordre choisi, catégories sans article) ; seule la réponse de la dernière demande s'applique. */
+  loadCategories(): void {
+    const request = ++this.categoriesRequest;
+    this.api.getStockCategories().subscribe({
+      next: (names) => {
+        // Pas pendant l'enregistrement d'un ordre : sa réponse, plus récente, rendra la liste
+        if (request === this.categoriesRequest && !this.categoryOrder.pending) {
+          this.managedCategories = names ?? [];
+          this.invalidate();
+        }
+      },
+      // Sans la liste, les catégories restent celles des articles : rien à signaler de plus que l'échec des articles
+      error: () => undefined
+    });
+  }
+
+  private applyCategories(names: string[] | null): void {
+    this.categoriesRequest++;
+    this.managedCategories = names ?? [];
+    this.invalidate();
+  }
+
+  // ===== Fenêtre « Catégories… » : ajouter, renommer, ordonner en glissant, supprimer (comme « Sections » des Notes) =====
+
+  openCategories(): void {
+    this.newCategoryName = '';
+    this.showCategoriesModal = true;
+    this.loadCategories();
+  }
+
+  /** Ajoute une catégorie en fin de liste. */
+  addCategory(): void {
+    const name = this.newCategoryName.trim();
+    if (!name || this.categorySaving || !this.canEdit) {
+      return;
+    }
+    this.categorySaving = true;
+    this.api.addStockCategory(name).subscribe({
+      next: (names) => {
+        this.categorySaving = false;
+        this.newCategoryName = '';
+        this.applyCategories(names);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.categorySaving = false;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  /** Renomme une catégorie à la sortie de son champ ; ses articles suivent. Champ vidé ou refus : l'ancien nom revient. */
+  renameCategory(name: string, input: HTMLInputElement): void {
+    const to = input.value.trim();
+    if (!to || to === name || !this.canEdit) {
+      input.value = name;
+      return;
+    }
+    this.api.renameStockCategory(name, to).subscribe({
+      next: (names) => {
+        this.items = this.items.map((it) => (it.category === name ? { ...it, category: to } : it));
+        if (this.filterMode === name) {
+          this.filterMode = to;
+        }
+        this.applyCategories(names);
+      },
+      error: (e: HttpErrorResponse) => {
+        input.value = name;
+        this.state.onWriteError(e);
+        // Refus : la liste affichée n'est peut-être plus celle du serveur (catégorie renommée ou supprimée par un autre)
+        this.loadCategories();
+      }
+    });
+  }
+
+  /** Glisser-déposer d'une catégorie : nouvel ordre affiché aussitôt, enregistré pour tous. */
+  reorderCategories(order: string[]): void {
+    if (!this.canEdit) {
+      return;
+    }
+    this.applyCategories(order);
+    this.categoryOrder.push(order);
+  }
+
+  /** Un enregistrement d'ordre à la fois ; flèche tenue enfoncée : seul le dernier ordre demandé part ensuite. */
+  private readonly categoryOrder = new LatestWrite<string[], string[]>(
+    (names) => this.api.reorderStockCategories(names),
+    (names) => this.applyCategories(names),
+    (e) => {
+      this.state.onWriteError(e as HttpErrorResponse);
+      this.loadCategories();
+    }
+  );
+
+  /** Supprime une catégorie sans article (bureau), après confirmation. */
+  deleteCategory(name: string): void {
+    if (!this.canDelete || this.categoryCount(name) > 0 || !window.confirm(`Supprimer la catégorie « ${name} » ?`)) {
+      return;
+    }
+    this.api.deleteStockCategory(name).subscribe({
+      next: () => {
+        this.applyCategories((this.managedCategories ?? []).filter((c) => c !== name));
+        this.loadCategories();
+      },
+      error: (e: HttpErrorResponse) => {
+        this.state.onWriteError(e);
+        this.loadCategories();
+      }
+    });
+  }
+
+  /** Bouton de suppression d'une catégorie : ce qui l'empêche, sinon « Supprimer ». */
+  categoryDeleteHint(name: string): string {
+    const count = this.categoryCount(name);
+    if (!this.canDelete) {
+      return 'Suppression réservée au bureau';
+    }
+    return count > 0 ? `Contient encore ${count} article${count > 1 ? 's' : ''} : déplacez-le${count > 1 ? 's' : ''} d'abord` : 'Supprimer';
   }
 
   setFilter(mode: StockFilterMode): void {
@@ -350,11 +486,12 @@ export class StocksService {
       return;
     }
     this.editingId = undefined;
-    this.customCategory = false;
-    this.customSubcategory = false;
     this.draft = this.categoryFilterActive
       ? { ...this.emptyDraft(), category: this.filterMode, subcategory: this.subFilter ?? '' }
-      : this.emptyDraft();
+      : { ...this.emptyDraft(), category: this.categories[0] ?? '' };
+    // Aucune catégorie encore : la fiche demande d'en saisir une (les noms d'origine sont proposés)
+    this.customCategory = !this.draft.category;
+    this.customSubcategory = this.customCategory;
     this.modalOpen = true;
   }
 
@@ -427,6 +564,7 @@ export class StocksService {
           this.invalidate();
           this.state.showToast('Article ajouté au stock');
         }
+        this.loadCategories();
       },
       error: (e: HttpErrorResponse) => {
         this.saving = false;
@@ -464,6 +602,7 @@ export class StocksService {
         this.invalidate();
         this.openEditModal(created);
         this.state.showToast('Article dupliqué');
+        this.loadCategories();
       },
       error: (e: HttpErrorResponse) => {
         this.saving = false;
@@ -489,6 +628,7 @@ export class StocksService {
         this.items = this.items.filter((it) => it.id !== id);
         this.invalidate();
         this.state.showToast('Article supprimé');
+        this.loadCategories();
       },
       error: (e: HttpErrorResponse) => {
         this.saving = false;
@@ -546,11 +686,10 @@ export class StocksService {
   private invalidate(): void {
     this.dirty = true;
     this.subSuggestionsKey = undefined;
-    if (this.categoryFilterActive) {
-      const hasCat = this.items.some((it) => it.category === this.filterMode);
-      if (!hasCat) {
-        this.filterMode = 'all';
-      }
+    // Une catégorie de la liste reste un filtre même sans article ; une catégorie disparue ramène à « Tous »
+    if (this.categoryFilterActive && !(this.managedCategories?.includes(this.filterMode)
+        || this.items.some((it) => it.category === this.filterMode))) {
+      this.filterMode = 'all';
     }
     if (this.subFilter !== null
         && !(this.categoryFilterActive && this.items.some((it) => it.category === this.filterMode && it.subcategory === this.subFilter))) {
@@ -569,7 +708,12 @@ export class StocksService {
         cats.add(it.category.trim());
       }
     }
-    this.cachedCategories = [...cats].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
+    const used = [...cats].sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
+    // Catégories de la liste du serveur, dans leur ordre ; puis celles d'articles écrits depuis (ordre alphabétique)
+    const managed = this.managedCategories;
+    this.cachedCategories = managed ? [...managed, ...used.filter((c) => !managed.includes(c))] : used;
+    const listed = new Set(this.cachedCategories.map((c) => c.toLowerCase()));
+    this.cachedSuggestions = this.defaultCategories.filter((c) => !listed.has(c.toLowerCase()));
 
     const subCounts = new Map<string, number>();
     if (this.categoryFilterActive) {
@@ -607,7 +751,8 @@ export class StocksService {
   private emptyDraft() {
     return {
       name: '',
-      category: 'Boissons',
+      // Choisie à l'ouverture de la fiche (openNewModal) : catégorie filtrée, sinon première de la liste
+      category: '',
       subcategory: '',
       quantity: 1,
       unit: 'unités',

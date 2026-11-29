@@ -1,4 +1,5 @@
 import { TileReorderDirective } from '../components/tile-reorder.directive';
+import { RowSortDirective } from '../components/row-sort.directive';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -17,7 +18,7 @@ import { StockItem } from '../models/planning.models';
 @Component({
   selector: 'section[app-stocks-tab]',
   standalone: true,
-  imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, TileReorderDirective],
+  imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, TileReorderDirective, RowSortDirective],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './stocks-tab.component.html'
 })
@@ -32,5 +33,10 @@ export class StocksTabComponent {
 
   trackById(_: number, item: StockItem): number {
     return item.id;
+  }
+
+  /** Lignes de la fenêtre « Catégories » : une catégorie est son nom. */
+  trackByName(_: number, name: string): string {
+    return name;
   }
 }

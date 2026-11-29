@@ -355,6 +355,23 @@ filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des fil
 - Liste d'une rubrique (Stocks, Administratif, Notes) : actions (`.stocks-header-actions`), filtre en puces `.admin-cats`
   sur ordinateur et en liste déroulante `.stock-filter-select` sur smartphone, recherche `.stock-search-input`, puis une
   carte `.entry-card.stock-card` par ligne ; le détail est dans la fiche. Pas de tableau large ni d'émoji : `<app-icon>`.
+- **Lignes à ordonner par leur poignée** (fenêtres « Sections… » des Notes et « Catégories… » des Stocks) :
+  `components/row-sort.directive.ts` — `<div [appRowSort]="ids" [sortLabel]="nomDe" (sorted)="enregistrer($event)">`,
+  chaque ligne porte `data-sort-id` et contient `<button class="row-grip" data-sort-grip aria-label="Déplacer …">`
+  (icône `grip`). Glisser à la souris comme au doigt, sans appui long (la poignée ne sert qu'à cela :
+  `touch-action: none`) ; flèches haut / bas sur la poignée, place annoncée (zone `aria-live` créée par la
+  directive), focus gardé ; `Échap` annule. L'ordre du DOM ne change qu'au lâcher (ligne saisie et voisines déplacées
+  par `transform`) ; la directive émet le nouvel ordre, que le service applique AUSSITÔT à sa liste (tableau
+  d'identifiants gardé : même référence tant que la liste ne change pas) puis enregistre en UN appel — une seule
+  action de l'Historique. Dans une fenêtre, c'est la fenêtre qui défile près de ses bords (`scroller` de
+  `pointerDrag`), jamais la page derrière. Pas de boutons ▲ ▼ en plus. À réemployer pour toute liste courte à
+  ordonner dans une fenêtre ; les listes d'un écran (pages de Notes, « À faire », articles) gardent
+  `TileReorderDirective` (appui long sur la ligne entière).
+- **Catégories des Stocks** (`StocksService`) : `managedCategories` est la liste du serveur (ordre choisi, catégories
+  sans article comprises), relue avec les articles ; `categories` (onglets, liste du smartphone, liste de la fiche,
+  fenêtre « Catégories… ») = cette liste, puis les catégories d'articles qui n'y figurent pas. Une catégorie se
+  désigne par son NOM (égalité exacte), jamais par un identifiant. `utils/stock-categories.ts` ne fournit plus que
+  des suggestions : noms proposés à la saisie d'une nouvelle catégorie (`<datalist>`), sous-catégories proposées.
 - Ligne cliquable d'un encadré de l'accueil : `<button class="todo-item todo-link">`, sans bouton d'action en plus.
 - **Blocs de l'Accueil déplaçables** (`pages/home-page.component.*`, styles à la fin de `redesign.css`). Chaque bloc a
   un identifiant STABLE en anglais (`utils/home-layout.ts` : `HOME_BLOCKS`, place d'origine dans

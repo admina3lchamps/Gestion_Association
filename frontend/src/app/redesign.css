@@ -2086,3 +2086,31 @@ app-favorite-star:empty { display: none; }
 }
 /* « et N autre(s) » dans le corps d'une carte (Accueil, « Mes événements ») : les marges du corps suffisent */
 .card-more.in-body { padding: 6px 0 0; }
+
+/* ===== Lignes à ordonner par leur poignée : fenêtres « Sections » (Notes) et « Catégories » (Stocks) =====
+   components/row-sort.directive.ts — la poignée (un bouton, en tête de ligne) se glisse à la souris comme au doigt
+   (touch-action: none : elle ne sert qu'à cela), ou se déplace aux flèches. Pendant le glisser, la ligne saisie suit le
+   pointeur et ses voisines lui font place par « transform » ; l'ordre du DOM ne change qu'au lâcher. */
+.app-shell .row-grip {
+  flex: none; width: 34px; min-width: 34px; height: 36px; min-height: 36px; padding: 0; display: inline-grid; place-items: center;
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
+  cursor: grab; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
+}
+.app-shell .row-grip:hover, .app-shell .row-grip:focus-visible { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+@media (max-width: 768px) {
+  .app-shell .row-grip { width: 40px; min-width: 40px; height: 44px; min-height: 44px; }
+}
+.row-sort [data-sort-id] { position: relative; }
+.row-sort.row-sorting [data-sort-id] { transition: transform .15s ease; }
+.row-sort.row-sorting .row-sort-lifted {
+  transition: none; z-index: 2; background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow);
+}
+.app-shell .row-sort.row-sorting .row-sort-lifted .row-grip { cursor: grabbing; background: var(--primary-soft); border-color: var(--primary); color: var(--primary-text); }
+/* Stocks : bouton de la fenêtre « Catégories… », à côté des catégories — à droite de leurs onglets sur ordinateur
+   (il garde sa place quand les onglets passent sur plusieurs lignes), à droite de leur liste déroulante sur smartphone */
+.stock-cats-row { flex-wrap: nowrap; align-items: flex-start; }
+.stock-cats-row .admin-cats { flex: 1 1 auto; min-width: 0; }
+.app-shell .stock-cats-row > .btn { flex: none; }
+.stock-filter-row { display: flex; gap: 8px; align-items: stretch; }
+.stock-filter-row .stock-filter-select { flex: 1 1 auto; width: auto; min-width: 0; }
+.app-shell .stock-filter-row .stock-cat-manage { flex: none; width: 46px; min-height: 44px; padding: 0; justify-content: center; }

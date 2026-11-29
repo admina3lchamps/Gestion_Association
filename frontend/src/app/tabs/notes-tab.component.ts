@@ -1,4 +1,5 @@
 import { TileReorderDirective } from '../components/tile-reorder.directive';
+import { RowSortDirective } from '../components/row-sort.directive';
 import { AfterViewChecked, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -18,7 +19,7 @@ import { localPrefs } from '../utils/storage';
 @Component({
   selector: 'section[app-notes-tab]',
   standalone: true,
-  imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, TileReorderDirective],
+  imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, TileReorderDirective, RowSortDirective],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './notes-tab.component.html'
 })
@@ -28,6 +29,9 @@ export class NotesTabComponent implements OnInit, AfterViewChecked, OnDestroy {
   protected readonly notes = inject(NotesService);
 
   @ViewChild('richEditor') richEditorRef?: ElementRef<HTMLDivElement>;
+
+  /** Nom d'une section d'après son identifiant (annonce de sa nouvelle place, fenêtre « Sections »). */
+  readonly sectionLabel = (id: string): string => this.notes.sections.find((s) => String(s.id) === id)?.name ?? '';
 
   readonly fontFamilies = [
     { label: 'Police par défaut', value: '' },

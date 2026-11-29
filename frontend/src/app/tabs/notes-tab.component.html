@@ -41,23 +41,25 @@
   </div>
 </div>
 
-<!-- Fenêtre « Sections » : ajouter, renommer, colorer, ordonner, supprimer (comme les catégories de l'Administratif) -->
+<!-- Fenêtre « Sections » : ajouter, renommer, colorer, ordonner en glissant la poignée (RowSortDirective), supprimer -->
 <div class="modal-backdrop" *ngIf="notes.showSectionsModal" (click)="notes.showSectionsModal = false">
   <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Sections">
     <button type="button" class="modal-close" (click)="notes.showSectionsModal = false" title="Fermer" aria-label="Fermer">✕</button>
     <h3><app-icon class="win-icon" name="notes"></app-icon> Sections</h3>
-    <p class="hint">Sections du bloc-notes, pour tous. Touchez la pastille pour changer la couleur.
+    <p class="hint">Pour tous. Glissez la poignée pour changer l'ordre, touchez la pastille pour changer la couleur.
       {{ notes.canDelete ? 'Supprimer une section supprime aussi ses pages.' : 'La suppression est réservée au bureau.' }}</p>
-    <div class="tile-row admin-cat-row" *ngFor="let s of notes.sections; let i = index; let last = last; trackBy: state.trackById">
-      <button type="button" class="note-swatch" [style.background]="s.color" (click)="notes.cycleSectionColor(s)"
-              title="Changer la couleur" [attr.aria-label]="'Changer la couleur de ' + s.name"></button>
-      <input #nameInput type="text" [value]="s.name" maxlength="120" aria-label="Nom de la section"
-             (blur)="notes.renameSection(s, nameInput)" (keydown.enter)="nameInput.blur()" />
-      <span class="admin-cat-count" [title]="s.pages.length + ' page(s)'">{{ s.pages.length }}</span>
-      <button type="button" class="tile-move" [disabled]="i === 0" (click)="notes.moveSection(s, -1)" title="Monter" aria-label="Monter">▲</button>
-      <button type="button" class="tile-move" [disabled]="last" (click)="notes.moveSection(s, 1)" title="Descendre" aria-label="Descendre">▼</button>
-      <button type="button" class="tile-move" [disabled]="!notes.canDelete" (click)="notes.deleteSection(s)"
-              [title]="notes.canDelete ? 'Supprimer' : 'Suppression réservée au bureau'" aria-label="Supprimer">✕</button>
+    <div [appRowSort]="notes.sectionIds" [sortDisabled]="!notes.canEdit" [sortLabel]="sectionLabel" (sorted)="notes.reorderSections($event)">
+      <div class="tile-row admin-cat-row" *ngFor="let s of notes.sections; trackBy: state.trackById" [attr.data-sort-id]="s.id">
+        <button type="button" class="row-grip" data-sort-grip *ngIf="notes.canEdit" [attr.aria-label]="'Déplacer la section ' + s.name"
+                title="Glisser pour déplacer (ou flèches haut / bas)"><app-icon class="sm" name="grip"></app-icon></button>
+        <button type="button" class="note-swatch" [style.background]="s.color" (click)="notes.cycleSectionColor(s)"
+                title="Changer la couleur" [attr.aria-label]="'Changer la couleur de ' + s.name"></button>
+        <input #nameInput type="text" [value]="s.name" maxlength="120" aria-label="Nom de la section"
+               (blur)="notes.renameSection(s, nameInput)" (keydown.enter)="nameInput.blur()" />
+        <span class="admin-cat-count" [title]="s.pages.length + ' page(s)'">{{ s.pages.length }}</span>
+        <button type="button" class="tile-move" [disabled]="!notes.canDelete" (click)="notes.deleteSection(s)"
+                [title]="notes.canDelete ? 'Supprimer' : 'Suppression réservée au bureau'" aria-label="Supprimer">✕</button>
+      </div>
     </div>
     <div class="admin-cat-add">
       <input type="text" [(ngModel)]="notes.newSectionName" maxlength="120" placeholder="Nouvelle section"

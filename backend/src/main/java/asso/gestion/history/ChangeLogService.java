@@ -67,7 +67,7 @@ public class ChangeLogService {
     static final List<String> TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
-            "stock_items", "polls", "poll_options", "poll_votes",
+            "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries");
 
     /** Tables dont la modification est réservée au groupe bureau. */
@@ -129,6 +129,7 @@ public class ChangeLogService {
             Map.entry("comments", "Commentaire"),
             Map.entry("note_sections", "Section de notes"),
             Map.entry("note_pages", "Page de notes"),
+            Map.entry("stock_categories", "Catégorie des stocks"),
             Map.entry("stock_items", "Article de stock"),
             Map.entry("polls", "Sondage"),
             Map.entry("poll_options", "Proposition de sondage"),

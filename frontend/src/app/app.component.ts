@@ -946,7 +946,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
 
   /**
    * Début d'un glissement (smartphone) : mémorisé s'il peut fermer la fenêtre du dessus
-   * (pas sur un champ, un tableau défilant ou une liste ouverte).
+   * (pas sur un champ, un tableau défilant, une liste ouverte ni la poignée d'une ligne à ordonner).
    */
   @HostListener('document:touchstart', ['$event'])
   onCloseSwipeStart(e: TouchEvent): void {
@@ -957,7 +957,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
     // de même sur la photo de la visionneuse (photo suivante) et sur les zones de retouche de la galerie
     const detailSwipeArea = this.appearance.detailSwipe && !!target?.closest('.detail-card');
     this.closeSwipe = active && !detailSwipeArea
-      && !target?.closest('input, textarea, select, [contenteditable="true"], .note-rte-toolbar, .table-wrap, .table-scroll-container, .ms-panel, .ac-frame, .photo-stage, .photo-canvas')
+      && !target?.closest('input, textarea, select, [contenteditable="true"], .note-rte-toolbar, .table-wrap, .table-scroll-container, .ms-panel, .ac-frame, .photo-stage, .photo-canvas, [data-sort-grip]')
       ? { x: e.touches[0].clientX, y: e.touches[0].clientY, time: Date.now() }
       : undefined;
   }
