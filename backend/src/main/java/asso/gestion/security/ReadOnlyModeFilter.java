@@ -14,8 +14,8 @@ import java.util.Set;
 
 /**
  * Mode lecture seule (Paramètres, administrateurs) : toutes les modifications sont refusées, sauf pour les
- * administrateurs. Restent possibles : les préférences personnelles (/api/me/…), les messages lus ou masqués et les
- * verrous d'édition (consultation des fiches).
+ * administrateurs. Restent possibles : les préférences personnelles (/api/me/…), les messages lus ou masqués, les
+ * verrous d'édition (consultation des fiches) et le téléchargement du classeur de la comptabilité.
  * <p>
  * Le réglage est lu dans {@link SettingsService#readOnlyMode()}. Le filtre ne concerne que l'API ({@code /api/…}) et les
  * méthodes d'écriture (POST, PUT, DELETE…) ; il répond directement 403 avec un message JSON affiché par l'interface.
@@ -50,9 +50,13 @@ public class ReadOnlyModeFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    /** Chemins d'écriture toujours autorisés, même en lecture seule (préférences, notifications de l'appareil, verrous, messages lus, messagerie). */
+    /**
+     * Chemins d'écriture toujours autorisés, même en lecture seule (préférences, notifications de l'appareil, verrous,
+     * messages lus, messagerie) — et le classeur Excel de la comptabilité : il se demande par POST pour qu'un simple lien
+     * ne suffise pas à le télécharger, mais ne modifie rien.
+     */
     private static boolean allowed(String path) {
         return path.startsWith("/api/me/") || path.startsWith("/api/device/") || path.startsWith("/api/locks/") || path.startsWith("/api/chat/") || path.startsWith("/api/messages/inbox")
-                || path.matches("/api/messages/\\d+/dismiss");
+                || path.matches("/api/messages/\\d+/dismiss") || path.equals("/api/accounting/export");
     }
 }

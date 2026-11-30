@@ -45,6 +45,8 @@ public class AccountingExportService {
     private static final Map<String, String> KINDS = Map.of("INCOME", "Recette", "EXPENSE", "Dépense", "TRANSFER", "Mouvement");
     private static final Map<String, String> MODES = Map.of("CHEQUE", "Chèque", "ESPECES", "Espèces", "VIREMENT", "Virement",
             "CARTE", "Carte", "PRELEVEMENT", "Prélèvement", "AUTRE", "Autre");
+    /** Rattachement à la Gym, comme à l'écran : il ne se confond pas avec un événement qui porterait le nom « Gym » */
+    private static final String GYM_SECTION = "Section Gym";
 
     private final AccountingService accounting;
 
@@ -108,7 +110,7 @@ public class AccountingExportService {
             head(summary.createRow(r++), header, "Recettes et dépenses", "Recettes", "Dépenses", "Résultat");
             result(summary.createRow(r++), strong, money, "Résultat de l'exercice", overview.summary().total());
             result(summary.createRow(r++), null, money, "Fonctionnement général", overview.summary().general());
-            result(summary.createRow(r++), null, money, "Gym", overview.summary().gym());
+            result(summary.createRow(r++), null, money, GYM_SECTION, overview.summary().gym());
             for (EventTotals e : overview.summary().byEvent()) {
                 result(summary.createRow(r++), null, money, events.getOrDefault(e.eventId(), "Événement"), new Totals(e.income(), e.expense()));
             }
@@ -144,7 +146,7 @@ public class AccountingExportService {
                 text(row, 2, e.label());
                 text(row, 3, e.party());
                 text(row, 4, e.categoryId() == null ? "" : categories.getOrDefault(e.categoryId(), ""));
-                text(row, 5, e.gym() ? "Gym" : e.eventId() == null ? "" : events.getOrDefault(e.eventId(), ""));
+                text(row, 5, e.gym() ? GYM_SECTION : e.eventId() == null ? "" : events.getOrDefault(e.eventId(), ""));
                 text(row, 6, e.paymentMode() == null ? "" : MODES.getOrDefault(e.paymentMode(), e.paymentMode()));
                 text(row, 7, e.reference());
                 text(row, 8, accounts.getOrDefault(e.accountId(), ""));

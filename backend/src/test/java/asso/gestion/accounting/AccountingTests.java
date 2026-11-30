@@ -44,10 +44,15 @@ class AccountingTests extends AccountingTestSupport {
         mvc.perform(get(URL)).andExpect(status().isUnauthorized());
         mvc.perform(post(URL + "/categories").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"X\"}"))
                 .andExpect(status().isUnauthorized());
-        mvc.perform(get(URL).with(membre())).andExpect(status().isForbidden());
-        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
-        mvc.perform(get(URL).with(admin())).andExpect(status().isForbidden());
-        send(post(URL + "/categories"), bureau(), Map.of("name", "Buvette")).andExpect(status().isForbidden());
+        // Le bureau et les administrateurs en lisent la raison (l'écran resté ouvert la leur dit) ; un simple membre, refusé
+        // avant par la règle d'accès, n'en apprend rien
+        mvc.perform(get(URL).with(membre())).andExpect(status().isForbidden()).andExpect(jsonPath("$.message").doesNotExist());
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas activée"));
+        mvc.perform(get(URL).with(admin())).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas activée"));
+        send(post(URL + "/categories"), bureau(), Map.of("name", "Buvette")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas activée"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_categories", Integer.class));
         assertFalse(ok(mvc.perform(get("/api/settings").with(membre()))).get("accountingEnabled").asBoolean());
         // Éteinte, elle est refusée à tout le monde : ce refus attendu n'entre pas dans les « refus répétés » d'un membre du

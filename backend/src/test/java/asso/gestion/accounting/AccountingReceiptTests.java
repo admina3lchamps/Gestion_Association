@@ -253,7 +253,7 @@ class AccountingReceiptTests extends AccountingTestSupport {
             assertEquals("'=1+1", prizes.getCell(2).getStringCellValue(), "jamais une formule");
             assertEquals("Loto de test", prizes.getCell(5).getStringCellValue());
             assertEquals(84.3, prizes.getCell(11).getNumericCellValue(), 0.001);
-            assertEquals("Gym", journal.getRow(3).getCell(5).getStringCellValue());
+            assertEquals("Section Gym", journal.getRow(3).getCell(5).getStringCellValue());
             Row cash = journal.getRow(4);
             assertEquals("Mouvement", cash.getCell(1).getStringCellValue());
             assertEquals("Caisse", cash.getCell(9).getStringCellValue());
@@ -269,12 +269,20 @@ class AccountingReceiptTests extends AccountingTestSupport {
             assertRow(summary, "Total des comptes", 1000.0, 200.0, 384.3, 0.0, 815.7);
             assertRow(summary, "Résultat de l'exercice", 200.0, 384.3, -184.3);
             assertRow(summary, "Fonctionnement général", 200.0, 0.0, 200.0);
-            assertRow(summary, "Gym", 0.0, 300.0, -300.0);
+            assertRow(summary, "Section Gym", 0.0, 300.0, -300.0);
             assertRow(summary, "Loto de test", 0.0, 84.3, -84.3);
             assertRow(summary, "Subventions", 200.0, 0.0);
             assertRow(summary, "Achats", 0.0, 84.3);
             assertRow(summary, "Sans nature", 0.0, 300.0);
         }
+
+        // Application en lecture seule : le classeur se demande par POST sans rien modifier, il reste donc permis au bureau
+        // (le bilan se présente à l'assemblée générale) ; une écriture, elle, est toujours refusée
+        settings(Map.of("readOnlyMode", true));
+        mvc.perform(post(url).param("exerciseId", String.valueOf(first)).with(bureau()).with(SecurityMockMvcRequestPostProcessors.csrf()))
+                .andExpect(status().isOk());
+        send(post(URL + "/categories"), bureau(), Map.of("name", "En lecture seule")).andExpect(status().isForbidden());
+        settings(Map.of("readOnlyMode", false));
     }
 
     /** Ligne de la feuille dont la première cellule porte ce texte : ses cellules suivantes valent ces nombres. */

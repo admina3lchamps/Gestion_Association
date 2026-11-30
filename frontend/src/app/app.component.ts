@@ -60,6 +60,7 @@ import { NotesTabComponent } from './tabs/notes-tab.component';
 import { StocksTabComponent } from './tabs/stocks-tab.component';
 import { PollsTabComponent } from './tabs/polls-tab.component';
 import { GymTabComponent } from './tabs/gym-tab.component';
+import { AccountingTabComponent } from './tabs/accounting-tab.component';
 import { HistoryTabComponent } from './tabs/history-tab.component';
 import { AddTaskDialogComponent } from './dialogs/add-task-dialog.component';
 import { AddEventDialogComponent } from './dialogs/add-event-dialog.component';
@@ -124,7 +125,7 @@ interface BrowserCloseWatcher {
   imports: [CommonModule, IconComponent, SwipeDownDirective, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
     DocsPageComponent, PhotosTabComponent, PhotoViewerComponent, PhotoUploadDialogComponent, PhotoEditorComponent, PhotoCollageComponent, MessagesPageComponent, ChatPageComponent, BureauTeamComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
     PlanningTabComponent, UpcomingTabComponent, TodoTabComponent, MembersTabComponent, EventsTabComponent, AdminTabComponent,
-    AdherentsTabComponent, CrTabComponent, NotesTabComponent, StocksTabComponent, PollsTabComponent, GymTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
+    AdherentsTabComponent, CrTabComponent, NotesTabComponent, StocksTabComponent, PollsTabComponent, GymTabComponent, AccountingTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
     AddAdminDialogComponent, DetailDialogComponent, PopupMessageDialogComponent, MemberLinksDialogComponent,
     AboutDialogComponent, AccountDialogComponent, AddMemberDialogComponent, AdherentDialogComponent,
     AddCrDialogComponent, MyTasksDialogComponent, ChatShareDialogComponent, PollEditDialogComponent],

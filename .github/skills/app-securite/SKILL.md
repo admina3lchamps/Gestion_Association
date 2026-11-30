@@ -128,6 +128,27 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
 - Un refus de SharePoint ne doit pas sortir en 403 (compteur de refus) ; la relecture ne retire rien quand SharePoint ne
   montre aucun fichier. Notification au déposant : jamais le texte du commentaire.
 
+## 4 ter. Comptabilité du bureau
+
+- **Accès** : bureau seulement, **lecture comprise** ; éteinte (réglage `accountingEnabled`, éteint au départ), tout
+  est refusé à tous, administrateurs compris ; rouvrir un exercice clos : administrateurs. Prouver le refus d'un
+  simple membre sur la lecture, une écriture, un justificatif et l'export — et que rien n'a changé.
+- **Jamais en clair en base** : montant, libellé, tiers, référence, solde de départ (`*_enc`, `encryptRequired`) ;
+  sans clé, ni activation ni écriture. Rien dans l'Historique (libellés neutres, colonnes masquées), les
+  notifications, les e-mails ni les journaux. **Exception voulue**, comme les mots de passe : le fichier de
+  sauvegarde les porte en clair — fichier et dossier `Sauvegardes_Application` réservés aux administrateurs.
+- **Justificatifs** : déposés et relus au **jeton d'application** dans le dossier réservé, que les membres ne voient
+  pas : l'application est alors la seule barrière. Le navigateur n'envoie que l'identifiant d'une ligne
+  (`accounting_attachments`), jamais un identifiant SharePoint ; la lecture vérifie que le fichier est bien sous
+  `Comptabilite` (l'index peut venir d'une sauvegarde importée) ; type reconnu par le contenu, réponse en
+  téléchargement (`attachment`, `nosniff`) — un PDF n'est jamais rendu dans l'origine de l'application.
+- **Exercice clos** : ses écritures ne changent plus, par aucune route — saisie, justificatif, annulation par
+  l'auteur (`AccountingUndoRule`) ; seuls le pointage et le lien d'un chèque avec sa remise restent ouverts. Les
+  contrôles d'état sont faits sous le verrou de l'Historique (`changeLog.record`), pas avant.
+- **Navigateur** : rien de la comptabilité ne reste en mémoire une fois l'écran quitté ou le compte changé
+  (`AccountingService.leave`, `visit`) ; une image de justificatif n'existe que par une adresse `blob:` libérée à la
+  fermeture.
+
 ## 5. Navigateur
 
 - CSP de `SecurityConfig` : `default-src 'self'; script-src 'self'; img-src 'self' data: blob:; connect-src 'self'` — ne

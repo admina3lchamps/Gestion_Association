@@ -2114,3 +2114,146 @@ app-favorite-star:empty { display: none; }
 .stock-filter-row { display: flex; gap: 8px; align-items: stretch; }
 .stock-filter-row .stock-filter-select { flex: 1 1 auto; width: auto; min-width: 0; }
 .app-shell .stock-filter-row .stock-cat-manage { flex: none; width: 46px; min-height: 44px; padding: 0; justify-content: center; }
+
+/* ===================== Comptabilité du bureau (tabs/accounting-tab) =====================
+   L'écran reprend les blocs de la Gym (.gym-header, .gym-stats) et les cartes des Stocks (.stock-card) ; ne sont ici que
+   ses ajouts. Montants en chiffres de même largeur ; aucun tableau : une carte par ligne, dont les chiffres passent
+   sous le nom quand la place manque (smartphone, texte agrandi). */
+.acc-header { align-items: flex-start; }
+/* max-width : sur smartphone l'en-tête est une colonne ; sans lui, le bloc prendrait la largeur de la liste des exercices */
+.acc-exercise { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.acc-exercise-name { font-size: 1.05rem; }
+.acc-exercise-select { max-width: 100%; box-sizing: border-box; font-weight: 600; }
+.acc-exercise-state { display: inline-flex; align-items: center; gap: 5px; font-size: 0.85rem; color: var(--muted); }
+.acc-banner {
+  display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin: 0 0 0.9rem; padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border); border-left: 4px solid var(--primary); border-radius: var(--radius-sm); background: var(--surface-2);
+}
+.acc-banner p { flex: 1 1 18rem; margin: 0; font-size: 0.9rem; }
+/* Exercice en cours de changement : l'écran d'avant s'estompe si la lecture tarde (il est inerte entre-temps) */
+.acc-body.acc-stale { opacity: .55; transition: opacity .2s ease .25s; }
+.seg.acc-tabs { flex-wrap: wrap; max-width: 100%; margin: 0 0 0.9rem; }
+.acc-title { margin: 1.1rem 0 0.5rem; font-size: 1rem; }
+.acc-title:first-child, .acc-tabs + .acc-title { margin-top: 0.2rem; }
+.acc-subtitle { margin: 1.1rem 0 0.45rem; font-size: 0.9rem; color: var(--muted); }
+.acc-count { margin: 0.5rem 0; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.acc-toolbar { margin-bottom: 0; }
+.acc-toolbar .gym-filter { flex: 0 1 auto; min-width: 0; max-width: 100%; box-sizing: border-box; }
+/* Paragraphe d'explication suivi d'une liste ; « .compact .hint » règle la marge haute : même précision, placé après */
+.hint.acc-note { margin: 0 0 0.6rem; }
+.hint.acc-reminders { margin: 1rem 0 0; }
+/* Filtres du Journal : dans la barre sur ordinateur ; sur smartphone, repliés derrière le bouton « Filtres » */
+.acc-filters { display: contents; }
+.app-shell .acc-filters-toggle { display: none; }
+@media (max-width: 768px) {
+  /* La barre reste une ligne (la recherche et « Filtres » côte à côte), les listes dépliées dessous sur toute la largeur */
+  .toolbar.acc-toolbar { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  /* Texte agrandi : « Filtres » passe sous la recherche plutôt que de la réduire à quelques lettres */
+  .acc-toolbar .stock-search-wrap { flex: 1 1 10rem; min-width: 0; max-width: none; }
+  .app-shell .acc-filters-toggle { display: inline-flex; flex: none; }
+  .app-shell .acc-filters-toggle.on { border-color: var(--primary); color: var(--primary-text); }
+  .acc-filters { display: none; flex: 1 1 100%; flex-direction: column; gap: 6px; }
+  .acc-filters.open { display: flex; }
+  .acc-toolbar .acc-filters .gym-filter { width: 100%; }
+}
+
+/* Soldes : un bouton par compte, qui réduit le Journal à ce compte */
+.acc-balances .gym-stat-value { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.app-shell .acc-balance { font: inherit; color: inherit; text-align: left; cursor: pointer; min-height: 0; }
+.app-shell .acc-balance:hover { border-color: var(--border-strong); }
+.app-shell .acc-balance.on { border-color: var(--primary); background: var(--primary-soft); }
+.app-shell .acc-balance.on .gym-stat-label { color: var(--primary-text); font-weight: 600; }
+.acc-total { background: var(--surface); border-style: dashed; }
+
+/* Carte d'une écriture : date, libellé et précisions, justificatifs et montant, case « Pointé » */
+.acc-entry { display: grid; grid-template-columns: 5.4rem minmax(0, 1fr) auto auto; align-items: center; gap: 4px 14px; cursor: pointer; }
+.acc-entry-date { font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acc-entry-sub { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
+.acc-entry-side { display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.acc-entry-clip { display: inline-flex; align-items: center; gap: 3px; font-size: 0.8rem; color: var(--muted); }
+.acc-entry-amount { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acc-entry.income .acc-entry-amount { color: var(--success); }
+.acc-entry.transfer .acc-entry-amount { color: var(--muted); }
+.acc-point { display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: 0.8rem; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.acc-point input { margin: 0; flex: none; }
+.acc-cheque-bar { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin: 0 0 0.6rem; }
+.acc-cheque-total { flex: 1 1 auto; font-size: 0.88rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 768px) {
+  /* Date et montant sur la première ligne ; dessous, le libellé puis la case — à sa droite tant que le libellé garde
+     9rem, sinon sur une troisième ligne (texte agrandi). Le pseudo-élément force le passage à la ligne. */
+  .acc-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+  .acc-entry::before { content: ''; order: 3; flex: 0 0 100%; height: 0; }
+  .acc-entry-date { order: 1; flex: 1 1 auto; }
+  .acc-entry-side { order: 2; flex: 0 0 auto; }
+  .acc-entry-main { order: 4; flex: 1 1 9rem; min-width: 0; }
+  .acc-point { order: 5; flex: 0 0 auto; margin-left: auto; min-height: 44px; }
+}
+
+/* Chiffres d'une ligne de bilan (compte, événement, nature) : à droite du nom, ou dessous */
+.acc-figs-card { flex-wrap: wrap; gap: 6px 14px; }
+.acc-figs-card.tappable { cursor: pointer; }
+.acc-figs-card .stock-card-main { flex: 1 1 11rem; }
+.acc-figs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 6px; flex: 0 1 auto; min-width: 0; }
+.acc-fig { display: flex; flex-direction: column; align-items: flex-end; min-width: 7.2rem; font-size: 0.9rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acc-fig small { font-size: 0.72rem; color: var(--muted); }
+.acc-fig.strong { font-weight: 700; }
+.acc-fig.neg { color: var(--danger); }
+.acc-figs-total { background: var(--surface-2); }
+.acc-gym-actions, .acc-summary-actions { margin: 0.2rem 0 0.8rem; }
+.acc-summary-actions { margin-top: 1rem; }
+@media (max-width: 768px) {
+  .acc-actions, .acc-gym-actions, .acc-summary-actions { width: 100%; }
+  .app-shell .acc-actions .btn, .app-shell .acc-gym-actions .btn, .app-shell .acc-summary-actions .btn { flex: 1 1 auto; justify-content: center; }
+  /* En-tête : recette et dépense côte à côte, le mouvement dessous, comptes et natures côte à côte */
+  .acc-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .app-shell .acc-actions .acc-move { grid-column: 1 / -1; }
+  /* Soldes : deux par ligne (un seul quand le texte est agrandi) */
+  .acc-balances { grid-template-columns: repeat(auto-fit, minmax(7.6rem, 1fr)); }
+  .acc-balances .gym-stat-value { font-size: 1.1rem; }
+  .acc-figs { flex: 1 1 100%; justify-content: flex-start; gap: 4px 14px; }
+  .acc-fig { align-items: flex-start; min-width: 5.6rem; }
+}
+
+/* Fenêtre d'une écriture */
+.seg.acc-kind { margin: 0 0 0.9rem; max-width: 100%; flex-wrap: wrap; }
+.hint.acc-lock { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 0.8rem; }
+.acc-lock app-icon { flex: none; margin-top: 2px; }
+.acc-presets { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 0.9rem; }
+.acc-presets .chip { white-space: normal; text-align: left; padding-block: 4px; }
+.acc-block { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid var(--border); }
+.acc-block h4 { margin: 0 0 0.4rem; font-size: 0.9rem; }
+.acc-block .gym-actions { margin-top: 0.5rem; }
+.acc-line { display: flex; align-items: center; gap: 8px; padding: 0.25rem 0; font-size: 0.88rem; }
+.acc-line > app-icon { flex: none; color: var(--muted); }
+.acc-line-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.acc-line-date, .acc-line-state { flex: none; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.acc-line-amount { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acc-meta { margin: 0.9rem 0 0; font-size: 0.8rem; color: var(--muted); }
+.acc-deposit-total { margin: 0 0 0.9rem; font-size: 1rem; font-variant-numeric: tabular-nums; }
+
+/* Fenêtre « Comptes » : nom sur la première ligne, type et solde de départ sur la seconde */
+.modal-card.acc-accounts-card { max-width: 34rem; }
+.tile-row.acc-account-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; padding: 0.5rem 0; }
+.acc-account-row .row-grip { grid-column: 1; grid-row: 1 / span 2; }
+.acc-account-row .acc-account-name { grid-column: 2 / span 2; grid-row: 1; font-weight: 600; }
+.acc-account-row .tile-move { grid-column: 4; grid-row: 1; }
+.acc-account-field { grid-row: 2; display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 0.75rem; color: var(--muted); }
+.acc-account-field:nth-of-type(1) { grid-column: 2; }
+.acc-account-field:nth-of-type(2) { grid-column: 3; }
+.acc-account-field select, .acc-account-field input { width: 100%; min-width: 0; box-sizing: border-box; padding: 0.3rem 0.45rem; font: inherit; font-size: 0.85rem; }
+.acc-account-add { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.8rem; }
+.acc-account-add input, .acc-account-add select { flex: 1 1 9rem; min-width: 0; padding: 0.35rem 0.5rem; font: inherit; }
+.acc-account-add input[type='text'] { flex-basis: 100%; }
+@media (max-width: 768px) {
+  /* Type et solde de départ l'un sous l'autre : la liste des types reste lisible en entier */
+  .tile-row.acc-account-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .acc-account-row .row-grip { grid-row: 1 / span 3; }
+  .acc-account-row .acc-account-name { grid-column: 2; }
+  .acc-account-row .tile-move { grid-column: 3; }
+  .acc-account-field:nth-of-type(1) { grid-column: 2 / span 2; grid-row: 2; }
+  .acc-account-field:nth-of-type(2) { grid-column: 2 / span 2; grid-row: 3; }
+}
+
+/* Justificatif affiché en grand : toute la largeur de la fenêtre, qui défile si le ticket est long */
+.acc-viewer-frame { max-height: min(64dvh, 640px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.acc-viewer-frame img { display: block; max-width: 100%; height: auto; margin: 0 auto; }

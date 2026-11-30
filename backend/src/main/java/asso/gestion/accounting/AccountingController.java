@@ -63,8 +63,21 @@ public class AccountingController {
             accounting.requireEnabled();
         } catch (ResponseStatusException e) {
             request.setAttribute(ApiPaths.EXPECTED_REFUSAL, Boolean.TRUE);
-            throw e;
+            throw new Disabled(e.getReason());
         }
+    }
+
+    /** Comptabilité éteinte : le refus porte sa raison, que l'écran resté ouvert affiche avant de se fermer. */
+    private static final class Disabled extends RuntimeException {
+        Disabled(String reason) {
+            super(reason);
+        }
+    }
+
+    /** Seuls le bureau et les administrateurs arrivent ici : un simple membre est refusé avant, par la règle d'accès. */
+    @ExceptionHandler(Disabled.class)
+    public ResponseEntity<Map<String, Object>> disabled(Disabled e) {
+        return error(HttpStatus.FORBIDDEN, e.getMessage());
     }
 
     @GetMapping

@@ -1002,3 +1002,141 @@ export interface OwnChange {
   createdAt: string;
   label: string;
 }
+
+// ===== Comptabilité (Espace bureau › Comptabilité ; bureau seulement, après activation par un administrateur) =====
+
+export type AccountingAccountKind = 'BANK' | 'SAVINGS' | 'SHARES' | 'CASH' | 'CHEQUES';
+export type AccountingEntryKind = 'INCOME' | 'EXPENSE' | 'TRANSFER';
+export type AccountingPaymentMode = 'CHEQUE' | 'ESPECES' | 'VIREMENT' | 'CARTE' | 'PRELEVEMENT' | 'AUTRE';
+
+/** Exercice comptable, d'une assemblée générale à l'autre ; `endDate` : premier jour qui n'en fait plus partie. */
+export interface AccountingExercise {
+  id: number;
+  label: string;
+  startDate: string;
+  endDate: string | null;
+  closed: boolean;
+  closedAt: string | null;
+  closedBy: string | null;
+}
+
+export interface AccountingAccount {
+  id: number;
+  name: string;
+  kind: AccountingAccountKind;
+  displayOrder: number;
+  /** Solde de départ du compte (au début du premier exercice) */
+  openingBalance: number;
+  /** Écritures qui le citent, tous exercices confondus : un compte utilisé ne se supprime pas */
+  entryCount: number;
+  /** Solde au début de l'exercice affiché ; `balance` : à sa fin (ou à ce jour) */
+  opening: number;
+  income: number;
+  expense: number;
+  /** Mouvements reçus moins mouvements émis pendant l'exercice */
+  transfers: number;
+  balance: number;
+}
+
+export interface AccountingCategory {
+  id: number;
+  name: string;
+  displayOrder: number;
+  entryCount: number;
+}
+
+export interface AccountingAttachment {
+  id: number;
+  name: string;
+  contentType: string;
+  size: number;
+}
+
+export interface AccountingEntry {
+  id: number;
+  date: string;
+  kind: AccountingEntryKind;
+  accountId: number;
+  /** Mouvement entre comptes : compte d'arrivée */
+  toAccountId: number | null;
+  categoryId: number | null;
+  eventId: number | null;
+  gym: boolean;
+  paymentMode: AccountingPaymentMode | null;
+  amount: number;
+  label: string;
+  party: string | null;
+  reference: string | null;
+  /** Pointé : la ligne figure sur le relevé du compte */
+  reconciled: boolean;
+  /** Chèque reçu : remise à la banque (mouvement) dont il fait partie */
+  depositId: number | null;
+  attachments: AccountingAttachment[];
+  updatedAt: string | null;
+  updatedBy: string | null;
+  /** Remise de chèques : nombre de chèques qu'elle porte (son montant et ses comptes ne se modifient pas) ; sinon 0 */
+  chequeCount: number;
+}
+
+export interface AccountingTotals {
+  income: number;
+  expense: number;
+}
+
+export interface AccountingEventRef {
+  id: number;
+  name: string;
+  date: string | null;
+  season: string;
+}
+
+/** GET /api/accounting : tout l'écran d'un exercice, renvoyé aussi après chaque écriture. */
+export interface AccountingOverview {
+  /** Du plus récent au plus ancien */
+  exercises: AccountingExercise[];
+  /** Exercice affiché ; null tant qu'aucun n'a été ouvert */
+  exercise: AccountingExercise | null;
+  /** L'exercice affiché est ouvert : on y saisit */
+  editable: boolean;
+  /** Un exercice peut être ouvert (aucun encore, ou le dernier est clos) ; il commencerait à `nextStart` (null : date libre) */
+  canOpen: boolean;
+  nextStart: string | null;
+  nextLabel: string | null;
+  /** Écritures datées après le dernier exercice clos, en attente de l'ouverture du suivant */
+  waiting: number;
+  /** Les justificatifs peuvent être déposés (SharePoint configuré) */
+  receipts: boolean;
+  accounts: AccountingAccount[];
+  categories: AccountingCategory[];
+  entries: AccountingEntry[];
+  /** Chèques reçus pas encore remis à la banque, exercices précédents compris */
+  chequesToDeposit: AccountingEntry[];
+  /** Chèques émis pas encore pointés */
+  chequesIssued: AccountingEntry[];
+  summary: {
+    total: AccountingTotals;
+    general: AccountingTotals;
+    gym: AccountingTotals;
+    byCategory: (AccountingTotals & { categoryId: number | null })[];
+    byEvent: (AccountingTotals & { eventId: number })[];
+  };
+  /** Pour mémoire : cotisations notées payées pendant l'exercice dans les onglets Adhérents et Gym */
+  reminders: { adherentFees: number; gymPayments: number };
+  events: AccountingEventRef[];
+}
+
+export interface AccountingEntryPayload {
+  kind: AccountingEntryKind;
+  date: string;
+  accountId: number;
+  toAccountId: number | null;
+  categoryId: number | null;
+  eventId: number | null;
+  gym: boolean;
+  paymentMode: AccountingPaymentMode | null;
+  amount: number;
+  label: string;
+  party: string | null;
+  reference: string | null;
+  reconciled: boolean;
+}

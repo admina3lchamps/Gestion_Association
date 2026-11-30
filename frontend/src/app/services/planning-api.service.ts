@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { catchError, Observable, of, switchMap, throwError } from 'rxjs';
 import { FavoriteKind, Favorites, OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult, AvatarEntry, OwnChange } from '../models/planning.models';
+import { AccountingOverview } from '../models/planning.models';
 import { Photo, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoPage, PhotoTarget, PhotoUploadResult } from '../models/planning.models';
 import {
   AdminAccount,
@@ -1171,5 +1172,39 @@ export class PlanningApiService {
   setFavorite(kind: FavoriteKind, id: number, favorite: boolean): Observable<Favorites> {
     const url = `${this.baseUrl}/me/favorites/${kind}/${id}`;
     return favorite ? this.http.put<Favorites>(url, null) : this.http.delete<Favorites>(url);
+  }
+
+  // ===== Comptabilité (Espace bureau) =====
+
+  /**
+   * /api/accounting… — comptabilité du bureau (comptes, natures, exercices, écritures, remises de chèques) : toute
+   * route, lecture comprise, rend l'écran entier de l'exercice affiché (`exerciseId` ; absent : l'exercice en cours).
+   * Qui : bureau, une fois la comptabilité activée par un administrateur ; rouvrir un exercice : administrateurs.
+   */
+  accounting(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, exerciseId?: number, body?: unknown): Observable<AccountingOverview> {
+    return this.http.request<AccountingOverview>(method, `${this.baseUrl}/accounting${path}`,
+      { body, params: exerciseId ? { exerciseId } : {} });
+  }
+
+  /** POST /api/accounting/entries/{id}/attachments (multipart) — justificatif d'une écriture : photo ou PDF. Qui : bureau. */
+  addAccountingAttachment(entryId: number, file: Blob, name: string, exerciseId?: number): Observable<AccountingOverview> {
+    const form = new FormData();
+    form.append('file', file, name);
+    return this.http.post<AccountingOverview>(`${this.baseUrl}/accounting/entries/${entryId}/attachments`, form,
+      { params: exerciseId ? { exerciseId } : {} });
+  }
+
+  /**
+   * GET /api/accounting/attachments/{id}/content — octets d'un justificatif. Le serveur ne le sert qu'en
+   * téléchargement : c'est l'écran qui affiche l'image, ou enregistre le PDF. Qui : bureau.
+   */
+  getAccountingAttachment(id: number): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/accounting/attachments/${id}/content`, { responseType: 'blob' });
+  }
+
+  /** POST /api/accounting/export — classeur Excel de l'exercice (Bilan, Journal), par POST : un lien ne télécharge rien. Qui : bureau. */
+  exportAccounting(exerciseId?: number): Observable<HttpResponse<Blob>> {
+    return this.http.post(`${this.baseUrl}/accounting/export`, null,
+      { params: exerciseId ? { exerciseId } : {}, observe: 'response', responseType: 'blob' });
   }
 }

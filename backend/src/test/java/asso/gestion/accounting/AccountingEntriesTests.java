@@ -341,6 +341,10 @@ class AccountingEntriesTests extends AccountingTestSupport {
         assertEquals(courant, slip.get("toAccountId").asLong());
         assertMoney("55.00", slip.get("amount"), "total de la remise");
         assertEquals("Remise de 2 chèques", slip.get("label").asText());
+        // La remise dit combien de chèques elle porte (l'écran fige alors son montant et ses comptes) ; une autre écriture : aucun
+        assertEquals(2, slip.get("chequeCount").asInt());
+        assertEquals(0, byId(done.get("entries"), a).get("chequeCount").asInt());
+        assertEquals(0, byId(done.get("entries"), issued).get("chequeCount").asInt());
         assertEquals("CHEQUE", slip.get("paymentMode").asText());
         assertEquals("BR-1", slip.get("reference").asText());
         assertEquals(day(290), slip.get("date").asText());
@@ -405,6 +409,7 @@ class AccountingEntriesTests extends AccountingTestSupport {
         long secondDeposit = lastEntry();
         assertEquals(List.of(d), ids(late.get("chequesToDeposit")));
         assertEquals("Remise de 1 chèque", byId(late.get("entries"), secondDeposit).get("label").asText());
+        assertEquals(1, byId(late.get("entries"), secondDeposit).get("chequeCount").asInt(), "chèque d'un exercice précédent compté");
         assertEquals(secondDeposit, byId(overview(first).get("entries"), c).get("depositId").asLong());
         assertMoney("12.00", byId(late.get("accounts"), cheques).get("balance"), "compte des chèques après la remise");
         // Le chèque de l'exercice clos reste figé, sauf le pointage ; la remise de l'exercice clos ne se supprime plus

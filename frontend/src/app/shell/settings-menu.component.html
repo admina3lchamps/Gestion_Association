@@ -187,6 +187,11 @@
       ouvert directement ; les autres conversations sont conservées mais inaccessibles.</small></div>
     <div class="ctl"><input type="checkbox" class="switch" [checked]="state.chatPrivateEnabled" (change)="setFlag('chatPrivateEnabled', $any($event.target).checked)" aria-label="Conversations entre membres" /></div>
   </div>
+  <div class="set-row">
+    <div class="txt"><b>Comptabilité</b><small>Comptes, recettes, dépenses et justificatifs ({{ nav.pathLabel('bureau', 'accounting') }}), réservés au bureau et chiffrés
+      sur le serveur. Désactivée : la rubrique disparaît et plus rien ne peut y être lu ni saisi ; les données sont conservées.</small></div>
+    <div class="ctl"><input #accountingSwitch type="checkbox" class="switch" [checked]="state.accountingEnabled" (change)="setAccounting(accountingSwitch)" aria-label="Comptabilité" /></div>
+  </div>
 </section>
 
 <!-- Administration › Accès et affichage : dossier de la galerie photos -->

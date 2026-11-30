@@ -92,11 +92,15 @@ public class AccountingService {
 
     public record AttachmentDto(Long id, String name, String contentType, long size) {}
 
-    /** @param depositId chèque reçu : la remise (mouvement vers la banque) dont il fait partie */
+    /**
+     * @param depositId   chèque reçu : la remise (mouvement vers la banque) dont il fait partie
+     * @param chequeCount remise de chèques : nombre de chèques qu'elle porte, tous exercices confondus (son montant et
+     *                    ses comptes ne se modifient pas) ; 0 pour toute autre écriture
+     */
     public record EntryDto(Long id, LocalDate date, String kind, Long accountId, Long toAccountId, Long categoryId, Long eventId,
                            boolean gym, String paymentMode, BigDecimal amount, String label, String party, String reference,
                            boolean reconciled, Long depositId, List<AttachmentDto> attachments, LocalDateTime updatedAt,
-                           String updatedBy) {}
+                           String updatedBy, int chequeCount) {}
 
     public record Totals(BigDecimal income, BigDecimal expense) {}
 
@@ -248,6 +252,7 @@ public class AccountingService {
         Map<Long, BigDecimal[]> sums = new HashMap<>();   // compte → avant l'exercice, recettes, dépenses, mouvements
         Map<Long, Integer> accountUse = new HashMap<>();
         Map<Long, Integer> categoryUse = new HashMap<>();
+        Map<Long, Integer> chequesOf = new HashMap<>();   // remise → nombre de ses chèques
         Map<Long, BigDecimal[]> byCategory = new LinkedHashMap<>();
         Map<Long, BigDecimal[]> byEvent = new LinkedHashMap<>();
         BigDecimal[] total = zeros(2);
@@ -264,6 +269,9 @@ public class AccountingService {
             }
             if (e.natureId() != null) {
                 categoryUse.merge(e.natureId(), 1, Integer::sum);
+            }
+            if (e.depositId() != null) {
+                chequesOf.merge(e.depositId(), 1, Integer::sum);
             }
             if (last != null && last.closed() && last.end() != null && !e.date().isBefore(last.end())) {
                 waiting++;
@@ -310,6 +318,7 @@ public class AccountingService {
         List<CategoryDto> categoryDtos = categories().stream()
                 .map(c -> new CategoryDto(c.id(), c.name(), c.order(), categoryUse.getOrDefault(c.id(), 0))).toList();
         Map<Long, List<AttachmentDto>> attachments = attachments();
+        Shown with = new Shown(attachments, chequesOf);
         Summary summary = new Summary(totals(total), totals(general), totals(gym),
                 byCategory.entrySet().stream().map(x -> new CategoryTotals(x.getKey(), x.getValue()[0], x.getValue()[1])).toList(),
                 byEvent.entrySet().stream().map(x -> new EventTotals(x.getKey(), x.getValue()[0], x.getValue()[1])).toList());
@@ -318,7 +327,7 @@ public class AccountingService {
         return new Overview(exercises.reversed().stream().map(Exercise::dto).toList(), shown == null ? null : shown.dto(),
                 shown != null && !shown.closed(), canOpen, nextStart,
                 canOpen ? suggestedLabel(nextStart == null ? today() : nextStart) : null, canOpen ? waiting : 0, receipts.enabled(),
-                accountDtos, categoryDtos, dtos(inside, attachments), dtos(toDeposit, attachments), dtos(issued, attachments),
+                accountDtos, categoryDtos, dtos(inside, with), dtos(toDeposit, with), dtos(issued, with),
                 summary, reminders(shown), events(shown, List.of(inside, toDeposit, issued)));
     }
 
@@ -984,11 +993,15 @@ public class AccountingService {
         return byEntry;
     }
 
+    /** Ce qui accompagne les écritures affichées : justificatifs de chacune, nombre de chèques de chaque remise. */
+    private record Shown(Map<Long, List<AttachmentDto>> attachments, Map<Long, Integer> cheques) {}
+
     /** Écritures à afficher : leurs textes sont déchiffrés ici. */
-    private List<EntryDto> dtos(List<Entry> entries, Map<Long, List<AttachmentDto>> attachments) {
+    private List<EntryDto> dtos(List<Entry> entries, Shown with) {
         return entries.stream().map(e -> new EntryDto(e.id(), e.date(), e.kind(), e.accountId(), e.toAccountId(), e.natureId(),
                 e.eventId(), e.gym(), e.mode(), e.amount(), clear(e.labelEnc()), clear(e.partyEnc()), clear(e.referenceEnc()),
-                e.reconciled(), e.depositId(), attachments.getOrDefault(e.id(), List.of()), e.updatedAt(), e.updatedBy())).toList();
+                e.reconciled(), e.depositId(), with.attachments().getOrDefault(e.id(), List.of()), e.updatedAt(), e.updatedBy(),
+                with.cheques().getOrDefault(e.id(), 0))).toList();
     }
 
     // ===== Outils =====

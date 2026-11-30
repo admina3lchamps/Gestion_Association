@@ -169,7 +169,7 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
 - `services/photos.service.ts` tient tout l'état (fil par tranches, filtres, photo ouverte, sélection, lot d'envoi). L'écran
   (`tabs/photos-tab`) et ses fenêtres (`dialogs/photo-viewer`, `photo-upload-dialog`, `photo-editor`, `photo-collage`) sont
   **chargés à la demande** par `@defer` dans `app.component.html` : le bundle initial est à la limite de son budget
-  (seuil d'alerte de 1,5 Mo dans `angular.json` ; 1,32 Mo aujourd'hui) ; un nouvel écran volumineux se charge de la
+  (seuil d'alerte de 1,5 Mo dans `angular.json` ; 1,38 Mo aujourd'hui) ; un nouvel écran volumineux se charge de la
   même façon (`@defer (on immediate)` avec `@placeholder` et `@error`) plutôt que de relever le budget.
 - Images : uniquement les routes `/api/photos/…/thumb` (paramètres `size` et `v`, la révision) et `/content`, jamais une
   adresse SharePoint (CSP). Retouche et collage se font dans un `<canvas>` (images de même origine, donc exportables),
@@ -195,6 +195,51 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   supprimer dans le code ; ne pas la masquer par `pointer-events: none` sur l'image : menu contextuel de l'image perdu).
 - Plein écran de la visionneuse (`photos.fullscreen`, classe `immersive`) : niveau de « retour » supplémentaire déclaré
   par `data-back-depth` et un bouton caché `.sp-back-hook`, que la coquille actionne avant de fermer la fenêtre.
+
+## Comptabilité (Espace bureau › Comptabilité)
+
+- **Chargée à la demande, service compris** : `tabs/accounting-tab` et `services/accounting.service.ts` (`acc`) sont
+  dans un morceau à part (`@defer` de `app.component.html`). La coquille ne fait **aucune** référence à
+  `AccountingService` (ni `loadFor`, ni `resetFilters`, ni `reloadForProfile`) : c'est l'écran qui le prévient —
+  `acc.open()` à sa création (filtres remis à zéro), `acc.leave()` à sa destruction (rien de la comptabilité ne reste
+  en mémoire), `acc.follow()` à chaque passe (compte ou « Vue » changés, rôle ou réglages connus après coup) — et qui
+  relit au retour de l'application au premier plan. Tout écran chargé à la demande avec son service fait de même.
+- **Un seul objet d'écran** : chaque appel (`api.accounting(méthode, chemin, exercice, corps)`) rend
+  `AccountingOverview`, l'écran entier de l'exercice affiché. `rebuild()` en tire les tableaux gardés (`rows`,
+  `chequeRows`, `scopeRows`… : textes déjà composés, lignes non recréées) ; ne rien recalculer dans le gabarit.
+- **Enregistrements un à un, dans l'ordre demandé** (`inOrder`) : cases « Pointé » cochées à la suite, champ quitté
+  pour le suivant, justificatifs, ordre glissé (`LatestWrite`) partent l'un après l'autre et chaque réponse
+  s'applique à son tour. Une lecture partie avant une écriture ne s'applique plus (`reads`) ; la réponse d'un
+  enregistrement n'est pas affichée si un autre exercice a été choisi entre-temps (`written` : l'exercice choisi est
+  relu), ni si l'écran a été quitté ou le compte changé (`visit`) — mais elle est **toujours rendue** à qui l'attend,
+  marquée `current: false` (`Answer`) : une réponse retenue laisserait `LatestWrite` « occupé » pour toujours, et
+  plus aucun ordre ne partirait. Un enregistrement encore en attente quand le compte change ne part pas (il serait
+  fait sous une autre identité). Toute nouvelle écriture passe par `write(…)`.
+- **Changement d'exercice** (`selectExercise`, `switching`) : jusqu'à la lecture de l'exercice demandé, ce qui est
+  encore affiché est **inerte** (attribut `inert` sur `.acc-actions` et `.acc-body`), la liste des exercices restant
+  utilisable ; lecture en échec : l'exercice affiché reste celui de l'écran. À réemployer pour tout écran qui garde
+  l'ancien contenu pendant qu'il en lit un autre.
+- **Cases et listes sans modèle** : `[checked]` et `[selected]` ne remettent pas l'élément en place quand le modèle
+  n'a pas changé (enregistrement refusé, lecture en échec). Le service reçoit donc l'élément et le rétablit
+  (`toggleReconciled`, `setAccountKind`, `setOpening`), et l'écran recale la liste des exercices sur l'exercice
+  affiché (`ngAfterViewChecked`). Même piège pour l'interrupteur « Comptabilité » (`setAccounting`).
+- **Fenêtres** dans le gabarit de l'onglet (comme la Gym) ; la visionneuse d'un justificatif vient **en dernier** : la
+  coquille tient pour fenêtre du dessus la dernière `.modal-backdrop` du document. Un clic à côté de la fenêtre d'une
+  écriture ne la ferme que si rien n'y a été saisi (`dismissEntry`).
+- **Justificatifs** : un seul `<input type="file" accept="image/*,application/pdf" multiple>` (l'application Android
+  propose alors l'appareil photo ou les fichiers) ; photo réduite par `utils/receipt-image.ts` avant l'envoi ; choisis
+  avant le premier enregistrement, ils partent aussitôt l'écriture créée, et la fenêtre ne se ferme qu'ensuite. Un
+  fichier choisi dans une fenêtre ne va jamais à la suivante (`entryWindow`). L'image s'affiche par une adresse
+  `blob:` (le serveur ne sert un justificatif qu'en téléchargement), libérée à la fermeture ; un PDF se télécharge.
+- **Refus d'une demande de fichier** (justificatif, classeur : `responseType: 'blob'`) : le message du serveur arrive
+  lui aussi en `Blob`, que `state.serverMessage` ne sait pas lire — `tellFileError` le lit d'abord (`blob.text()`),
+  puis le dit. À réemployer pour tout téléchargement dont le refus doit s'expliquer.
+- **Droits affichés** : `acc.canEdit` (bureau, hors lecture seule et « Vue comme une personne ») pour les comptes,
+  natures, exercices et le pointage ; `acc.canWrite` (exercice affiché ouvert) pour les écritures ; `acc.entryLocked`
+  et `acc.moneyLocked` dans la fenêtre, avec la raison dite (`lockReason`). Le serveur décide toujours.
+- **Mise en page** : aucun tableau — une carte par ligne, dont les chiffres (`.acc-figs`) passent sous le nom quand
+  la place manque ; filtres du Journal repliés sous « Filtres » sur smartphone (un filtre replié est retiré : jamais
+  de filtre actif caché) ; styles du bloc « Comptabilité du bureau », à la fin de `redesign.css`.
 
 ## Favoris : étoile et bloc de l'Accueil
 
@@ -490,7 +535,7 @@ d'état dans `pages/admin-overview.component.ts` si utile. Côté serveur : voir
   version du champ `packageManager`. La construction fusionne les morceaux de démarrage en un seul `main-….js`.
 - Navigateurs : Chrome, Edge, Firefox ≥ 119, Safari ≥ 17 (« Baseline » d'Angular 22) ; pas de fichier `browserslist`.
 - Budget du bundle initial (`angular.json`) : seuil d'alerte relevé de 1,2 à 1,3 Mo à la montée, puis à **1,5 Mo**
-  avec les blocs déplaçables de l'Accueil, le menu rangé par chacun et les favoris (1,32 Mo, 264 kB transférés ;
+  avec les blocs déplaçables de l'Accueil, le menu rangé par chacun et les favoris (1,38 Mo, 275 kB transférés ;
   décisions des 26 et 27/11/2026). À code égal, Angular 22 et son outil de construction pèsent 78 kB bruts de plus (1,196 → 1,28 Mo) ;
   la taille transférée, elle, ne bouge presque pas (250,7 → 254,2 kB compressés), en 2 fichiers JavaScript au
   lieu de 7 au démarrage. Aucun écran n'a été sorti du bundle initial pour autant : Gym, Stocks et Notes y restent.

@@ -1,0 +1,1520 @@
+import { Injectable } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { PlanningApiService } from './planning-api.service';
+import { AppStateService } from './app-state.service';
+import { UndoService } from './undo.service';
+import {
+  AccountingAccount, AccountingAccountKind, AccountingAttachment, AccountingCategory, AccountingEntry, AccountingEntryKind,
+  AccountingEntryPayload, AccountingEventRef, AccountingExercise, AccountingOverview, AccountingPaymentMode, AccountingTotals
+} from '../models/planning.models';
+import { todayIso } from '../utils/dates';
+import { normalizeForSearch } from '../utils/text';
+import { downloadBlob } from '../utils/csv';
+import { LatestWrite } from '../utils/latest-write';
+import { shrinkReceipt } from '../utils/receipt-image';
+
+export type AccountingView = 'journal' | 'cheques' | 'scopes' | 'gym' | 'summary';
+
+/** Ligne d'une écriture, avec ce que l'écran en montre (textes déjà composés : rien n'est recalculé à l'affichage). */
+export interface EntryRow {
+  entry: AccountingEntry;
+  /** Date de l'écriture, JJ/MM/AAAA */
+  day: string;
+  /** Seconde ligne : tiers, rattachement, nature, compte, mode, référence */
+  sub: string;
+  /** Montant avec son signe : « + » recette, « − » dépense, rien pour un mouvement */
+  amount: string;
+  /** Texte de recherche, sans accents ni majuscules */
+  text: string;
+}
+
+/** Recettes et dépenses d'un rattachement (fonctionnement général, Gym, un événement) ou d'une nature. */
+export interface TotalsRow {
+  key: string;
+  label: string;
+  sub: string;
+  income: number;
+  expense: number;
+  /** Recettes moins dépenses */
+  result: number;
+}
+
+/**
+ * Réponse d'un enregistrement. `current` faux : il avait été demandé lors d'une visite passée de l'écran (écran quitté,
+ * autre compte) — rien ne s'en affiche, mais qui l'attendait est toujours prévenu.
+ */
+type Answer<T> = { current: true; value: T } | { current: false };
+
+/** Justificatif prêt à l'envoi (photo déjà réduite, ou PDF). */
+export interface Receipt {
+  name: string;
+  blob: Blob;
+}
+
+/** Écriture en cours de saisie ; `scope` : « general », « gym » ou « event:<id> ». */
+export interface EntryDraft {
+  kind: AccountingEntryKind;
+  date: string;
+  amount: number | null;
+  label: string;
+  party: string;
+  reference: string;
+  paymentMode: AccountingPaymentMode | '';
+  accountId: number | null;
+  toAccountId: number | null;
+  categoryId: number | null;
+  scope: string;
+  reconciled: boolean;
+}
+
+const MONEY = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+const DAY = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const LONG_DAY = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
+const MAX_RECEIPTS = 5;
+const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+const CASH_DEPOSIT = 'Dépôt d\'espèces à la banque';
+const CASH_WITHDRAWAL = 'Retrait d\'espèces';
+const NO_ROWS: EntryRow[] = [];
+/** Nom du rattachement « Gym » : il ne doit pas se confondre avec un événement qui porterait ce nom */
+const GYM_SCOPE = 'Section Gym';
+
+/**
+ * Comptabilité du bureau (Espace bureau › Comptabilité) : comptes, recettes, dépenses et mouvements, chèques et remises,
+ * justificatifs, bilan d'un exercice. Les exercices vont d'une assemblée générale à l'autre et s'ouvrent et se
+ * clôturent à la main ; ils ne suivent pas la saison de la barre du haut. Chaque écriture renvoie l'écran entier
+ * (AccountingOverview). Chargé à la demande avec l'écran : la coquille n'y fait pas référence.
+ */
+@Injectable({ providedIn: 'root' })
+export class AccountingService {
+  readonly accountKinds: { value: AccountingAccountKind; label: string }[] = [
+    { value: 'BANK', label: 'Compte bancaire' },
+    { value: 'SAVINGS', label: 'Épargne' },
+    { value: 'SHARES', label: 'Parts sociales' },
+    { value: 'CASH', label: 'Caisse (espèces)' },
+    { value: 'CHEQUES', label: 'Chèques à déposer' }
+  ];
+  readonly paymentModes: { value: AccountingPaymentMode; label: string }[] = [
+    { value: 'CHEQUE', label: 'Chèque' },
+    { value: 'ESPECES', label: 'Espèces' },
+    { value: 'VIREMENT', label: 'Virement' },
+    { value: 'CARTE', label: 'Carte' },
+    { value: 'PRELEVEMENT', label: 'Prélèvement' },
+    { value: 'AUTRE', label: 'Autre' }
+  ];
+
+  overview?: AccountingOverview;
+  loading = false;
+  /** La dernière lecture a échoué : l'écran le dit — avec le message du serveur, s'il en donne un — et propose de réessayer */
+  failed = false;
+  failure = '';
+  view: AccountingView = 'journal';
+
+  // ----- Filtres du Journal (remis à zéro à chaque arrivée sur l'écran)
+  search = '';
+  /** 0 : tous les comptes */
+  accountFilter = 0;
+  /** 0 : toutes les natures ; -1 : sans nature */
+  categoryFilter = 0;
+  /** Vide : tout ; « general », « gym » ou « event:<id> » */
+  scopeFilter = '';
+
+  // ----- Fenêtre d'une écriture
+  entryOpen = false;
+  editing?: AccountingEntry;
+  draft: EntryDraft = this.emptyDraft('EXPENSE');
+  /** Justificatifs choisis avant le premier enregistrement : envoyés aussitôt l'écriture créée */
+  pendingReceipts: Receipt[] = [];
+  /** Justificatif en cours d'envoi */
+  sending?: Receipt;
+  /** Le compte a été choisi à la main : il ne suit plus le mode de paiement */
+  private accountChosen = false;
+  /** Saisie telle qu'à l'ouverture de la fenêtre : dit si elle a été touchée */
+  private openedDraft = '';
+  /** Écriture tout juste créée avec des justificatifs : message à dire, fenêtre à fermer, une fois ceux-ci envoyés */
+  private createdMessage?: string;
+
+  // ----- Autres fenêtres
+  accountsOpen = false;
+  newAccount: { name: string; kind: AccountingAccountKind; opening: number | null } = { name: '', kind: 'BANK', opening: null };
+  categoriesOpen = false;
+  newCategoryName = '';
+  /** Chèques cochés pour la prochaine remise */
+  readonly chequeSelection = new Set<number>();
+  depositOpen = false;
+  depositDraft = { date: '', toAccountId: null as number | null, reference: '' };
+  /** Ouvrir, clôturer ou renommer un exercice */
+  exerciseDialog?: { mode: 'open' | 'close' | 'rename'; label: string; date: string };
+  /** Justificatif affiché en grand (image) : adresse locale de ses octets, libérée à la fermeture */
+  viewer?: { attachment: AccountingAttachment; url: string; blob: Blob };
+  /** Justificatif en cours de lecture */
+  openingAttachment?: number;
+
+  // ----- Listes gardées (mêmes tableaux tant que rien ne change : lignes non recréées)
+  rows: EntryRow[] = [];
+  chequeRows: EntryRow[] = [];
+  issuedRows: EntryRow[] = [];
+  /** Remises de chèques de l'exercice */
+  depositRows: EntryRow[] = [];
+  /** Comptes qui peuvent recevoir une remise : tous, sauf les comptes de chèques */
+  depositAccounts: AccountingAccount[] = [];
+  gymRows: EntryRow[] = [];
+  scopeRows: TotalsRow[] = [];
+  categoryRows: TotalsRow[] = [];
+  eventGroups: { season: string; events: AccountingEventRef[] }[] = [];
+  accountIds: string[] = [];
+  categoryIds: string[] = [];
+  private cachedVisible: EntryRow[] = [];
+  private cachedTotals: AccountingTotals = { income: 0, expense: 0 };
+  private dirty = true;
+  private cachedDeposit?: { id: number; rows: EntryRow[]; cheques: EntryRow[] };
+
+  /** Total des comptes : la trésorerie de l'association au début et à la fin de l'exercice */
+  totals = { opening: 0, income: 0, expense: 0, transfers: 0, balance: 0 };
+
+  private exerciseId?: number;
+  /** Numéro de la dernière lecture demandée : seule sa réponse s'applique */
+  private reads = 0;
+  /** Une écriture est en route ; celles demandées entre-temps attendent leur tour */
+  private writing = false;
+  private readonly waitingWrites: (() => void)[] = [];
+  private exporting = false;
+  /** L'écran est affiché : les relectures demandées d'ailleurs (annulation, retour au premier plan) ne valent qu'alors */
+  private active = false;
+  /** Numéro de la visite de l'écran (arrivée, départ, changement de compte) : une réponse d'une visite passée n'y entre plus */
+  private visit = 0;
+  /** Exercice quitté par un choix dans la liste, tant que celui demandé n'est pas affiché : on y revient si sa lecture échoue */
+  private leaving?: { id: number | undefined };
+  /** Numéro de la fenêtre d'écriture ouverte : un fichier choisi dans une fenêtre ne va jamais à la suivante */
+  private entryWindow = 0;
+  /** Compte et vue pour lesquels l'écran a été lu */
+  private seenProfile = '';
+  private accountsById = new Map<number, AccountingAccount>();
+  private categoriesById = new Map<number, AccountingCategory>();
+  private eventsById = new Map<number, AccountingEventRef>();
+
+  constructor(
+    private api: PlanningApiService,
+    private state: AppStateService,
+    undo: UndoService
+  ) {
+    // Action défaite par le bouton « Annuler » de la barre du haut : l'écran affiché est relu
+    undo.undone.subscribe(() => this.refresh());
+  }
+
+  get uploading(): boolean {
+    return !!this.sending;
+  }
+
+  /** Un autre exercice a été demandé et n'est pas encore affiché : ce que l'écran montre encore ne se touche plus. */
+  get switching(): boolean {
+    return !!this.leaving;
+  }
+
+  /** Un enregistrement est en route (ou attend son tour), ou le classeur Excel se prépare. */
+  get saving(): boolean {
+    return this.writing || this.exporting;
+  }
+
+  // ===== Droits =====
+
+  /** Bureau, hors « Vue comme une personne » et hors lecture seule : comptes, natures, exercices, pointage. */
+  get canEdit(): boolean {
+    return this.state.isBureau && !this.state.readOnlyView && !this.state.readOnlyBlocked;
+  }
+
+  /** L'exercice affiché est ouvert : on y saisit des écritures. */
+  get canWrite(): boolean {
+    return this.canEdit && !!this.overview?.editable;
+  }
+
+  get isAdmin(): boolean {
+    return this.state.isAdmin;
+  }
+
+  // ===== Lecture =====
+
+  /** Arrivée sur l'écran (ou changement de compte) : filtres remis à zéro, exercice en cours relu. */
+  open(): void {
+    this.active = true;
+    this.visit++;
+    this.seenProfile = this.profile();
+    this.view = 'journal';
+    this.resetFilters();
+    this.closeWindows();
+    this.exerciseId = undefined;
+    this.overview = undefined;
+    this.failed = false;
+    this.failure = '';
+    this.rebuild();
+    this.load();
+  }
+
+  /** Départ de l'écran : rien de la comptabilité ne reste en mémoire. */
+  leave(): void {
+    this.active = false;
+    this.visit++;
+    this.reads++;
+    this.loading = false;
+    this.overview = undefined;
+    this.closeWindows();
+    this.draft = this.emptyDraft('EXPENSE');
+    this.rebuild();
+  }
+
+  /**
+   * Appelé à chaque passe de l'écran. Compte ou vue changés pendant qu'il est affiché : rien n'est gardé de ce qui
+   * était montré au précédent ; écran pas encore lu : il l'est dès que le rôle et les réglages sont connus.
+   */
+  follow(): void {
+    if (!this.active) {
+      return;
+    }
+    if (this.profile() !== this.seenProfile) {
+      this.open();
+    } else if (!this.overview && !this.loading && !this.failed) {
+      // Page rechargée sur cet écran : le rôle ou les réglages n'étaient pas encore connus à sa création
+      this.load();
+    }
+  }
+
+  /** Relit l'écran s'il est affiché et qu'aucune saisie n'est en cours (annulation, retour au premier plan). */
+  refresh(): void {
+    if (this.active && this.overview && !this.windowOpen && !this.saving && !this.uploading) {
+      this.load();
+    }
+  }
+
+  private profile(): string {
+    const me = this.state.me;
+    return me ? `${me.username}|${me.profile}|${me.viewAsUser?.username ?? ''}` : '';
+  }
+
+  /** Une fenêtre de l'écran est ouverte : une saisie est peut-être en cours. */
+  private get windowOpen(): boolean {
+    return this.entryOpen || this.accountsOpen || this.categoriesOpen || this.depositOpen || !!this.exerciseDialog || !!this.viewer;
+  }
+
+  /** Lit l'écran de l'exercice demandé ; en cas d'échec, l'écran garde ce qu'il montrait. */
+  load(): void {
+    if (!this.active || !this.state.isBureau || !this.state.accountingEnabled) {
+      return;
+    }
+    const read = ++this.reads;
+    this.loading = true;
+    this.api.accounting('GET', '', this.exerciseId).subscribe({
+      next: (o) => {
+        if (read === this.reads) {
+          this.loading = false;
+          this.failed = false;
+          this.apply(o);
+        }
+      },
+      error: (e: HttpErrorResponse) => {
+        if (read !== this.reads) {
+          return;
+        }
+        this.loading = false;
+        if (e.status === 404 && this.exerciseId != null) {
+          // Exercice supprimé entre-temps : retour à l'exercice en cours
+          this.exerciseId = undefined;
+          this.leaving = undefined;
+          this.load();
+          return;
+        }
+        if (this.leaving) {
+          // L'exercice demandé n'a pas pu être lu : celui qui est affiché reste l'exercice de l'écran
+          this.exerciseId = this.leaving.id;
+          this.leaving = undefined;
+        }
+        this.failed = true;
+        this.failure = e.status === 0 ? 'Pas de connexion internet.' : this.state.serverMessage(e);
+        if (e.status === 403) {
+          // Comptabilité éteinte entre-temps par un administrateur : les réglages relus font quitter l'écran
+          this.state.refreshSettings(0);
+        } else {
+          this.state.onReadError(e);
+        }
+      }
+    });
+  }
+
+  /**
+   * Exercice choisi dans la liste. Tant qu'il n'est pas affiché, l'écran ne se touche plus (`switching`) ; si sa
+   * lecture échoue, l'exercice affiché reste celui de l'écran.
+   */
+  selectExercise(id: number | string): void {
+    const wanted = Number(id);
+    if (!this.overview || !Number.isFinite(wanted) || wanted === this.exerciseId) {
+      return;
+    }
+    this.leaving ??= { id: this.exercise?.id };
+    this.exerciseId = wanted;
+    this.chequeSelection.clear();
+    this.resetFilters();
+    this.load();
+  }
+
+  resetFilters(): void {
+    this.search = '';
+    this.accountFilter = 0;
+    this.categoryFilter = 0;
+    this.scopeFilter = '';
+    this.dirty = true;
+  }
+
+  /** Un compte, une nature ou un rattachement est choisi (les listes de filtres sont alors montrées, même sur smartphone). */
+  get narrowed(): boolean {
+    return this.accountFilter !== 0 || this.categoryFilter !== 0 || this.scopeFilter !== '';
+  }
+
+  /** Retire ces trois choix ; la recherche reste. */
+  resetChoices(): void {
+    this.accountFilter = 0;
+    this.categoryFilter = 0;
+    this.scopeFilter = '';
+    this.dirty = true;
+  }
+
+  get filtered(): boolean {
+    return !!this.search.trim() || this.accountFilter !== 0 || this.categoryFilter !== 0 || this.scopeFilter !== '';
+  }
+
+  setSearch(value: string): void {
+    this.search = value;
+    this.dirty = true;
+  }
+
+  setAccountFilter(value: number | string): void {
+    this.accountFilter = Number(value);
+    this.dirty = true;
+  }
+
+  setCategoryFilter(value: number | string): void {
+    this.categoryFilter = Number(value);
+    this.dirty = true;
+  }
+
+  setScopeFilter(value: string): void {
+    this.scopeFilter = value;
+    this.dirty = true;
+  }
+
+  /** Journal réduit à un compte (clic sur son solde) ; un second clic sur le même compte retire le filtre. */
+  showAccount(account: AccountingAccount): void {
+    this.accountFilter = this.accountFilter === account.id && this.view === 'journal' ? 0 : account.id;
+    this.view = 'journal';
+    this.dirty = true;
+  }
+
+  /** Journal réduit à un rattachement (clic sur sa ligne dans « Événements »). */
+  showScope(key: string): void {
+    this.resetFilters();
+    this.scopeFilter = key;
+    this.view = 'journal';
+  }
+
+  // ===== Ce que l'écran affiche =====
+
+  get exercise(): AccountingExercise | null {
+    return this.overview?.exercise ?? null;
+  }
+
+  get exercises(): AccountingExercise[] {
+    return this.overview?.exercises ?? [];
+  }
+
+  get accounts(): AccountingAccount[] {
+    return this.overview?.accounts ?? [];
+  }
+
+  get categories(): AccountingCategory[] {
+    return this.overview?.categories ?? [];
+  }
+
+  /** Un exercice est clos : le solde de départ des comptes ne se modifie plus. */
+  get openingsFrozen(): boolean {
+    return this.exercises.some((x) => x.closed);
+  }
+
+  /** L'exercice affiché est le dernier : c'est lui qui se clôt, se rouvre ou se supprime. */
+  get isLastExercise(): boolean {
+    return !!this.exercise && this.exercises[0]?.id === this.exercise.id;
+  }
+
+  /** Dernier exercice clos : le seul qu'un administrateur peut rouvrir. */
+  get canReopen(): boolean {
+    const x = this.exercise;
+    return this.isAdmin && this.canEdit && !!x && x.closed && !this.exercises.some((other) => other.closed && other.startDate > x.startDate);
+  }
+
+  /** L'exercice affiché peut être clos : il est ouvert, et ceux qui le précèdent sont clos. */
+  get canClose(): boolean {
+    const x = this.exercise;
+    return this.canWrite && !!x && !this.exercises.some((other) => !other.closed && other.startDate < x.startDate);
+  }
+
+  /** Exercice resté ouvert avant celui affiché (rouvert par un administrateur) : à clore en premier. */
+  get openBefore(): AccountingExercise | undefined {
+    const x = this.exercise;
+    return x ? [...this.exercises].reverse().find((other) => !other.closed && other.startDate < x.startDate) : undefined;
+  }
+
+  /** Dernier exercice, ouvert et sans écriture : il peut être supprimé (ouvert par erreur). */
+  get canDeleteExercise(): boolean {
+    return this.canWrite && this.isLastExercise && this.rows.length === 0 && (this.overview?.waiting ?? 0) === 0;
+  }
+
+  get visibleRows(): EntryRow[] {
+    this.recompute();
+    return this.cachedVisible;
+  }
+
+  /** Recettes et dépenses des écritures affichées dans le Journal. */
+  get visibleTotals(): AccountingTotals {
+    this.recompute();
+    return this.cachedTotals;
+  }
+
+  get selectedChequeTotal(): number {
+    return round(this.chequeRows.filter((r) => this.chequeSelection.has(r.entry.id)).reduce((sum, r) => sum + r.entry.amount, 0));
+  }
+
+  /** Recettes moins dépenses de l'exercice. */
+  get result(): number {
+    const t = this.overview?.summary.total;
+    return t ? round(t.income - t.expense) : 0;
+  }
+
+  get gymResult(): number {
+    const t = this.overview?.summary.gym;
+    return t ? round(t.income - t.expense) : 0;
+  }
+
+  /** Montant en euros ; négatif : avec le signe « − » du Journal, pas un trait d'union. */
+  money(value: number | null | undefined): string {
+    return MONEY.format(value ?? 0).replace(/^-/, '−');
+  }
+
+  /** Montant d'une écriture avec son signe : « + » recette, « − » dépense, rien pour un mouvement. */
+  signed(e: AccountingEntry): string {
+    return (e.kind === 'INCOME' ? '+ ' : e.kind === 'EXPENSE' ? '− ' : '') + MONEY.format(e.amount);
+  }
+
+  day(iso: string | null | undefined): string {
+    return iso ? DAY.format(new Date(iso.slice(0, 10) + 'T12:00:00')) : '';
+  }
+
+  longDay(iso: string | null | undefined): string {
+    return iso ? LONG_DAY.format(new Date(iso.slice(0, 10) + 'T12:00:00')) : '';
+  }
+
+  /** « du 17 octobre 2025 à l'assemblée générale du 16 octobre 2026 », ou « depuis le … ». */
+  period(x: AccountingExercise): string {
+    return x.endDate ? `du ${this.longDay(x.startDate)} à l'assemblée générale du ${this.longDay(x.endDate)}`
+      : `depuis le ${this.longDay(x.startDate)}`;
+  }
+
+  kindLabel(kind: AccountingEntryKind): string {
+    return kind === 'INCOME' ? 'Recette' : kind === 'EXPENSE' ? 'Dépense' : 'Mouvement entre comptes';
+  }
+
+  accountKindLabel(kind: string): string {
+    return this.accountKinds.find((k) => k.value === kind)?.label ?? kind;
+  }
+
+  modeLabel(mode: string | null): string {
+    return this.paymentModes.find((m) => m.value === mode)?.label ?? '';
+  }
+
+  accountName(id: number | null): string {
+    return id == null ? '' : this.accountsById.get(id)?.name ?? 'Compte supprimé';
+  }
+
+  isImage(a: AccountingAttachment): boolean {
+    return a.contentType.startsWith('image/');
+  }
+
+  /** État de l'exercice affiché, dit en peu de mots à côté de son nom. */
+  get exerciseState(): string {
+    const x = this.exercise;
+    return !x ? '' : x.closed ? `clos — assemblée générale du ${this.day(x.endDate)}` : `en cours depuis le ${this.longDay(x.startDate)}`;
+  }
+
+  /** Une caisse et un compte bancaire existent : dépôt et retrait d'espèces se remplissent d'un geste. */
+  get cashPresets(): boolean {
+    return this.firstOf('CASH') != null && this.firstOf('BANK') != null;
+  }
+
+  /** Chèques de la remise ouverte que l'exercice affiché contient (ceux d'un exercice précédent n'y sont pas). */
+  get depositCheques(): EntryRow[] {
+    const id = this.editing?.chequeCount ? this.editing.id : undefined;
+    if (id == null) {
+      return NO_ROWS;
+    }
+    if (this.cachedDeposit?.id !== id || this.cachedDeposit.rows !== this.rows) {
+      this.cachedDeposit = { id, rows: this.rows, cheques: this.rows.filter((r) => r.entry.depositId === id) };
+    }
+    return this.cachedDeposit.cheques;
+  }
+
+  readonly accountLabel = (id: string): string => this.accountName(Number(id));
+  readonly categoryLabel = (id: string): string => this.categoriesById.get(Number(id))?.name ?? '';
+
+  // ===== Écritures =====
+
+  /** Nouvelle recette, dépense ou mouvement ; `preset` : valeurs proposées (boutons de la Gym, dépôt d'espèces…). */
+  openNew(kind: AccountingEntryKind, preset: Partial<EntryDraft> = {}): void {
+    if (!this.canWrite || this.switching) {
+      return;
+    }
+    this.editing = undefined;
+    this.pendingReceipts = [];
+    this.createdMessage = undefined;
+    this.accountChosen = preset.accountId != null;
+    this.draft = { ...this.emptyDraft(kind), ...preset };
+    if (this.draft.accountId == null) {
+      this.draft.accountId = this.suggestedAccount();
+    }
+    if (kind === 'TRANSFER' && this.draft.toAccountId == null) {
+      this.draft.toAccountId = this.accounts.find((a) => a.id !== this.draft.accountId && a.kind === 'BANK')?.id
+        ?? this.accounts.find((a) => a.id !== this.draft.accountId)?.id ?? null;
+    }
+    this.openedDraft = JSON.stringify(this.draft);
+    this.entryWindow++;
+    this.entryOpen = true;
+  }
+
+  /** Mouvement courant rempli d'un geste : dépôt d'espèces à la banque, ou retrait d'espèces. */
+  presetTransfer(what: 'deposit' | 'withdrawal'): void {
+    const cash = this.firstOf('CASH');
+    const bank = this.firstOf('BANK');
+    this.draft.accountId = what === 'deposit' ? cash : bank;
+    this.draft.toAccountId = what === 'deposit' ? bank : cash;
+    this.draft.paymentMode = 'ESPECES';
+    const label = this.draft.label.trim();
+    if (!label || label === CASH_DEPOSIT || label === CASH_WITHDRAWAL) {
+      this.draft.label = what === 'deposit' ? CASH_DEPOSIT : CASH_WITHDRAWAL;
+    }
+    this.accountChosen = true;
+  }
+
+  /** Recette, dépense ou mouvement : se corrige dans la fenêtre (touche de trop sur le mauvais bouton). */
+  setKind(kind: AccountingEntryKind): void {
+    if (kind === this.draft.kind || this.entryLocked || this.moneyLocked) {
+      return;
+    }
+    this.draft.kind = kind;
+    if (kind === 'TRANSFER') {
+      if (this.draft.toAccountId == null || this.draft.toAccountId === this.draft.accountId) {
+        this.draft.toAccountId = this.accounts.find((a) => a.id !== this.draft.accountId && a.kind === 'BANK')?.id
+          ?? this.accounts.find((a) => a.id !== this.draft.accountId)?.id ?? null;
+      }
+    } else if (!this.editing && !this.accountChosen) {
+      this.draft.accountId = this.suggestedAccount();
+    }
+  }
+
+  /** Dépense de la section Gym déjà remplie : salaire du professeur ou charges sociales. */
+  openGymExpense(what: 'salary' | 'charges'): void {
+    const category = this.categories.find((c) => normalizeForSearch(c.name).startsWith('salaire'))?.id ?? null;
+    this.openNew('EXPENSE', {
+      scope: 'gym', categoryId: category,
+      label: what === 'salary' ? `Salaire du professeur de gym — ${MONTH.format(new Date())}` : 'Charges sociales du professeur de gym',
+      paymentMode: what === 'salary' ? 'VIREMENT' : 'PRELEVEMENT'
+    });
+  }
+
+  openEntry(e: AccountingEntry): void {
+    if (this.switching) {
+      return;
+    }
+    this.editing = e;
+    this.pendingReceipts = [];
+    this.createdMessage = undefined;
+    this.accountChosen = true;
+    this.draft = {
+      kind: e.kind, date: e.date, amount: e.amount, label: e.label, party: e.party ?? '', reference: e.reference ?? '',
+      paymentMode: e.paymentMode ?? '', accountId: e.accountId, toAccountId: e.toAccountId, categoryId: e.categoryId,
+      scope: e.gym ? 'gym' : e.eventId != null ? `event:${e.eventId}` : 'general', reconciled: e.reconciled
+    };
+    this.openedDraft = JSON.stringify(this.draft);
+    this.entryWindow++;
+    this.entryOpen = true;
+  }
+
+  /** Clic à côté de la fenêtre : elle ne se ferme que si rien n'a été saisi (une saisie en cours ne se perd pas ainsi). */
+  dismissEntry(): void {
+    if (this.entryLocked || (JSON.stringify(this.draft) === this.openedDraft && this.pendingReceipts.length === 0)) {
+      this.closeEntry();
+    }
+  }
+
+  /** Ferme la fenêtre ; des justificatifs d'une écriture enregistrée pas encore envoyés : on le demande d'abord. */
+  closeEntry(): void {
+    if (this.editing && this.pendingReceipts.length > 0
+        && !window.confirm('Des justificatifs n\'ont pas encore été envoyés.\n\nFermer quand même ?')) {
+      return;
+    }
+    this.entryOpen = false;
+    this.entryWindow++;
+    this.editing = undefined;
+    this.pendingReceipts = [];
+    this.createdMessage = undefined;
+  }
+
+  /** L'écriture ouverte ne se modifie pas : exercice clos, lecture seule, ou écriture d'un exercice antérieur. */
+  get entryLocked(): boolean {
+    if (!this.canWrite) {
+      return true;
+    }
+    const e = this.editing;
+    const x = this.exercise;
+    return !!e && !!x && (e.date < x.startDate || (x.endDate != null && e.date >= x.endDate));
+  }
+
+  /**
+   * Montant, comptes et type figés : chèque déjà remis à la banque, ou remise de chèques (son total est celui de ses
+   * chèques — pour la corriger, on la supprime et on la refait).
+   */
+  get moneyLocked(): boolean {
+    const e = this.editing;
+    return !!e && (e.depositId != null || e.chequeCount > 0);
+  }
+
+  /** Pourquoi l'écriture ouverte ne se modifie pas, ou pourquoi son montant est figé ; vide si tout se modifie. */
+  get lockReason(): string {
+    const e = this.editing;
+    const x = this.exercise;
+    if (this.entryLocked) {
+      return !this.canEdit ? 'Consultation seule.'
+        : x?.closed ? `L'exercice « ${x.label} » est clos : cette écriture ne se modifie plus. Seul son pointage peut changer.`
+          : 'Cette écriture est d\'un exercice précédent : elle ne se modifie plus. Seul son pointage peut changer.';
+    }
+    if (e?.chequeCount) {
+      return 'Le montant d\'une remise est le total de ses chèques. Pour la corriger, supprimez-la — ses chèques '
+        + 'redeviennent « à déposer » — puis refaites-la.';
+    }
+    return e?.depositId != null
+      ? 'Ce chèque a été remis à la banque : son montant et son compte ne se modifient plus. Pour le corriger, supprimez d\'abord la remise.'
+      : '';
+  }
+
+  get entryTitle(): string {
+    const kind = this.kindLabel(this.draft.kind);
+    return this.editing?.chequeCount ? 'Remise de chèques' : this.editing || this.draft.kind === 'TRANSFER' ? kind : `Nouvelle ${kind.toLowerCase()}`;
+  }
+
+  /** Événements proposés, et celui de l'écriture ouverte s'il n'en fait plus partie. */
+  get draftEventMissing(): boolean {
+    return this.draft.scope.startsWith('event:') && !this.eventsById.has(Number(this.draft.scope.slice(6)));
+  }
+
+  onModeChange(mode: AccountingPaymentMode | ''): void {
+    this.draft.paymentMode = mode;
+    if (!this.editing && !this.accountChosen && this.draft.kind !== 'TRANSFER') {
+      this.draft.accountId = this.suggestedAccount();
+    }
+  }
+
+  onAccountChange(id: number | string | null): void {
+    this.draft.accountId = id == null || id === '' ? null : Number(id);
+    this.accountChosen = true;
+  }
+
+  get entryValid(): boolean {
+    const d = this.draft;
+    return !!d.date && d.amount != null && d.amount > 0 && !!d.label.trim() && d.accountId != null
+      && (d.kind !== 'TRANSFER' || (d.toAccountId != null && d.toAccountId !== d.accountId));
+  }
+
+  saveEntry(): void {
+    if (!this.entryValid || this.entryLocked || this.saving || this.uploading) {
+      return;
+    }
+    const payload = this.payload();
+    const editing = this.editing;
+    if (editing) {
+      this.write(this.api.accounting('PUT', `/entries/${editing.id}`, this.exerciseId, payload), () => {
+        this.closeEntry();
+        this.state.showToast('Écriture enregistrée');
+      });
+      return;
+    }
+    const known = new Set((this.overview?.entries ?? []).map((e) => e.id));
+    this.write(this.api.accounting('POST', '/entries', this.exerciseId, payload), (o) => {
+      const saved = payload.kind === 'TRANSFER' ? 'Mouvement enregistré' : `${this.kindLabel(payload.kind)} enregistrée`;
+      if (this.pendingReceipts.length === 0) {
+        this.closeEntry();
+        this.state.showToast(saved);
+        return;
+      }
+      // L'écriture créée : la plus récente des nouvelles qui porte ce qui vient d'être saisi
+      const created = o.entries.filter((e) => !known.has(e.id) && e.kind === payload.kind && e.date === payload.date
+        && e.label === payload.label && e.amount === payload.amount).sort((a, b) => b.id - a.id)[0];
+      if (created) {
+        // La fenêtre passe en modification pendant l'envoi de ses justificatifs, puis se ferme
+        this.editing = created;
+        this.createdMessage = saved;
+        this.uploadPending(created.id);
+      } else {
+        // Datée hors de l'exercice affiché : elle est enregistrée, mais n'est pas dans cet écran
+        this.pendingReceipts = [];
+        this.closeEntry();
+        this.state.showToast(`${saved} dans un autre exercice : ouvrez-la pour y joindre ses justificatifs`, AppStateService.ERROR_TOAST_MS);
+      }
+    });
+  }
+
+  deleteEntry(): void {
+    const e = this.editing;
+    const question = e?.chequeCount
+      ? `Supprimer cette remise du ${this.day(e.date)} (${this.money(e.amount)}) ?\n\nSes chèques redeviendront « à déposer ».`
+      : `Supprimer cette écriture du ${this.day(e?.date)} (${this.money(e?.amount)}) ?`;
+    if (!e || this.entryLocked || !window.confirm(question)) {
+      return;
+    }
+    this.write(this.api.accounting('DELETE', `/entries/${e.id}`, this.exerciseId), () => {
+      // Les justificatifs en attente d'envoi partent avec l'écriture : rien à demander avant de fermer
+      this.pendingReceipts = [];
+      this.closeEntry();
+      this.state.showToast(e.chequeCount ? 'Remise supprimée' : 'Écriture supprimée');
+    });
+  }
+
+  /**
+   * Pointage (la ligne figure sur le relevé) : permis même dans un exercice clos. Plusieurs cases cochées à la suite
+   * s'enregistrent une à une, dans l'ordre ; la case revient à son état si le serveur refuse.
+   */
+  toggleReconciled(e: AccountingEntry, box: HTMLInputElement): void {
+    const reconciled = box.checked;
+    const revert = (): void => {
+      box.checked = this.known(e.id)?.reconciled ?? e.reconciled;
+    };
+    if (!this.canEdit || this.switching) {
+      revert();
+      return;
+    }
+    this.write(this.api.accounting('PUT', `/entries/${e.id}/reconciled`, this.exerciseId, { reconciled }), () => {
+      if (this.editing?.id === e.id) {
+        this.draft.reconciled = reconciled;
+        this.followEditing();
+      }
+    }, revert);
+  }
+
+  // ===== Justificatifs =====
+
+  /** Encore de la place pour un justificatif sur l'écriture ouverte (cinq au plus). */
+  get receiptRoom(): number {
+    return MAX_RECEIPTS - (this.editing?.attachments.length ?? 0) - this.pendingReceipts.length;
+  }
+
+  /** Photo ou PDF choisi (appareil photo, galerie, fichiers) : réduit s'il s'agit d'une photo, puis envoyé ou mis en attente. */
+  async addReceipts(input: HTMLInputElement): Promise<void> {
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (this.entryLocked || !this.overview?.receipts) {
+      return;
+    }
+    const opened = this.entryWindow;
+    for (const file of files) {
+      if (this.receiptRoom <= 0) {
+        this.state.showToast(`Une écriture porte ${MAX_RECEIPTS} justificatifs au plus`);
+        break;
+      }
+      const receipt = await shrinkReceipt(file);
+      if (opened !== this.entryWindow) {
+        // Fenêtre fermée (ou une autre ouverte) pendant la réduction de la photo : le fichier n'est joint à rien
+        return;
+      }
+      if (receipt.blob.size > MAX_RECEIPT_BYTES) {
+        this.state.showToast(`« ${file.name} » dépasse 10 Mo : il n'a pas été ajouté`);
+        continue;
+      }
+      this.pendingReceipts = [...this.pendingReceipts, receipt];
+    }
+    this.sendReceipts();
+  }
+
+  /** Envoie les justificatifs en attente de l'écriture ouverte (après leur choix, ou pour réessayer après un échec). */
+  sendReceipts(): void {
+    if (this.editing && !this.uploading && this.pendingReceipts.length > 0) {
+      this.uploadPending(this.editing.id);
+    }
+  }
+
+  /** Affiche une image en grand, ou enregistre un PDF : le fichier est lu par l'application, jamais ouvert par une adresse. */
+  openAttachment(a: AccountingAttachment): void {
+    if (this.openingAttachment != null) {
+      return;
+    }
+    this.openingAttachment = a.id;
+    const visit = this.visit;
+    this.api.getAccountingAttachment(a.id).subscribe({
+      next: (blob) => {
+        if (visit !== this.visit) {
+          // Écran quitté (ou autre compte) entre-temps : rien n'est montré
+          return;
+        }
+        this.openingAttachment = undefined;
+        if (this.isImage(a)) {
+          this.closeViewer();
+          this.viewer = { attachment: a, url: URL.createObjectURL(blob), blob };
+        } else {
+          downloadBlob(a.name, blob);
+        }
+      },
+      error: (e: HttpErrorResponse) => {
+        if (visit !== this.visit) {
+          return;
+        }
+        this.openingAttachment = undefined;
+        this.tellFileError(e, e.status === 404 ? 'Ce justificatif est introuvable dans SharePoint'
+          : 'Le justificatif n\'a pas pu être lu : réessayez dans un instant');
+      }
+    });
+  }
+
+  downloadViewed(): void {
+    if (this.viewer) {
+      downloadBlob(this.viewer.attachment.name, this.viewer.blob);
+    }
+  }
+
+  closeViewer(): void {
+    if (this.viewer) {
+      URL.revokeObjectURL(this.viewer.url);
+      this.viewer = undefined;
+    }
+  }
+
+  removePending(receipt: Receipt): void {
+    if (receipt !== this.sending) {
+      this.pendingReceipts = this.pendingReceipts.filter((r) => r !== receipt);
+    }
+  }
+
+  removeAttachment(a: AccountingAttachment): void {
+    if (this.entryLocked || !window.confirm('Retirer ce justificatif de l\'écriture ?\n\nLe fichier reste dans le dossier de la comptabilité.')) {
+      return;
+    }
+    this.write(this.api.accounting('DELETE', `/attachments/${a.id}`, this.exerciseId), () => this.followEditing());
+  }
+
+  /** Envoie un à un les justificatifs en attente ; au premier échec, les suivants restent en attente dans la fenêtre. */
+  private uploadPending(entryId: number): void {
+    const next = this.pendingReceipts[0];
+    if (!next) {
+      this.sending = undefined;
+      return;
+    }
+    this.sending = next;
+    this.inOrder(this.api.addAccountingAttachment(entryId, next.blob, next.name, this.exerciseId)).subscribe({
+      next: (answer) => {
+        if (!answer.current) {
+          // Écran quitté pendant l'envoi : le justificatif est déposé, la fenêtre d'alors n'existe plus
+          this.outdated();
+          return;
+        }
+        this.sending = undefined;
+        this.pendingReceipts = this.pendingReceipts.filter((r) => r !== next);
+        this.written(answer.value);
+        this.followEditing();
+        // Fenêtre fermée puis rouverte sur une autre écriture pendant l'envoi : les fichiers en attente sont les siens
+        if (this.editing && this.pendingReceipts.length > 0) {
+          this.uploadPending(this.editing.id);
+          return;
+        }
+        const created = this.createdMessage;
+        if (created && this.editing?.id === entryId) {
+          this.closeEntry();
+          this.state.showToast(`${created}, avec ses justificatifs`);
+        } else {
+          this.state.showToast('Justificatif ajouté');
+        }
+      },
+      error: (e: HttpErrorResponse) => {
+        // Les justificatifs restants attendent dans la fenêtre, qui reste ouverte : « Réessayer l'envoi » les renvoie
+        // (l'échec d'un envoi d'une visite passée de l'écran ne touche pas à celui qui est en route)
+        if (this.sending === next) {
+          this.sending = undefined;
+          this.createdMessage = undefined;
+        }
+        this.state.onWriteError(e);
+        this.afterFailure(e);
+      }
+    });
+  }
+
+  /** L'écriture ouverte suit sa version relue (justificatifs ajoutés ou retirés, pointage). */
+  private followEditing(): void {
+    const id = this.editing?.id;
+    if (id != null) {
+      this.editing = this.known(id) ?? this.editing;
+    }
+  }
+
+  /** Écriture affichée (dans l'exercice, ou chèque en attente d'un exercice précédent), dans sa dernière version reçue. */
+  private known(id: number): AccountingEntry | undefined {
+    const o = this.overview;
+    return o?.entries.find((e) => e.id === id) ?? o?.chequesToDeposit.find((e) => e.id === id) ?? o?.chequesIssued.find((e) => e.id === id);
+  }
+
+  // ===== Chèques : remise à la banque =====
+
+  toggleCheque(id: number, checked: boolean): void {
+    if (checked) {
+      this.chequeSelection.add(id);
+    } else {
+      this.chequeSelection.delete(id);
+    }
+  }
+
+  selectAllCheques(checked: boolean): void {
+    this.chequeSelection.clear();
+    if (checked) {
+      this.chequeRows.forEach((r) => this.chequeSelection.add(r.entry.id));
+    }
+  }
+
+  openDeposit(): void {
+    if (!this.canWrite || this.switching || this.chequeSelection.size === 0) {
+      return;
+    }
+    this.depositDraft = { date: todayIso(), toAccountId: this.firstOf('BANK') ?? this.depositAccounts[0]?.id ?? null, reference: '' };
+    this.depositOpen = true;
+  }
+
+  saveDeposit(): void {
+    const d = this.depositDraft;
+    if (!d.date || d.toAccountId == null || this.chequeSelection.size === 0 || this.saving) {
+      return;
+    }
+    const count = this.chequeSelection.size;
+    this.write(this.api.accounting('POST', '/deposits', this.exerciseId,
+      { date: d.date, toAccountId: d.toAccountId, chequeIds: [...this.chequeSelection], reference: d.reference.trim() || null }), () => {
+      this.depositOpen = false;
+      this.chequeSelection.clear();
+      this.state.showToast(count === 1 ? 'Remise de 1 chèque enregistrée' : `Remise de ${count} chèques enregistrée`);
+    });
+  }
+
+  // ===== Exercices =====
+
+  openExerciseDialog(mode: 'open' | 'close' | 'rename'): void {
+    const o = this.overview;
+    if (!o || !this.canEdit || this.switching) {
+      return;
+    }
+    this.exerciseDialog = mode === 'open' ? { mode, label: o.nextLabel ?? '', date: o.nextStart ?? '' }
+      : mode === 'close' ? { mode, label: o.exercise?.label ?? '', date: o.exercise?.endDate ?? todayIso() }
+        : { mode, label: o.exercise?.label ?? '', date: o.exercise?.startDate ?? '' };
+  }
+
+  /** Premier exercice : sa date de début se choisit (et se corrige tant qu'il est ouvert et le seul). */
+  get startDateEditable(): boolean {
+    const d = this.exerciseDialog;
+    if (!d) {
+      return false;
+    }
+    return d.mode === 'open' ? !this.overview?.nextStart
+      : d.mode === 'rename' && this.exercises.length === 1 && !this.exercise?.closed;
+  }
+
+  /** Exercice rouvert alors que le suivant existe : il se clôt à la date déjà connue. */
+  get closeDateKnown(): boolean {
+    return this.exerciseDialog?.mode === 'close' && !!this.exercise?.endDate;
+  }
+
+  /** La fenêtre de l'exercice porte ce qu'il faut pour être enregistrée. */
+  get exerciseReady(): boolean {
+    const d = this.exerciseDialog;
+    return !!d && (d.mode === 'open' ? !!this.overview?.nextStart || !!d.date : d.mode === 'close' ? !!d.date : !!d.label.trim());
+  }
+
+  saveExercise(): void {
+    const d = this.exerciseDialog;
+    const x = this.exercise;
+    if (!d || this.saving || !this.exerciseReady) {
+      return;
+    }
+    const label = d.label.trim();
+    if (d.mode === 'open') {
+      this.write(this.api.accounting('POST', '/exercises', undefined, { label: label || null, startDate: d.date || null }), () => {
+        this.exerciseDialog = undefined;
+        this.state.showToast('Exercice ouvert');
+      }, undefined, true);
+    } else if (x && d.mode === 'close') {
+      this.write(this.api.accounting('POST', `/exercises/${x.id}/close`, undefined, { date: d.date }), () => {
+        this.exerciseDialog = undefined;
+        this.view = 'summary';
+        this.state.showToast('Exercice clos : voici son bilan');
+      });
+    } else if (x && label) {
+      this.write(this.api.accounting('PUT', `/exercises/${x.id}`, undefined,
+        { label, startDate: this.startDateEditable && d.date ? d.date : null }), () => {
+        this.exerciseDialog = undefined;
+      });
+    }
+  }
+
+  reopenExercise(): void {
+    const x = this.exercise;
+    if (!x || !this.canReopen || !window.confirm(`Rouvrir l'exercice « ${x.label} » ?\n\nSes écritures pourront de nouveau être modifiées.`)) {
+      return;
+    }
+    this.write(this.api.accounting('POST', `/exercises/${x.id}/reopen`), () => this.state.showToast('Exercice rouvert'));
+  }
+
+  deleteExercise(): void {
+    const x = this.exercise;
+    if (!x || !this.canDeleteExercise || !window.confirm(`Supprimer l'exercice « ${x.label} », ouvert par erreur ?`)) {
+      return;
+    }
+    this.write(this.api.accounting('DELETE', `/exercises/${x.id}`), () => {
+      this.exerciseDialog = undefined;
+      this.state.showToast('Exercice supprimé');
+    }, undefined, true);
+  }
+
+  /** Classeur Excel de l'exercice affiché (Bilan, Journal). */
+  exportExcel(): void {
+    if (this.saving) {
+      return;
+    }
+    this.exporting = true;
+    this.api.exportAccounting(this.exerciseId).subscribe({
+      next: (response) => {
+        this.exporting = false;
+        const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'comptabilite.xlsx';
+        if (response.body) {
+          downloadBlob(name, response.body);
+        }
+      },
+      error: (e: HttpErrorResponse) => {
+        this.exporting = false;
+        this.tellFileError(e, 'Le classeur n\'a pas pu être préparé : réessayez dans un instant');
+      }
+    });
+  }
+
+  // ===== Comptes et natures =====
+
+  addAccount(): void {
+    const name = this.newAccount.name.trim();
+    if (!name || !this.canEdit || this.saving) {
+      return;
+    }
+    this.write(this.api.accounting('POST', '/accounts', this.exerciseId,
+      { name, kind: this.newAccount.kind, openingBalance: round(this.newAccount.opening ?? 0) }), () => {
+      this.newAccount = { name: '', kind: 'BANK', opening: null };
+    });
+  }
+
+  renameAccount(a: AccountingAccount, input: HTMLInputElement): void {
+    const name = input.value.trim();
+    if (!name || name === a.name || !this.canEdit) {
+      input.value = a.name;
+      return;
+    }
+    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.exerciseId, { name }), undefined, () => input.value = a.name);
+  }
+
+  setAccountKind(a: AccountingAccount, select: HTMLSelectElement): void {
+    const kind = select.value;
+    if (kind === a.kind) {
+      return;
+    }
+    if (!this.canEdit) {
+      select.value = a.kind;
+      return;
+    }
+    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.exerciseId, { kind }), undefined, () => select.value = a.kind);
+  }
+
+  /** Solde de départ d'un compte : son solde au début du premier exercice (figé dès qu'un exercice est clos). */
+  setOpening(a: AccountingAccount, input: HTMLInputElement): void {
+    const value = input.value.trim() === '' ? 0 : round(Number(input.value.replace(',', '.')));
+    if (!this.canEdit || input.validity.badInput || Number.isNaN(value) || value === a.openingBalance) {
+      input.value = String(a.openingBalance);
+      return;
+    }
+    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.exerciseId, { openingBalance: value }), undefined,
+      () => input.value = String(a.openingBalance));
+  }
+
+  deleteAccount(a: AccountingAccount): void {
+    if (!this.canEdit || a.entryCount > 0 || !window.confirm(`Supprimer le compte « ${a.name} » ?`)) {
+      return;
+    }
+    this.write(this.api.accounting('DELETE', `/accounts/${a.id}`, this.exerciseId));
+  }
+
+  reorderAccounts(order: string[]): void {
+    if (!this.canEdit || !this.overview) {
+      return;
+    }
+    const byId = new Map(this.overview.accounts.map((a) => [String(a.id), a]));
+    this.overview.accounts = order.map((id) => byId.get(id)).filter((a): a is AccountingAccount => !!a);
+    this.accountIds = order;
+    this.accountOrder.push(order.map(Number));
+  }
+
+  addCategory(): void {
+    const name = this.newCategoryName.trim();
+    if (!name || !this.canEdit || this.saving) {
+      return;
+    }
+    this.write(this.api.accounting('POST', '/categories', this.exerciseId, { name }), () => this.newCategoryName = '');
+  }
+
+  renameCategory(c: AccountingCategory, input: HTMLInputElement): void {
+    const name = input.value.trim();
+    if (!name || name === c.name || !this.canEdit) {
+      input.value = c.name;
+      return;
+    }
+    this.write(this.api.accounting('PUT', `/categories/${c.id}`, this.exerciseId, { name }), undefined, () => input.value = c.name);
+  }
+
+  deleteCategory(c: AccountingCategory): void {
+    if (!this.canEdit || c.entryCount > 0 || !window.confirm(`Supprimer la nature « ${c.name} » ?`)) {
+      return;
+    }
+    this.write(this.api.accounting('DELETE', `/categories/${c.id}`, this.exerciseId));
+  }
+
+  reorderCategories(order: string[]): void {
+    if (!this.canEdit || !this.overview) {
+      return;
+    }
+    const byId = new Map(this.overview.categories.map((c) => [String(c.id), c]));
+    this.overview.categories = order.map((id) => byId.get(id)).filter((c): c is AccountingCategory => !!c);
+    this.categoryIds = order;
+    this.categoryOrder.push(order.map(Number));
+  }
+
+  /** Un enregistrement d'ordre à la fois ; flèche tenue enfoncée : seul le dernier ordre demandé part ensuite. */
+  private readonly accountOrder = new LatestWrite<number[], Answer<AccountingOverview>>(
+    (ids) => this.inOrder(this.api.accounting('PUT', '/accounts/order', this.exerciseId, { ids })),
+    (answer) => this.orderSaved(answer),
+    (e) => {
+      this.state.onWriteError(e as HttpErrorResponse);
+      this.afterFailure(e as HttpErrorResponse);
+    }
+  );
+
+  private readonly categoryOrder = new LatestWrite<number[], Answer<AccountingOverview>>(
+    (ids) => this.inOrder(this.api.accounting('PUT', '/categories/order', this.exerciseId, { ids })),
+    (answer) => this.orderSaved(answer),
+    (e) => {
+      this.state.onWriteError(e as HttpErrorResponse);
+      this.afterFailure(e as HttpErrorResponse);
+    }
+  );
+
+  // ===== Détails =====
+
+  /**
+   * Enregistre ; la réponse est l'écran à jour. Refus : le message du serveur est affiché et l'écran relu.
+   *
+   * @param refused ce qui remet le champ ou la case à son état enregistré
+   * @param moves l'enregistrement change l'exercice affiché (ouverture, suppression d'un exercice)
+   */
+  private write(request: Observable<AccountingOverview>, done?: (o: AccountingOverview) => void, refused?: () => void, moves = false): void {
+    this.inOrder(request).subscribe({
+      next: (answer) => {
+        if (!answer.current) {
+          this.outdated();
+          return;
+        }
+        this.written(answer.value, moves);
+        done?.(answer.value);
+      },
+      error: (e: HttpErrorResponse) => {
+        refused?.();
+        this.state.onWriteError(e);
+        this.afterFailure(e);
+      }
+    });
+  }
+
+  /**
+   * Réponse d'un enregistrement d'une visite passée de l'écran : rien n'en est affiché. L'écran, s'il est de nouveau
+   * là, est relu — sauf fenêtre ouverte : une saisie y est peut-être en cours.
+   */
+  private outdated(): void {
+    if (!this.windowOpen) {
+      this.load();
+    }
+  }
+
+  /** Ordre des comptes ou des natures enregistré. */
+  private orderSaved(answer: Answer<AccountingOverview>): void {
+    if (answer.current) {
+      this.written(answer.value);
+    } else {
+      this.outdated();
+    }
+  }
+
+  /**
+   * Échec d'une demande de fichier (justificatif, classeur) : la réponse attendue étant un fichier, le message du
+   * serveur arrive lui aussi sous cette forme ; il est lu avant d'être dit. À défaut de message : `fallback`.
+   */
+  private tellFileError(e: HttpErrorResponse, fallback: string): void {
+    const tell = (message: string): void => this.state.showToast(message || fallback, AppStateService.ERROR_TOAST_MS);
+    if (e.status === 401) {
+      // Session expirée : la reconnexion s'en charge
+      return;
+    }
+    if (e.status === 0) {
+      tell('Pas de connexion internet');
+    } else if (e.error instanceof Blob) {
+      e.error.text().then((text) => {
+        let body: unknown;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          body = undefined;
+        }
+        tell(this.state.serverMessage(new HttpErrorResponse({ error: body, status: e.status })));
+      }, () => tell(''));
+    } else {
+      tell(this.state.serverMessage(e));
+    }
+  }
+
+  /**
+   * Après un enregistrement refusé, l'écran est relu. Hors connexion, rien n'a été enregistré et relire échouerait
+   * aussi : l'écran reste tel quel — sauf si un autre exercice était demandé, ce que la lecture en échec dénoue.
+   */
+  private afterFailure(e: HttpErrorResponse): void {
+    if (e.status !== 0 || this.leaving) {
+      this.load();
+    }
+  }
+
+  /**
+   * Réponse d'un enregistrement : l'écran à jour. Si un autre exercice a été choisi pendant qu'il s'enregistrait, sa
+   * réponse porte l'exercice d'avant : elle n'est pas affichée, et l'exercice choisi est relu (l'enregistrement peut
+   * s'y voir : chèque en attente pointé).
+   */
+  private written(o: AccountingOverview, moves = false): void {
+    if (!moves && this.exerciseId != null && o.exercise?.id !== this.exerciseId) {
+      this.load();
+    } else {
+      this.apply(o);
+    }
+  }
+
+  /**
+   * Les écritures partent une à une, dans l'ordre où elles ont été demandées (cases « Pointé » cochées à la suite,
+   * champ quitté pour le suivant, justificatifs) : chaque réponse étant l'écran entier, elles s'appliquent dans cet
+   * ordre et la dernière fait foi. Une lecture partie avant une écriture ne s'applique plus.
+   *
+   * Qui s'abonne reçoit toujours une réponse ou une erreur (LatestWrite attend l'une ou l'autre pour envoyer la
+   * suite) : celle d'un enregistrement demandé lors d'une visite passée de l'écran est marquée comme telle. Un
+   * enregistrement encore en attente quand le compte ou la vue changent ne part pas : il ne doit pas être fait sous
+   * une autre identité.
+   */
+  private inOrder<T>(request: Observable<T>): Observable<Answer<T>> {
+    const visit = this.visit;
+    const asked = this.profile();
+    return new Observable<Answer<T>>((subscriber) => {
+      const start = (): void => {
+        if (asked !== this.profile()) {
+          this.state.showToast('Compte changé : une modification en attente n\'a pas été enregistrée', AppStateService.ERROR_TOAST_MS);
+          subscriber.next({ current: false });
+          subscriber.complete();
+          this.release();
+          return;
+        }
+        this.reads++;
+        this.loading = false;
+        request.subscribe({
+          next: (value) => subscriber.next(visit === this.visit ? { current: true, value } : { current: false }),
+          error: (e: unknown) => {
+            subscriber.error(e);
+            this.release();
+          },
+          complete: () => {
+            subscriber.complete();
+            this.release();
+          }
+        });
+      };
+      if (this.writing) {
+        this.waitingWrites.push(start);
+      } else {
+        this.writing = true;
+        start();
+      }
+    });
+  }
+
+  private release(): void {
+    const next = this.waitingWrites.shift();
+    if (next) {
+      next();
+    } else {
+      this.writing = false;
+    }
+  }
+
+  private apply(o: AccountingOverview): void {
+    if (!this.active) {
+      // Écran quitté entre-temps : rien de la comptabilité n'est gardé
+      return;
+    }
+    this.leaving = undefined;
+    // Ordre en cours d'enregistrement : la liste affichée est en avance sur cette réponse
+    if (this.accountOrder.pending && this.overview) {
+      o.accounts = this.overview.accounts.map((shown) => o.accounts.find((a) => a.id === shown.id) ?? shown);
+    }
+    if (this.categoryOrder.pending && this.overview) {
+      o.categories = this.overview.categories.map((shown) => o.categories.find((c) => c.id === shown.id) ?? shown);
+    }
+    this.overview = o;
+    this.exerciseId = o.exercise?.id;
+    this.loading = false;
+    this.failed = false;
+    this.failure = '';
+    this.rebuild();
+  }
+
+  /** Recalcule les listes gardées à partir de l'écran reçu. */
+  private rebuild(): void {
+    const o = this.overview;
+    this.accountsById = new Map((o?.accounts ?? []).map((a) => [a.id, a]));
+    this.categoriesById = new Map((o?.categories ?? []).map((c) => [c.id, c]));
+    this.eventsById = new Map((o?.events ?? []).map((e) => [e.id, e]));
+    this.accountIds = (o?.accounts ?? []).map((a) => String(a.id));
+    this.categoryIds = (o?.categories ?? []).map((c) => String(c.id));
+    this.rows = (o?.entries ?? []).map((e) => this.row(e));
+    this.chequeRows = (o?.chequesToDeposit ?? []).map((e) => this.row(e));
+    this.issuedRows = (o?.chequesIssued ?? []).map((e) => this.row(e));
+    this.depositRows = this.rows.filter((r) => r.entry.chequeCount > 0);
+    this.depositAccounts = (o?.accounts ?? []).filter((a) => a.kind !== 'CHEQUES');
+    this.gymRows = this.rows.filter((r) => r.entry.gym);
+    const sum = (pick: (a: AccountingAccount) => number): number => round((o?.accounts ?? []).reduce((total, a) => total + pick(a), 0));
+    this.totals = { opening: sum((a) => a.opening), income: sum((a) => a.income), expense: sum((a) => a.expense),
+      transfers: sum((a) => a.transfers), balance: sum((a) => a.balance) };
+    const pending = new Set(this.chequeRows.map((r) => r.entry.id));
+    [...this.chequeSelection].filter((id) => !pending.has(id)).forEach((id) => this.chequeSelection.delete(id));
+
+    const groups = new Map<string, AccountingEventRef[]>();
+    for (const event of o?.events ?? []) {
+      groups.set(event.season, [...(groups.get(event.season) ?? []), event]);
+    }
+    this.eventGroups = [...groups.entries()].map(([season, events]) => ({ season, events }));
+
+    const s = o?.summary;
+    const totals = (key: string, label: string, sub: string, t: AccountingTotals): TotalsRow =>
+      ({ key, label, sub, income: t.income, expense: t.expense, result: round(t.income - t.expense) });
+    this.scopeRows = !s ? [] : [
+      totals('general', 'Fonctionnement général', '', s.general),
+      totals('gym', GYM_SCOPE, '', s.gym),
+      ...s.byEvent.map((t) => {
+        const event = this.eventsById.get(t.eventId);
+        return totals(`event:${t.eventId}`, event?.name ?? 'Événement', event ? this.eventSub(event) : '', t);
+      }).sort((a, b) => a.label.localeCompare(b.label, 'fr'))
+    ];
+    const order = new Map((o?.categories ?? []).map((c, i) => [c.id, i]));
+    this.categoryRows = !s ? [] : [...s.byCategory]
+      .sort((a, b) => (a.categoryId == null ? 1e9 : order.get(a.categoryId) ?? 1e8) - (b.categoryId == null ? 1e9 : order.get(b.categoryId) ?? 1e8))
+      .map((t) => totals(String(t.categoryId ?? 'none'),
+        t.categoryId == null ? 'Sans nature' : this.categoriesById.get(t.categoryId)?.name ?? 'Nature', '', t));
+    this.dirty = true;
+  }
+
+  private row(e: AccountingEntry): EntryRow {
+    const account = this.accountName(e.accountId);
+    const category = e.categoryId == null ? '' : this.categoriesById.get(e.categoryId)?.name ?? '';
+    const scope = e.gym ? GYM_SCOPE : e.eventId == null ? '' : this.eventsById.get(e.eventId)?.name ?? 'Événement';
+    const sub = [e.party, scope, category, e.kind === 'TRANSFER' ? `${account} → ${this.accountName(e.toAccountId)}` : account,
+      this.modeLabel(e.paymentMode), e.reference ? `n° ${e.reference}` : ''].filter(Boolean).join(' · ');
+    return { entry: e, day: this.day(e.date), sub, amount: this.signed(e),
+      text: normalizeForSearch([e.label, sub, this.day(e.date), String(e.amount), MONEY.format(e.amount)].join(' ')) };
+  }
+
+  private eventSub(event: AccountingEventRef): string {
+    return event.date ? this.day(event.date) : event.season;
+  }
+
+  private recompute(): void {
+    if (!this.dirty) {
+      return;
+    }
+    this.dirty = false;
+    const words = normalizeForSearch(this.search).split(/\s+/).filter(Boolean);
+    this.cachedVisible = this.rows.filter((r) => {
+      const e = r.entry;
+      return (this.accountFilter === 0 || e.accountId === this.accountFilter || e.toAccountId === this.accountFilter)
+        && (this.categoryFilter === 0 || (this.categoryFilter === -1 ? e.categoryId == null && e.kind !== 'TRANSFER' : e.categoryId === this.categoryFilter))
+        && (this.scopeFilter === '' || (e.kind !== 'TRANSFER' && this.scopeOf(e) === this.scopeFilter))
+        && words.every((w) => r.text.includes(w));
+    });
+    this.cachedTotals = {
+      income: round(this.cachedVisible.reduce((sum, r) => sum + (r.entry.kind === 'INCOME' ? r.entry.amount : 0), 0)),
+      expense: round(this.cachedVisible.reduce((sum, r) => sum + (r.entry.kind === 'EXPENSE' ? r.entry.amount : 0), 0))
+    };
+  }
+
+  private scopeOf(e: AccountingEntry): string {
+    return e.gym ? 'gym' : e.eventId != null ? `event:${e.eventId}` : 'general';
+  }
+
+  private payload(): AccountingEntryPayload {
+    const d = this.draft;
+    const transfer = d.kind === 'TRANSFER';
+    return {
+      kind: d.kind, date: d.date, accountId: d.accountId!, toAccountId: transfer ? d.toAccountId : null,
+      categoryId: transfer ? null : d.categoryId, eventId: !transfer && d.scope.startsWith('event:') ? Number(d.scope.slice(6)) : null,
+      gym: !transfer && d.scope === 'gym', paymentMode: d.paymentMode || null, amount: round(d.amount ?? 0),
+      label: d.label.trim(), party: d.party.trim() || null, reference: d.reference.trim() || null, reconciled: d.reconciled
+    };
+  }
+
+  private emptyDraft(kind: AccountingEntryKind): EntryDraft {
+    return { kind, date: todayIso(), amount: null, label: '', party: '', reference: '', paymentMode: '', accountId: null,
+      toAccountId: null, categoryId: null, scope: 'general', reconciled: false };
+  }
+
+  /** Compte proposé d'après le mode de paiement : chèque reçu → chèques à déposer, espèces → caisse, sinon la banque. */
+  private suggestedAccount(): number | null {
+    const d = this.draft;
+    const kind: AccountingAccountKind = d.paymentMode === 'ESPECES' ? 'CASH'
+      : d.paymentMode === 'CHEQUE' && d.kind === 'INCOME' ? 'CHEQUES' : 'BANK';
+    return this.firstOf(kind) ?? this.firstOf('BANK') ?? this.accounts[0]?.id ?? null;
+  }
+
+  private firstOf(kind: AccountingAccountKind): number | null {
+    return this.accounts.find((a) => a.kind === kind)?.id ?? null;
+  }
+
+  private closeWindows(): void {
+    this.entryOpen = false;
+    this.editing = undefined;
+    this.pendingReceipts = [];
+    this.accountsOpen = false;
+    this.categoriesOpen = false;
+    this.depositOpen = false;
+    this.exerciseDialog = undefined;
+    this.openingAttachment = undefined;
+    this.sending = undefined;
+    this.createdMessage = undefined;
+    this.leaving = undefined;
+    this.entryWindow++;
+    this.closeViewer();
+    this.chequeSelection.clear();
+  }
+}
+
+/** Montant ramené à deux décimales (les sommes de nombres à virgule en traînent davantage) ; jamais « −0 ». */
+function round(value: number): number {
+  const rounded = Math.round(value * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
+}

@@ -22,8 +22,11 @@ export function isItemWrite(method: string, url: string): boolean {
  */
 export const dataWritten = new Subject<void>();
 
-/** Ce que l'Historique ne suit pas : préférences, messagerie, verrous, appareil, photos et documents, réglages. */
-const UNTRACKED_URL = /^\/api\/(me|chat|locks|device|photos|sharepoint|settings|my-changes\/last)(\/|\?|$)/;
+/**
+ * Ce que l'Historique ne suit pas : préférences, messagerie, verrous, appareil, photos et documents, réglages, classeur
+ * Excel de la comptabilité (demandé par POST, sans rien modifier).
+ */
+const UNTRACKED_URL = /^\/api\/(me|chat|locks|device|photos|sharepoint|settings|my-changes\/last|accounting\/export)(\/|\?|$)/;
 
 /** Requête d'écriture (tout sauf GET) sur des données métier. */
 export function isDataWrite(method: string, url: string): boolean {

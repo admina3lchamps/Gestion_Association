@@ -1,0 +1,730 @@
+<!-- Comptabilité du bureau : soldes, journal, chèques, bilan par événement, Gym, bilan de l'exercice.
+     Données et actions : AccountingService (acc). Les fenêtres sont en fin de gabarit ; la visionneuse d'un
+     justificatif vient en dernier : la coquille tient pour fenêtre du dessus la dernière du document. -->
+
+<div class="loading-box" *ngIf="!acc.overview && !acc.failed">Chargement…</div>
+<div class="acc-banner" *ngIf="!acc.overview && acc.failed" role="alert">
+  <p><strong>La comptabilité n'a pas pu être lue.</strong> {{ acc.failure }}</p>
+  <button type="button" class="btn btn-outline-dark" [disabled]="acc.loading" (click)="acc.load()">Réessayer</button>
+</div>
+
+<!-- Carte d'une écriture : Journal, chèques émis, remises, Gym -->
+<ng-template #entryCard let-r>
+  <div class="entry-card stock-card tappable acc-entry" [class.income]="r.entry.kind === 'INCOME'"
+       [class.transfer]="r.entry.kind === 'TRANSFER'" (click)="acc.openEntry(r.entry)">
+    <span class="acc-entry-date">{{ r.day }}</span>
+    <div class="stock-card-main acc-entry-main">
+      <div class="stock-card-title">{{ r.entry.label }}</div>
+      <div class="acc-entry-sub" *ngIf="r.sub">{{ r.sub }}</div>
+    </div>
+    <span class="acc-entry-side">
+      <span class="acc-entry-clip" *ngIf="r.entry.attachments.length > 0" [title]="r.entry.attachments.length + ' justificatif(s)'">
+        <app-icon class="sm" name="clip"></app-icon>{{ r.entry.attachments.length }}<span class="visually-hidden"> justificatif(s)</span>
+      </span>
+      <span class="acc-entry-amount">{{ r.amount }}</span>
+    </span>
+    <label class="acc-point" (click)="$event.stopPropagation()" title="Pointé : la ligne figure sur le relevé du compte">
+      <input #point type="checkbox" [checked]="r.entry.reconciled" [disabled]="!acc.canEdit"
+             (change)="acc.toggleReconciled(r.entry, point)" />
+      <span>Pointé</span><span class="visually-hidden"> : {{ r.entry.label }}, {{ r.day }}</span>
+    </label>
+  </div>
+</ng-template>
+
+<!-- Recettes, dépenses et résultat d'un rattachement ou d'une nature -->
+<ng-template #figures let-t>
+  <span class="acc-fig"><small>Recettes</small>{{ acc.money(t.income) }}</span>
+  <span class="acc-fig"><small>Dépenses</small>{{ acc.money(t.expense) }}</span>
+  <span class="acc-fig strong" [class.neg]="t.result < 0"><small>Résultat</small>{{ acc.money(t.result) }}</span>
+</ng-template>
+
+<ng-container *ngIf="acc.overview as o">
+  <div class="panel-header gym-header acc-header">
+    <div class="acc-exercise" *ngIf="o.exercise as x">
+      <select #exerciseSelect *ngIf="o.exercises.length > 1" class="gym-filter acc-exercise-select" aria-label="Exercice affiché"
+              (change)="acc.selectExercise(exerciseSelect.value)">
+        <option *ngFor="let e of o.exercises; trackBy: trackById" [value]="e.id" [selected]="e.id === x.id">
+          Exercice {{ e.label }}{{ e.closed ? ' (clos)' : '' }}</option>
+      </select>
+      <strong class="acc-exercise-name" *ngIf="o.exercises.length === 1">Exercice {{ x.label }}</strong>
+      <span class="acc-exercise-state">
+        <app-icon class="sm" name="lock" *ngIf="x.closed"></app-icon>{{ acc.exerciseState }}
+      </span>
+    </div>
+    <div class="gym-actions acc-actions" [attr.inert]="acc.switching ? '' : null">
+      <ng-container *ngIf="acc.canWrite">
+        <button type="button" class="btn btn-primary" (click)="acc.openNew('INCOME')">+ Recette</button>
+        <button type="button" class="btn btn-primary" (click)="acc.openNew('EXPENSE')">+ Dépense</button>
+        <button type="button" class="btn btn-outline-dark acc-move" (click)="acc.openNew('TRANSFER')"
+                title="D'un compte à un autre : dépôt ou retrait d'espèces, virement vers le livret…">Mouvement…</button>
+      </ng-container>
+      <button type="button" class="btn btn-outline-dark" (click)="acc.accountsOpen = true">Comptes…</button>
+      <button type="button" class="btn btn-outline-dark" (click)="acc.categoriesOpen = true">Natures…</button>
+    </div>
+  </div>
+
+  <!-- Un autre exercice vient d'être demandé : ce qui est encore affiché ne se touche plus (inert), jusqu'à sa lecture -->
+  <div class="acc-body" [class.acc-stale]="acc.switching" [attr.inert]="acc.switching ? '' : null" [attr.aria-busy]="acc.switching">
+  <!-- Aucun exercice encore, ou dernier exercice clos : c'est au trésorier d'ouvrir le suivant -->
+  <div class="acc-banner" *ngIf="!o.exercise">
+    <p><strong>Aucun exercice n'est ouvert.</strong> Vérifiez les comptes et leur solde de départ (« Comptes… »), puis
+      ouvrez le premier exercice : il commence à la date de la dernière assemblée générale.</p>
+    <button type="button" class="btn btn-primary" *ngIf="acc.canEdit" [disabled]="acc.saving"
+            (click)="acc.openExerciseDialog('open')">Ouvrir le premier exercice…</button>
+  </div>
+  <div class="acc-banner" *ngIf="o.exercise && o.canOpen">
+    <p><strong>L'exercice {{ o.exercises[0].label }} est clos.</strong>
+      <ng-container *ngIf="o.waiting > 0"> {{ o.waiting === 1 ? 'Une écriture datée' : o.waiting + ' écritures datées' }}
+        du {{ acc.day(o.nextStart) }} ou après {{ o.waiting === 1 ? 'attend' : 'attendent' }} l'exercice suivant.</ng-container>
+      <ng-container *ngIf="o.waiting === 0"> La saisie reprend à l'ouverture du suivant.</ng-container></p>
+    <button type="button" class="btn btn-primary" *ngIf="acc.canEdit" [disabled]="acc.saving"
+            (click)="acc.openExerciseDialog('open')">Ouvrir l'exercice suivant…</button>
+  </div>
+
+  <div class="seg view-tabs acc-tabs" role="group" aria-label="Rubriques de la comptabilité" *ngIf="o.exercise">
+    <button type="button" [class.on]="acc.view === 'journal'" [attr.aria-pressed]="acc.view === 'journal'"
+            (click)="acc.view = 'journal'">Journal</button>
+    <button type="button" [class.on]="acc.view === 'cheques'" [attr.aria-pressed]="acc.view === 'cheques'"
+            (click)="acc.view = 'cheques'">Chèques<span class="sub-count" *ngIf="acc.chequeRows.length > 0"
+            [title]="acc.chequeRows.length + ' chèque(s) à déposer'">{{ acc.chequeRows.length }}</span></button>
+    <button type="button" [class.on]="acc.view === 'scopes'" [attr.aria-pressed]="acc.view === 'scopes'"
+            (click)="acc.view = 'scopes'">Événements</button>
+    <button type="button" [class.on]="acc.view === 'gym'" [attr.aria-pressed]="acc.view === 'gym'"
+            (click)="acc.view = 'gym'">Gym</button>
+    <button type="button" [class.on]="acc.view === 'summary'" [attr.aria-pressed]="acc.view === 'summary'"
+            (click)="acc.view = 'summary'">Bilan</button>
+  </div>
+
+  <!-- ==================== Soldes des comptes ==================== -->
+  <div class="gym-stats acc-balances" *ngIf="o.accounts.length > 0 && (!o.exercise || acc.view === 'journal')">
+    <ng-container *ngFor="let a of o.accounts; trackBy: trackById">
+      <button type="button" class="gym-stat acc-balance" *ngIf="o.exercise" [class.alert]="a.balance < 0"
+              [class.on]="acc.accountFilter === a.id" [attr.aria-pressed]="acc.accountFilter === a.id"
+              [title]="acc.accountFilter === a.id ? 'Afficher toutes les écritures' : 'Afficher les écritures de ce compte'"
+              (click)="acc.showAccount(a)">
+        <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
+        <span class="gym-stat-label">{{ a.name }}</span>
+      </button>
+      <div class="gym-stat" *ngIf="!o.exercise" [class.alert]="a.balance < 0">
+        <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
+        <span class="gym-stat-label">{{ a.name }}</span>
+      </div>
+    </ng-container>
+    <div class="gym-stat acc-total" [class.alert]="acc.totals.balance < 0">
+      <span class="gym-stat-value">{{ acc.money(acc.totals.balance) }}</span>
+      <span class="gym-stat-label">Total</span>
+    </div>
+  </div>
+
+  <!-- ==================== Journal ==================== -->
+  <ng-container *ngIf="o.exercise && acc.view === 'journal'">
+    <div class="toolbar gym-toolbar acc-toolbar" *ngIf="acc.rows.length > 0">
+      <div class="stock-search-wrap">
+        <input type="search" class="stock-search-input" [ngModel]="acc.search" (ngModelChange)="acc.setSearch($event)"
+               placeholder="Rechercher une écriture…" aria-label="Rechercher une écriture" />
+      </div>
+      <button type="button" class="btn btn-outline-dark acc-filters-toggle" [class.on]="filtersShown"
+              [attr.aria-expanded]="filtersShown" (click)="toggleFilters()">Filtres</button>
+      <div class="acc-filters" [class.open]="filtersShown">
+      <select class="gym-filter" [ngModel]="acc.accountFilter" (ngModelChange)="acc.setAccountFilter($event)" aria-label="Filtrer par compte">
+        <option [ngValue]="0">Tous les comptes</option>
+        <option *ngFor="let a of o.accounts; trackBy: trackById" [ngValue]="a.id">{{ a.name }}</option>
+      </select>
+      <select class="gym-filter" [ngModel]="acc.categoryFilter" (ngModelChange)="acc.setCategoryFilter($event)" aria-label="Filtrer par nature">
+        <option [ngValue]="0">Toutes les natures</option>
+        <option *ngFor="let c of o.categories; trackBy: trackById" [ngValue]="c.id">{{ c.name }}</option>
+        <option [ngValue]="-1">Sans nature</option>
+      </select>
+      <select class="gym-filter" [ngModel]="acc.scopeFilter" (ngModelChange)="acc.setScopeFilter($event)" aria-label="Filtrer par rattachement">
+        <option value="">Tous les rattachements</option>
+        <option value="general">Fonctionnement général</option>
+        <option value="gym">Section Gym</option>
+        <optgroup *ngFor="let g of acc.eventGroups; trackBy: trackBySeason" [label]="'Événements ' + g.season">
+          <option *ngFor="let e of g.events; trackBy: trackById" [value]="'event:' + e.id">{{ e.name }}</option>
+        </optgroup>
+      </select>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" *ngIf="acc.filtered" (click)="filtersOpen = false; acc.resetFilters()">Tout afficher</button>
+    </div>
+
+    <p class="acc-count" *ngIf="acc.rows.length > 0" role="status">
+      {{ acc.visibleRows.length }} écriture(s) · recettes {{ acc.money(acc.visibleTotals.income) }} · dépenses
+      {{ acc.money(acc.visibleTotals.expense) }}
+    </p>
+    <p class="hint up-empty" *ngIf="acc.rows.length === 0">
+      Aucune écriture dans cet exercice.<ng-container *ngIf="acc.canWrite"> Commencez par « + Recette » ou « + Dépense ».</ng-container>
+    </p>
+    <p class="hint up-empty" *ngIf="acc.rows.length > 0 && acc.visibleRows.length === 0">Aucune écriture ne correspond à ces filtres.</p>
+
+    <div class="entry-card-list stock-card-list" *ngIf="acc.visibleRows.length > 0">
+      <ng-container *ngFor="let r of acc.visibleRows; trackBy: trackByRow">
+        <ng-container *ngTemplateOutlet="entryCard; context: { $implicit: r }"></ng-container>
+      </ng-container>
+    </div>
+  </ng-container>
+
+  <!-- ==================== Chèques ==================== -->
+  <ng-container *ngIf="o.exercise && acc.view === 'cheques'">
+    <h3 class="acc-title">Chèques reçus, à déposer à la banque</h3>
+    <p class="hint up-empty" *ngIf="acc.chequeRows.length === 0">
+      Aucun chèque en attente.<ng-container *ngIf="acc.canWrite"> Un chèque reçu se saisit par « + Recette », mode de paiement « Chèque ».</ng-container>
+    </p>
+    <ng-container *ngIf="acc.chequeRows.length > 0">
+      <div class="acc-cheque-bar" *ngIf="acc.canWrite">
+        <label class="check-row">
+          <input #allCheques type="checkbox" [checked]="acc.chequeSelection.size === acc.chequeRows.length"
+                 [indeterminate]="acc.chequeSelection.size > 0 && acc.chequeSelection.size < acc.chequeRows.length"
+                 (change)="acc.selectAllCheques(allCheques.checked)" />
+          Tout cocher
+        </label>
+        <span class="acc-cheque-total" role="status">
+          <ng-container *ngIf="acc.chequeSelection.size > 0">{{ acc.chequeSelection.size }} chèque(s) ·
+            {{ acc.money(acc.selectedChequeTotal) }}</ng-container>
+        </span>
+        <button type="button" class="btn btn-primary" [disabled]="acc.chequeSelection.size === 0 || acc.saving"
+                (click)="acc.openDeposit()">Déposer à la banque…</button>
+      </div>
+      <div class="entry-card-list stock-card-list">
+        <div class="entry-card stock-card tappable acc-entry acc-cheque income" *ngFor="let r of acc.chequeRows; trackBy: trackByRow"
+             (click)="acc.openEntry(r.entry)">
+          <span class="acc-entry-date">{{ r.day }}</span>
+          <div class="stock-card-main acc-entry-main">
+            <div class="stock-card-title">{{ r.entry.label }}</div>
+            <div class="acc-entry-sub" *ngIf="r.sub">{{ r.sub }}</div>
+          </div>
+          <span class="acc-entry-side"><span class="acc-entry-amount">{{ acc.money(r.entry.amount) }}</span></span>
+          <label class="acc-point" *ngIf="acc.canWrite" (click)="$event.stopPropagation()">
+            <input #pick type="checkbox" [checked]="acc.chequeSelection.has(r.entry.id)"
+                   (change)="acc.toggleCheque(r.entry.id, pick.checked)" />
+            <span>À déposer</span><span class="visually-hidden"> : {{ r.entry.label }}, {{ acc.money(r.entry.amount) }}</span>
+          </label>
+        </div>
+      </div>
+    </ng-container>
+
+    <h3 class="acc-title">Chèques émis, pas encore débités</h3>
+    <p class="hint up-empty" *ngIf="acc.issuedRows.length === 0">Aucun chèque émis en attente de débit.</p>
+    <ng-container *ngIf="acc.issuedRows.length > 0">
+      <p class="hint acc-note">Cochez « Pointé » quand le chèque apparaît sur le relevé : il quitte cette liste.</p>
+      <div class="entry-card-list stock-card-list">
+        <ng-container *ngFor="let r of acc.issuedRows; trackBy: trackByRow">
+          <ng-container *ngTemplateOutlet="entryCard; context: { $implicit: r }"></ng-container>
+        </ng-container>
+      </div>
+    </ng-container>
+
+    <ng-container *ngIf="acc.depositRows.length > 0">
+      <h3 class="acc-title">Remises de l'exercice</h3>
+      <div class="entry-card-list stock-card-list">
+        <ng-container *ngFor="let r of acc.depositRows; trackBy: trackByRow">
+          <ng-container *ngTemplateOutlet="entryCard; context: { $implicit: r }"></ng-container>
+        </ng-container>
+      </div>
+    </ng-container>
+  </ng-container>
+
+  <!-- ==================== Événements : bilan par rattachement ==================== -->
+  <ng-container *ngIf="o.exercise && acc.view === 'scopes'">
+    <p class="hint acc-note">Recettes et dépenses de l'exercice : fonctionnement général, section Gym, puis chaque événement.
+      Ouvrez une ligne pour voir ses écritures.</p>
+    <div class="entry-card-list stock-card-list">
+      <div class="entry-card stock-card tappable acc-figs-card" *ngFor="let s of acc.scopeRows; trackBy: trackByKey"
+           (click)="acc.showScope(s.key)">
+        <div class="stock-card-main">
+          <div class="stock-card-title">{{ s.label }}</div>
+          <div class="acc-entry-sub" *ngIf="s.sub">{{ s.sub }}</div>
+        </div>
+        <div class="acc-figs"><ng-container *ngTemplateOutlet="figures; context: { $implicit: s }"></ng-container></div>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- ==================== Gym ==================== -->
+  <ng-container *ngIf="o.exercise && acc.view === 'gym'">
+    <div class="gym-stats">
+      <div class="gym-stat">
+        <span class="gym-stat-value">{{ acc.money(o.summary.gym.income) }}</span>
+        <span class="gym-stat-label">recettes de la Gym</span>
+      </div>
+      <div class="gym-stat">
+        <span class="gym-stat-value">{{ acc.money(o.summary.gym.expense) }}</span>
+        <span class="gym-stat-label">dépenses, salaire compris</span>
+      </div>
+      <div class="gym-stat" [class.alert]="acc.gymResult < 0">
+        <span class="gym-stat-value">{{ acc.money(acc.gymResult) }}</span>
+        <span class="gym-stat-label">résultat</span>
+      </div>
+    </div>
+    <div class="gym-actions acc-gym-actions" *ngIf="acc.canWrite">
+      <button type="button" class="btn btn-outline-dark" (click)="acc.openGymExpense('salary')">+ Salaire du professeur…</button>
+      <button type="button" class="btn btn-outline-dark" (click)="acc.openGymExpense('charges')">+ Charges sociales…</button>
+      <button type="button" class="btn btn-outline-dark" (click)="acc.openNew('EXPENSE', { scope: 'gym' })">+ Autre dépense…</button>
+      <button type="button" class="btn btn-outline-dark" (click)="acc.openNew('INCOME', { scope: 'gym' })">+ Recette…</button>
+    </div>
+    <p class="hint acc-note">Pour mémoire : {{ acc.money(o.reminders.gymPayments) }} de cotisations notées payées dans
+      {{ nav.pathLabel('bureau', 'gym') }} pendant l'exercice. Leur encaissement se saisit ici, en recette.</p>
+    <p class="hint up-empty" *ngIf="acc.gymRows.length === 0">Aucune écriture de la Gym dans cet exercice.</p>
+    <div class="entry-card-list stock-card-list" *ngIf="acc.gymRows.length > 0">
+      <ng-container *ngFor="let r of acc.gymRows; trackBy: trackByRow">
+        <ng-container *ngTemplateOutlet="entryCard; context: { $implicit: r }"></ng-container>
+      </ng-container>
+    </div>
+  </ng-container>
+
+  <!-- ==================== Bilan de l'exercice ==================== -->
+  <ng-container *ngIf="acc.view === 'summary' && o.exercise as x">
+    <h3 class="acc-title">Bilan {{ x.closed ? '' : 'provisoire ' }}de l'exercice {{ x.label }}</h3>
+    <p class="hint acc-note">Exercice {{ acc.period(x) }}.<ng-container *ngIf="x.closed && x.closedBy"> Clos par {{ x.closedBy }}<ng-container
+      *ngIf="x.closedAt"> le {{ x.closedAt | date:'dd/MM/yyyy' }}</ng-container>.</ng-container></p>
+
+    <div class="gym-stats">
+      <div class="gym-stat">
+        <span class="gym-stat-value">{{ acc.money(o.summary.total.income) }}</span>
+        <span class="gym-stat-label">recettes</span>
+      </div>
+      <div class="gym-stat">
+        <span class="gym-stat-value">{{ acc.money(o.summary.total.expense) }}</span>
+        <span class="gym-stat-label">dépenses</span>
+      </div>
+      <div class="gym-stat" [class.alert]="acc.result < 0">
+        <span class="gym-stat-value">{{ acc.money(acc.result) }}</span>
+        <span class="gym-stat-label">résultat de l'exercice</span>
+      </div>
+      <div class="gym-stat" [class.alert]="acc.totals.balance < 0">
+        <span class="gym-stat-value">{{ acc.money(acc.totals.balance) }}</span>
+        <span class="gym-stat-label">trésorerie {{ x.closed ? 'à la clôture' : 'à ce jour' }}</span>
+      </div>
+    </div>
+
+    <h4 class="acc-subtitle">Comptes</h4>
+    <div class="entry-card-list stock-card-list">
+      <div class="entry-card stock-card acc-figs-card" *ngFor="let a of o.accounts; trackBy: trackById">
+        <div class="stock-card-main">
+          <div class="stock-card-title">{{ a.name }}</div>
+          <div class="acc-entry-sub">{{ acc.accountKindLabel(a.kind) }}</div>
+        </div>
+        <div class="acc-figs wide">
+          <span class="acc-fig"><small>Début</small>{{ acc.money(a.opening) }}</span>
+          <span class="acc-fig"><small>Recettes</small>{{ acc.money(a.income) }}</span>
+          <span class="acc-fig"><small>Dépenses</small>{{ acc.money(a.expense) }}</span>
+          <span class="acc-fig"><small>Mouvements</small>{{ acc.money(a.transfers) }}</span>
+          <span class="acc-fig strong" [class.neg]="a.balance < 0"><small>Fin</small>{{ acc.money(a.balance) }}</span>
+        </div>
+      </div>
+      <div class="entry-card stock-card acc-figs-card acc-figs-total">
+        <div class="stock-card-main"><div class="stock-card-title">Total</div></div>
+        <div class="acc-figs wide">
+          <span class="acc-fig"><small>Début</small>{{ acc.money(acc.totals.opening) }}</span>
+          <span class="acc-fig"><small>Recettes</small>{{ acc.money(acc.totals.income) }}</span>
+          <span class="acc-fig"><small>Dépenses</small>{{ acc.money(acc.totals.expense) }}</span>
+          <span class="acc-fig"><small>Mouvements</small>{{ acc.money(acc.totals.transfers) }}</span>
+          <span class="acc-fig strong" [class.neg]="acc.totals.balance < 0"><small>Fin</small>{{ acc.money(acc.totals.balance) }}</span>
+        </div>
+      </div>
+    </div>
+
+    <h4 class="acc-subtitle">Par événement</h4>
+    <div class="entry-card-list stock-card-list">
+      <div class="entry-card stock-card acc-figs-card" *ngFor="let s of acc.scopeRows; trackBy: trackByKey">
+        <div class="stock-card-main">
+          <div class="stock-card-title">{{ s.label }}</div>
+          <div class="acc-entry-sub" *ngIf="s.sub">{{ s.sub }}</div>
+        </div>
+        <div class="acc-figs"><ng-container *ngTemplateOutlet="figures; context: { $implicit: s }"></ng-container></div>
+      </div>
+    </div>
+
+    <ng-container *ngIf="acc.categoryRows.length > 0">
+      <h4 class="acc-subtitle">Par nature</h4>
+      <div class="entry-card-list stock-card-list">
+        <div class="entry-card stock-card acc-figs-card" *ngFor="let c of acc.categoryRows; trackBy: trackByKey">
+          <div class="stock-card-main"><div class="stock-card-title">{{ c.label }}</div></div>
+          <div class="acc-figs"><ng-container *ngTemplateOutlet="figures; context: { $implicit: c }"></ng-container></div>
+        </div>
+      </div>
+    </ng-container>
+
+    <p class="hint acc-reminders">Pour mémoire, cotisations notées payées pendant l'exercice :
+      {{ acc.money(o.reminders.adherentFees) }} dans {{ nav.pathLabel('bureau', 'adherents') }},
+      {{ acc.money(o.reminders.gymPayments) }} dans {{ nav.pathLabel('bureau', 'gym') }}. Elles ne comptent dans ce bilan
+      qu'une fois saisies en recettes.</p>
+
+    <p class="hint acc-note" *ngIf="acc.canWrite && acc.openBefore as before">Clôturez d'abord l'exercice {{ before.label }}, rouvert et resté ouvert.</p>
+    <div class="gym-actions acc-summary-actions">
+      <button type="button" class="btn btn-outline-dark" [disabled]="acc.saving" (click)="acc.exportExcel()">
+        <app-icon class="sm" name="download"></app-icon> Exporter (Excel)</button>
+      <button type="button" class="btn btn-outline-dark" *ngIf="acc.canEdit" [disabled]="acc.saving"
+              (click)="acc.openExerciseDialog('rename')">Modifier l'exercice…</button>
+      <button type="button" class="btn btn-outline-dark" *ngIf="acc.canReopen" [disabled]="acc.saving"
+              (click)="acc.reopenExercise()">Rouvrir l'exercice</button>
+      <button type="button" class="btn btn-primary" *ngIf="acc.canClose" [disabled]="acc.saving"
+              (click)="acc.openExerciseDialog('close')">Clôturer l'exercice…</button>
+    </div>
+  </ng-container>
+  </div>
+</ng-container>
+
+<!-- ==================== Fenêtre d'une écriture ==================== -->
+<div class="modal-backdrop" *ngIf="acc.entryOpen" (click)="acc.dismissEntry()">
+  <div class="modal-card detail-card acc-entry-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+       [attr.aria-label]="acc.entryTitle">
+    <button type="button" class="modal-close" (click)="acc.closeEntry()" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="euro"></app-icon> {{ acc.entryTitle }}</h3>
+
+    <div class="seg acc-kind" role="group" aria-label="Type d'écriture" *ngIf="!acc.entryLocked && !acc.moneyLocked">
+      <button type="button" [class.on]="acc.draft.kind === 'INCOME'" [attr.aria-pressed]="acc.draft.kind === 'INCOME'"
+              (click)="acc.setKind('INCOME')">Recette</button>
+      <button type="button" [class.on]="acc.draft.kind === 'EXPENSE'" [attr.aria-pressed]="acc.draft.kind === 'EXPENSE'"
+              (click)="acc.setKind('EXPENSE')">Dépense</button>
+      <button type="button" [class.on]="acc.draft.kind === 'TRANSFER'" [attr.aria-pressed]="acc.draft.kind === 'TRANSFER'"
+              (click)="acc.setKind('TRANSFER')">Mouvement</button>
+    </div>
+    <p class="hint acc-lock" *ngIf="acc.lockReason"><app-icon class="sm" name="lock"></app-icon> {{ acc.lockReason }}</p>
+    <p class="gym-error" role="alert" *ngIf="acc.accounts.length === 0">Créez d'abord un compte (« Comptes… »).</p>
+
+    <div class="acc-presets" *ngIf="acc.draft.kind === 'TRANSFER' && !acc.entryLocked && !acc.moneyLocked && acc.cashPresets">
+      <button type="button" class="chip" (click)="acc.presetTransfer('deposit')">Dépôt d'espèces à la banque</button>
+      <button type="button" class="chip" (click)="acc.presetTransfer('withdrawal')">Retrait d'espèces</button>
+    </div>
+
+    <div class="form-grid-2 keep-2">
+      <div class="form-row">
+        <label>Date</label>
+        <app-date-input ariaLabel="Date de l'écriture (JJ/MM/AAAA)" [(ngModel)]="acc.draft.date"
+                        [disabled]="acc.entryLocked"></app-date-input>
+      </div>
+      <div class="form-row">
+        <label for="acc-amount">Montant (€)</label>
+        <input id="acc-amount" type="number" min="0" step="0.01" inputmode="decimal" [(ngModel)]="acc.draft.amount"
+               [readonly]="acc.entryLocked || acc.moneyLocked" />
+      </div>
+    </div>
+    <div class="form-row">
+      <label for="acc-label">Libellé</label>
+      <input id="acc-label" type="text" [(ngModel)]="acc.draft.label" [readonly]="acc.entryLocked" maxlength="200"
+             autocomplete="off" [placeholder]="acc.draft.kind === 'TRANSFER' ? 'Ex. : virement vers le livret' : 'Ex. : boissons de la buvette'" />
+    </div>
+
+    <!-- Recette ou dépense -->
+    <ng-container *ngIf="acc.draft.kind !== 'TRANSFER'">
+      <div class="form-grid-2 keep-2">
+        <div class="form-row">
+          <label for="acc-mode">Mode de paiement</label>
+          <select id="acc-mode" [ngModel]="acc.draft.paymentMode" (ngModelChange)="acc.onModeChange($event)" [disabled]="acc.entryLocked">
+            <option value="">—</option>
+            <option *ngFor="let m of acc.paymentModes" [value]="m.value">{{ m.label }}</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="acc-account">Compte</label>
+          <select id="acc-account" [ngModel]="acc.draft.accountId" (ngModelChange)="acc.onAccountChange($event)"
+                  [disabled]="acc.entryLocked || acc.moneyLocked">
+            <option *ngFor="let a of acc.accounts; trackBy: trackById" [ngValue]="a.id">{{ a.name }}</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-row">
+          <label for="acc-scope">Rattachement</label>
+          <select id="acc-scope" [(ngModel)]="acc.draft.scope" [disabled]="acc.entryLocked">
+            <option value="general">Fonctionnement général</option>
+            <option value="gym">Section Gym</option>
+            <option *ngIf="acc.draftEventMissing" [value]="acc.draft.scope">Événement d'une autre saison</option>
+            <optgroup *ngFor="let g of acc.eventGroups; trackBy: trackBySeason" [label]="'Événements ' + g.season">
+              <option *ngFor="let e of g.events; trackBy: trackById" [value]="'event:' + e.id">{{ e.name }}</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="acc-category">Nature</label>
+          <select id="acc-category" [(ngModel)]="acc.draft.categoryId" [disabled]="acc.entryLocked">
+            <option [ngValue]="null">—</option>
+            <option *ngFor="let c of acc.categories; trackBy: trackById" [ngValue]="c.id">{{ c.name }}</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-row">
+          <label for="acc-party">{{ acc.draft.kind === 'INCOME' ? 'Reçu de' : 'Payé à' }} (optionnel)</label>
+          <input id="acc-party" type="text" [(ngModel)]="acc.draft.party" [readonly]="acc.entryLocked" maxlength="120" autocomplete="off" />
+        </div>
+        <div class="form-row">
+          <label for="acc-reference">N° de chèque, de facture… (optionnel)</label>
+          <input id="acc-reference" type="text" [(ngModel)]="acc.draft.reference" [readonly]="acc.entryLocked" maxlength="60" autocomplete="off" />
+        </div>
+      </div>
+    </ng-container>
+
+    <!-- Mouvement entre deux comptes -->
+    <ng-container *ngIf="acc.draft.kind === 'TRANSFER'">
+      <div class="form-grid-2 keep-2">
+        <div class="form-row">
+          <label for="acc-from">Du compte</label>
+          <select id="acc-from" [ngModel]="acc.draft.accountId" (ngModelChange)="acc.onAccountChange($event)"
+                  [disabled]="acc.entryLocked || acc.moneyLocked">
+            <option *ngFor="let a of acc.accounts; trackBy: trackById" [ngValue]="a.id">{{ a.name }}</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="acc-to">Vers le compte</label>
+          <select id="acc-to" [(ngModel)]="acc.draft.toAccountId" [disabled]="acc.entryLocked || acc.moneyLocked">
+            <option *ngFor="let a of acc.accounts; trackBy: trackById" [ngValue]="a.id">{{ a.name }}</option>
+          </select>
+        </div>
+      </div>
+      <p class="gym-error" role="alert" *ngIf="acc.draft.accountId != null && acc.draft.accountId === acc.draft.toAccountId">
+        Choisissez deux comptes différents.
+      </p>
+      <div class="form-row">
+        <label for="acc-reference">N° de bordereau, référence… (optionnel)</label>
+        <input id="acc-reference" type="text" [(ngModel)]="acc.draft.reference" [readonly]="acc.entryLocked" maxlength="60" autocomplete="off" />
+      </div>
+    </ng-container>
+
+    <!-- Pointage : enregistré avec l'écriture, ou aussitôt quand le reste ne se modifie plus -->
+    <label class="check-row" *ngIf="!acc.entryLocked">
+      <input type="checkbox" [(ngModel)]="acc.draft.reconciled" />
+      Pointé : la ligne figure sur le relevé du compte
+    </label>
+    <ng-container *ngIf="acc.entryLocked && acc.editing as locked">
+      <label class="check-row">
+        <input #lockedPoint type="checkbox" [checked]="locked.reconciled" [disabled]="!acc.canEdit"
+               (change)="acc.toggleReconciled(locked, lockedPoint)" />
+        Pointé : la ligne figure sur le relevé du compte
+      </label>
+    </ng-container>
+
+    <!-- Remise de chèques : ce qu'elle contient -->
+    <div class="acc-block" *ngIf="acc.editing?.chequeCount as count">
+      <h4>{{ count === 1 ? '1 chèque remis' : count + ' chèques remis' }}</h4>
+      <div class="acc-line" *ngFor="let r of acc.depositCheques; trackBy: trackByRow">
+        <span class="acc-line-date">{{ r.day }}</span>
+        <span class="acc-line-name">{{ r.entry.label }}<ng-container *ngIf="r.entry.party"> · {{ r.entry.party }}</ng-container></span>
+        <span class="acc-line-amount">{{ acc.money(r.entry.amount) }}</span>
+      </div>
+      <p class="hint" *ngIf="acc.depositCheques.length < count">
+        {{ acc.depositCheques.length === 0 ? 'Ils ont été reçus' : 'Les autres ont été reçus' }} pendant un exercice précédent.</p>
+    </div>
+
+    <!-- Justificatifs : photo d'un ticket de caisse, facture en PDF -->
+    <div class="acc-block">
+      <h4>Justificatifs</h4>
+      <div class="acc-line" *ngFor="let a of acc.editing?.attachments ?? []; trackBy: trackById">
+        <app-icon class="sm" [name]="acc.isImage(a) ? 'image' : 'file'"></app-icon>
+        <span class="acc-line-name">{{ a.name }}</span>
+        <button type="button" class="btn btn-outline btn-sm" [disabled]="acc.openingAttachment != null" (click)="acc.openAttachment(a)"
+                [attr.aria-label]="(acc.isImage(a) ? 'Voir ' : 'Télécharger ') + a.name">
+          {{ acc.openingAttachment === a.id ? 'Lecture…' : acc.isImage(a) ? 'Voir' : 'Télécharger' }}</button>
+        <button type="button" class="btn-remove-opt" *ngIf="!acc.entryLocked" [disabled]="acc.saving || acc.uploading"
+                (click)="acc.removeAttachment(a)" title="Retirer ce justificatif" [attr.aria-label]="'Retirer le justificatif ' + a.name">✕</button>
+      </div>
+      <div class="acc-line pending" *ngFor="let p of acc.pendingReceipts; trackBy: trackByItem">
+        <app-icon class="sm" name="clip"></app-icon>
+        <span class="acc-line-name">{{ p.name }}</span>
+        <span class="acc-line-state">{{ acc.sending === p ? 'Envoi…' : acc.editing ? 'En attente' : 'Envoyé à l\'enregistrement' }}</span>
+        <button type="button" class="btn-remove-opt" [disabled]="acc.sending === p" (click)="acc.removePending(p)"
+                title="Ne pas envoyer ce fichier" [attr.aria-label]="'Ne pas envoyer ' + p.name">✕</button>
+      </div>
+      <p class="hint" *ngIf="!acc.editing?.attachments?.length && acc.pendingReceipts.length === 0">
+        {{ acc.entryLocked ? 'Aucun justificatif.' : acc.overview?.receipts ? 'Aucun pour le moment : photographiez le ticket de caisse, ou joignez la facture.'
+          : 'Le dépôt de justificatifs demande SharePoint, qui n\'est pas configuré sur ce serveur.' }}</p>
+      <div class="gym-actions" *ngIf="!acc.entryLocked && acc.overview?.receipts">
+        <button type="button" class="btn btn-outline-dark" [disabled]="acc.uploading || acc.receiptRoom <= 0" (click)="receiptFile.click()"
+                [title]="acc.receiptRoom <= 0 ? 'Une écriture porte cinq justificatifs au plus' : 'Photo (appareil photo, galerie) ou PDF, 10 Mo au plus'">
+          <app-icon class="sm" name="clip"></app-icon> Ajouter une photo ou un PDF</button>
+        <input #receiptFile type="file" hidden accept="image/*,application/pdf" multiple (change)="acc.addReceipts(receiptFile)" />
+        <button type="button" class="btn btn-outline-dark" *ngIf="acc.editing && acc.pendingReceipts.length > 0 && !acc.uploading"
+                [disabled]="acc.saving" (click)="acc.sendReceipts()">Réessayer l'envoi</button>
+      </div>
+    </div>
+
+    <p class="acc-meta" *ngIf="acc.editing?.updatedBy as by">Modifiée le {{ acc.editing?.updatedAt | date:'dd/MM/yyyy' }} par {{ by }}</p>
+
+    <div class="modal-actions">
+      <span class="detail-left-actions">
+        <button type="button" class="btn-danger-sm" *ngIf="acc.editing && !acc.entryLocked && acc.editing.depositId == null"
+                [disabled]="acc.saving || acc.uploading" (click)="acc.deleteEntry()">Supprimer</button>
+      </span>
+      <span class="modal-actions-spacer"></span>
+      <button type="button" class="btn btn-outline" (click)="acc.closeEntry()">{{ acc.entryLocked ? 'Fermer' : 'Annuler' }}</button>
+      <button type="button" class="btn btn-primary" *ngIf="!acc.entryLocked"
+              [disabled]="acc.saving || acc.uploading || !acc.entryValid" (click)="acc.saveEntry()">
+        {{ acc.editing ? 'Enregistrer' : 'Ajouter' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Fenêtre « Comptes » : nom, type, solde de départ, ordre (poignée), suppression ==================== -->
+<div class="modal-backdrop" *ngIf="acc.accountsOpen" (click)="acc.accountsOpen = false">
+  <div class="modal-card admin-cat-card acc-accounts-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Comptes">
+    <button type="button" class="modal-close" (click)="acc.accountsOpen = false" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="euro"></app-icon> Comptes</h3>
+    <p class="hint">Solde de départ : celui du compte au début du premier exercice.
+      {{ acc.openingsFrozen ? 'Un exercice est clos : il ne se modifie plus.' : '' }} Seul un compte sans écriture se supprime.</p>
+    <div [appRowSort]="acc.accountIds" [sortDisabled]="!acc.canEdit" [sortLabel]="acc.accountLabel" (sorted)="acc.reorderAccounts($event)">
+      <div class="tile-row admin-cat-row acc-account-row" *ngFor="let a of acc.accounts; trackBy: trackById" [attr.data-sort-id]="a.id">
+        <button type="button" class="row-grip" data-sort-grip *ngIf="acc.canEdit" [attr.aria-label]="'Déplacer le compte ' + a.name"
+                title="Glisser pour déplacer (ou flèches haut / bas)"><app-icon class="sm" name="grip"></app-icon></button>
+        <input #accountName type="text" class="acc-account-name" [value]="a.name" maxlength="80" [disabled]="!acc.canEdit"
+               [attr.aria-label]="'Nom du compte ' + a.name" (blur)="acc.renameAccount(a, accountName)" (keydown.enter)="accountName.blur()" />
+        <button type="button" class="tile-move" [disabled]="!acc.canEdit || a.entryCount > 0" (click)="acc.deleteAccount(a)"
+                [title]="a.entryCount > 0 ? 'Ce compte porte ' + a.entryCount + ' écriture(s) : il ne se supprime pas' : 'Supprimer ce compte'"
+                [attr.aria-label]="'Supprimer le compte ' + a.name">✕</button>
+        <label class="acc-account-field">
+          <span>Type</span>
+          <select #accountKind [disabled]="!acc.canEdit" (change)="acc.setAccountKind(a, accountKind)">
+            <option *ngFor="let k of acc.accountKinds" [value]="k.value" [selected]="k.value === a.kind">{{ k.label }}</option>
+          </select>
+        </label>
+        <label class="acc-account-field">
+          <span>Solde de départ (€)</span>
+          <input #accountOpening type="number" step="0.01" inputmode="decimal" [value]="a.openingBalance"
+                 [disabled]="!acc.canEdit || acc.openingsFrozen" (blur)="acc.setOpening(a, accountOpening)"
+                 (keydown.enter)="accountOpening.blur()" />
+        </label>
+      </div>
+    </div>
+    <p class="hint" *ngIf="acc.accounts.length === 0">Aucun compte pour le moment.</p>
+    <div class="acc-account-add" *ngIf="acc.canEdit">
+      <input type="text" [(ngModel)]="acc.newAccount.name" maxlength="80" placeholder="Nouveau compte" autocomplete="off"
+             aria-label="Nom du nouveau compte" (keydown.enter)="acc.addAccount()" />
+      <select [(ngModel)]="acc.newAccount.kind" aria-label="Type du nouveau compte">
+        <option *ngFor="let k of acc.accountKinds" [value]="k.value">{{ k.label }}</option>
+      </select>
+      <input type="number" step="0.01" inputmode="decimal" [(ngModel)]="acc.newAccount.opening" placeholder="Solde de départ"
+             aria-label="Solde de départ du nouveau compte (€)" *ngIf="!acc.openingsFrozen" (keydown.enter)="acc.addAccount()" />
+      <button type="button" class="btn btn-primary" [disabled]="acc.saving || !acc.newAccount.name.trim()" (click)="acc.addAccount()">Ajouter</button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" (click)="acc.accountsOpen = false">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Fenêtre « Natures » : la même que « Catégories » des Stocks ==================== -->
+<div class="modal-backdrop" *ngIf="acc.categoriesOpen" (click)="acc.categoriesOpen = false">
+  <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Natures">
+    <button type="button" class="modal-close" (click)="acc.categoriesOpen = false" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="euro"></app-icon> Natures</h3>
+    <p class="hint">Ce que classe une recette ou une dépense : buvette, assurance, frais bancaires… Glissez la poignée pour
+      changer l'ordre. Seule une nature sans écriture se supprime.</p>
+    <div [appRowSort]="acc.categoryIds" [sortDisabled]="!acc.canEdit" [sortLabel]="acc.categoryLabel" (sorted)="acc.reorderCategories($event)">
+      <div class="tile-row admin-cat-row" *ngFor="let c of acc.categories; trackBy: trackById" [attr.data-sort-id]="c.id">
+        <button type="button" class="row-grip" data-sort-grip *ngIf="acc.canEdit" [attr.aria-label]="'Déplacer la nature ' + c.name"
+                title="Glisser pour déplacer (ou flèches haut / bas)"><app-icon class="sm" name="grip"></app-icon></button>
+        <input #categoryName type="text" [value]="c.name" maxlength="80" [disabled]="!acc.canEdit" [attr.aria-label]="'Nom de la nature ' + c.name"
+               (blur)="acc.renameCategory(c, categoryName)" (keydown.enter)="categoryName.blur()" />
+        <span class="admin-cat-count" [title]="c.entryCount + ' écriture(s)'">{{ c.entryCount }}</span>
+        <button type="button" class="tile-move" [disabled]="!acc.canEdit || c.entryCount > 0" (click)="acc.deleteCategory(c)"
+                [title]="c.entryCount > 0 ? 'Cette nature classe ' + c.entryCount + ' écriture(s) : elle ne se supprime pas' : 'Supprimer cette nature'"
+                [attr.aria-label]="'Supprimer la nature ' + c.name">✕</button>
+      </div>
+    </div>
+    <p class="hint" *ngIf="acc.categories.length === 0">Aucune nature pour le moment.</p>
+    <div class="admin-cat-add" *ngIf="acc.canEdit">
+      <input type="text" [(ngModel)]="acc.newCategoryName" maxlength="80" placeholder="Nouvelle nature" autocomplete="off"
+             aria-label="Nom de la nouvelle nature" (keydown.enter)="acc.addCategory()" />
+      <button type="button" class="btn btn-primary" [disabled]="acc.saving || !acc.newCategoryName.trim()" (click)="acc.addCategory()">Ajouter</button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" (click)="acc.categoriesOpen = false">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Fenêtre d'une remise de chèques ==================== -->
+<div class="modal-backdrop" *ngIf="acc.depositOpen" (click)="acc.depositOpen = false">
+  <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Remise de chèques à la banque">
+    <button type="button" class="modal-close" (click)="acc.depositOpen = false" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="euro"></app-icon> Remise de chèques à la banque</h3>
+    <p class="acc-deposit-total"><strong>{{ acc.chequeSelection.size === 1 ? '1 chèque' : acc.chequeSelection.size + ' chèques' }}</strong>
+      · {{ acc.money(acc.selectedChequeTotal) }}</p>
+    <div class="form-grid-2 keep-2">
+      <div class="form-row">
+        <label>Déposés le</label>
+        <app-date-input ariaLabel="Date du dépôt (JJ/MM/AAAA)" [(ngModel)]="acc.depositDraft.date"></app-date-input>
+      </div>
+      <div class="form-row">
+        <label for="acc-deposit-account">Sur le compte</label>
+        <select id="acc-deposit-account" [(ngModel)]="acc.depositDraft.toAccountId">
+          <option *ngFor="let a of acc.depositAccounts; trackBy: trackById" [ngValue]="a.id">{{ a.name }}</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <label for="acc-deposit-reference">N° du bordereau (optionnel)</label>
+      <input id="acc-deposit-reference" type="text" [(ngModel)]="acc.depositDraft.reference" maxlength="60" autocomplete="off" />
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" (click)="acc.depositOpen = false">Annuler</button>
+      <button type="button" class="btn btn-primary" [disabled]="acc.saving || !acc.depositDraft.date || acc.depositDraft.toAccountId == null"
+              (click)="acc.saveDeposit()">Enregistrer la remise</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Fenêtre d'un exercice : ouvrir, clôturer, renommer ==================== -->
+<div class="modal-backdrop" *ngIf="acc.exerciseDialog as d" (click)="acc.exerciseDialog = undefined">
+  <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+       [attr.aria-label]="d.mode === 'open' ? 'Ouvrir un exercice' : d.mode === 'close' ? 'Clôturer l\'exercice' : 'Exercice'">
+    <button type="button" class="modal-close" (click)="acc.exerciseDialog = undefined" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="calendar"></app-icon>
+      {{ d.mode === 'open' ? 'Ouvrir un exercice' : d.mode === 'close' ? 'Clôturer l\'exercice ' + d.label : 'Exercice' }}</h3>
+
+    <ng-container *ngIf="d.mode === 'close'">
+      <p class="hint acc-note">La clôture se fait à la date de l'assemblée générale. Les écritures de l'exercice sont alors figées ; celles
+        datées de ce jour ou après passent à l'exercice suivant, à ouvrir ensuite.</p>
+      <div class="form-row" *ngIf="!acc.closeDateKnown">
+        <label>Date de l'assemblée générale</label>
+        <app-date-input ariaLabel="Date de l'assemblée générale (JJ/MM/AAAA)" [(ngModel)]="d.date"></app-date-input>
+      </div>
+      <p class="hint" *ngIf="acc.closeDateKnown">Il se clôt au {{ acc.longDay(d.date) }}, où commence l'exercice suivant.</p>
+    </ng-container>
+
+    <ng-container *ngIf="d.mode !== 'close'">
+      <div class="form-row">
+        <label for="acc-exercise-label">Nom</label>
+        <input id="acc-exercise-label" type="text" [(ngModel)]="d.label" maxlength="40" autocomplete="off" placeholder="Ex. : 2026–2027" />
+      </div>
+      <div class="form-row" *ngIf="acc.startDateEditable">
+        <label>Début : date de la dernière assemblée générale</label>
+        <app-date-input ariaLabel="Début de l'exercice (JJ/MM/AAAA)" [(ngModel)]="d.date"></app-date-input>
+      </div>
+      <p class="hint" *ngIf="!acc.startDateEditable && d.date">
+        {{ d.mode === 'open' ? 'Il commence' : 'Il a commencé' }} le {{ acc.longDay(d.date) }}<ng-container
+          *ngIf="d.mode === 'open'">, date de l'assemblée générale qui a clos le précédent</ng-container>.</p>
+      <p class="hint" *ngIf="d.mode === 'open' && (acc.overview?.waiting ?? 0) > 0">
+        {{ acc.overview?.waiting === 1 ? 'L\'écriture en attente y entre' : 'Les ' + acc.overview?.waiting + ' écritures en attente y entrent' }}.</p>
+    </ng-container>
+
+    <div class="modal-actions">
+      <span class="detail-left-actions">
+        <button type="button" class="btn-danger-sm" *ngIf="d.mode === 'rename' && acc.canDeleteExercise" [disabled]="acc.saving"
+                (click)="acc.deleteExercise()" title="Exercice ouvert par erreur, sans écriture">Supprimer</button>
+      </span>
+      <span class="modal-actions-spacer"></span>
+      <button type="button" class="btn btn-outline" (click)="acc.exerciseDialog = undefined">Annuler</button>
+      <button type="button" class="btn btn-primary" [disabled]="acc.saving || !acc.exerciseReady" (click)="acc.saveExercise()">
+        {{ d.mode === 'open' ? 'Ouvrir l\'exercice' : d.mode === 'close' ? 'Clôturer' : 'Enregistrer' }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Justificatif affiché en grand (image) — dernière fenêtre du gabarit : au-dessus des autres ==================== -->
+<div class="modal-backdrop" *ngIf="acc.viewer as v" (click)="acc.closeViewer()">
+  <div class="modal-card detail-card acc-viewer" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+       [attr.aria-label]="'Justificatif ' + v.attachment.name">
+    <button type="button" class="modal-close" (click)="acc.closeViewer()" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="image"></app-icon> {{ v.attachment.name }}</h3>
+    <div class="acc-viewer-frame" tabindex="0" role="group" aria-label="Image du justificatif">
+      <img [src]="v.url" [alt]="'Justificatif ' + v.attachment.name" />
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline-dark" (click)="acc.downloadViewed()">
+        <app-icon class="sm" name="download"></app-icon> Télécharger</button>
+      <button type="button" class="btn btn-outline" (click)="acc.closeViewer()">Fermer</button>
+    </div>
+  </div>
+</div>

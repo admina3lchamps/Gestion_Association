@@ -62,7 +62,8 @@ les fonctionnalités plus récentes (À faire, sondages, notes, messagerie…) :
 - Droits plus fins (auteur, participant, propriétaire) : vérifiés dans le service, refus par
   `ResponseStatusException(FORBIDDEN | NOT_FOUND)`. Une ressource d'autrui est « introuvable » (404), pas « interdite ».
 - `ReadOnlyModeFilter` : en lecture seule, bloque les écritures des non-administrateurs, sauf la liste `allowed(path)`
-  (préférences, appareil, verrous, messages lus, messagerie). Y ajouter un chemin seulement si c'est voulu.
+  (préférences, appareil, verrous, messages lus, messagerie, et `POST /api/accounting/export`, qui ne modifie rien).
+  Y ajouter un chemin seulement si c'est voulu.
 - `ViewAsReadOnlyFilter` : en « Vue comme une personne », toute écriture `/api/**` est refusée.
 - `CurrentUserService` : `current()` = profil **affiché** (droits réduits en « Vue comme ») ; `authenticatedUsername()` =
   compte réellement connecté ; `viewAs()` non nul = vue comme une personne ; `current().adminAccount()` = vrai compte
@@ -275,6 +276,60 @@ le cite pas, il vient donc après les onglets cités de son menu, sans rien dép
   bureau, et seulement une catégorie sans article (400 qui dit combien il en reste) — un article n'est jamais retiré
   ni reclassé d'office. Ne pas ajouter de contrainte entre les deux tables. Tests : `stock/StockCategoryTests`.
 
+## Comptabilité du bureau (`accounting/`)
+
+Vue d'ensemble dans `accounting/package-info.java`. `AccountingService` (comptes, natures, exercices, écritures,
+remises de chèques), `AccountingReceiptService` (justificatifs), `AccountingExportService` (classeur Excel),
+`AccountingController` : **toute route rend l'écran entier d'un exercice** (`Overview`, `?exerciseId=`, à défaut
+l'exercice ouvert le plus récent) — un champ de plus pour l'écran s'ajoute à ses records et à
+`models/planning.models.ts`, pas à une nouvelle route.
+
+- **Accès** : `/api/accounting/**` au bureau, lecture comprise ; `POST /api/accounting/exercises/*/reopen` aux
+  administrateurs (règle placée AVANT dans `SecurityConfig`). Réglage `accountingEnabled`, éteint au départ : le
+  `@ModelAttribute` du contrôleur refuse alors tout, administrateurs compris, par un 403 marqué
+  `ApiPaths.EXPECTED_REFUSAL` (refus attendu : il ne compte pas dans les refus répétés qui alertent les
+  administrateurs) et qui dit pourquoi (« La comptabilité n'est pas activée » : l'écran resté ouvert chez un membre
+  du bureau se ferme en le disant). Onglet masqué sur les deux appareils : `HiddenNavFilter` (`bureau:accounting`).
+- **Exercices, pas saisons** : un exercice va d'une assemblée générale à la suivante, ouvert et clos à la main
+  (`accounting_exercises`) ; ne rien y brancher sur la saison (`SeasonReadOnlyException`, saison de la barre du haut).
+  Une écriture appartient à l'exercice dont les dates encadrent la sienne ; un exercice finit où commence le suivant
+  (fin calculée, sauf pour le dernier, qui n'en a que s'il est clos) ; les exercices clos forment toujours le début
+  de la liste. « Aujourd'hui » = `AccountingService.today()` (heure de Paris) ; aucune date future. Exercice clos :
+  409 (`AccountingClosedException`) ; seuls le pointage et le lien d'un chèque avec sa remise s'y modifient. Ce qui
+  dépend de l'état (exercice ouvert, chèque déjà remis, solde de départ figé dès qu'un exercice est clos) se vérifie
+  DANS `changeLog.record`, sous son verrou.
+- **Jamais en clair** : montant, libellé, tiers, référence, solde de départ sont dans des colonnes `*_enc`, écrites
+  par `cipher.encryptRequired` (jamais `encrypt`, qui rend le clair sans clé) ; `requireKey()` à l'activation. Une
+  valeur n'est récrite que si elle change (le chiffrement n'est pas déterministe : l'Historique la dirait modifiée à
+  chaque enregistrement). Un texte saisi qui commence par `enc:v1:` est refusé. Les sommes se font en Java, après
+  déchiffrement ; les textes ne sont déchiffrés que pour les écritures affichées. Une nouvelle colonne confidentielle :
+  suffixe `_enc`, `SECRET_COLUMNS` de `ChangeLogService`, `BackupService.accountingValue`.
+- **Historique** : libellés d'action sans montant ni texte (« Comptabilité : ajout d'une dépense ») ; colonnes
+  `*_enc` affichées « •••• » ; une écriture y est nommée par sa date. Les tables sont dans `BUREAU_TABLES` et
+  `OWN_CALENDAR_TABLES` (elles citent un événement sans suivre sa saison).
+- **Annulation par l'auteur** : `history/OwnUndoRule`, réalisée par `accounting/AccountingUndoRule` et appelée par
+  `ChangeLogService.ownUndoRefusal` — écriture ou justificatif : seulement si un exercice ouvert couvre sa date, avant
+  comme après ; pointage et lien de remise : toujours ; solde de départ : pas dès qu'un exercice est clos ; exercice :
+  jamais sa date de début ni sa suppression. Un module dont les règles ne se lisent pas dans les lignes fournit de
+  même sa `OwnUndoRule` (un `@Component` suffit). L'Historique des administrateurs n'y est pas soumis.
+- **Sauvegarde** : les cinq tables y sont, valeurs **en clair** dans le fichier (comme les mots de passe) ; à
+  l'import, chaque valeur `*_enc` est validée (montant relisible) puis rechiffrée, et un fichier qui contient une
+  comptabilité est refusé sans clé.
+- **Justificatifs** : interface `ReceiptStore` — `SharePointReceiptStore` écrit et lit **au jeton d'application**
+  sous `Comptabilite` du dossier réservé aux sauvegardes (`SharePointBackupFolder.putUnder` / `content`, qui vérifie
+  que le fichier lu est bien sous ce dossier : l'index peut venir d'une sauvegarde importée), `Comptabilite/dev` dans
+  l'environnement de développement ; `InMemoryReceiptStore` (sources de test) pour les tests et `DevUiApplication`.
+  Type reconnu par la signature du fichier (JPEG, PNG, WebP, PDF), 10 Mo, 5 par écriture ; fichier d'abord, index
+  ensuite ; l'application ne supprime jamais un fichier. Lecture servie en téléchargement (`Content-Disposition:
+  attachment`, type pris dans une liste fermée, `nosniff`, `no-store`) : l'écran affiche lui-même l'image. Panne ou
+  refus du stockage : 502 avec message, stockage absent : 409, fichier absent : 404 — **jamais 403**.
+- Limites : 30 comptes, 100 natures, montant de 0,01 à 9 999 999,99 (deux décimales), libellé 200, tiers 120,
+  référence 60, noms 80, nom d'exercice 40.
+- Tests : `accounting/AccountingTestSupport` (`enable()`, `openExercise(day(45))`, `add(entry(…))`, `uploadTicket`,
+  `changes()`, `undoOwn`…), `AccountingTests`, `AccountingEntriesTests`, `AccountingReceiptTests`,
+  `AccountingSafetyTests` (Historique masqué, annulation, sauvegarde), `AccountingNoKeyTests`,
+  `SharePointReceiptStoreTests` (Graph simulé).
+
 ## Image de profil montrée aux autres (`security/AvatarController`)
 
 L'image choisie dans « Mon compte » (`app_users.avatar`, « data URL » de 300 000 caractères au plus) est visible de
@@ -288,7 +343,8 @@ mettre l'image dans un DTO : toute réponse qui nomme une personne en serait alo
 ## Données sensibles
 
 - Chiffrement : `crypto/PasswordCipher` (AES-256-GCM, valeurs `enc:v1:…`, clé `ORG_PASSWORD_KEY` ou Key Vault). Sans clé
-  configurée, `encrypt` rend le texte en clair : vérifier `available()` quand le clair est inacceptable.
+  configurée, `encrypt` rend le texte en clair : vérifier `available()` quand le clair est inacceptable, ou employer
+  `encryptRequired` (comptabilité), qui refuse d'écrire sans clé.
 - HTML saisi (Notes, e-mail groupé) : toujours passer par `NoteHtmlSanitizer`. Liens saisis : `https://` uniquement.
 - SQL : paramètres `?` ; ne concaténer que des constantes ou des nombres.
 - Comptes : `app_users.username` est en minuscules ; `hidden = TRUE` = compte retiré.

@@ -160,7 +160,8 @@ asso:
   # Chiffrement des mots de passe « Administratif » (AES-256-GCM). Clé : ORG_PASSWORD_KEY (Base64, 32 octets,
   # développement) sinon secret du coffre Azure Key Vault ORG_KEY_VAULT_URI, lu (lecture seule) avec l'identité managée ;
   # le secret est créé une seule fois par scripts/azure/keyvault-key.sh au déploiement, jamais par l'application.
-  # Aucun des deux : mots de passe enregistrés en clair (avertissement au démarrage).
+  # Aucun des deux : mots de passe enregistrés en clair (avertissement au démarrage) ; la messagerie et la comptabilité,
+  # chiffrées par la même clé, refusent alors d'écrire (la comptabilité ne s'active pas).
   secrets:
     password-key: ${ORG_PASSWORD_KEY:}
     key-vault-uri: ${ORG_KEY_VAULT_URI:}

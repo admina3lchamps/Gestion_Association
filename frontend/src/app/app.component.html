@@ -258,6 +258,16 @@
           <section *ngSwitchCase="'bureau:adherents'" class="panel" app-adherents-tab></section>
           <section *ngSwitchCase="'people:presences'" class="panel" app-members-tab></section>
           <section *ngSwitchCase="'bureau:gym'" class="panel" app-gym-tab></section>
+          <!-- Comptabilité : chargée à la demande, comme la galerie (l'écran et son service restent hors du bundle initial) -->
+          <ng-container *ngSwitchCase="'bureau:accounting'">
+            @defer (on immediate) {
+              <section class="panel" app-accounting-tab></section>
+            } @placeholder {
+              <section class="panel"><div class="loading-box">Chargement…</div></section>
+            } @error {
+              <section class="panel"><p class="photo-more" role="alert">La comptabilité n'a pas pu être chargée : rechargez la page.</p></section>
+            }
+          </ng-container>
           <!-- Ressources -->
           <section *ngSwitchCase="'resources:stocks'" class="panel" app-stocks-tab></section>
           <section *ngSwitchCase="'resources:docs'" class="panel" app-docs-page></section>

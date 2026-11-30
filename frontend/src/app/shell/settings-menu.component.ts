@@ -75,6 +75,24 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     });
   }
 
+  /**
+   * Administration › Accès et affichage : comptabilité du bureau. Le serveur la refuse sans clé de chiffrement :
+   * l'interrupteur revient alors à sa place (une case cochée ne suit pas un réglage resté le même).
+   */
+  setAccounting(input: HTMLInputElement): void {
+    const enabled = input.checked;
+    this.state.saveSettings({ accountingEnabled: enabled }).subscribe({
+      next: (settings) => {
+        this.state.applySettings(settings);
+        this.state.showToast(enabled ? 'Comptabilité activée pour le bureau' : 'Comptabilité désactivée : ses données sont conservées');
+      },
+      error: (e: HttpErrorResponse) => {
+        input.checked = this.state.accountingEnabled;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
   /** Envoie tout de suite le rapport hebdomadaire aux administrateurs (POST /api/admin/report/run). */
   sendAdminReport(): void {
     this.api.sendAdminReport().subscribe({

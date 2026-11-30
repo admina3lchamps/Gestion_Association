@@ -36,7 +36,11 @@ ORG_TEST_DB_URL="jdbc:h2:file:/tmp/asso-verif/local;DB_CLOSE_DELAY=-1;AUTO_SERVE
 - Pas de SharePoint, d'e-mail ni de push en local : le dire dans la réponse, ne pas prétendre les avoir vérifiés.
   Exception : la galerie photos (Échanges › Photos) fonctionne en local sur un stockage en mémoire
   (`InMemoryPhotoStore`), vidé à l'arrêt du serveur ; les vraies vignettes et les droits SharePoint restent à vérifier
-  sur l'environnement de dev.
+  sur l'environnement de dev. De même les justificatifs de la comptabilité (`InMemoryReceiptStore`) : le dépôt au nom
+  de l'application dans le dossier réservé de SharePoint reste à vérifier sur l'environnement de dev.
+- La comptabilité est éteinte sur une base neuve : l'activer avec le compte administrateur (interrupteur
+  d'Administration › Accès et affichage, ou `api(admin, 'PUT', '/api/settings', { accountingEnabled: true })`) ; le
+  serveur local a une clé de chiffrement de test.
 - À la fin : arrêter le serveur (par son identifiant de processus) et supprimer `/tmp/asso-verif`.
 - **Agent en bac à sable** (commandes isolées) : chaque commande a son propre réseau et ne voit ni `~/.maven` ni
   `/opt/google/chrome`. Lancer alors le serveur et le scénario **dans la même commande** (un script qui démarre le
@@ -113,6 +117,12 @@ sur le serveur réel le code **et** l'absence d'effet.
   compte, puis recharger : `api(page, 'PUT', '/api/me/appearance', { device: 'desktop', appearance: { motion: 'reduced' } })`
   (`'mobile'` sur smartphone ; l'enregistrement de l'appareil est remplacé en entier), comme le fait
   `scripts/dev/captures-readme.mjs`.
+- Saisie au clavier dans un champ de date (`app-date-input`) : vider le champ puis taper aussitôt, à la vitesse d'une
+  machine, fait perdre le premier caractère (l'écran se redessine une fois par image, et remet alors le champ vidé).
+  Marquer une courte pause après l'effacement et taper avec un délai : `page.keyboard.type(texte, { delay: 25 })`.
+- Écran qui garde l'ancien contenu pendant qu'il en lit un autre (Comptabilité : changement d'exercice) : pour
+  éprouver les réponses qui se croisent, retarder ou faire échouer une requête par `page.setRequestInterception(true)`
+  (Chrome), puis vérifier ce qui reste affiché une fois toutes les réponses arrivées.
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
   refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
   montrent change ; chacune se regarde avant d'être commitée.
