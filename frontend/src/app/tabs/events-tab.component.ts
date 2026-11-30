@@ -9,6 +9,7 @@ import { DateInputComponent } from '../components/date-input.component';
 import { ColorPickerComponent } from '../components/color-picker.component';
 import { FavoriteStarComponent } from '../components/favorite-star.component';
 import { PersonComponent } from '../components/person.component';
+import { MenuOption, MenuSelectComponent, personOptions } from '../components/menu-select.component';
 
 /**
  * Onglet Événements : activités de la saison, modifiables directement dans le tableau par le bureau
@@ -17,7 +18,7 @@ import { PersonComponent } from '../components/person.component';
 @Component({
   selector: 'section[app-events-tab]',
   standalone: true,
-  imports: [FavoriteStarComponent, PersonComponent, CommonModule, FormsModule, DateInputComponent, ColorPickerComponent],
+  imports: [FavoriteStarComponent, PersonComponent, MenuSelectComponent, CommonModule, FormsModule, DateInputComponent, ColorPickerComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './events-tab.component.html'
 })
@@ -26,4 +27,9 @@ export class EventsTabComponent {
   protected readonly appearance = inject(AppearanceService);
   protected readonly events = inject(EventsService);
   protected readonly detail = inject(DetailService);
+
+  /** Choix du responsable global (mêmes tableaux tant que la liste des membres ne change pas). */
+  get globalOptions(): MenuOption[] {
+    return personOptions(this.state.globalResponsibleOptions);
+  }
 }

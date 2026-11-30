@@ -18,7 +18,7 @@ import { PlanningEmptyComponent } from './planning-empty.component';
 import { IconComponent } from '../components/icon.component';
 import { FavoriteStarComponent } from '../components/favorite-star.component';
 import { StatusChipComponent } from '../components/status-chip.component';
-import { MenuOption, MenuSelectComponent } from '../components/menu-select.component';
+import { MenuOption, MenuSelectComponent, personOptions } from '../components/menu-select.component';
 import { EventTaskGroup } from '../services/tasks.service';
 import { relativeDayLabel, todayIso } from '../utils/dates';
 
@@ -36,24 +36,13 @@ export class PlanningTabComponent {
   protected readonly detail = inject(DetailService);
   protected readonly appearance = inject(AppearanceService);
 
-  private readonly optionsCache = new WeakMap<string[], MenuOption[]>();
-
-  /** Choix « Responsable » (tableaux mis en cache : mêmes références tant que la liste des membres ne change pas). */
-  private toOptions(names: string[]): MenuOption[] {
-    let options = this.optionsCache.get(names);
-    if (!options) {
-      options = names.map((value) => ({ value }));
-      this.optionsCache.set(names, options);
-    }
-    return options;
-  }
-
+  /** Choix « Responsable » (mêmes tableaux tant que la liste des membres ne change pas). */
   get responsibleOptions(): MenuOption[] {
-    return this.toOptions(this.state.responsibleOptions);
+    return personOptions(this.state.responsibleOptions);
   }
 
   get globalOptions(): MenuOption[] {
-    return this.toOptions(this.state.globalResponsibleOptions);
+    return personOptions(this.state.globalResponsibleOptions);
   }
 
   /** Tâches faites de l'activité (barre d'avancement). */

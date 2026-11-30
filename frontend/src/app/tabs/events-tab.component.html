@@ -67,9 +67,10 @@
                           [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (colorChange)="events.onEventChange(ev)"></app-color-picker>
       </td>
       <td [class.unassigned-cell]="state.isUnassigned(ev.globalResponsible)">
-        <select aria-label="Responsable global" [(ngModel)]="ev.globalResponsible" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (change)="events.onEventChange(ev)" class="inline-select">
-          <option *ngFor="let r of state.globalResponsibleOptions" [value]="r">{{ r }}</option>
-        </select>
+        <!-- Même menu que dans Planning : pastille de profil et nom -->
+        <app-menu-select kind="person" ariaLabel="Responsable global" [options]="globalOptions" [value]="ev.globalResponsible"
+                         [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)"
+                         (picked)="ev.globalResponsible = $event; events.onEventChange(ev)"></app-menu-select>
       </td>
       <td class="center">
         <input type="checkbox" aria-label="Suivi des présences" [(ngModel)]="ev.trackAttendance" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (change)="events.onEventChange(ev)" />

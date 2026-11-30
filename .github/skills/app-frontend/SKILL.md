@@ -344,10 +344,14 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   initiales. `[inline]="true"` dans une phrase ou une ligne de détail (le nom garde la taille du texte voisin),
   `[compact]="true"` pour la pastille seule (nom lu par les lecteurs d'écran). Ne plus écrire un nom de responsable
   ou d'auteur en texte nu ; une pastille propre à un écran (messagerie) lit `avatars.urlOf(nom)`.
-  `MenuSelectComponent` a la même entrée `compact` (en-tête d'activité de la Liste sur smartphone).
+  `MenuSelectComponent` a la même entrée `compact` (en-tête d'activité de la Liste sur smartphone). **Un responsable
+  qui se choisit dans une liste ou un tableau** passe par `<app-menu-select kind="person">` (Planning, tableau des
+  Événements), pas par un `<select>` : ses choix viennent de `personOptions(noms)` (mêmes tableaux tant que la liste
+  des noms ne change pas).
   **La pastille se met AVANT le nom d'un membre partout où ce nom est affiché seul** : Présences (tableau et titre
-  de la fiche), Événements (carte du smartphone), Administratif (référent, propriétaire), « Comptes et membres »,
-  « Mes tâches à venir »… Pas dans une liste déroulante native, ni au milieu d'une phrase (« modifié par… », lignes
+  de la fiche), Événements (tableau et carte du smartphone), Administratif (référent, propriétaire), « Comptes et
+  membres », « Mes tâches à venir »… Pas dans une liste déroulante native, ni au milieu d'une phrase (« modifié
+  par… », lignes
   de l'Historique sur smartphone). Dans un titre, le nom passe à la ligne au lieu d'être coupé (bloc « profil18 »
   de `redesign.css`) ; dans la colonne des noms des Présences sur smartphone, il passe à la ligne au-delà de 34 % de
   l'écran. **Teinte** : la variable `--h` (`hueOf(nom)`) se pose sur la pastille ELLE-MÊME (`.avatar`), jamais sur

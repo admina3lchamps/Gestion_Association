@@ -9,6 +9,21 @@ export interface MenuOption {
   tone?: string;
 }
 
+const optionsOf = new WeakMap<string[], MenuOption[]>();
+
+/**
+ * Choix d'un menu de personnes à partir d'une liste de noms. Le même tableau est rendu tant que la liste des noms est
+ * la même : un gabarit peut l'appeler à chaque passe sans recréer les lignes du menu.
+ */
+export function personOptions(names: string[]): MenuOption[] {
+  let options = optionsOf.get(names);
+  if (!options) {
+    options = names.map((value) => ({ value }));
+    optionsOf.set(names, options);
+  }
+  return options;
+}
+
 /**
  * Liste de choix de l'application (statut d'une tâche, responsable…) : un bouton qui affiche la valeur, et un menu
  * identique partout. Un seul menu ouvert à la fois ; il s'affiche au-dessus du bouton quand la place manque en dessous et
