@@ -130,11 +130,13 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
 
 ## 4 ter. Comptabilité du bureau
 
-- **Accès** : bureau seulement, **lecture comprise** ; éteinte (réglage `accountingEnabled`, éteint au départ), tout
-  est refusé à tous, administrateurs compris ; rouvrir un exercice clos : administrateurs. Prouver le refus d'un
-  simple membre sur la lecture, une écriture, un justificatif et l'export — et que rien n'a changé.
+- **Accès** : bureau seulement, **lecture comprise**, et seulement une fois qu'un administrateur la lui a ouverte
+  (réglage `accountingEnabled`, fermé au départ) ; fermée, elle reste entière pour les administrateurs (profil
+  affiché : un administrateur en « Vue : Bureau » est refusé comme le bureau) ; rouvrir un exercice clos :
+  administrateurs. Prouver le refus d'un simple membre — et celui du bureau quand elle lui est fermée — sur la
+  lecture, une écriture, un justificatif, l'export et « Annuler » (`/api/my-changes`), et que rien n'a changé.
 - **Jamais en clair en base** : montant, libellé, tiers, référence, solde de départ (`*_enc`, `encryptRequired`) ;
-  sans clé, ni activation ni écriture. Rien dans l'Historique (libellés neutres, colonnes masquées), les
+  sans clé, ni ouverture au bureau ni écriture. Rien dans l'Historique (libellés neutres, colonnes masquées), les
   notifications, les e-mails ni les journaux. **Exception voulue**, comme les mots de passe : le fichier de
   sauvegarde les porte en clair — fichier et dossier `Sauvegardes_Application` réservés aux administrateurs.
 - **Justificatifs** : déposés et relus au **jeton d'application** dans le dossier réservé, que les membres ne voient

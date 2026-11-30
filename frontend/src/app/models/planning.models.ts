@@ -457,7 +457,7 @@ export interface AppSettings {
   photoThumbsMobile?: 'small' | 'large' | 'xlarge';
   /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
   backupSharepointEnabled?: boolean;
-  /** Comptabilité du bureau (Espace bureau › Comptabilité) activée par un administrateur */
+  /** Comptabilité (Espace bureau › Comptabilité) ouverte au bureau par un administrateur ; fermée : administrateurs seuls */
   accountingEnabled?: boolean;
   /** Écriture seulement : un onglet masqué ou réaffiché sur un appareil (le serveur part de sa liste, pas de celle de l'écran) */
   navMask?: { device: 'desktop' | 'mobile'; key: string; hidden: boolean };
@@ -1003,7 +1003,7 @@ export interface OwnChange {
   label: string;
 }
 
-// ===== Comptabilité (Espace bureau › Comptabilité ; bureau seulement, après activation par un administrateur) =====
+// ===== Comptabilité (Espace bureau › Comptabilité ; administrateurs, et bureau une fois qu'ils la lui ont ouverte) =====
 
 export type AccountingAccountKind = 'BANK' | 'SAVINGS' | 'SHARES' | 'CASH' | 'CHEQUES';
 export type AccountingEntryKind = 'INCOME' | 'EXPENSE' | 'TRANSFER';

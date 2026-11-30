@@ -11,7 +11,7 @@ import { RowSortDirective } from '../components/row-sort.directive';
 const STALE_AFTER_MS = 60_000;
 
 /**
- * Onglet « Comptabilité » (bureau, une fois activé par les administrateurs) : soldes des comptes, journal des
+ * Onglet « Comptabilité » (administrateurs ; bureau, une fois qu'ils la lui ont ouverte) : soldes des comptes, journal des
  * recettes, dépenses et mouvements, chèques et remises, bilan par événement, section Gym, bilan de l'exercice.
  * Posé sur <section class="panel" app-accounting-tab>, chargé à la demande (@defer) ; données et actions :
  * AccountingService, que la coquille ne connaît pas — l'écran le prévient donc lui-même de son arrivée et de son départ.

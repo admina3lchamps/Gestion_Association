@@ -2130,6 +2130,8 @@ app-favorite-star:empty { display: none; }
   border: 1px solid var(--border); border-left: 4px solid var(--primary); border-radius: var(--radius-sm); background: var(--surface-2);
 }
 .acc-banner p { flex: 1 1 18rem; margin: 0; font-size: 0.9rem; }
+/* Smartphone, texte agrandi : le libellé du bouton passe à la ligne au lieu de sortir du bandeau */
+.acc-banner .btn { max-width: 100%; white-space: normal; }
 /* Exercice en cours de changement : l'écran d'avant s'estompe si la lecture tarde (il est inerte entre-temps) */
 .acc-body.acc-stale { opacity: .55; transition: opacity .2s ease .25s; }
 .seg.acc-tabs { flex-wrap: wrap; max-width: 100%; margin: 0 0 0.9rem; }

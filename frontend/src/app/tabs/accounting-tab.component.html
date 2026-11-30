@@ -63,10 +63,21 @@
     </div>
   </div>
 
+  <!-- Pas ouverte au bureau : les administrateurs, qui la tiennent quand même, savent qu'ils sont seuls à la voir -->
+  <p class="hint acc-lock acc-reserved" *ngIf="acc.reserved"><app-icon class="sm" name="lock"></app-icon>
+    <span>Réservée aux administrateurs : le bureau n'y a pas accès. Pour la lui ouvrir : {{ nav.pathLabel('admin', 'access') }}.</span></p>
+
   <!-- Un autre exercice vient d'être demandé : ce qui est encore affiché ne se touche plus (inert), jusqu'à sa lecture -->
   <div class="acc-body" [class.acc-stale]="acc.switching" [attr.inert]="acc.switching ? '' : null" [attr.aria-busy]="acc.switching">
+  <!-- Ni compte ni nature : préparée par un administrateur avant d'être ouverte au bureau, elle part des comptes de départ -->
+  <div class="acc-banner" *ngIf="acc.empty">
+    <p><strong>La comptabilité est vide.</strong> Partez des comptes et natures de départ (compte courant, livret A, parts
+      sociales, caisse, chèques à déposer…) ou créez les vôtres.</p>
+    <button type="button" class="btn btn-primary" *ngIf="acc.canEdit" [disabled]="acc.saving"
+            (click)="acc.createDefaults()">Créer les comptes de départ</button>
+  </div>
   <!-- Aucun exercice encore, ou dernier exercice clos : c'est au trésorier d'ouvrir le suivant -->
-  <div class="acc-banner" *ngIf="!o.exercise">
+  <div class="acc-banner" *ngIf="!o.exercise && !acc.empty">
     <p><strong>Aucun exercice n'est ouvert.</strong> Vérifiez les comptes et leur solde de départ (« Comptes… »), puis
       ouvrez le premier exercice : il commence à la date de la dernière assemblée générale.</p>
     <button type="button" class="btn btn-primary" *ngIf="acc.canEdit" [disabled]="acc.saving"

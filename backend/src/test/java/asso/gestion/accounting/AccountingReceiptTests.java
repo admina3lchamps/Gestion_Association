@@ -192,10 +192,14 @@ class AccountingReceiptTests extends AccountingTestSupport {
         assertEquals(5, attachmentRows());
         assertEquals(files, store.items().size());
 
-        // Comptabilité éteinte : tout est refusé
+        // Comptabilité refermée au bureau : tout lui est refusé ; un administrateur lit et dépose encore
         settings(Map.of("accountingEnabled", false));
         mvc.perform(get(keptRead).with(bureau())).andExpect(status().isForbidden());
         upload(other, bureau(), "ticket.jpg", "image/jpeg", ticket).andExpect(status().isForbidden());
+        mvc.perform(get(keptRead).with(admin())).andExpect(status().isOk());
+        send(post(URL + "/entries"), admin(), entry("EXPENSE", day(40), courant, "7.00", "Enveloppes")).andExpect(status().isOk());
+        upload(lastEntry(), admin(), "ticket.jpg", "image/jpeg", ticket).andExpect(status().isOk());
+        assertEquals(6, attachmentRows());
     }
 
     @Test

@@ -49,6 +49,11 @@ class AccountingNoKeyTests extends AccountingTestSupport {
         assertFalse(ok(mvc.perform(get("/api/settings").with(membre()))).get("accountingEnabled").asBoolean());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_accounts", Integer.class));
         mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
+        // Un administrateur y entre sans l'ouvrir au bureau : il n'y prépare rien non plus, et lit ce qui manque
+        mvc.perform(get(URL).with(admin())).andExpect(status().isOk());
+        send(post(URL + "/defaults"), admin(), null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_accounts", Integer.class));
 
         // Clé retirée du serveur après l'activation : ce qui porte un montant ou un texte ne s'enregistre plus
         settingsService.updateAccountingEnabled(true);

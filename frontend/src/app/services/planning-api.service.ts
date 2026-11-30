@@ -1179,7 +1179,7 @@ export class PlanningApiService {
   /**
    * /api/accounting… — comptabilité du bureau (comptes, natures, exercices, écritures, remises de chèques) : toute
    * route, lecture comprise, rend l'écran entier de l'exercice affiché (`exerciseId` ; absent : l'exercice en cours).
-   * Qui : bureau, une fois la comptabilité activée par un administrateur ; rouvrir un exercice : administrateurs.
+   * Qui : administrateurs, et bureau une fois qu'ils la lui ont ouverte ; rouvrir un exercice : administrateurs.
    */
   accounting(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, exerciseId?: number, body?: unknown): Observable<AccountingOverview> {
     return this.http.request<AccountingOverview>(method, `${this.baseUrl}/accounting${path}`,

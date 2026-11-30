@@ -63,7 +63,7 @@ public class AccountingService {
     private static final ZoneId PARIS = ZoneId.of("Europe/Paris");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    /** Comptes créés à l'activation (nom, type), si la comptabilité est vide. */
+    /** Comptes de départ (nom, type), créés si la comptabilité est vide. */
     private static final List<String[]> DEFAULT_ACCOUNTS = List.of(new String[]{"Compte courant", "BANK"},
             new String[]{"Livret A", "SAVINGS"}, new String[]{"Parts sociales", "SHARES"}, new String[]{"Caisse", "CASH"},
             new String[]{"Chèques à déposer", CHEQUES});
@@ -207,27 +207,39 @@ public class AccountingService {
         this.receipts = receipts;
     }
 
-    /** Éteinte par les administrateurs (réglage de départ), la comptabilité est fermée à tous. */
-    public void requireEnabled() {
-        if (!settings.accountingEnabled()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La comptabilité n'est pas activée");
+    /**
+     * Les administrateurs y entrent toujours (selon le profil affiché : en « Vue : Bureau », ils voient ce que voit le
+     * bureau) ; le bureau, seulement une fois qu'un administrateur la lui a ouverte (réglage {@code accountingEnabled},
+     * fermé au départ).
+     */
+    public boolean accessible() {
+        return settings.accountingEnabled() || currentUser.current().admin();
+    }
+
+    public void requireAccess() {
+        if (!accessible()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La comptabilité n'est pas ouverte au bureau");
         }
     }
 
     /**
      * Montants et textes ne s'enregistrent que chiffrés : sans clé de chiffrement sur ce serveur, la comptabilité ne
-     * s'active pas (les mots de passe de l'onglet Administratif, eux, s'y enregistreraient en clair).
+     * s'ouvre pas au bureau et ne se prépare pas (les mots de passe de l'onglet Administratif, eux, s'y enregistreraient
+     * en clair).
      */
     public void requireKey() {
         cipher.requireKey();
     }
 
-    /** À l'activation : comptes et natures de départ, seulement si la comptabilité est entièrement vide. */
+    /**
+     * Comptes et natures de départ, seulement si la comptabilité est entièrement vide : à son ouverture au bureau, ou
+     * à la demande de qui la trouve vide (un administrateur qui la prépare avant de l'ouvrir).
+     */
     public void ensureDefaults() {
-        if (count("accounting_accounts") + count("accounting_categories") + count("accounting_entries") > 0) {
-            return;
-        }
         changeLog.record("Comptabilité : comptes et natures de départ", () -> {
+            if (count("accounting_accounts") + count("accounting_categories") + count("accounting_entries") > 0) {
+                return;
+            }
             for (int i = 0; i < DEFAULT_ACCOUNTS.size(); i++) {
                 jdbc.update("INSERT INTO accounting_accounts (name, kind, display_order) VALUES (?, ?, ?)",
                         DEFAULT_ACCOUNTS.get(i)[0], DEFAULT_ACCOUNTS.get(i)[1], i + 1);

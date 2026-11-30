@@ -285,11 +285,15 @@ l'exercice ouvert le plus récent) — un champ de plus pour l'écran s'ajoute �
 `models/planning.models.ts`, pas à une nouvelle route.
 
 - **Accès** : `/api/accounting/**` au bureau, lecture comprise ; `POST /api/accounting/exercises/*/reopen` aux
-  administrateurs (règle placée AVANT dans `SecurityConfig`). Réglage `accountingEnabled`, éteint au départ : le
-  `@ModelAttribute` du contrôleur refuse alors tout, administrateurs compris, par un 403 marqué
-  `ApiPaths.EXPECTED_REFUSAL` (refus attendu : il ne compte pas dans les refus répétés qui alertent les
-  administrateurs) et qui dit pourquoi (« La comptabilité n'est pas activée » : l'écran resté ouvert chez un membre
-  du bureau se ferme en le disant). Onglet masqué sur les deux appareils : `HiddenNavFilter` (`bureau:accounting`).
+  administrateurs (règle placée AVANT dans `SecurityConfig`). Réglage `accountingEnabled` = « ouverte au bureau »,
+  fermé au départ : **les administrateurs y entrent toujours** (profil affiché : `current().admin()`, donc pas en
+  « Vue : Bureau ») ; pour le bureau, le `@ModelAttribute` du contrôleur refuse tout (`AccountingService.requireAccess`)
+  par un 403 marqué `ApiPaths.EXPECTED_REFUSAL` (refus attendu : il ne compte pas dans les refus répétés qui alertent
+  les administrateurs) et qui dit pourquoi (« La comptabilité n'est pas ouverte au bureau » : son écran resté ouvert
+  se ferme en le disant). Tout autre chemin vers ces données applique la même règle (`accessible()`) : « Annuler »
+  (`AccountingUndoRule`) ne laisse rien défaire au bureau une fois la comptabilité refermée. Comptes et natures de
+  départ : créés seulement si elle est entièrement vide, à l'ouverture au bureau ou par `POST /api/accounting/defaults`
+  (l'administrateur qui la prépare). Onglet masqué sur les deux appareils : `HiddenNavFilter` (`bureau:accounting`).
 - **Exercices, pas saisons** : un exercice va d'une assemblée générale à la suivante, ouvert et clos à la main
   (`accounting_exercises`) ; ne rien y brancher sur la saison (`SeasonReadOnlyException`, saison de la barre du haut).
   Une écriture appartient à l'exercice dont les dates encadrent la sienne ; un exercice finit où commence le suivant

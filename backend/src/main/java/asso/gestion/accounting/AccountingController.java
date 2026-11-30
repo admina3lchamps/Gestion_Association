@@ -35,7 +35,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
- * Comptabilité du bureau. Qui : bureau, lecture comprise (SecurityConfig) ; rouvrir un exercice : administrateurs.
+ * Comptabilité du bureau. Qui : bureau, lecture comprise (SecurityConfig), une fois qu'un administrateur la lui a
+ * ouverte — les administrateurs toujours ({@link #gate}) ; rouvrir un exercice : administrateurs.
  * Chaque écriture rend tout l'écran de l'exercice affiché ({@code ?exerciseId=}, absent : l'exercice en cours).
  */
 @RestController
@@ -53,28 +54,28 @@ public class AccountingController {
     }
 
     /**
-     * Avant chaque route : éteinte par les administrateurs (réglage de départ), la comptabilité est fermée à tous. Ce
-     * refus, attendu pour tout le monde, ne compte pas dans les « refus répétés » signalés aux administrateurs
-     * (RefusalMonitorFilter) : un écran resté ouvert au moment de l'extinction en produit.
+     * Avant chaque route : tant qu'un administrateur ne l'a pas ouverte au bureau (réglage de départ), la comptabilité
+     * n'est tenue que par les administrateurs. Ce refus, attendu, ne compte pas dans les « refus répétés » signalés aux
+     * administrateurs (RefusalMonitorFilter) : un écran resté ouvert au moment où elle est refermée en produit.
      */
     @ModelAttribute
     void gate(HttpServletRequest request) {
         try {
-            accounting.requireEnabled();
+            accounting.requireAccess();
         } catch (ResponseStatusException e) {
             request.setAttribute(ApiPaths.EXPECTED_REFUSAL, Boolean.TRUE);
             throw new Disabled(e.getReason());
         }
     }
 
-    /** Comptabilité éteinte : le refus porte sa raison, que l'écran resté ouvert affiche avant de se fermer. */
+    /** Comptabilité fermée au bureau : le refus porte sa raison, que l'écran resté ouvert affiche avant de se fermer. */
     private static final class Disabled extends RuntimeException {
         Disabled(String reason) {
             super(reason);
         }
     }
 
-    /** Seuls le bureau et les administrateurs arrivent ici : un simple membre est refusé avant, par la règle d'accès. */
+    /** Seul le bureau arrive ici : un simple membre est refusé avant, par la règle d'accès. */
     @ExceptionHandler(Disabled.class)
     public ResponseEntity<Map<String, Object>> disabled(Disabled e) {
         return error(HttpStatus.FORBIDDEN, e.getMessage());
@@ -82,6 +83,17 @@ public class AccountingController {
 
     @GetMapping
     public Overview overview(@RequestParam(required = false) Long exerciseId) {
+        return accounting.overview(exerciseId);
+    }
+
+    /**
+     * Comptes et natures de départ, pour qui trouve la comptabilité entièrement vide (un administrateur qui la prépare
+     * avant de l'ouvrir au bureau) ; elle ne l'est plus : rien n'est ajouté.
+     */
+    @PostMapping("/defaults")
+    public Overview defaults(@RequestParam(required = false) Long exerciseId) {
+        accounting.requireKey();
+        accounting.ensureDefaults();
         return accounting.overview(exerciseId);
     }
 

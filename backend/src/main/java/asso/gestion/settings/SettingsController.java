@@ -114,15 +114,16 @@ public class SettingsController {
         }
         if (payload.accountingEnabled() != null && payload.accountingEnabled() != settings.accountingEnabled()) {
             if (payload.accountingEnabled()) {
-                // Rien de la comptabilité ne s'enregistre en clair : sans clé de chiffrement, elle ne s'active pas
+                // Rien de la comptabilité ne s'enregistre en clair : sans clé de chiffrement, elle ne s'ouvre pas au bureau
                 accounting.requireKey();
             }
-            // Données confidentielles : qui les a ouvertes ou fermées au bureau reste dans l'Historique
+            // Données confidentielles : qui les a ouvertes ou fermées au bureau reste dans l'Historique. Fermée, elle
+            // reste entière pour les administrateurs
             settings.updateAccountingEnabled(payload.accountingEnabled());
             if (payload.accountingEnabled()) {
                 accounting.ensureDefaults();
             }
-            changeLog.note(payload.accountingEnabled() ? "Comptabilité activée" : "Comptabilité désactivée");
+            changeLog.note(payload.accountingEnabled() ? "Comptabilité ouverte au bureau" : "Comptabilité fermée au bureau");
         }
         settings.updateFlags(payload.readOnlyMode(), payload.mailEnabled(), payload.adminReportEnabled());
         return settings.update(payload.membersWarnPct(), payload.membersAlertPct(), payload.fdfWarnPct(), payload.fdfAlertPct());

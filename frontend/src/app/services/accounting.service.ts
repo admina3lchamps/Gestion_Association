@@ -233,6 +233,16 @@ export class AccountingService {
     return this.state.isAdmin;
   }
 
+  /** Pas ouverte au bureau : seuls les administrateurs la voient (l'écran le leur rappelle). */
+  get reserved(): boolean {
+    return this.state.isAdmin && !this.state.accountingEnabled;
+  }
+
+  /** Ni compte ni nature (donc aucune écriture) : les comptes et natures de départ sont proposés. */
+  get empty(): boolean {
+    return !!this.overview && this.overview.accounts.length === 0 && this.overview.categories.length === 0;
+  }
+
   // ===== Lecture =====
 
   /** Arrivée sur l'écran (ou changement de compte) : filtres remis à zéro, exercice en cours relu. */
@@ -298,7 +308,7 @@ export class AccountingService {
 
   /** Lit l'écran de l'exercice demandé ; en cas d'échec, l'écran garde ce qu'il montrait. */
   load(): void {
-    if (!this.active || !this.state.isBureau || !this.state.accountingEnabled) {
+    if (!this.active || !this.state.accountingAccess) {
       return;
     }
     const read = ++this.reads;
@@ -331,7 +341,7 @@ export class AccountingService {
         this.failed = true;
         this.failure = e.status === 0 ? 'Pas de connexion internet.' : this.state.serverMessage(e);
         if (e.status === 403) {
-          // Comptabilité éteinte entre-temps par un administrateur : les réglages relus font quitter l'écran
+          // Comptabilité refermée au bureau entre-temps par un administrateur : les réglages relus font quitter l'écran
           this.state.refreshSettings(0);
         } else {
           this.state.onReadError(e);
@@ -1101,6 +1111,17 @@ export class AccountingService {
   }
 
   // ===== Comptes et natures =====
+
+  /**
+   * Comptabilité entièrement vide : comptes et natures de départ (un administrateur qui la prépare avant de l'ouvrir
+   * au bureau ; ouverte au bureau alors qu'elle est vide, le serveur les crée de lui-même).
+   */
+  createDefaults(): void {
+    if (!this.canEdit || !this.empty || this.saving) {
+      return;
+    }
+    this.write(this.api.accounting('POST', '/defaults', this.exerciseId), () => this.state.showToast('Comptes et natures de départ créés'));
+  }
 
   addAccount(): void {
     const name = this.newAccount.name.trim();

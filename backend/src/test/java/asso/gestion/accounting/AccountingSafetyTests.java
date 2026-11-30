@@ -69,7 +69,7 @@ class AccountingSafetyTests extends AccountingTestSupport {
         }
         List<String> labels = history();
         assertTrue(labels.containsAll(List.of("Comptabilité : ajout d'une dépense", "Comptabilité : compte « Compte courant » modifié",
-                "Comptabilité : comptes et natures de départ", "Comptabilité activée")), labels.toString());
+                "Comptabilité : comptes et natures de départ", "Comptabilité ouverte au bureau")), labels.toString());
         assertTrue(labels.stream().anyMatch(l -> l.startsWith("Comptabilité : ouverture de l'exercice « ")), labels.toString());
         JsonNode added = change("Comptabilité : ajout d'une dépense");
         assertTrue(added.get("requiresBureau").asBoolean(), "annulation réservée au bureau");

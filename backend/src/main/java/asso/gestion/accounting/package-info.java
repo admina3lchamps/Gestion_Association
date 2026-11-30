@@ -3,9 +3,10 @@
  * entre comptes, chèques et remises à la banque, justificatifs, section Gym, bilan d'un exercice et son export Excel.
  *
  * <p><b>Qui.</b> Bureau seulement, lecture comprise (règle {@code /api/accounting/**} de SecurityConfig), et seulement
- * après activation par un administrateur (réglage {@code accountingEnabled}, éteint au départ) : éteinte, toutes les
- * routes sont refusées, administrateurs compris ({@link asso.gestion.accounting.AccountingController}) ; rien n'est
- * supprimé. Rouvrir un exercice clos : administrateurs.
+ * une fois qu'un administrateur la lui a ouverte (réglage {@code accountingEnabled}, fermé au départ). Fermée au
+ * bureau, elle reste entière pour les administrateurs, qui la préparent avant de l'ouvrir et y travaillent encore une
+ * fois refermée : toutes les routes sont alors refusées au bureau ({@link asso.gestion.accounting.AccountingController}),
+ * « Annuler » compris ; rien n'est supprimé. Rouvrir un exercice clos : administrateurs.
  *
  * <p><b>Exercices.</b> La comptabilité ne suit pas les saisons de l'application : elle a ses exercices
  * ({@code accounting_exercises}), d'une assemblée générale à l'autre, que le bureau ouvre et clôt à la main. Une
@@ -22,7 +23,7 @@
  *
  * <p><b>Confidentialité.</b> Montant, libellé, tiers, référence et solde de départ sont chiffrés en base (colonnes
  * {@code *_enc}, {@link asso.gestion.crypto.PasswordCipher}) — jamais en clair : sans clé de chiffrement sur le
- * serveur, la comptabilité ne s'active pas et rien ne s'y écrit. Les sommes se font donc en Java, après déchiffrement.
+ * serveur, la comptabilité ne s'ouvre pas au bureau et rien ne s'y écrit. Les sommes se font donc en Java, après déchiffrement.
  * Les libellés inscrits dans l'Historique ne portent ni montant ni texte d'une écriture, et l'Historique masque ces
  * colonnes. Rien ne part par e-mail ni par notification. La sauvegarde (administrateurs) contient ces valeurs en
  * clair, comme les mots de passe de l'Administratif.

@@ -54,7 +54,7 @@ import { AccountLink } from '../models/planning.models';
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>
           <div class="set-row"><div class="txt"><b>Messagerie instantanée</b><small>{{ !state.chatEnabled ? 'Désactivée' : state.chatPrivateEnabled ? 'Activée pour tous les membres' : 'Activée · fil commun « Association » seulement' }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>
-          <div class="set-row"><div class="txt"><b>Comptabilité</b><small>{{ state.accountingEnabled ? 'Activée pour le bureau' : 'Désactivée' }}</small></div>
+          <div class="set-row"><div class="txt"><b>Comptabilité</b><small>{{ state.accountingEnabled ? 'Ouverte au bureau' : 'Réservée aux administrateurs' }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>
           <div class="set-row"><div class="txt"><b>E-mails récapitulatifs</b><small>{{ state.mailEnabled ? 'Activés · chaque jour à 7 h selon la fréquence de chacun' : 'Désactivés' }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'mail')">Modifier</button></div></div>

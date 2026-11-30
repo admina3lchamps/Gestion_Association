@@ -3,6 +3,7 @@ package asso.gestion.accounting;
 import asso.gestion.accounting.AccountingService.Exercise;
 import asso.gestion.history.ChangeListener.Row;
 import asso.gestion.history.OwnUndoRule;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -17,6 +18,7 @@ import java.util.Set;
  * Ce que la comptabilité interdit de défaire par « Annuler » (annulation par l'auteur, 24 heures) : les limites mêmes
  * de la saisie, que l'annulation contournerait en remettant les lignes dans leur état d'avant.
  * <ul>
+ *   <li>rien, pour le bureau, tant que la comptabilité ne lui est pas ouverte (refermée depuis son action) ;</li>
  *   <li>écriture ou justificatif : seulement si un exercice ouvert couvre sa date (avant et après l'action) ; le
  *       pointage et le lien d'un chèque avec sa remise se défont toujours ;</li>
  *   <li>compte : pas son solde de départ dès qu'un exercice est clos ;</li>
@@ -44,6 +46,10 @@ class AccountingUndoRule implements OwnUndoRule {
     public RuntimeException refusal(List<Row> rows) {
         if (rows.stream().noneMatch(row -> row.table().startsWith("accounting_"))) {
             return null;
+        }
+        if (!accounting.accessible()) {
+            // Refermée au bureau depuis : il n'y défait plus rien, pas plus qu'il n'y lit ou n'y écrit
+            return new AccessDeniedException("La comptabilité n'est pas ouverte au bureau");
         }
         List<Exercise> exercises = accounting.exercises();
         for (Row row : rows) {

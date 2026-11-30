@@ -155,6 +155,14 @@ export class AppStateService {
     return !!this.me?.bureau;
   }
 
+  /**
+   * Accès à la comptabilité (selon le profil affiché) : les administrateurs toujours, le bureau une fois qu'un
+   * administrateur la lui a ouverte. Le serveur applique la même règle.
+   */
+  get accountingAccess(): boolean {
+    return this.isAdmin || (this.isBureau && this.accountingEnabled);
+  }
+
   /** Administrateur affichant l'application comme une personne précise : consultation seule. */
   get readOnlyView(): boolean {
     return !!this.me?.viewAsUser;
@@ -260,7 +268,7 @@ export class AppStateService {
   myTasksStartup = true;
   /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
   backupSharepointEnabled = true;
-  /** Comptabilité du bureau activée par un administrateur (éteinte au départ) */
+  /** Comptabilité ouverte au bureau par un administrateur (fermée au départ : seuls les administrateurs y accèdent) */
   accountingEnabled = false;
   /** Dossier de la galerie photos dans SharePoint (réglage des administrateurs) */
   photosFolder = 'Photos';

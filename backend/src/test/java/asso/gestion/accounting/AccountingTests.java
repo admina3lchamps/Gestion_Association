@@ -40,28 +40,27 @@ class AccountingTests extends AccountingTestSupport {
 
     @Test
     void accessAndSetup() throws Exception {
-        // Fermée à qui n'est pas du bureau ; éteinte au départ : fermée à tous, administrateurs compris
+        // Fermée à qui n'est pas du bureau ; au départ elle n'est pas ouverte au bureau : seuls les administrateurs y entrent
         mvc.perform(get(URL)).andExpect(status().isUnauthorized());
         mvc.perform(post(URL + "/categories").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"X\"}"))
                 .andExpect(status().isUnauthorized());
-        // Le bureau et les administrateurs en lisent la raison (l'écran resté ouvert la leur dit) ; un simple membre, refusé
-        // avant par la règle d'accès, n'en apprend rien
+        // Le bureau en lit la raison (son écran resté ouvert la lui dit) ; un simple membre, refusé avant par la règle
+        // d'accès, n'en apprend rien ; un administrateur la lit, encore vide
         mvc.perform(get(URL).with(membre())).andExpect(status().isForbidden()).andExpect(jsonPath("$.message").doesNotExist());
         mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas activée"));
-        mvc.perform(get(URL).with(admin())).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas activée"));
+                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas ouverte au bureau"));
         send(post(URL + "/categories"), bureau(), Map.of("name", "Buvette")).andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas activée"));
+                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas ouverte au bureau"));
+        assertEquals(0, ok(mvc.perform(get(URL).with(admin()))).get("accounts").size());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_categories", Integer.class));
         assertFalse(ok(mvc.perform(get("/api/settings").with(membre()))).get("accountingEnabled").asBoolean());
-        // Éteinte, elle est refusée à tout le monde : ce refus attendu n'entre pas dans les « refus répétés » d'un membre du
-        // bureau (son écran, ouvert avant l'extinction, ferait prévenir les administrateurs) ; celui d'un simple membre, si
+        // Ce refus, attendu (l'écran d'un membre du bureau, ouvert avant qu'elle soit refermée, en produit), n'entre pas dans
+        // ses « refus répétés », qui feraient prévenir les administrateurs ; celui d'un simple membre, si
         String refusals = "SELECT COUNT(*) FROM member_activity WHERE kind = 'REFUSAL' AND username = ?";
         assertEquals(0, jdbc.queryForObject(refusals, Integer.class, "bureau"));
         assertEquals(1, jdbc.queryForObject(refusals, Integer.class, "membre"));
 
-        // Seul un administrateur l'active : comptes et natures de départ
+        // Seul un administrateur l'ouvre au bureau : comptes et natures de départ, puisqu'elle est encore vide
         send(put("/api/settings"), bureau(), Map.of("accountingEnabled", true)).andExpect(status().isForbidden());
         enable();
         assertTrue(ok(mvc.perform(get("/api/settings").with(membre()))).get("accountingEnabled").asBoolean());
@@ -145,24 +144,84 @@ class AccountingTests extends AccountingTestSupport {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_exercises", Integer.class));
         settings(Map.of("readOnlyMode", false));
 
-        // Éteinte de nouveau : fermée, rien n'est supprimé ; rallumée : les comptes de départ ne sont pas recréés
+        // Refermée au bureau : il n'y entre plus, rien n'est supprimé ; rouverte : les comptes de départ ne sont pas recréés
         settings(Map.of("accountingEnabled", false));
         mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
-        send(post(URL + "/categories"), admin(), Map.of("name", "Éteinte")).andExpect(status().isForbidden());
+        send(post(URL + "/categories"), bureau(), Map.of("name", "Refermée")).andExpect(status().isForbidden());
         assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_accounts", Integer.class));
         enable();
         assertEquals(5, overview().get("accounts").size());
         assertEquals(NATURES.size() + 1, overview().get("categories").size());
     }
 
+    /**
+     * Fermée au bureau (réglage de départ, ou refermée par un administrateur), la comptabilité reste entière pour les
+     * administrateurs : ils la préparent avant de l'ouvrir, et y travaillent encore une fois refermée.
+     */
+    @Test
+    void administratorsKeepTheAccountingWhileItIsClosedToTheBureau() throws Exception {
+        // Jamais ouverte au bureau : un administrateur la trouve vide et demande les comptes et natures de départ
+        JsonNode empty = ok(mvc.perform(get(URL).with(admin())));
+        assertEquals(0, empty.get("accounts").size());
+        assertEquals(0, empty.get("categories").size());
+        send(post(URL + "/defaults"), membre(), null).andExpect(status().isForbidden());
+        send(post(URL + "/defaults"), bureau(), null).andExpect(status().isForbidden());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_accounts", Integer.class));
+        JsonNode prepared = ok(send(post(URL + "/defaults"), admin(), null));
+        assertEquals(ACCOUNTS, names(prepared.get("accounts")));
+        assertEquals(NATURES, names(prepared.get("categories")));
+        assertEquals("Comptabilité : comptes et natures de départ", history().get(0));
+        // Redemandés alors qu'elle n'est plus vide : rien de plus, rien dans l'Historique
+        int traced = changes().size();
+        assertEquals(ACCOUNTS.size(), ok(send(post(URL + "/defaults"), admin(), null)).get("accounts").size());
+        assertEquals(traced, changes().size());
+
+        // Il y travaille : exercice, écriture, classeur — le bureau n'en lit ni n'en modifie rien
+        long courant = accountId(prepared, "Compte courant");
+        long first = ok(send(post(URL + "/exercises"), admin(), Map.of("startDate", day(200)))).get("exercise").get("id").asLong();
+        JsonNode written = ok(send(post(URL + "/entries"), admin(), entry("EXPENSE", day(100), courant, "42.00", "Assurance de la salle")));
+        assertEquals(1, written.get("entries").size());
+        mvc.perform(post(URL + "/export").with(admin()).with(csrf())).andExpect(status().isOk());
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas ouverte au bureau"));
+        send(post(URL + "/entries"), bureau(), entry("INCOME", day(90), courant, "5.00", "Don")).andExpect(status().isForbidden());
+        mvc.perform(post(URL + "/export").with(bureau()).with(csrf())).andExpect(status().isForbidden());
+        assertEquals(1, entryCount());
+
+        // Ouverte au bureau : il y trouve ce que l'administrateur a préparé, sans compte ni nature en double
+        enable();
+        JsonNode seen = overview(first);
+        assertEquals(ACCOUNTS, names(seen.get("accounts")));
+        assertEquals(NATURES, names(seen.get("categories")));
+        assertEquals("Assurance de la salle", seen.get("entries").get(0).get("label").asText());
+        long gift = add(entry("INCOME", day(90), courant, "5.00", "Don"));
+        long giftChange = lastChangeId();
+        assertEquals(giftChange, lastOwn().get("id").asLong());
+
+        // Refermée : le bureau n'y entre plus, et « Annuler » ne lui laisse plus défaire ce qu'il y a fait
+        settings(Map.of("accountingEnabled", false));
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/my-changes/last").with(bureau())).andExpect(status().isNoContent());
+        undoOwn(giftChange).andExpect(status().isForbidden());
+        assertEquals(2, entryCount());
+        // L'administrateur, lui, continue d'y écrire, et défait lui-même ce qu'il vient d'y faire
+        ok(send(put(URL + "/entries/" + gift), admin(), entry("INCOME", day(90), courant, "6.00", "Don")));
+        long correction = lastChangeId();
+        assertEquals(correction, ok(mvc.perform(get("/api/my-changes/last").with(admin()))).get("id").asLong());
+        mvc.perform(post("/api/my-changes/" + correction + "/undo").with(admin()).with(csrf())).andExpect(status().isOk());
+        JsonNode after = ok(mvc.perform(get(URL).param("exerciseId", String.valueOf(first)).with(admin())));
+        assertEquals(2, after.get("entries").size());
+        assertMoney("5.00", byId(after.get("entries"), gift).get("amount"), "correction défaite par l'administrateur");
+    }
+
     @Test
     void limitsAndTrace() throws Exception {
-        // Activer et désactiver restent dans l'Historique, une mention par changement réel
+        // Ouvrir la comptabilité au bureau et la lui refermer restent dans l'Historique, une mention par changement réel
         enable();
         enable();
         settings(Map.of("accountingEnabled", false));
         settings(Map.of("accountingEnabled", false));
-        List<String> trace = history().stream().filter(l -> l.equals("Comptabilité activée") || l.equals("Comptabilité désactivée")).toList();
+        List<String> trace = history().stream().filter(l -> l.startsWith("Comptabilité ") && l.endsWith(" au bureau")).toList();
 
         // 30 comptes et 100 natures au plus
         enable();
@@ -176,7 +235,7 @@ class AccountingTests extends AccountingTestSupport {
         int oneNatureTooMany = statusOf(post(URL + "/categories"), bureau(), Map.of("name", "Nature 101"));
         JsonNode full = overview();
         assertAll(
-                () -> assertEquals(List.of("Comptabilité désactivée", "Comptabilité activée"), trace),
+                () -> assertEquals(List.of("Comptabilité fermée au bureau", "Comptabilité ouverte au bureau"), trace),
                 () -> assertEquals(400, oneAccountTooMany, "31e compte"),
                 () -> assertEquals(30, full.get("accounts").size()),
                 () -> assertEquals(400, oneNatureTooMany, "101e nature"),

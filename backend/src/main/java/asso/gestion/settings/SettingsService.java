@@ -67,7 +67,7 @@ public class SettingsService {
     static final String CHAT_ENABLED = "chat_enabled";
     static final String CHAT_PRIVATE = "chat_private_enabled";
     static final String MY_TASKS_STARTUP = "my_tasks_startup";
-    /** Comptabilité du bureau (Espace bureau › Comptabilité) : éteinte tant qu'un administrateur ne l'active pas */
+    /** Comptabilité (Espace bureau › Comptabilité) : réservée aux administrateurs tant que l'un d'eux ne l'ouvre pas au bureau */
     static final String ACCOUNTING_ENABLED = "accounting_enabled";
     /** Dossier de la galerie photos dans SharePoint, sous le dossier racine des documents */
     static final String PHOTOS_FOLDER = "photos_folder";
@@ -182,8 +182,8 @@ public class SettingsService {
     }
 
     /**
-     * Comptabilité activée par un administrateur. Éteinte (réglage de départ) : l'onglet n'existe pour personne et
-     * toutes les routes {@code /api/accounting} sont refusées ; rien n'est supprimé.
+     * Comptabilité ouverte au bureau par un administrateur. Fermée (réglage de départ) : l'onglet n'existe que pour
+     * les administrateurs, et les routes {@code /api/accounting} sont refusées au bureau ; rien n'est supprimé.
      */
     public boolean accountingEnabled() {
         return Boolean.parseBoolean(read(ACCOUNTING_ENABLED, "false"));
