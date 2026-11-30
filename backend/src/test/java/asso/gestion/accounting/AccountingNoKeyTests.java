@@ -1,0 +1,82 @@
+package asso.gestion.accounting;
+
+import asso.gestion.settings.SettingsService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Serveur sans clé de chiffrement (ni {@code ORG_PASSWORD_KEY} ni coffre de clés) : les mots de passe de l'onglet
+ * Administratif s'y enregistrent en clair, mais jamais la comptabilité — elle ne s'active pas, et rien de confidentiel
+ * ne s'y écrit.
+ */
+@SpringBootTest
+@ActiveProfiles("test")
+@AutoConfigureMockMvc
+@TestPropertySource(properties = "asso.secrets.password-key=")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
+class AccountingNoKeyTests extends AccountingTestSupport {
+
+    @Autowired private SettingsService settingsService;
+
+    @Test
+    void withoutAnEncryptionKeyNothingConfidentialIsStored() throws Exception {
+        // L'activation est refusée, et dit ce qui manque
+        send(put("/api/settings"), admin(), Map.of("accountingEnabled", true)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
+        assertFalse(ok(mvc.perform(get("/api/settings").with(membre()))).get("accountingEnabled").asBoolean());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_accounts", Integer.class));
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
+
+        // Clé retirée du serveur après l'activation : ce qui porte un montant ou un texte ne s'enregistre plus
+        settingsService.updateAccountingEnabled(true);
+        jdbc.update("INSERT INTO accounting_accounts (name, kind, display_order) VALUES ('Compte courant', 'BANK', 1)");
+        long courant = accountId(overview(), "Compte courant");
+        long first = openExercise(day(400));
+        for (var refused : new Object[][]{
+                {post(URL + "/accounts"), Map.of("name", "Livret", "openingBalance", new BigDecimal("10.00"))},
+                {post(URL + "/accounts"), Map.of("name", "Livret")},
+                {put(URL + "/accounts/" + courant), Map.of("openingBalance", new BigDecimal("10.00"))},
+                {post(URL + "/entries"), entry("INCOME", day(300), courant, "10.00", "Don")}}) {
+            send((org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder) refused[0], bureau(), refused[1])
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
+        }
+        assertEquals(0, entryCount());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_accounts", Integer.class));
+        assertNull(jdbc.queryForObject("SELECT opening_enc FROM accounting_accounts WHERE id = ?", String.class, courant));
+        // Le nom d'un compte, lui, n'est pas confidentiel
+        send(put(URL + "/accounts/" + courant), bureau(), Map.of("name", "Compte chèques")).andExpect(status().isOk());
+
+        // Sauvegarde qui porte une comptabilité : import refusé, rien n'est modifié
+        ObjectNode file = (ObjectNode) json.readTree(mvc.perform(post("/api/backup/export").with(admin()).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        ((ArrayNode) file.get("tables").get("accounting_entries")).addObject().put("id", 1).put("entry_date", day(300))
+                .put("kind", "INCOME").put("account_id", courant).put("amount_enc", "10.00").put("label_enc", "Don");
+        mvc.perform(post("/api/backup/import").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(file.toString()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
+        assertEquals(0, entryCount());
+        assertEquals(first, overview().get("exercise").get("id").asLong());
+    }
+}

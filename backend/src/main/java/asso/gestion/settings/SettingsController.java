@@ -1,5 +1,6 @@
 package asso.gestion.settings;
 
+import asso.gestion.accounting.AccountingService;
 import asso.gestion.history.ChangeLogService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -29,7 +30,8 @@ public class SettingsController {
                                   Boolean chatEnabled, Boolean chatPrivateEnabled, List<String> hiddenNav,
                                   Boolean myTasksStartup, List<String> navOrderMobile, List<String> hiddenNavMobile,
                                   String photosFolder, String photoLayout, String photoThumbsMobile, NavMask navMask,
-                                  Boolean backupSharepointEnabled, NavLabel navLabel, NavMove navMove, NavReset navReset) {}
+                                  Boolean backupSharepointEnabled, NavLabel navLabel, NavMove navMove, NavReset navReset,
+                                  Boolean accountingEnabled) {}
 
     /** Un onglet masqué ou réaffiché sur un appareil (« desktop » ou « mobile »). */
     public record NavMask(String device, String key, Boolean hidden) {}
@@ -48,10 +50,12 @@ public class SettingsController {
 
     private final SettingsService settings;
     private final ChangeLogService changeLog;
+    private final AccountingService accounting;
 
-    public SettingsController(SettingsService settings, ChangeLogService changeLog) {
+    public SettingsController(SettingsService settings, ChangeLogService changeLog, AccountingService accounting) {
         this.settings = settings;
         this.changeLog = changeLog;
+        this.accounting = accounting;
     }
 
     @GetMapping
@@ -107,6 +111,18 @@ public class SettingsController {
         }
         if (payload.backupSharepointEnabled() != null) {
             settings.updateBackupSharepointEnabled(payload.backupSharepointEnabled());
+        }
+        if (payload.accountingEnabled() != null && payload.accountingEnabled() != settings.accountingEnabled()) {
+            if (payload.accountingEnabled()) {
+                // Rien de la comptabilité ne s'enregistre en clair : sans clé de chiffrement, elle ne s'active pas
+                accounting.requireKey();
+            }
+            // Données confidentielles : qui les a ouvertes ou fermées au bureau reste dans l'Historique
+            settings.updateAccountingEnabled(payload.accountingEnabled());
+            if (payload.accountingEnabled()) {
+                accounting.ensureDefaults();
+            }
+            changeLog.note(payload.accountingEnabled() ? "Comptabilité activée" : "Comptabilité désactivée");
         }
         settings.updateFlags(payload.readOnlyMode(), payload.mailEnabled(), payload.adminReportEnabled());
         return settings.update(payload.membersWarnPct(), payload.membersAlertPct(), payload.fdfWarnPct(), payload.fdfAlertPct());

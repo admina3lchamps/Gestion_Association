@@ -1,0 +1,264 @@
+package asso.gestion.accounting;
+
+import asso.gestion.security.Roles;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Outils communs aux tests de la comptabilité : comptes simulés, activation, exercices, lecture d'ensemble, écritures. */
+abstract class AccountingTestSupport {
+
+    static final String URL = "/api/accounting";
+
+    @Autowired protected MockMvc mvc;
+    @Autowired protected ObjectMapper json;
+    @Autowired protected JdbcTemplate jdbc;
+
+    static RequestPostProcessor membre() {
+        return user("membre").roles("MEMBRE");
+    }
+
+    static RequestPostProcessor bureau() {
+        return user("bureau").roles("MEMBRE", "BUREAU");
+    }
+
+    static RequestPostProcessor admin() {
+        return user("admin").authorities(new SimpleGrantedAuthority("ROLE_MEMBRE"),
+                new SimpleGrantedAuthority("ROLE_BUREAU"), new SimpleGrantedAuthority("ROLE_ADMIN"),
+                new SimpleGrantedAuthority(Roles.ADMIN_ACCOUNT_AUTHORITY));
+    }
+
+    ResultActions send(MockHttpServletRequestBuilder request, RequestPostProcessor who, Object body) throws Exception {
+        MockHttpServletRequestBuilder r = request.with(who).with(csrf());
+        return mvc.perform(body == null ? r : r.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)));
+    }
+
+    JsonNode ok(ResultActions result) throws Exception {
+        return json.readTree(result.andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+    }
+
+    void settings(Map<String, Object> change) throws Exception {
+        send(put("/api/settings"), admin(), change).andExpect(status().isOk());
+    }
+
+    /** Un administrateur active la comptabilité (comptes et natures de départ créés). */
+    void enable() throws Exception {
+        settings(Map.of("accountingEnabled", true));
+    }
+
+    /**
+     * Date relative à aujourd'hui, au format de l'API : un exercice ne s'ouvre ni ne se clôt dans le futur, les tests ne
+     * peuvent donc pas porter de dates fixes.
+     */
+    static String day(int daysAgo) {
+        return today().minusDays(daysAgo).toString();
+    }
+
+    /** Aujourd'hui, à l'heure de Paris comme pour le serveur. */
+    static LocalDate today() {
+        return LocalDate.now(ZoneId.of("Europe/Paris"));
+    }
+
+    /** Code de la réponse à une écriture, sans rien affirmer. */
+    int statusOf(MockHttpServletRequestBuilder request, RequestPostProcessor who, Object body) throws Exception {
+        return send(request, who, body).andReturn().getResponse().getStatus();
+    }
+
+    /** Libellés de l'Historique (administrateur), du plus récent au plus ancien. */
+    List<String> history() throws Exception {
+        List<String> labels = new ArrayList<>();
+        ok(mvc.perform(get("/api/changes").with(admin()))).forEach(c -> labels.add(c.get("label").asText()));
+        return labels;
+    }
+
+    /** Lecture d'ensemble par le bureau : exercice en cours. */
+    JsonNode overview() throws Exception {
+        return ok(mvc.perform(get(URL).with(bureau())));
+    }
+
+    /** Lecture d'ensemble d'un exercice par le bureau. */
+    JsonNode overview(long exerciseId) throws Exception {
+        return ok(mvc.perform(get(URL).param("exerciseId", String.valueOf(exerciseId)).with(bureau())));
+    }
+
+    /** Le bureau ouvre un exercice (le premier : à la date donnée ; un suivant : à la clôture du précédent). */
+    long openExercise(String startDate) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (startDate != null) {
+            body.put("startDate", startDate);
+        }
+        return ok(send(post(URL + "/exercises"), bureau(), body)).get("exercise").get("id").asLong();
+    }
+
+    /** Le bureau clôt un exercice à la date de l'assemblée générale. */
+    JsonNode closeExercise(long exerciseId, String date) throws Exception {
+        return ok(send(post(URL + "/exercises/" + exerciseId + "/close").param("exerciseId", String.valueOf(exerciseId)),
+                bureau(), Map.of("date", date)));
+    }
+
+    static JsonNode byName(JsonNode list, String name) {
+        for (JsonNode n : list) {
+            if (name.equals(n.get("name").asText())) {
+                return n;
+            }
+        }
+        throw new AssertionError("« " + name + " » absent de " + names(list));
+    }
+
+    static JsonNode byId(JsonNode list, long id) {
+        for (JsonNode n : list) {
+            if (n.get("id").asLong() == id) {
+                return n;
+            }
+        }
+        throw new AssertionError("identifiant " + id + " absent");
+    }
+
+    static List<String> names(JsonNode list) {
+        List<String> names = new ArrayList<>();
+        list.forEach(n -> names.add(n.get("name").asText()));
+        return names;
+    }
+
+    static List<Long> ids(JsonNode list) {
+        List<Long> ids = new ArrayList<>();
+        list.forEach(n -> ids.add(n.get("id").asLong()));
+        return ids;
+    }
+
+    long accountId(JsonNode overview, String name) {
+        return byName(overview.get("accounts"), name).get("id").asLong();
+    }
+
+    long categoryId(JsonNode overview, String name) {
+        return byName(overview.get("categories"), name).get("id").asLong();
+    }
+
+    /** Compare deux montants sans tenir compte de l'écriture (84.3 et 84.30). */
+    static void assertMoney(String expected, JsonNode actual, String message) {
+        assertEquals(0, new BigDecimal(expected).compareTo(new BigDecimal(actual.asText())),
+                message + " : attendu " + expected + ", reçu " + actual.asText());
+    }
+
+    /** Corps d'une écriture : type, date, compte, montant, libellé, puis des paires « champ, valeur ». */
+    static Map<String, Object> entry(String kind, String date, long accountId, String amount, String label, Object... more) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("kind", kind);
+        body.put("date", date);
+        body.put("accountId", accountId);
+        body.put("amount", new BigDecimal(amount));
+        body.put("label", label);
+        for (int i = 0; i + 1 < more.length; i += 2) {
+            body.put((String) more[i], more[i + 1]);
+        }
+        return body;
+    }
+
+    /** Enregistre une écriture (bureau) et rend son identifiant, lu en base (la plus récente). */
+    long add(Map<String, Object> body) throws Exception {
+        send(post(URL + "/entries"), bureau(), body).andExpect(status().isOk());
+        return lastEntry();
+    }
+
+    long lastEntry() {
+        return jdbc.queryForObject("SELECT MAX(id) FROM accounting_entries", Long.class);
+    }
+
+    int entryCount() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM accounting_entries", Integer.class);
+    }
+
+    /** Le bureau joint une petite photo (JPEG) à une écriture. */
+    ResultActions uploadTicket(long entryId) throws Exception {
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+        return mvc.perform(multipart(URL + "/entries/" + entryId + "/attachments").file(new MockMultipartFile("file", "ticket.jpg", "image/jpeg", jpeg))
+                .with(bureau()).with(csrf()));
+    }
+
+    /** Entrées de l'Historique (administrateur), de la plus récente à la plus ancienne. */
+    JsonNode changes() throws Exception {
+        return ok(mvc.perform(get("/api/changes").with(admin())));
+    }
+
+    /** Identifiant de la dernière entrée de l'Historique : l'action qui vient d'être faite. */
+    long lastChangeId() throws Exception {
+        return changes().get(0).get("id").asLong();
+    }
+
+    /** Entrée la plus récente de l'Historique qui porte ce libellé. */
+    JsonNode change(String label) throws Exception {
+        for (JsonNode c : changes()) {
+            if (label.equals(c.get("label").asText())) {
+                return c;
+            }
+        }
+        throw new AssertionError("« " + label + " » absent de l'Historique : " + history());
+    }
+
+    /** Dernière action que le bureau peut encore annuler lui-même (bouton « Annuler »). */
+    JsonNode lastOwn() throws Exception {
+        return ok(mvc.perform(get("/api/my-changes/last").with(bureau())));
+    }
+
+    ResultActions undoOwn(long changeId) throws Exception {
+        return mvc.perform(post("/api/my-changes/" + changeId + "/undo").with(bureau()).with(csrf()));
+    }
+
+    /** Saison de l'application qui contient aujourd'hui (août → juillet), créée si elle manque. */
+    long currentSeason() {
+        return season(today().getMonthValue() >= 8 ? today().getYear() : today().getYear() - 1);
+    }
+
+    long season(int startYear) {
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM seasons WHERE start_year = ?", Integer.class, startYear) == 0) {
+            jdbc.update("INSERT INTO seasons (start_year) VALUES (?)", startYear);
+        }
+        return jdbc.queryForObject("SELECT id FROM seasons WHERE start_year = ?", Long.class, startYear);
+    }
+
+    /** Événement nu, créé en base. */
+    long event(long seasonId, String name) {
+        jdbc.update("INSERT INTO association_events (season_id, name) VALUES (?, ?)", seasonId, name);
+        return jdbc.queryForObject("SELECT id FROM association_events WHERE season_id = ? AND name = ?", Long.class, seasonId, name);
+    }
+
+    /** Ligne d'un total (par nature, par événement) : celle dont la clé vaut cette valeur, ou est absente si la valeur est nulle. */
+    static JsonNode byKey(JsonNode list, String key, Long value) {
+        for (JsonNode n : list) {
+            if (value == null ? n.get(key).isNull() : !n.get(key).isNull() && n.get(key).asLong() == value) {
+                return n;
+            }
+        }
+        throw new AssertionError(key + " = " + value + " absent de " + list);
+    }
+
+    static void assertTotals(String income, String expense, JsonNode totals, String message) {
+        assertMoney(income, totals.get("income"), message + ", recettes");
+        assertMoney(expense, totals.get("expense"), message + ", dépenses");
+    }
+}

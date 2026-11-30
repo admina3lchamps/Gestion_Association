@@ -260,6 +260,8 @@ export class AppStateService {
   myTasksStartup = true;
   /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
   backupSharepointEnabled = true;
+  /** Comptabilité du bureau activée par un administrateur (éteinte au départ) */
+  accountingEnabled = false;
   /** Dossier de la galerie photos dans SharePoint (réglage des administrateurs) */
   photosFolder = 'Photos';
   /** Présentation de la galerie choisie par les administrateurs : albums par activité, ou fil par jour */
@@ -389,6 +391,7 @@ export class AppStateService {
     this.chatPrivateEnabled = settings.chatPrivateEnabled !== false;
     this.myTasksStartup = settings.myTasksStartup !== false;
     this.backupSharepointEnabled = settings.backupSharepointEnabled !== false;
+    this.accountingEnabled = !!settings.accountingEnabled;
     this.photosFolder = settings.photosFolder || 'Photos';
     this.photoLayout = settings.photoLayout === 'google' ? 'google' : 'immich';
     this.photoThumbsMobile = settings.photoThumbsMobile === 'small' || settings.photoThumbsMobile === 'xlarge' ? settings.photoThumbsMobile : 'large';

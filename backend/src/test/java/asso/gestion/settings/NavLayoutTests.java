@@ -166,10 +166,15 @@ class NavLayoutTests {
     @Test
     void identityTabJoinsLayoutsSavedBeforeItExistedWithoutReorderingThem() {
         String identity = "admin:identity";
+        // Autre onglet ajouté depuis (Comptabilité, après Gym) : les organisations enregistrées avant lui ne le citent pas non plus
+        String accounting = "bureau:accounting";
         // Sans réglage : deuxième onglet d'Administration ; il se déplace comme les autres (seul « Accès et affichage » est fixe)
         NavLayout origin = NavLayout.of(List.of(), Map.of());
         assertEquals(List.of("admin:overview", identity, "admin:accounts", "admin:bureau", "admin:access", "admin:mail", "admin:season",
                 "admin:backup", "admin:history"), origin.tabs("admin"));
+        assertEquals(List.of("bureau:overview", "bureau:events", "bureau:adherents", "bureau:gym", accounting, "bureau:messages",
+                "bureau:email"), origin.tabs("bureau"));
+        assertEquals("Espace bureau › Comptabilité", NavCatalog.describe(accounting));
         assertTrue(NavCatalog.tab(identity).movable());
         assertFalse(NavCatalog.tab(NavCatalog.SETTINGS_TAB).movable());
         assertEquals("Administration › Identité", NavCatalog.describe(identity));
@@ -190,8 +195,11 @@ class NavLayoutTests {
         assertEquals(List.of("home", "comms", "planning", "people", "resources"), layout.menus(false));
         assertEquals(List.of("admin", "bureau"), layout.menus(true));
         assertEquals(moved, layout.moves());
-        assertEquals(saved, without(layout.order(), identity), "aucun menu ni aucun autre onglet n'a changé de place");
+        assertEquals(List.of("bureau:overview", "bureau:events", "bureau:adherents", "bureau:gym", "bureau:messages", "bureau:email",
+                accounting), layout.tabs("bureau"));
+        assertEquals(saved, without(layout.order(), identity, accounting), "aucun menu ni aucun autre onglet n'a changé de place");
         assertEquals(1, java.util.Collections.frequency(layout.order(), identity));
+        assertEquals(1, java.util.Collections.frequency(layout.order(), accounting));
 
         // Ordre partiel écrit par les flèches de l'ancienne interface : les onglets cités d'abord, le nouveau à son rang d'origine
         NavLayout arrows = NavLayout.of(List.of("admin", "admin:history", "admin:mail"), Map.of());
@@ -202,12 +210,12 @@ class NavLayoutTests {
         // Premier changement après la mise à jour : seul l'onglet déplacé bouge, il est cité une seule fois
         layout.move(identity, "admin", "admin:overview");
         assertEquals(List.of("admin:backup", identity, "admin:overview"), layout.tabs("admin").subList(0, 3));
-        assertEquals(saved, without(layout.order(), identity));
+        assertEquals(saved, without(layout.order(), identity, accounting));
         assertEquals(moved, layout.moves());
         // Il se range dans un autre menu comme les autres onglets d'Administration, et en revient
         layout.move(identity, "resources", "resources:docs");
         assertEquals(Map.of("admin:history", "planning", "comms:polls", "admin", identity, "resources"), layout.moves());
-        assertEquals(saved, without(layout.order(), identity));
+        assertEquals(saved, without(layout.order(), identity, accounting));
         NavLayout reread = NavLayout.of(layout.order(), layout.moves());
         assertEquals(layout.order(), reread.order());
         assertEquals("resources", reread.menuOf(identity));
@@ -219,8 +227,8 @@ class NavLayoutTests {
         assertEquals(formerSort(formerAdmin, saved), formerSort(formerAdmin, layout.order()));
     }
 
-    private static List<String> without(List<String> keys, String removed) {
-        return keys.stream().filter(key -> !key.equals(removed)).toList();
+    private static List<String> without(List<String> keys, String... removed) {
+        return keys.stream().filter(key -> !List.of(removed).contains(key)).toList();
     }
 
     /** Tri de la version précédente (nav.service.ts, « sorted ») : rang dans la liste enregistrée, sinon 1000 + rang par défaut. */

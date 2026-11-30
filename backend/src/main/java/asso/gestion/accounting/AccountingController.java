@@ -1,0 +1,251 @@
+package asso.gestion.accounting;
+
+import asso.gestion.accounting.AccountingService.AccountPayload;
+import asso.gestion.accounting.AccountingService.ClosePayload;
+import asso.gestion.accounting.AccountingService.DepositPayload;
+import asso.gestion.accounting.AccountingService.EntryPayload;
+import asso.gestion.accounting.AccountingService.ExercisePayload;
+import asso.gestion.accounting.AccountingService.NamePayload;
+import asso.gestion.accounting.AccountingService.OrderPayload;
+import asso.gestion.accounting.AccountingService.Overview;
+import asso.gestion.accounting.AccountingService.ReconciledPayload;
+import asso.gestion.security.ApiPaths;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+/**
+ * Comptabilité du bureau. Qui : bureau, lecture comprise (SecurityConfig) ; rouvrir un exercice : administrateurs.
+ * Chaque écriture rend tout l'écran de l'exercice affiché ({@code ?exerciseId=}, absent : l'exercice en cours).
+ */
+@RestController
+@RequestMapping("/api/accounting")
+public class AccountingController {
+
+    private final AccountingService accounting;
+    private final AccountingReceiptService receipts;
+    private final AccountingExportService exports;
+
+    public AccountingController(AccountingService accounting, AccountingReceiptService receipts, AccountingExportService exports) {
+        this.accounting = accounting;
+        this.receipts = receipts;
+        this.exports = exports;
+    }
+
+    /**
+     * Avant chaque route : éteinte par les administrateurs (réglage de départ), la comptabilité est fermée à tous. Ce
+     * refus, attendu pour tout le monde, ne compte pas dans les « refus répétés » signalés aux administrateurs
+     * (RefusalMonitorFilter) : un écran resté ouvert au moment de l'extinction en produit.
+     */
+    @ModelAttribute
+    void gate(HttpServletRequest request) {
+        try {
+            accounting.requireEnabled();
+        } catch (ResponseStatusException e) {
+            request.setAttribute(ApiPaths.EXPECTED_REFUSAL, Boolean.TRUE);
+            throw e;
+        }
+    }
+
+    @GetMapping
+    public Overview overview(@RequestParam(required = false) Long exerciseId) {
+        return accounting.overview(exerciseId);
+    }
+
+    // ===== Comptes =====
+
+    @PostMapping("/accounts")
+    public Overview createAccount(@RequestParam(required = false) Long exerciseId, @RequestBody AccountPayload payload) {
+        accounting.createAccount(payload);
+        return accounting.overview(exerciseId);
+    }
+
+    /** Glisser-déposer : nouvel ordre des comptes, en une seule action de l'Historique. */
+    @PutMapping("/accounts/order")
+    public Overview reorderAccounts(@RequestParam(required = false) Long exerciseId, @RequestBody OrderPayload payload) {
+        accounting.reorderAccounts(payload == null ? null : payload.ids());
+        return accounting.overview(exerciseId);
+    }
+
+    @PutMapping("/accounts/{id}")
+    public Overview updateAccount(@RequestParam(required = false) Long exerciseId, @PathVariable long id,
+                                  @RequestBody AccountPayload payload) {
+        accounting.updateAccount(id, payload);
+        return accounting.overview(exerciseId);
+    }
+
+    @DeleteMapping("/accounts/{id}")
+    public Overview deleteAccount(@RequestParam(required = false) Long exerciseId, @PathVariable long id) {
+        accounting.deleteAccount(id);
+        return accounting.overview(exerciseId);
+    }
+
+    // ===== Natures =====
+
+    @PostMapping("/categories")
+    public Overview createCategory(@RequestParam(required = false) Long exerciseId, @RequestBody NamePayload payload) {
+        accounting.createCategory(payload == null ? null : payload.name());
+        return accounting.overview(exerciseId);
+    }
+
+    @PutMapping("/categories/order")
+    public Overview reorderCategories(@RequestParam(required = false) Long exerciseId, @RequestBody OrderPayload payload) {
+        accounting.reorderCategories(payload == null ? null : payload.ids());
+        return accounting.overview(exerciseId);
+    }
+
+    @PutMapping("/categories/{id}")
+    public Overview renameCategory(@RequestParam(required = false) Long exerciseId, @PathVariable long id,
+                                   @RequestBody NamePayload payload) {
+        accounting.renameCategory(id, payload == null ? null : payload.name());
+        return accounting.overview(exerciseId);
+    }
+
+    @DeleteMapping("/categories/{id}")
+    public Overview deleteCategory(@RequestParam(required = false) Long exerciseId, @PathVariable long id) {
+        accounting.deleteCategory(id);
+        return accounting.overview(exerciseId);
+    }
+
+    // ===== Exercices : la réponse montre l'exercice concerné =====
+
+    @PostMapping("/exercises")
+    public Overview openExercise(@RequestBody(required = false) ExercisePayload payload) {
+        return accounting.overview(accounting.openExercise(payload));
+    }
+
+    @PutMapping("/exercises/{id}")
+    public Overview updateExercise(@PathVariable long id, @RequestBody ExercisePayload payload) {
+        accounting.updateExercise(id, payload);
+        return accounting.overview(id);
+    }
+
+    @PostMapping("/exercises/{id}/close")
+    public Overview closeExercise(@PathVariable long id, @RequestBody(required = false) ClosePayload payload) {
+        accounting.closeExercise(id, payload);
+        return accounting.overview(id);
+    }
+
+    /** Administrateurs seulement (règle de SecurityConfig, placée avant celle du bureau). */
+    @PostMapping("/exercises/{id}/reopen")
+    public Overview reopenExercise(@PathVariable long id) {
+        accounting.reopenExercise(id);
+        return accounting.overview(id);
+    }
+
+    @DeleteMapping("/exercises/{id}")
+    public Overview deleteExercise(@PathVariable long id) {
+        accounting.deleteExercise(id);
+        return accounting.overview(null);
+    }
+
+    // ===== Écritures et remises de chèques =====
+
+    @PostMapping("/entries")
+    public Overview createEntry(@RequestParam(required = false) Long exerciseId, @RequestBody EntryPayload payload) {
+        accounting.createEntry(payload);
+        return accounting.overview(exerciseId);
+    }
+
+    @PutMapping("/entries/{id}")
+    public Overview updateEntry(@RequestParam(required = false) Long exerciseId, @PathVariable long id, @RequestBody EntryPayload payload) {
+        accounting.updateEntry(id, payload);
+        return accounting.overview(exerciseId);
+    }
+
+    /** Pointage : permis même dans un exercice clos. */
+    @PutMapping("/entries/{id}/reconciled")
+    public Overview setReconciled(@RequestParam(required = false) Long exerciseId, @PathVariable long id,
+                                  @RequestBody ReconciledPayload payload) {
+        accounting.setReconciled(id, payload == null ? null : payload.reconciled());
+        return accounting.overview(exerciseId);
+    }
+
+    @DeleteMapping("/entries/{id}")
+    public Overview deleteEntry(@RequestParam(required = false) Long exerciseId, @PathVariable long id) {
+        accounting.deleteEntry(id);
+        return accounting.overview(exerciseId);
+    }
+
+    @PostMapping("/deposits")
+    public Overview deposit(@RequestParam(required = false) Long exerciseId, @RequestBody DepositPayload payload) {
+        accounting.deposit(payload);
+        return accounting.overview(exerciseId);
+    }
+
+    // ===== Justificatifs et export =====
+
+    /** Photo d'un ticket ou d'une facture, ou facture en PDF (10 Mo, 5 par écriture) : champ « file ». */
+    @PostMapping(path = "/entries/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Overview addAttachment(@RequestParam(required = false) Long exerciseId, @PathVariable long id,
+                                  @RequestParam("file") MultipartFile file) throws IOException {
+        if (file.getSize() > AccountingReceiptService.MAX_BYTES) {
+            throw new IllegalArgumentException("Fichier trop volumineux (10 Mo au plus)");
+        }
+        receipts.add(id, file.getBytes());
+        return accounting.overview(exerciseId);
+    }
+
+    /** Fichier d'un justificatif, toujours en téléchargement : l'écran l'affiche lui-même (image) ou l'enregistre (PDF). */
+    @GetMapping("/attachments/{id}/content")
+    public ResponseEntity<byte[]> attachment(@PathVariable long id) {
+        AccountingReceiptService.Receipt receipt = receipts.read(id);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(receipt.name(), StandardCharsets.UTF_8).build().toString())
+                .contentType(MediaType.parseMediaType(receipt.contentType()))
+                .body(receipt.bytes());
+    }
+
+    @DeleteMapping("/attachments/{id}")
+    public Overview removeAttachment(@RequestParam(required = false) Long exerciseId, @PathVariable long id) {
+        receipts.remove(id);
+        return accounting.overview(exerciseId);
+    }
+
+    /** Classeur Excel de l'exercice (Bilan, Journal). Par POST : un lien ouvert par mégarde ne télécharge rien. */
+    @PostMapping("/export")
+    public ResponseEntity<byte[]> export(@RequestParam(required = false) Long exerciseId) {
+        AccountingExportService.Export export = exports.export(exerciseId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + export.name() + "\"")
+                .contentType(MediaType.parseMediaType(AccountingExportService.CONTENT_TYPE))
+                .body(export.bytes());
+    }
+
+    /**
+     * Échec du stockage des justificatifs. Jamais un 403 : il tient à SharePoint ou à l'accès de l'application, pas à
+     * la personne, et les refus répétés alertent les administrateurs.
+     */
+    @ExceptionHandler(ReceiptStoreException.class)
+    public ResponseEntity<Map<String, Object>> storeError(ReceiptStoreException e) {
+        return switch (e.getReason()) {
+            case DISABLED -> error(HttpStatus.CONFLICT, "Les justificatifs demandent une bibliothèque SharePoint, qui n'est pas configurée");
+            case NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Justificatif introuvable dans SharePoint");
+            case UNAVAILABLE -> error(HttpStatus.BAD_GATEWAY, e.getMessage());
+        };
+    }
+
+    private static ResponseEntity<Map<String, Object>> error(HttpStatus status, String message) {
+        return ResponseEntity.status(status).body(Map.of("message", message));
+    }
+}

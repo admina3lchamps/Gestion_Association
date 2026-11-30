@@ -457,6 +457,8 @@ export interface AppSettings {
   photoThumbsMobile?: 'small' | 'large' | 'xlarge';
   /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
   backupSharepointEnabled?: boolean;
+  /** Comptabilité du bureau (Espace bureau › Comptabilité) activée par un administrateur */
+  accountingEnabled?: boolean;
   /** Écriture seulement : un onglet masqué ou réaffiché sur un appareil (le serveur part de sa liste, pas de celle de l'écran) */
   navMask?: { device: 'desktop' | 'mobile'; key: string; hidden: boolean };
   /** Libellés choisis par les administrateurs pour des menus (« planning ») et des onglets (« resources:stocks ») */

@@ -113,6 +113,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/stocks/export", "/api/stocks/export/**").hasRole(Roles.BUREAU)
                 // Gym : participants (données personnelles) et paiements réservés au bureau, lecture comprise
                 .requestMatchers("/api/gym", "/api/gym/**").hasRole(Roles.BUREAU)
+                // Comptabilité : réservée au bureau, lecture comprise (données confidentielles) ; rouvrir un exercice
+                // clos : administrateurs. Éteinte par le réglage « accountingEnabled » : tout est refusé (AccountingController)
+                .requestMatchers(HttpMethod.POST, "/api/accounting/exercises/*/reopen").hasRole(Roles.ADMIN)
+                .requestMatchers("/api/accounting", "/api/accounting/**").hasRole(Roles.BUREAU)
                 // Galerie photos : relecture de SharePoint (aperçu compris) réservée aux administrateurs
                 .requestMatchers("/api/photos/rescan").hasRole(Roles.ADMIN)
                 .requestMatchers(HttpMethod.GET, "/api/**").hasRole(Roles.MEMBRE)

@@ -72,6 +72,7 @@ public class BackupService {
             "member_attendances", "user_messages", "user_message_dismissals", "cr_links", "todo_items", "comments",
             "note_sections", "note_pages", "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries", "accounting_attachments",
             "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "app_users", "user_member_links", "app_settings", "org_logo");
 
@@ -80,6 +81,7 @@ public class BackupService {
             "todo_items", "comments", "note_sections", "note_pages", "stock_categories", "stock_items",
             "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries", "accounting_attachments",
             "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "user_member_links", "adherents", "app_users", "admin_categories", "org_logo");
 
@@ -88,7 +90,9 @@ public class BackupService {
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
             "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
-            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries", "photos", "photo_comments");
+            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries", "accounting_attachments",
+            "photos", "photo_comments");
 
     /**
      * Galerie photos : les fichiers sont dans SharePoint et ces tables ne sont pas suivies par l'Historique (l'annulation
@@ -183,8 +187,11 @@ public class BackupService {
                 if (table.equals("app_settings") && IGNORED_SETTINGS.contains(String.valueOf(values.get("setting_key")))) {
                     continue;
                 }
-                if (isPasswordTable(table) && values.get("password") instanceof String encrypted) {
-                    values.put("password", cipher.decrypt(encrypted));
+                // Valeurs chiffrées en base : en clair dans le fichier, qui se relit ainsi sur un serveur d'une autre clé
+                for (Map.Entry<String, Object> value : values.entrySet()) {
+                    if (encryptedColumn(table, value.getKey()) && value.getValue() instanceof String encrypted) {
+                        value.setValue(cipher.decrypt(encrypted));
+                    }
                 }
                 ObjectNode row = rows.addObject();
                 values.forEach((k, v) -> row.set(k, json.valueToTree(exportValue(v))));
@@ -413,8 +420,10 @@ public class BackupService {
                 if (table.equals("note_pages") && column.equals("body") && value instanceof String html) {
                     value = NoteHtmlSanitizer.sanitize(html);
                 }
-                values.add(isPasswordTable(table) && column.equals("password") && value instanceof String plain
-                        ? cipher.encryptIfNeeded(plain) : value);
+                if (encryptedColumn(table, column) && value instanceof String plain) {
+                    value = table.startsWith(ACCOUNTING) ? accountingValue(table, column, plain) : cipher.encryptIfNeeded(plain);
+                }
+                values.add(value);
             }
         });
         if (columns.isEmpty()) {
@@ -424,9 +433,34 @@ public class BackupService {
                 + columns.stream().map(c -> "?").collect(Collectors.joining(", ")) + ")", values.toArray());
     }
 
-    /** Table dont la colonne « password » est chiffrée en base (voir PasswordCipher). */
-    private static boolean isPasswordTable(String table) {
-        return table.equals("admin_accounts");
+    private static final String ACCOUNTING = "accounting_";
+
+    /**
+     * Colonne chiffrée en base (voir PasswordCipher), en clair dans le fichier : mot de passe de l'onglet Administratif,
+     * colonnes « *_enc » de la comptabilité (montant, libellé, tiers, référence, solde de départ).
+     */
+    private static boolean encryptedColumn(String table, String column) {
+        return (table.equals("admin_accounts") && column.equals("password")) || (table.startsWith(ACCOUNTING) && column.endsWith("_enc"));
+    }
+
+    /**
+     * Valeur de la comptabilité lue dans le fichier, rechiffrée. Le fichier a pu être modifié à la main : un montant doit
+     * se relire, et un texte qui se présente comme une valeur chiffrée doit se déchiffrer ici — gardé tel quel, il
+     * rendrait tout l'écran de la comptabilité illisible. Une valeur incorrecte fait refuser tout l'import.
+     */
+    private String accountingValue(String table, String column, String text) {
+        String clear;
+        try {
+            clear = cipher.decrypt(text);
+        } catch (IllegalStateException e) {
+            clear = null;
+        }
+        String amount = column.equals("amount_enc") ? "\\d{1,7}(\\.\\d{1,2})?" : column.equals("opening_enc") ? "-?\\d{1,7}(\\.\\d{1,2})?" : null;
+        if (clear == null || PasswordCipher.isEncrypted(clear) || (amount != null && !clear.matches(amount))) {
+            throw new IllegalArgumentException("Sauvegarde invalide : valeur illisible dans la comptabilité (" + table + "." + column + ")");
+        }
+        // Jamais en clair en base : un serveur sans clé de chiffrement refuse l'import d'une comptabilité
+        return cipher.encryptRequired(clear);
     }
 
     /** Colonnes de la table (minuscules) → type JDBC, lus dans le schéma réel. */

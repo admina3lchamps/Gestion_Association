@@ -1,5 +1,6 @@
 package asso.gestion.controller;
 
+import asso.gestion.accounting.AccountingClosedException;
 import asso.gestion.history.ChangeConflictException;
 import asso.gestion.lock.EditLockedException;
 import asso.gestion.service.SeasonReadOnlyException;
@@ -18,7 +19,7 @@ import java.util.Map;
  * Traduction des exceptions en réponses JSON {@code {"message": …}} affichées par l'interface :
  * <ul>
  *   <li>409 : conflit d'annulation (historique), ligne en cours d'édition par une autre personne, saison terminée
- *       (lecture seule), contrainte de base de données ;</li>
+ *       (lecture seule), exercice comptable clos ou pas encore ouvert, contrainte de base de données ;</li>
  *   <li>400 : {@link IllegalArgumentException} (donnée invalide : le message est écrit pour l'utilisateur).</li>
  * </ul>
  * Les refus de droits ({@code AccessDeniedException}) sont traités par Spring Security (403).
@@ -40,6 +41,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(SeasonReadOnlyException.class)
     public ResponseEntity<Map<String, Object>> seasonReadOnly(SeasonReadOnlyException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", e.getMessage()));
+    }
+
+    @ExceptionHandler(AccountingClosedException.class)
+    public ResponseEntity<Map<String, Object>> accountingClosed(AccountingClosedException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", e.getMessage()));
     }
 

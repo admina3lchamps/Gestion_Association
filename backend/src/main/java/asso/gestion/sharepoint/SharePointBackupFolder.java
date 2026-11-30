@@ -11,6 +11,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayInputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -68,6 +69,31 @@ public class SharePointBackupFolder {
         return asApplication(token -> {
             String folderId = files.ensureFolder(token, List.of(), () -> "root", List.of(name()));
             return files.upload(token, folderId, fileName, "replace", contentType, new ByteArrayInputStream(content), content.length);
+        });
+    }
+
+    /**
+     * Dépose un fichier dans un sous-dossier du dossier (créé au besoin, avec ses parents) ; un nom déjà pris est
+     * numéroté par SharePoint. Pour ce que l'application range à l'abri des membres : justificatifs de la comptabilité.
+     * La purge des sauvegardes ne regarde pas les sous-dossiers ({@link #files()}).
+     */
+    public GraphFiles.FileRef putUnder(List<String> folders, String fileName, String contentType, byte[] content) {
+        List<String> path = SharePointService.concat(List.of(name()), folders);
+        return asApplication(token -> {
+            String folderId = files.ensureFolder(token, List.of(), () -> "root", path);
+            return files.upload(token, folderId, fileName, "rename", contentType, new ByteArrayInputStream(content), content.length);
+        });
+    }
+
+    /**
+     * Copie vers {@code out} un fichier rangé sous ce sous-dossier du dossier ; un fichier qui n'y est pas — une
+     * sauvegarde, un document des membres — est « introuvable », même désigné par son identifiant.
+     */
+    public void content(List<String> folders, String itemId, OutputStream out) {
+        List<String> path = SharePointService.concat(List.of(name()), folders);
+        asApplication(token -> {
+            files.content(token, itemId, path, out);
+            return null;
         });
     }
 

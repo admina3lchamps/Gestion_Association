@@ -68,12 +68,19 @@ public class ChangeLogService {
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
             "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
-            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries");
+            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries", "accounting_attachments");
 
     /** Tables dont la modification est réservée au groupe bureau. */
     static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
             "admin_categories", "admin_accounts", "user_messages", "cr_links",
-            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries");
+            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries", "accounting_attachments");
+    /**
+     * Tables dont les lignes citent un événement sans appartenir à sa saison : la comptabilité a ses propres exercices
+     * (règle d'annulation : {@code accounting.AccountingUndoRule}).
+     */
+    private static final Set<String> OWN_CALENDAR_TABLES = Set.of("accounting_entries");
 
     private static final Set<String> DATE_COLUMNS = Set.of("datej", "start_date", "end_date", "meeting_date", "todo_date", "due_date",
             "fee_paid_at", "fixed_date", "borrowed_since", "option_date", "birth_date", "certificate_date", "paid_on",
@@ -84,7 +91,9 @@ public class ChangeLogService {
             "created_by_username", "updated_by", "updated_by_username", "task_id", "todo_id", "admin_id",
             "poll_id", "option_id", "voter_username", "participant_id");
     /** Colonnes dont la valeur n'est jamais affichée dans l'historique (remplacée par « •••• »). */
-    private static final Set<String> SECRET_COLUMNS = Set.of("password_note", "password");
+    private static final Set<String> SECRET_COLUMNS = Set.of("password_note", "password",
+            // Comptabilité : valeurs chiffrées en base, dont l'Historique ne montre rien
+            "amount_enc", "label_enc", "party_enc", "reference_enc", "opening_enc");
     /** Nombre maximal de lignes détaillées par modification dans la liste (les suivantes sont résumées). */
     private static final int MAX_DETAILS = 40;
     /** Nombre maximal de modifications renvoyées par {@link #list(int)}. */
@@ -137,7 +146,12 @@ public class ChangeLogService {
             Map.entry("gym_participants", "Participant Gym"),
             Map.entry("gym_payments", "Paiement Gym"),
             Map.entry("gym_sessions", "Séance de Gym"),
-            Map.entry("gym_ledger_entries", "Ligne du compte Gym"));
+            Map.entry("gym_ledger_entries", "Ligne du compte Gym"),
+            Map.entry("accounting_accounts", "Compte comptable"),
+            Map.entry("accounting_categories", "Nature comptable"),
+            Map.entry("accounting_exercises", "Exercice comptable"),
+            Map.entry("accounting_entries", "Écriture comptable"),
+            Map.entry("accounting_attachments", "Justificatif"));
 
     private static final Map<String, String> COLUMN_LABELS = Map.ofEntries(
             Map.entry("name", "nom"),
@@ -226,7 +240,30 @@ public class ChangeLogService {
             Map.entry("cancelled", "annulée"),
             Map.entry("entry_date", "date"),
             Map.entry("credit", "crédit"),
-            Map.entry("debit", "débit"));
+            Map.entry("debit", "débit"),
+            Map.entry("kind", "type"),
+            Map.entry("opening_enc", "solde de départ"),
+            Map.entry("account_id", "compte"),
+            Map.entry("to_account_id", "vers le compte"),
+            Map.entry("nature_id", "nature"),
+            Map.entry("gym", "Gym"),
+            Map.entry("payment_mode", "mode de paiement"),
+            Map.entry("amount_enc", "montant"),
+            Map.entry("label_enc", "libellé"),
+            Map.entry("party_enc", "tiers"),
+            Map.entry("reference_enc", "référence"),
+            Map.entry("reconciled", "pointé"),
+            Map.entry("deposit_id", "remise"),
+            Map.entry("entry_id", "écriture"),
+            Map.entry("item_id", "fichier"),
+            Map.entry("file_name", "nom du fichier"),
+            Map.entry("content_type", "type de fichier"),
+            Map.entry("file_size", "taille"));
+
+    /** Libellé d'une colonne propre à une table (« table.colonne »), quand le libellé commun ne convient pas. */
+    private static final Map<String, String> TABLE_COLUMN_LABELS = Map.of(
+            "accounting_exercises.start_date", "début",
+            "accounting_exercises.end_date", "fin (assemblée générale)");
 
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
@@ -242,6 +279,7 @@ public class ChangeLogService {
     // et cela garantit que chaque entrée d'historique ne contient que ses propres changements.
     private final ReentrantLock writeLock = new ReentrantLock(true);
     private final ObjectProvider<ChangeListener> listeners;
+    private final ObjectProvider<OwnUndoRule> undoRules;
 
     public ChangeLogService(JdbcTemplate jdbc,
                             NamedParameterJdbcTemplate namedJdbc,
@@ -249,8 +287,10 @@ public class ChangeLogService {
                             ObjectMapper objectMapper,
                             CurrentUserService currentUserService,
                             SeasonService seasonService,
-                            ObjectProvider<ChangeListener> listeners) {
+                            ObjectProvider<ChangeListener> listeners,
+                            ObjectProvider<OwnUndoRule> undoRules) {
         this.listeners = listeners;
+        this.undoRules = undoRules;
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
         this.transactionTemplate = transactionTemplate;
@@ -469,6 +509,15 @@ public class ChangeLogService {
         if (!seasonsOf(rows).stream().allMatch(this::seasonEditable)) {
             return new SeasonReadOnlyException("Cette action concerne une saison terminée, conservée en consultation seule.");
         }
+        // Règles propres à un module (exercice comptable clos…)
+        List<ChangeListener.Row> changed = rows.stream()
+                .map(r -> new ChangeListener.Row(r.table(), r.rowId(), r.before(), r.after())).toList();
+        for (OwnUndoRule rule : undoRules) {
+            RuntimeException refusal = rule.refusal(changed);
+            if (refusal != null) {
+                return refusal;
+            }
+        }
         if (hasDependents(rows)) {
             return new ChangeConflictException("D'autres éléments ont été ajoutés depuis à ce que cette action a créé "
                     + "(un commentaire, par exemple) : elle ne peut plus être annulée ici.", List.of());
@@ -537,6 +586,9 @@ public class ChangeLogService {
         Set<Long> seasons = new LinkedHashSet<>();
         Set<Long> events = new LinkedHashSet<>();
         for (RowChange r : rows) {
+            if (OWN_CALENDAR_TABLES.contains(r.table())) {
+                continue;
+            }
             for (Map<String, Object> state : Arrays.asList(r.before(), r.after())) {
                 if (state == null) {
                     continue;
@@ -852,9 +904,20 @@ public class ChangeLogService {
             int y = rs.getInt("start_year");
             seasons.put(rs.getLong("id"), y + "–" + (y + 1));
         });
+        Map<Long, String> accounts = new HashMap<>();
+        jdbc.query("SELECT id, name FROM accounting_accounts", rs -> {
+            accounts.put(rs.getLong("id"), rs.getString("name"));
+        });
+        Map<Long, String> natures = new HashMap<>();
+        jdbc.query("SELECT id, name FROM accounting_categories", rs -> {
+            natures.put(rs.getLong("id"), rs.getString("name"));
+        });
         names.put("event_id", events);
         names.put("member_id", members);
         names.put("season_id", seasons);
+        names.put("account_id", accounts);
+        names.put("to_account_id", accounts);
+        names.put("nature_id", natures);
         return names;
     }
 
@@ -882,7 +945,7 @@ public class ChangeLogService {
             Object b = r.before().get(col);
             Object a = r.after().get(col);
             if (!Objects.equals(b, a)) {
-                fields.add(COLUMN_LABELS.getOrDefault(col, col) + " : "
+                fields.add(TABLE_COLUMN_LABELS.getOrDefault(r.table() + "." + col, COLUMN_LABELS.getOrDefault(col, col)) + " : "
                         + formatValue(col, b, names) + " → " + formatValue(col, a, names));
             }
         }
@@ -899,7 +962,10 @@ public class ChangeLogService {
             case "comments" -> row.get("body") instanceof String body
                     ? "« " + (body.length() > MAX_COMMENT_PREVIEW_LENGTH ? body.substring(0, MAX_COMMENT_PREVIEW_LENGTH) + "…" : body) + " »" : "";
             case "user_messages", "cr_links", "todo_items", "note_pages", "polls" -> "« " + row.get("title") + " »";
-            case "poll_options" -> "« " + row.get("label") + " »";
+            case "poll_options", "accounting_exercises" -> "« " + row.get("label") + " »";
+            // Comptabilité : jamais le libellé ni le montant d'une écriture, seulement sa date
+            case "accounting_entries" -> "du " + formatValue("entry_date", row.get("entry_date"), names);
+            case "accounting_attachments" -> "« " + row.get("file_name") + " »";
             case "poll_votes" -> "de « " + row.get("voter_name") + " »";
             case "gym_sessions" -> "du " + formatValue("session_date", row.get("session_date"), names);
             case "gym_payments" -> "de " + row.get("amount") + " €";

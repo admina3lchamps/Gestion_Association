@@ -236,6 +236,25 @@ public class GraphFiles {
         stream(url, from, to, out);
     }
 
+    /**
+     * Fichier lu avec ce jeton, seulement s'il se trouve sous {@code under} (chemin depuis la racine de la
+     * bibliothèque) : le jeton de l'application voit toute la bibliothèque, un identifiant ne suffit donc pas à
+     * désigner ce qui peut être lu. Ailleurs, le fichier est « introuvable ».
+     */
+    void content(String token, String itemId, List<String> under, OutputStream out) {
+        JsonNode item = sharePoint.call(HttpMethod.GET, items(token) + "/" + id(itemId), token, null, null, FILE_NOT_FOUND, null);
+        String url = SharePointService.text(item, "@microsoft.graph.downloadUrl");
+        String parent = SharePointService.text(item.path("parentReference"), "path");
+        String folder = parent == null ? null : SharePointService.libraryPath(parent);
+        String prefix = String.join("/", under);
+        boolean inside = folder != null && (folder.equalsIgnoreCase(prefix)
+                || folder.regionMatches(true, 0, prefix + "/", 0, prefix.length() + 1));
+        if (url == null || item.has("folder") || !inside) {
+            throw new SharePointException(HttpStatus.NOT_FOUND, FILE_NOT_FOUND);
+        }
+        stream(url, out);
+    }
+
     /** Contenu direct d'un dossier. */
     public List<Entry> children(String folderId) {
         return children(sharePoint.accessToken(), folderId);

@@ -107,6 +107,27 @@ public class PasswordCipher {
         }
     }
 
+    /**
+     * Chiffre une valeur qui ne doit jamais être enregistrée en clair (comptabilité) : sans clé — aucune source
+     * configurée, ou coffre momentanément injoignable —, l'enregistrement est refusé par un message affichable.
+     */
+    public String encryptRequired(String plain) {
+        if (plain == null) {
+            return null;
+        }
+        requireKey();
+        return encrypt(plain);
+    }
+
+    /** Refuse, par un message affichable, quand aucune clé n'est disponible (voir {@link #encryptRequired}). */
+    public void requireKey() {
+        if (loadKey() == null) {
+            throw disabled ? new IllegalArgumentException("Aucune clé de chiffrement n'est configurée sur ce serveur "
+                    + "(ORG_PASSWORD_KEY ou ORG_KEY_VAULT_URI) : ces données confidentielles ne peuvent pas y être enregistrées.")
+                    : unavailable();
+        }
+    }
+
     /** Chiffre la valeur sauf si elle l'est déjà (reprise des anciennes valeurs, idempotente). */
     public String encryptIfNeeded(String value) {
         return value == null || isEncrypted(value) ? value : encrypt(value);

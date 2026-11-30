@@ -468,8 +468,9 @@ class FirstStartTests {
                 forgetMarker();
                 Result result = new FirstStart(elsewhere, new DataSourceTransactionManager(single), cipher, "true").run(true);
                 assertEquals(Outcome.REFUSED, result.outcome());
+                // La première table attendue, par ordre alphabétique, est nommée
                 assertEquals("le schéma examiné n'est pas celui de l'application : " + MigrationData.expectedTables().size()
-                        + " table(s) introuvable(s), dont adherents", result.detail());
+                        + " table(s) introuvable(s), dont " + MigrationData.expectedTables().iterator().next(), result.detail());
             } finally {
                 if (h2) {
                     elsewhere.execute("SET SCHEMA " + schema);

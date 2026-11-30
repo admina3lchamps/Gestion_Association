@@ -67,6 +67,8 @@ public class SettingsService {
     static final String CHAT_ENABLED = "chat_enabled";
     static final String CHAT_PRIVATE = "chat_private_enabled";
     static final String MY_TASKS_STARTUP = "my_tasks_startup";
+    /** Comptabilité du bureau (Espace bureau › Comptabilité) : éteinte tant qu'un administrateur ne l'active pas */
+    static final String ACCOUNTING_ENABLED = "accounting_enabled";
     /** Dossier de la galerie photos dans SharePoint, sous le dossier racine des documents */
     static final String PHOTOS_FOLDER = "photos_folder";
     /** Présentation de la galerie : albums par activité (« immich ») ou fil par jour (« google ») */
@@ -123,7 +125,8 @@ public class SettingsService {
                            boolean myTasksStartup, List<String> navOrderMobile, List<String> hiddenNavMobile,
                            String photosFolder, String photoLayout, String photoThumbsMobile,
                            boolean backupSharepointEnabled, Organization.View organization,
-                           Map<String, String> navLabels, Map<String, String> navMenus, Map<String, String> navMenusMobile) {}
+                           Map<String, String> navLabels, Map<String, String> navMenus, Map<String, String> navMenusMobile,
+                           boolean accountingEnabled) {}
 
     /** Dernière sauvegarde réussie dans SharePoint et dernière erreur (valeurs absentes : null). */
     public record BackupState(LocalDateTime lastSuccessAt, String lastFile, LocalDateTime lastErrorAt, String lastError) {}
@@ -174,7 +177,21 @@ public class SettingsService {
                 organization.view(),
                 navLabels(),
                 navMenus(false),
-                navMenus(true));
+                navMenus(true),
+                accountingEnabled());
+    }
+
+    /**
+     * Comptabilité activée par un administrateur. Éteinte (réglage de départ) : l'onglet n'existe pour personne et
+     * toutes les routes {@code /api/accounting} sont refusées ; rien n'est supprimé.
+     */
+    public boolean accountingEnabled() {
+        return Boolean.parseBoolean(read(ACCOUNTING_ENABLED, "false"));
+    }
+
+    @Transactional
+    public void updateAccountingEnabled(boolean enabled) {
+        write(ACCOUNTING_ENABLED, String.valueOf(enabled));
     }
 
     /** Mode lecture seule (toutes les modifications bloquées sauf pour les administrateurs). */

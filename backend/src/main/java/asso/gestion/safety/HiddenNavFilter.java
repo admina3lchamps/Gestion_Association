@@ -55,6 +55,7 @@ public class HiddenNavFilter extends OncePerRequestFilter {
             "resources:docs", List.of("/api/sharepoint"),
             "comms:photos", List.of("/api/photos"),
             "bureau:gym", List.of("/api/gym"),
+            "bureau:accounting", List.of("/api/accounting"),
             "bureau:email", List.of("/api/messages/email"));
 
     /**

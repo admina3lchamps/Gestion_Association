@@ -340,8 +340,10 @@ class NavSettingsTests {
         List<String> order = List.of(stored("nav_order").split(","));
         assertEquals(List.of("admin", "admin:backup", "admin:identity", "admin:overview"),
                 order.subList(order.indexOf("admin"), order.indexOf("admin") + 4));
-        assertEquals(desktop, order.stream().filter(key -> !key.equals("admin:identity")).collect(java.util.stream.Collectors.joining(",")),
-                "aucun menu ni aucun autre onglet n'a changé de place");
+        // « Comptabilité », ajouté depuis lui aussi, vient de même à la fin de son menu (Espace bureau)
+        assertEquals(List.of("bureau:email", "bureau:accounting"), order.subList(order.size() - 2, order.size()));
+        assertEquals(desktop, order.stream().filter(key -> !key.equals("admin:identity") && !key.equals("bureau:accounting"))
+                .collect(java.util.stream.Collectors.joining(",")), "aucun menu ni aucun autre onglet n'a changé de place");
         assertEquals("admin:history=planning", stored("nav_menus"));
         assertEquals(mobile, stored("nav_order_mobile"), "le smartphone garde son ordre");
         // Comme les autres onglets d'Administration, il se range dans un autre menu ; « Accès et affichage » seul reste fixe

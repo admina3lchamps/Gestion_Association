@@ -491,7 +491,7 @@ public class SharePointService {
     }
 
     /** Chemin depuis la racine de la bibliothèque d'un parentReference.path Graph, décodé, ou null s'il n'en est pas un. */
-    private static String libraryPath(String parentPath) {
+    static String libraryPath(String parentPath) {
         int idx = parentPath.indexOf("root:");
         if (idx < 0) {
             return null;
