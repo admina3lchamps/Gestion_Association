@@ -8,17 +8,23 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Ce que la comptabilité interdit de défaire par « Annuler » (annulation par l'auteur, 24 heures) : les limites mêmes
  * de la saisie, que l'annulation contournerait en remettant les lignes dans leur état d'avant.
+ * Chaque comptabilité a ses exercices : une ligne est jugée d'après ceux de la sienne.
  * <ul>
  *   <li>rien, pour le bureau, tant que la comptabilité ne lui est pas ouverte (refermée depuis son action) ;</li>
+ *   <li>comptabilité à part : sa suppression ne se rétablit pas ici (sa création se défait tant qu'elle est vide :
+ *       règle commune de l'Historique sur ce qui a reçu des lignes depuis) ; son nom et sa case « Gym » ne reviennent
+ *       pas si une autre les a pris depuis ;</li>
  *   <li>écriture ou justificatif : seulement si un exercice ouvert couvre sa date (avant et après l'action) ; le
  *       pointage et le lien d'un chèque avec sa remise se défont toujours ;</li>
  *   <li>compte : pas son solde de départ dès qu'un exercice est clos ;</li>
@@ -33,6 +39,8 @@ class AccountingUndoRule implements OwnUndoRule {
 
     private static final String CLOSED = "Cette action de la comptabilité ne se défait plus ici : elle concerne un exercice clos, ou une "
             + "date qu'aucun exercice ouvert ne couvre. Un administrateur peut rouvrir l'exercice.";
+    private static final String BOOK_DELETED = "Une comptabilité supprimée ne se rétablit pas par « Annuler » : créez-la de nouveau, "
+            + "ou demandez à un administrateur de la rétablir par l'Historique.";
     /** Ce qui se modifie encore dans un exercice clos */
     private static final Set<String> FREE_COLUMNS = Set.of("reconciled", "deposit_id");
 
@@ -51,13 +59,19 @@ class AccountingUndoRule implements OwnUndoRule {
             // Refermée au bureau depuis : il n'y défait plus rien, pas plus qu'il n'y lit ou n'y écrit
             return new AccessDeniedException("La comptabilité n'est pas ouverte au bureau");
         }
-        List<Exercise> exercises = accounting.exercises();
+        if (rows.stream().anyMatch(row -> row.table().equals("accounting_books") && row.after() == null)) {
+            return new AccountingClosedException(BOOK_DELETED);
+        }
+        // Exercices de chaque comptabilité concernée, lus une fois (0 : la principale)
+        Map<Long, List<Exercise>> read = new HashMap<>();
+        Function<Long, List<Exercise>> exercises = book -> read.computeIfAbsent(book == null ? 0L : book, key -> accounting.exercises(book));
         for (Row row : rows) {
             String reason = switch (row.table()) {
                 case "accounting_entries" -> entry(row, exercises);
                 case "accounting_attachments" -> attachment(row, exercises);
-                case "accounting_accounts" -> account(row, exercises);
-                case "accounting_exercises" -> exercise(row, exercises);
+                case "accounting_accounts" -> account(row, exercises.apply(bookOf(row)));
+                case "accounting_exercises" -> exercise(row, bookOf(row), exercises.apply(bookOf(row)));
+                case "accounting_books" -> book(row);
                 default -> null;
             };
             if (reason != null) {
@@ -67,22 +81,49 @@ class AccountingUndoRule implements OwnUndoRule {
         return null;
     }
 
-    private static String entry(Row row, List<Exercise> exercises) {
+    /**
+     * Comptabilité à part renommée, ou dont la case « Gym » a changé : la remettre comme avant ne doit faire ni deux
+     * comptabilités du même nom, ni deux comptabilités de la Gym (une autre a pu prendre ce nom ou cette case depuis).
+     */
+    private String book(Row row) {
+        if (row.before() == null || row.after() == null) {
+            return null;
+        }
+        String name = row.before().get("name") instanceof String before ? before : "";
+        String clash = accounting.bookClash(row.id(), name, Boolean.TRUE.equals(row.before().get("gym")));
+        return clash == null ? null : clash + " : cette action ne se défait plus ici.";
+    }
+
+    /** Comptabilité d'un compte, d'une nature ou d'un exercice, lue sur la ligne ; null : la principale. */
+    private static Long bookOf(Row row) {
+        Map<String, Object> state = row.after() != null ? row.after() : row.before();
+        return state != null && state.get("book_id") instanceof Number book ? book.longValue() : null;
+    }
+
+    private String entry(Row row, Function<Long, List<Exercise>> exercises) {
         if (row.before() != null && row.after() != null && FREE_COLUMNS.containsAll(changed(row))) {
             return null;
         }
         for (Map<String, Object> state : Arrays.asList(row.before(), row.after())) {
-            if (state != null && !(state.get("entry_date") instanceof String day && AccountingService.writable(exercises, LocalDate.parse(day)))) {
+            if (state == null) {
+                continue;
+            }
+            // Une écriture appartient à la comptabilité de son compte
+            Long book = state.get("account_id") instanceof Number account ? accounting.bookOfAccount(account.longValue()) : null;
+            if (!(state.get("entry_date") instanceof String day && AccountingService.writable(exercises.apply(book), LocalDate.parse(day)))) {
                 return CLOSED;
             }
         }
         return null;
     }
 
-    private String attachment(Row row, List<Exercise> exercises) {
+    private String attachment(Row row, Function<Long, List<Exercise>> exercises) {
         Map<String, Object> state = row.after() != null ? row.after() : row.before();
-        LocalDate date = state.get("entry_id") instanceof Number entry ? accounting.entryDate(entry.longValue()) : null;
-        return date != null && AccountingService.writable(exercises, date) ? null : CLOSED;
+        if (!(state.get("entry_id") instanceof Number entry)) {
+            return CLOSED;
+        }
+        LocalDate date = accounting.entryDate(entry.longValue());
+        return date != null && AccountingService.writable(exercises.apply(accounting.bookOfEntry(entry.longValue())), date) ? null : CLOSED;
     }
 
     private String account(Row row, List<Exercise> exercises) {
@@ -100,7 +141,7 @@ class AccountingUndoRule implements OwnUndoRule {
         return state != null && state.get("opening_enc") instanceof String stored ? stored : null;
     }
 
-    private String exercise(Row row, List<Exercise> exercises) {
+    private String exercise(Row row, Long book, List<Exercise> exercises) {
         Exercise last = exercises.isEmpty() ? null : exercises.get(exercises.size() - 1);
         boolean isLast = last != null && last.id() == row.id();
         if (row.after() == null) {
@@ -108,7 +149,7 @@ class AccountingUndoRule implements OwnUndoRule {
         }
         if (row.before() == null) {
             // Défaire une ouverture, c'est supprimer l'exercice : le dernier, encore ouvert et sans écriture
-            return isLast && !last.closed() && !accounting.hasEntriesFrom(last.start()) ? null
+            return isLast && !last.closed() && !accounting.hasEntriesFrom(book, last.start()) ? null
                     : "L'ouverture de cet exercice ne se défait plus : il a des écritures, ou un autre exercice le suit.";
         }
         if (!Objects.equals(row.before().get("start_date"), row.after().get("start_date"))) {

@@ -121,7 +121,7 @@ public class SettingsController {
             // reste entière pour les administrateurs
             settings.updateAccountingEnabled(payload.accountingEnabled());
             if (payload.accountingEnabled()) {
-                accounting.ensureDefaults();
+                accounting.ensureDefaults(null);
             }
             changeLog.note(payload.accountingEnabled() ? "Comptabilité ouverte au bureau" : "Comptabilité fermée au bureau");
         }

@@ -261,4 +261,44 @@ abstract class AccountingTestSupport {
         assertMoney(income, totals.get("income"), message + ", recettes");
         assertMoney(expense, totals.get("expense"), message + ", dépenses");
     }
+
+    // ===== Comptabilités à part (sans le paramètre « bookId » : la principale) =====
+
+    /** La même requête, adressée à une comptabilité à part. */
+    static MockHttpServletRequestBuilder in(MockHttpServletRequestBuilder request, long bookId) {
+        return request.param("bookId", String.valueOf(bookId));
+    }
+
+    /** Le bureau crée une comptabilité à part ; rend son identifiant. */
+    long createBook(String name) throws Exception {
+        return ok(send(post(URL + "/books"), bureau(), Map.of("name", name))).get("bookId").asLong();
+    }
+
+    /** Lecture d'ensemble d'une comptabilité à part par le bureau : son exercice en cours. */
+    JsonNode overviewOf(long bookId) throws Exception {
+        return ok(mvc.perform(in(get(URL), bookId).with(bureau())));
+    }
+
+    /** Le bureau y crée les comptes et natures de départ. */
+    JsonNode defaultsIn(long bookId) throws Exception {
+        return ok(send(in(post(URL + "/defaults"), bookId), bureau(), null));
+    }
+
+    /** Le bureau y ouvre son premier exercice. */
+    long openExerciseIn(long bookId, String startDate) throws Exception {
+        return ok(send(in(post(URL + "/exercises"), bookId), bureau(), Map.of("startDate", startDate))).get("exercise").get("id").asLong();
+    }
+
+    /** Le bureau y enregistre une écriture ; rend son identifiant. */
+    long addIn(long bookId, Map<String, Object> body) throws Exception {
+        send(in(post(URL + "/entries"), bookId), bureau(), body).andExpect(status().isOk());
+        return lastEntry();
+    }
+
+    /** Le bureau joint une petite photo (JPEG) à une écriture, en s'adressant à cette comptabilité. */
+    ResultActions uploadTicketIn(long bookId, long entryId) throws Exception {
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+        return mvc.perform(multipart(URL + "/entries/" + entryId + "/attachments").file(new MockMultipartFile("file", "ticket.jpg", "image/jpeg", jpeg))
+                .param("bookId", String.valueOf(bookId)).with(bureau()).with(csrf()));
+    }
 }

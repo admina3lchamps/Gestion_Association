@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.Set;
 
 /**
@@ -53,6 +54,19 @@ public class AccountingService {
     static final int MAX_REFERENCE = 60;
     static final int MAX_ACCOUNTS = 30;
     static final int MAX_CATEGORIES = 100;
+    private static final String NO_GYM_SECTION = "La « Section Gym » n'existe que dans la comptabilité principale, tant qu'aucune "
+            + "comptabilité n'est celle de la Gym : rattachez l'écriture au fonctionnement général ou à un événement";
+    /** Caractères qu'un nom de dossier SharePoint n'admet pas : séparateurs remplacés, les autres retirés. */
+    private static final Pattern FOLDER_SEPARATORS = Pattern.compile("[/\\\\]");
+    private static final Pattern FOLDER_FORBIDDEN = Pattern.compile("[\"*:<>?|#%~$\\p{Cntrl}]");
+    /** Comptabilités à part, au plus (en plus de la principale). */
+    static final int MAX_BOOKS = 20;
+    /** Nom de la comptabilité principale : celle qui existe sans ligne dans {@code accounting_books}. */
+    public static final String MAIN_BOOK = "Principale";
+    /** Lignes d'une comptabilité (comptes, natures, exercices) : la principale n'a pas de valeur, et vaut 0 ici. */
+    private static final String IN_BOOK = "COALESCE(book_id, 0) = ?";
+    /** Écritures d'une comptabilité : celles de ses comptes. */
+    private static final String ENTRIES_IN_BOOK = "account_id IN (SELECT id FROM accounting_accounts WHERE " + IN_BOOK + ")";
     /** Chèques d'une même remise, au plus. */
     static final int MAX_DEPOSIT = 200;
     private static final int MAX_ORDERED = 500;
@@ -112,14 +126,26 @@ public class AccountingService {
     /** Recettes et dépenses de l'exercice (les mouvements entre comptes n'y comptent pas) : total, fonctionnement général, Gym, par nature, par événement. */
     public record Summary(Totals total, Totals general, Totals gym, List<CategoryTotals> byCategory, List<EventTotals> byEvent) {}
 
-    /** Pour mémoire : cotisations notées payées pendant l'exercice dans les onglets Adhérents et Gym. */
+    /**
+     * Pour mémoire : cotisations notées payées pendant l'exercice dans les onglets Adhérents et Gym. Un montant absent
+     * n'est pas rappelé dans cette comptabilité : celles des adhérents le sont dans la principale, celles de la Gym dans
+     * la comptabilité de la Gym — à défaut, dans la principale.
+     */
     public record Reminders(BigDecimal adherentFees, BigDecimal gymPayments) {}
 
     /** Événement proposé dans la fenêtre d'une écriture, ou cité par une écriture affichée. */
     public record EventRef(Long id, String name, LocalDate date, String season) {}
 
     /**
-     * Tout l'écran pour un exercice (renvoyé aussi après chaque écriture).
+     * Comptabilité à part (la principale n'y figure pas : elle existe toujours).
+     *
+     * @param gym       comptabilité de la Gym
+     * @param deletable aucune écriture : elle peut être supprimée, avec ses comptes, ses natures et ses exercices
+     */
+    public record BookDto(Long id, String name, boolean gym, boolean deletable) {}
+
+    /**
+     * Tout l'écran d'une comptabilité pour un exercice (renvoyé aussi après chaque écriture).
      *
      * @param exercises exercices, du plus récent au plus ancien
      * @param exercise  exercice affiché ; null tant qu'aucun n'a été ouvert
@@ -129,15 +155,22 @@ public class AccountingService {
      * @param waiting   écritures datées après le dernier exercice clos, en attente de l'ouverture du suivant
      * @param receipts  les justificatifs peuvent être déposés (SharePoint configuré)
      * @param chequesToDeposit chèques reçus pas encore remis, exercices précédents compris ; {@code chequesIssued} : émis, non pointés
+     * @param bookId    comptabilité affichée ; null : la principale. {@code books} : les comptabilités à part
+     * @param gymSection une écriture peut être rattachée ici à la « Section Gym » : dans la principale, tant qu'aucune
+     *                  comptabilité n'est celle de la Gym
      */
     public record Overview(List<ExerciseDto> exercises, ExerciseDto exercise, boolean editable, boolean canOpen,
                            LocalDate nextStart, String nextLabel, int waiting, boolean receipts, List<AccountDto> accounts,
                            List<CategoryDto> categories, List<EntryDto> entries, List<EntryDto> chequesToDeposit,
-                           List<EntryDto> chequesIssued, Summary summary, Reminders reminders, List<EventRef> events) {}
+                           List<EntryDto> chequesIssued, Summary summary, Reminders reminders, List<EventRef> events,
+                           Long bookId, List<BookDto> books, boolean gymSection) {}
 
     public record AccountPayload(String name, String kind, BigDecimal openingBalance) {}
 
     public record NamePayload(String name) {}
+
+    /** Comptabilité à part : champ absent, inchangé. */
+    public record BookPayload(String name, Boolean gym) {}
 
     /** Glisser-déposer : identifiants dans l'ordre voulu. */
     public record OrderPayload(List<Long> ids) {}
@@ -161,6 +194,24 @@ public class AccountingService {
     private record Account(long id, String name, String kind, int order, BigDecimal opening) {}
 
     private record Category(long id, String name, int order) {}
+
+    /**
+     * Comptabilité où l'on travaille : la principale (identifiant 0, sans ligne en base) ou une comptabilité à part.
+     * Chacune a ses comptes, ses natures et ses exercices ; une écriture appartient à celle de son compte.
+     */
+    private record Book(long id, String name, boolean gym) {
+        static final Book MAIN = new Book(0, MAIN_BOOK, false);
+
+        /** Valeur de la colonne {@code book_id} : absente pour la principale. */
+        Long column() {
+            return id == 0 ? null : id;
+        }
+
+        /** Début des libellés de l'Historique : ceux de la principale ne la nomment pas. */
+        String prefix() {
+            return id == 0 ? "Comptabilité : " : "Comptabilité « " + name + " » : ";
+        }
+    }
 
     /** @param end premier jour hors de l'exercice ; null : sans fin */
     record Exercise(long id, String label, LocalDate start, LocalDate end, boolean closed, LocalDateTime updatedAt,
@@ -235,29 +286,141 @@ public class AccountingService {
      * Comptes et natures de départ, seulement si la comptabilité est entièrement vide : à son ouverture au bureau, ou
      * à la demande de qui la trouve vide (un administrateur qui la prépare avant de l'ouvrir).
      */
-    public void ensureDefaults() {
-        changeLog.record("Comptabilité : comptes et natures de départ", () -> {
-            if (count("accounting_accounts") + count("accounting_categories") + count("accounting_entries") > 0) {
+    public void ensureDefaults(Long bookId) {
+        Book book = book(bookId);
+        changeLog.record(book.prefix() + "comptes et natures de départ", () -> {
+            // Sans compte, elle n'a pas d'écriture non plus. Simple comptage : aucune valeur chiffrée n'est lue ici
+            if (exists("SELECT COUNT(*) FROM accounting_accounts WHERE " + IN_BOOK, book.id())
+                    || exists("SELECT COUNT(*) FROM accounting_categories WHERE " + IN_BOOK, book.id())) {
                 return;
             }
             for (int i = 0; i < DEFAULT_ACCOUNTS.size(); i++) {
-                jdbc.update("INSERT INTO accounting_accounts (name, kind, display_order) VALUES (?, ?, ?)",
-                        DEFAULT_ACCOUNTS.get(i)[0], DEFAULT_ACCOUNTS.get(i)[1], i + 1);
+                jdbc.update("INSERT INTO accounting_accounts (name, kind, display_order, book_id) VALUES (?, ?, ?, ?)",
+                        DEFAULT_ACCOUNTS.get(i)[0], DEFAULT_ACCOUNTS.get(i)[1], i + 1, book.column());
             }
             for (int i = 0; i < DEFAULT_CATEGORIES.size(); i++) {
-                jdbc.update("INSERT INTO accounting_categories (name, display_order) VALUES (?, ?)", DEFAULT_CATEGORIES.get(i), i + 1);
+                jdbc.update("INSERT INTO accounting_categories (name, display_order, book_id) VALUES (?, ?, ?)",
+                        DEFAULT_CATEGORIES.get(i), i + 1, book.column());
             }
         });
     }
 
+    // ===== Comptabilités à part =====
+
+    /** Crée une comptabilité à part, vide, et rend son identifiant. */
+    public long createBook(BookPayload payload) {
+        String name = bookName(payload == null ? null : payload.name());
+        boolean gym = payload != null && Boolean.TRUE.equals(payload.gym());
+        return changeLog.record("Comptabilité : création de la comptabilité « " + name + " »", () -> {
+            List<Book> books = books();
+            if (books.size() >= MAX_BOOKS) {
+                throw new IllegalArgumentException("Trop de comptabilités (" + MAX_BOOKS + " au plus, en plus de la principale)");
+            }
+            requireNoClash(books, null, name, gym);
+            return insert("INSERT INTO accounting_books (name, gym, created_at, created_by) VALUES (?, ?, ?, ?)", name, gym, now(), actor());
+        });
+    }
+
+    /** Champs absents : inchangés. */
+    public void updateBook(long id, BookPayload payload) {
+        Book existing = book(id);
+        String name = payload == null || payload.name() == null ? existing.name() : bookName(payload.name());
+        boolean gym = payload == null || payload.gym() == null ? existing.gym() : payload.gym();
+        changeLog.record("Comptabilité : comptabilité « " + existing.name() + " » modifiée", () -> {
+            requireNoClash(books(), id, name, gym);
+            jdbc.update("UPDATE accounting_books SET name = ?, gym = ? WHERE id = ?", name, gym, id);
+        });
+    }
+
+    private static void requireNoClash(List<Book> books, Long except, String name, boolean gym) {
+        String clash = clash(books, except, name, gym);
+        if (clash != null) {
+            throw new IllegalArgumentException(clash);
+        }
+    }
+
+    /**
+     * Ce qui empêche une comptabilité à part de porter ce nom et cet état « Gym », ou null. Deux comptabilités n'ont
+     * jamais le même nom (sans tenir compte de la casse), et une seule est celle de la Gym : le rappel des cotisations
+     * de l'onglet Gym n'a qu'une place.
+     *
+     * @param except la comptabilité elle-même, quand elle existe déjà
+     */
+    private static String clash(List<Book> books, Long except, String name, boolean gym) {
+        for (Book other : books) {
+            if (except != null && other.id() == except) {
+                continue;
+            }
+            if (other.name().equalsIgnoreCase(name)) {
+                return "Une comptabilité porte déjà ce nom";
+            }
+            if (gym && other.gym()) {
+                return "« " + other.name() + " » est déjà la comptabilité de la Gym";
+            }
+        }
+        return null;
+    }
+
+    /** {@link #clash} pour une comptabilité existante, telle qu'elle est en base à cet instant (annulation par l'auteur). */
+    String bookClash(long id, String name, boolean gym) {
+        return clash(books(), id, name, gym);
+    }
+
+    /** Seulement une comptabilité sans aucune écriture : ses comptes, ses natures et ses exercices partent avec elle. */
+    public void deleteBook(long id) {
+        Book existing = book(id);
+        changeLog.record("Comptabilité : suppression de la comptabilité « " + existing.name() + " »", () -> {
+            if (exists("SELECT COUNT(*) FROM accounting_entries WHERE " + ENTRIES_IN_BOOK, id)) {
+                throw new IllegalArgumentException("Cette comptabilité a des écritures : elle ne peut pas être supprimée");
+            }
+            jdbc.update("DELETE FROM accounting_exercises WHERE book_id = ?", id);
+            jdbc.update("DELETE FROM accounting_categories WHERE book_id = ?", id);
+            jdbc.update("DELETE FROM accounting_accounts WHERE book_id = ?", id);
+            jdbc.update("DELETE FROM accounting_books WHERE id = ?", id);
+        });
+    }
+
+    private static String bookName(String raw) {
+        String name = name(raw, "Le nom de la comptabilité est obligatoire");
+        if (name.equalsIgnoreCase(MAIN_BOOK)) {
+            throw new IllegalArgumentException("« " + MAIN_BOOK + " » est le nom de la comptabilité principale");
+        }
+        return name;
+    }
+
+    private List<Book> books() {
+        return jdbc.query("SELECT id, name, gym FROM accounting_books ORDER BY id",
+                (rs, i) -> new Book(rs.getLong("id"), rs.getString("name"), rs.getBoolean("gym")));
+    }
+
+    /** @param bookId absent : la principale ; sinon une comptabilité à part, qui doit exister (404) */
+    private Book book(Long bookId) {
+        if (bookId == null) {
+            return Book.MAIN;
+        }
+        return books().stream().filter(b -> b.id() == bookId).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Comptabilité introuvable"));
+    }
+
+    private List<BookDto> bookDtos() {
+        Set<Long> used = new HashSet<>(jdbc.queryForList("SELECT DISTINCT a.book_id FROM accounting_entries e "
+                + "JOIN accounting_accounts a ON a.id = e.account_id WHERE a.book_id IS NOT NULL", Long.class));
+        return books().stream().map(b -> new BookDto(b.id(), b.name(), b.gym(), !used.contains(b.id()))).toList();
+    }
+
     // ===== Lecture d'ensemble =====
 
-    /** @param exerciseId exercice à afficher ; absent : l'exercice ouvert le plus récent, sinon le dernier */
-    public Overview overview(Long exerciseId) {
-        List<Exercise> exercises = exercises();
+    /**
+     * @param bookId     comptabilité à afficher ; absente : la principale
+     * @param exerciseId exercice à afficher, qui doit être de cette comptabilité (404) ; absent : son exercice ouvert le
+     *                   plus récent, sinon le dernier
+     */
+    public Overview overview(Long bookId, Long exerciseId) {
+        Book book = book(bookId);
+        List<Exercise> exercises = exercises(book);
         Exercise shown = exerciseId == null ? current(exercises) : find(exercises, exerciseId);
         Exercise last = exercises.isEmpty() ? null : exercises.get(exercises.size() - 1);
-        List<Account> accounts = accounts();
+        List<Account> accounts = accounts(book);
         Set<Long> chequeAccounts = new HashSet<>();
         accounts.stream().filter(a -> CHEQUES.equals(a.kind())).forEach(a -> chequeAccounts.add(a.id()));
 
@@ -274,7 +437,7 @@ public class AccountingService {
         List<Entry> toDeposit = new ArrayList<>();
         List<Entry> issued = new ArrayList<>();
         int waiting = 0;
-        for (Entry e : entries()) {
+        for (Entry e : entries(book)) {
             accountUse.merge(e.accountId(), 1, Integer::sum);
             if (e.toAccountId() != null) {
                 accountUse.merge(e.toAccountId(), 1, Integer::sum);
@@ -327,7 +490,7 @@ public class AccountingService {
             return new AccountDto(a.id(), a.name(), a.kind(), a.order(), a.opening(), accountUse.getOrDefault(a.id(), 0),
                     opening, s[1], s[2], s[3], opening.add(s[1]).subtract(s[2]).add(s[3]));
         }).toList();
-        List<CategoryDto> categoryDtos = categories().stream()
+        List<CategoryDto> categoryDtos = categories(book).stream()
                 .map(c -> new CategoryDto(c.id(), c.name(), c.order(), categoryUse.getOrDefault(c.id(), 0))).toList();
         Map<Long, List<AttachmentDto>> attachments = attachments();
         Shown with = new Shown(attachments, chequesOf);
@@ -336,11 +499,13 @@ public class AccountingService {
                 byEvent.entrySet().stream().map(x -> new EventTotals(x.getKey(), x.getValue()[0], x.getValue()[1])).toList());
         boolean canOpen = last == null || last.closed();
         LocalDate nextStart = last != null && last.closed() ? last.end() : null;
+        boolean gymSection = gymSection(book);
         return new Overview(exercises.reversed().stream().map(Exercise::dto).toList(), shown == null ? null : shown.dto(),
                 shown != null && !shown.closed(), canOpen, nextStart,
                 canOpen ? suggestedLabel(nextStart == null ? today() : nextStart) : null, canOpen ? waiting : 0, receipts.enabled(),
                 accountDtos, categoryDtos, dtos(inside, with), dtos(toDeposit, with), dtos(issued, with),
-                summary, reminders(shown), events(shown, List.of(inside, toDeposit, issued)));
+                summary, reminders(book, shown, gymSection), events(shown, List.of(inside, toDeposit, issued)), book.column(), bookDtos(),
+                gymSection);
     }
 
     /** Nom proposé pour un exercice qui commence à cette date : « 2026–2027 ». */
@@ -359,13 +524,23 @@ public class AccountingService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Exercice introuvable"));
     }
 
-    private Reminders reminders(Exercise shown) {
+    private Reminders reminders(Book book, Exercise shown, boolean gymSection) {
+        boolean members = book.id() == 0;
+        boolean gym = book.gym() || gymSection;
         if (shown == null) {
-            return new Reminders(BigDecimal.ZERO, BigDecimal.ZERO);
+            return new Reminders(members ? BigDecimal.ZERO : null, gym ? BigDecimal.ZERO : null);
         }
         return new Reminders(
-                paidDuring("SELECT COALESCE(SUM(fee_amount), 0) FROM adherents WHERE fee_paid = TRUE", "fee_paid_at", shown),
-                paidDuring("SELECT COALESCE(SUM(amount), 0) FROM gym_payments WHERE paid_on IS NOT NULL", "paid_on", shown));
+                members ? paidDuring("SELECT COALESCE(SUM(fee_amount), 0) FROM adherents WHERE fee_paid = TRUE", "fee_paid_at", shown) : null,
+                gym ? paidDuring("SELECT COALESCE(SUM(amount), 0) FROM gym_payments WHERE paid_on IS NOT NULL", "paid_on", shown) : null);
+    }
+
+    /**
+     * La « Section Gym » (rattachement d'une écriture) existe dans la principale tant qu'aucune comptabilité n'est celle
+     * de la Gym. Les écritures qui y sont déjà rattachées le restent dans tous les cas : rien n'est reclassé.
+     */
+    private boolean gymSection(Book book) {
+        return book.id() == 0 && !exists("SELECT COUNT(*) FROM accounting_books WHERE gym = TRUE");
     }
 
     /** Somme des paiements datés dans l'exercice (requête et colonne : constantes de cette classe). */
@@ -407,71 +582,75 @@ public class AccountingService {
 
     // ===== Comptes =====
 
-    public void createAccount(AccountPayload payload) {
+    public void createAccount(Long bookId, AccountPayload payload) {
+        Book book = book(bookId);
         String name = name(payload == null ? null : payload.name(), "Le nom du compte est obligatoire");
         String kind = accountKind(payload.kind(), "BANK");
         BigDecimal opening = balance(payload.openingBalance(), BigDecimal.ZERO);
-        changeLog.record("Comptabilité : ajout du compte « " + name + " »", () -> {
-            List<Account> accounts = accounts();
+        changeLog.record(book.prefix() + "ajout du compte « " + name + " »", () -> {
+            List<Account> accounts = accounts(book);
             if (accounts.size() >= MAX_ACCOUNTS) {
                 throw new IllegalArgumentException("Trop de comptes (" + MAX_ACCOUNTS + " au plus)");
             }
             requireFree(accounts.stream().map(Account::name).toList(), name, null, "Un compte porte déjà ce nom");
             if (opening.signum() != 0) {
-                requireOpeningsFree("L'exercice « %s » est clos : un nouveau compte commence à zéro. Créez-le sans solde de départ, "
+                requireOpeningsFree(book, "L'exercice « %s » est clos : un nouveau compte commence à zéro. Créez-le sans solde de départ, "
                         + "puis enregistrez un mouvement depuis un autre compte, ou une recette");
             }
-            jdbc.update("INSERT INTO accounting_accounts (name, kind, opening_enc, display_order) VALUES (?, ?, ?, ?)",
-                    name, kind, cipher.encryptRequired(opening.toPlainString()), nextOrder("accounting_accounts"));
+            jdbc.update("INSERT INTO accounting_accounts (name, kind, opening_enc, display_order, book_id) VALUES (?, ?, ?, ?, ?)",
+                    name, kind, cipher.encryptRequired(opening.toPlainString()), nextOrder("accounting_accounts", book), book.column());
         });
     }
 
     /** Champs absents : inchangés. Le solde de départ ne change plus dès qu'un exercice est clos (ses soldes en dépendent). */
-    public void updateAccount(long id, AccountPayload payload) {
-        Account existing = account(id);
+    public void updateAccount(Long bookId, long id, AccountPayload payload) {
+        Book book = book(bookId);
+        Account existing = account(book, id);
         String name = payload == null || payload.name() == null ? existing.name() : name(payload.name(), "Le nom du compte est obligatoire");
         String kind = accountKind(payload == null ? null : payload.kind(), existing.kind());
         BigDecimal opening = balance(payload == null ? null : payload.openingBalance(), existing.opening());
-        changeLog.record("Comptabilité : compte « " + existing.name() + " » modifié", () -> {
-            requireFree(accounts().stream().map(Account::name).toList(), name, existing.name(), "Un compte porte déjà ce nom");
+        changeLog.record(book.prefix() + "compte « " + existing.name() + " » modifié", () -> {
+            requireFree(accounts(book).stream().map(Account::name).toList(), name, existing.name(), "Un compte porte déjà ce nom");
             jdbc.update("UPDATE accounting_accounts SET name = ?, kind = ? WHERE id = ?", name, kind, id);
             // Rechiffré seulement s'il change : un chiffrement donne chaque fois une autre valeur, que l'Historique
             // prendrait pour une modification du solde
             if (opening.compareTo(existing.opening()) != 0) {
-                requireOpeningsFree("Le solde de départ ne se modifie plus : l'exercice « %s » est clos");
+                requireOpeningsFree(book, "Le solde de départ ne se modifie plus : l'exercice « %s » est clos");
                 jdbc.update("UPDATE accounting_accounts SET opening_enc = ? WHERE id = ?", cipher.encryptRequired(opening.toPlainString()), id);
             }
         });
     }
 
     /**
-     * Le solde de départ des comptes entre dans les soldes de tous les exercices : il ne bouge plus dès que l'un d'eux
-     * est clos, ni par une modification, ni par l'ajout ou la suppression d'un compte qui en porte un.
+     * Le solde de départ des comptes entre dans les soldes de tous les exercices de leur comptabilité : il ne bouge plus
+     * dès que l'un d'eux est clos, ni par une modification, ni par l'ajout ou la suppression d'un compte qui en porte un.
      *
      * @param message refus, où « %s » reçoit le nom de l'exercice clos
      */
-    private void requireOpeningsFree(String message) {
-        exercises().stream().filter(Exercise::closed).findFirst().ifPresent(x -> {
+    private void requireOpeningsFree(Book book, String message) {
+        exercises(book).stream().filter(Exercise::closed).findFirst().ifPresent(x -> {
             throw new AccountingClosedException(String.format(message, x.label()));
         });
     }
 
-    public void reorderAccounts(List<Long> ids) {
-        List<Long> wanted = order(ids, accounts().stream().map(Account::id).toList(), "Ordre des comptes incorrect");
-        changeLog.record("Comptabilité : nouvel ordre des comptes", () -> renumber("accounting_accounts", wanted));
+    public void reorderAccounts(Long bookId, List<Long> ids) {
+        Book book = book(bookId);
+        List<Long> wanted = order(ids, accounts(book).stream().map(Account::id).toList(), "Ordre des comptes incorrect");
+        changeLog.record(book.prefix() + "nouvel ordre des comptes", () -> renumber("accounting_accounts", wanted));
     }
 
     /** Seulement un compte qu'aucune écriture ne cite. */
-    public void deleteAccount(long id) {
-        Account existing = account(id);
-        changeLog.record("Comptabilité : suppression du compte « " + existing.name() + " »", () -> {
+    public void deleteAccount(Long bookId, long id) {
+        Book book = book(bookId);
+        Account existing = account(book, id);
+        changeLog.record(book.prefix() + "suppression du compte « " + existing.name() + " »", () -> {
             Integer used = jdbc.queryForObject("SELECT COUNT(*) FROM accounting_entries WHERE account_id = ? OR to_account_id = ?",
                     Integer.class, id, id);
             if (used != null && used > 0) {
                 throw new IllegalArgumentException("Ce compte a des écritures : il ne peut pas être supprimé");
             }
             if (existing.opening().signum() != 0) {
-                requireOpeningsFree("Ce compte a un solde de départ, compté dans l'exercice clos « %s » : il ne se supprime plus");
+                requireOpeningsFree(book, "Ce compte a un solde de départ, compté dans l'exercice clos « %s » : il ne se supprime plus");
             }
             jdbc.update("DELETE FROM accounting_accounts WHERE id = ?", id);
         });
@@ -479,36 +658,41 @@ public class AccountingService {
 
     // ===== Natures =====
 
-    public void createCategory(String rawName) {
+    public void createCategory(Long bookId, String rawName) {
+        Book book = book(bookId);
         String name = name(rawName, "Le nom de la nature est obligatoire");
-        changeLog.record("Comptabilité : ajout de la nature « " + name + " »", () -> {
-            List<Category> categories = categories();
+        changeLog.record(book.prefix() + "ajout de la nature « " + name + " »", () -> {
+            List<Category> categories = categories(book);
             if (categories.size() >= MAX_CATEGORIES) {
                 throw new IllegalArgumentException("Trop de natures (" + MAX_CATEGORIES + " au plus)");
             }
             requireFree(categories.stream().map(Category::name).toList(), name, null, "Une nature porte déjà ce nom");
-            jdbc.update("INSERT INTO accounting_categories (name, display_order) VALUES (?, ?)", name, nextOrder("accounting_categories"));
+            jdbc.update("INSERT INTO accounting_categories (name, display_order, book_id) VALUES (?, ?, ?)",
+                    name, nextOrder("accounting_categories", book), book.column());
         });
     }
 
-    public void renameCategory(long id, String rawName) {
-        Category existing = category(id);
+    public void renameCategory(Long bookId, long id, String rawName) {
+        Book book = book(bookId);
+        Category existing = category(book, id);
         String name = name(rawName, "Le nom de la nature est obligatoire");
-        changeLog.record("Comptabilité : nature « " + existing.name() + " » renommée en « " + name + " »", () -> {
-            requireFree(categories().stream().map(Category::name).toList(), name, existing.name(), "Une nature porte déjà ce nom");
+        changeLog.record(book.prefix() + "nature « " + existing.name() + " » renommée en « " + name + " »", () -> {
+            requireFree(categories(book).stream().map(Category::name).toList(), name, existing.name(), "Une nature porte déjà ce nom");
             jdbc.update("UPDATE accounting_categories SET name = ? WHERE id = ?", name, id);
         });
     }
 
-    public void reorderCategories(List<Long> ids) {
-        List<Long> wanted = order(ids, categories().stream().map(Category::id).toList(), "Ordre des natures incorrect");
-        changeLog.record("Comptabilité : nouvel ordre des natures", () -> renumber("accounting_categories", wanted));
+    public void reorderCategories(Long bookId, List<Long> ids) {
+        Book book = book(bookId);
+        List<Long> wanted = order(ids, categories(book).stream().map(Category::id).toList(), "Ordre des natures incorrect");
+        changeLog.record(book.prefix() + "nouvel ordre des natures", () -> renumber("accounting_categories", wanted));
     }
 
     /** Seulement une nature qu'aucune écriture ne porte. */
-    public void deleteCategory(long id) {
-        Category existing = category(id);
-        changeLog.record("Comptabilité : suppression de la nature « " + existing.name() + " »", () -> {
+    public void deleteCategory(Long bookId, long id) {
+        Book book = book(bookId);
+        Category existing = category(book, id);
+        changeLog.record(book.prefix() + "suppression de la nature « " + existing.name() + " »", () -> {
             Integer used = jdbc.queryForObject("SELECT COUNT(*) FROM accounting_entries WHERE nature_id = ?", Integer.class, id);
             if (used != null && used > 0) {
                 throw new IllegalArgumentException(used == 1 ? "Cette nature est portée par 1 écriture : changez-la d'abord"
@@ -521,14 +705,15 @@ public class AccountingService {
     // ===== Exercices =====
 
     /** Ouvre un exercice et rend son identifiant : le premier à la date choisie, chaque suivant à la clôture du précédent. */
-    public long openExercise(ExercisePayload payload) {
-        String label = exerciseLabel(payload == null ? null : payload.label(), suggestedLabel(nextStart(exercises(), payload)));
-        return changeLog.record("Comptabilité : ouverture de l'exercice « " + label + " »", () -> {
-            LocalDate start = nextStart(exercises(), payload);
+    public long openExercise(Long bookId, ExercisePayload payload) {
+        Book book = book(bookId);
+        String label = exerciseLabel(payload == null ? null : payload.label(), suggestedLabel(nextStart(exercises(book), payload)));
+        return changeLog.record(book.prefix() + "ouverture de l'exercice « " + label + " »", () -> {
+            LocalDate start = nextStart(exercises(book), payload);
             Timestamp now = now();
             String actor = actor();
-            return insert("INSERT INTO accounting_exercises (label, start_date, closed, created_at, created_by, updated_at, updated_by) "
-                    + "VALUES (?, ?, FALSE, ?, ?, ?, ?)", label, Date.valueOf(start), now, actor, now, actor);
+            return insert("INSERT INTO accounting_exercises (label, start_date, closed, created_at, created_by, updated_at, updated_by, book_id) "
+                    + "VALUES (?, ?, FALSE, ?, ?, ?, ?, ?)", label, Date.valueOf(start), now, actor, now, actor, book.column());
         });
     }
 
@@ -555,12 +740,13 @@ public class AccountingService {
      * Nom, et date de début du premier exercice tant qu'il est ouvert (jamais après sa première écriture). La date et
      * l'auteur de la ligne ne changent pas : ce sont ceux de la clôture.
      */
-    public void updateExercise(long id, ExercisePayload payload) {
-        Exercise existing = find(exercises(), id);
+    public void updateExercise(Long bookId, long id, ExercisePayload payload) {
+        Book book = book(bookId);
+        Exercise existing = find(exercises(book), id);
         String label = payload == null || payload.label() == null ? existing.label() : exerciseLabel(payload.label(), null);
         LocalDate start = payload == null || payload.startDate() == null ? existing.start() : payload.startDate();
-        changeLog.record("Comptabilité : exercice « " + existing.label() + " » modifié", () -> {
-            List<Exercise> exercises = exercises();
+        changeLog.record(book.prefix() + "exercice « " + existing.label() + " » modifié", () -> {
+            List<Exercise> exercises = exercises(book);
             Exercise current = find(exercises, id);
             if (!start.equals(current.start())) {
                 if (exercises.get(0).id() != id) {
@@ -572,7 +758,8 @@ public class AccountingService {
                 if (start.isAfter(today()) || (current.end() != null && !start.isBefore(current.end()))) {
                     throw new IllegalArgumentException("Un exercice ne peut pas commencer dans le futur, ni après sa clôture");
                 }
-                Date earliest = jdbc.queryForObject("SELECT MIN(entry_date) FROM accounting_entries", Date.class);
+                Date earliest = jdbc.queryForObject("SELECT MIN(entry_date) FROM accounting_entries WHERE " + ENTRIES_IN_BOOK,
+                        Date.class, book.id());
                 if (earliest != null && start.isAfter(earliest.toLocalDate())) {
                     throw new IllegalArgumentException("Une écriture est datée du " + DAY.format(earliest.toLocalDate())
                             + " : l'exercice ne peut pas commencer après elle");
@@ -587,10 +774,11 @@ public class AccountingService {
      * attendent l'exercice suivant. Les exercices clos forment toujours le début de la liste (les reports d'un exercice
      * clos ne bougent plus) : un exercice ne se clôt pas avant ceux qui le précèdent.
      */
-    public void closeExercise(long id, ClosePayload payload) {
-        Exercise existing = find(exercises(), id);
-        changeLog.record("Comptabilité : clôture de l'exercice « " + existing.label() + " »", () -> {
-            List<Exercise> exercises = exercises();
+    public void closeExercise(Long bookId, long id, ClosePayload payload) {
+        Book book = book(bookId);
+        Exercise existing = find(exercises(book), id);
+        changeLog.record(book.prefix() + "clôture de l'exercice « " + existing.label() + " »", () -> {
+            List<Exercise> exercises = exercises(book);
             Exercise current = find(exercises, id);
             if (current.closed()) {
                 throw new IllegalArgumentException("Cet exercice est déjà clos");
@@ -618,10 +806,11 @@ public class AccountingService {
     }
 
     /** Rouvre le dernier exercice clos (administrateurs : règle de SecurityConfig). Sans exercice suivant, il redevient sans fin. */
-    public void reopenExercise(long id) {
-        Exercise existing = find(exercises(), id);
-        changeLog.record("Comptabilité : réouverture de l'exercice « " + existing.label() + " »", () -> {
-            List<Exercise> exercises = exercises();
+    public void reopenExercise(Long bookId, long id) {
+        Book book = book(bookId);
+        Exercise existing = find(exercises(book), id);
+        changeLog.record(book.prefix() + "réouverture de l'exercice « " + existing.label() + " »", () -> {
+            List<Exercise> exercises = exercises(book);
             Exercise current = find(exercises, id);
             if (!current.closed()) {
                 throw new IllegalArgumentException("Cet exercice n'est pas clos");
@@ -636,10 +825,11 @@ public class AccountingService {
     }
 
     /** Supprime le dernier exercice, s'il est ouvert et sans écriture (ouvert par erreur). */
-    public void deleteExercise(long id) {
-        Exercise existing = find(exercises(), id);
-        changeLog.record("Comptabilité : suppression de l'exercice « " + existing.label() + " »", () -> {
-            List<Exercise> exercises = exercises();
+    public void deleteExercise(Long bookId, long id) {
+        Book book = book(bookId);
+        Exercise existing = find(exercises(book), id);
+        changeLog.record(book.prefix() + "suppression de l'exercice « " + existing.label() + " »", () -> {
+            List<Exercise> exercises = exercises(book);
             Exercise current = find(exercises, id);
             if (exercises.get(exercises.size() - 1).id() != id) {
                 throw new IllegalArgumentException("Seul le dernier exercice peut être supprimé");
@@ -647,20 +837,53 @@ public class AccountingService {
             if (current.closed()) {
                 throw new IllegalArgumentException("Un exercice clos ne se supprime pas");
             }
-            if (hasEntriesFrom(current.start())) {
+            if (hasEntriesFrom(book.column(), current.start())) {
                 throw new IllegalArgumentException("Cet exercice a des écritures : il ne peut pas être supprimé");
             }
             jdbc.update("DELETE FROM accounting_exercises WHERE id = ?", id);
         });
     }
 
-    /** Écriture d'un exercice ouvert : sa date et le début de son exercice (dossier où ranger un justificatif). */
-    record Editable(LocalDate date, LocalDate exerciseStart) {}
+    /** Écriture d'un exercice ouvert : sa date, et les dossiers où ranger un justificatif (du plus large au plus précis). */
+    record Editable(LocalDate date, List<String> folders) {}
 
-    /** L'écriture existe (404) et son exercice est ouvert (409) : condition pour lui ajouter ou lui retirer un justificatif. */
-    Editable editable(long entryId) {
-        Entry entry = entry(entryId);
-        return new Editable(entry.date(), requireOpen(exercises(), entry.date()).start());
+    /**
+     * L'écriture existe dans cette comptabilité (404) et son exercice est ouvert (409) : condition pour lui ajouter ou
+     * lui retirer un justificatif.
+     */
+    Editable editable(Long bookId, long entryId) {
+        Book book = book(bookId);
+        Entry entry = entry(book, entryId);
+        String exercise = "Exercice du " + requireOpen(exercises(book), entry.date()).start();
+        return new Editable(entry.date(), book.id() == 0 ? List.of(exercise) : List.of(folder(book), exercise));
+    }
+
+    /**
+     * Dossier des justificatifs d'une comptabilité à part : son nom, débarrassé de ce que SharePoint refuse, suivi de
+     * son identifiant — deux noms peuvent se ressembler une fois nettoyés, et aucun ne peut plus être un nom réservé.
+     * Renommée, ses nouveaux justificatifs vont dans le dossier du nouveau nom ; les anciens ne bougent pas.
+     */
+    private static String folder(Book book) {
+        String name = FOLDER_SEPARATORS.matcher(book.name()).replaceAll("_");
+        name = FOLDER_FORBIDDEN.matcher(name).replaceAll("").replaceAll("\\s+", " ").strip().replaceAll("^[. ]+", "");
+        return (name.isEmpty() ? "Comptabilité" : name) + " (" + book.id() + ")";
+    }
+
+    /** Début des libellés de l'Historique pour cette comptabilité (absente : la principale), qui doit exister (404). */
+    String prefix(Long bookId) {
+        return book(bookId).prefix();
+    }
+
+    /** Comptabilité d'un compte ; null : la principale, ou compte inconnu. */
+    Long bookOfAccount(long accountId) {
+        return jdbc.query("SELECT book_id FROM accounting_accounts WHERE id = ?", (rs, i) -> rs.getObject("book_id", Long.class), accountId)
+                .stream().filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    /** Comptabilité d'une écriture (celle de son compte) ; null : la principale, ou écriture inconnue. */
+    Long bookOfEntry(long entryId) {
+        return jdbc.query("SELECT a.book_id FROM accounting_entries e JOIN accounting_accounts a ON a.id = e.account_id WHERE e.id = ?",
+                (rs, i) -> rs.getObject("book_id", Long.class), entryId).stream().filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     /** Une écriture à cette date peut être saisie ou modifiée : un exercice ouvert la contient. */
@@ -678,9 +901,10 @@ public class AccountingService {
         return day(jdbc.queryForObject("SELECT MAX(entry_date) FROM accounting_entries WHERE id = ?", Date.class, entryId));
     }
 
-    /** Une écriture au moins est datée de ce jour ou après. */
-    boolean hasEntriesFrom(LocalDate start) {
-        return exists("SELECT COUNT(*) FROM accounting_entries WHERE entry_date >= ?", Date.valueOf(start));
+    /** Une écriture au moins de cette comptabilité (absente : la principale) est datée de ce jour ou après. */
+    boolean hasEntriesFrom(Long bookId, LocalDate start) {
+        return exists("SELECT COUNT(*) FROM accounting_entries WHERE entry_date >= ? AND " + ENTRIES_IN_BOOK,
+                Date.valueOf(start), bookId == null ? 0L : bookId);
     }
 
     /** Deux soldes de départ tels qu'ils sont en base (chiffrés, ou absents : zéro) portent le même montant. */
@@ -711,11 +935,15 @@ public class AccountingService {
 
     // ===== Écritures =====
 
-    public void createEntry(EntryPayload payload) {
+    public void createEntry(Long bookId, EntryPayload payload) {
+        Book book = book(bookId);
         Clean c = clean(payload);
-        changeLog.record("Comptabilité : ajout " + noun(c.kind()), () -> {
-            requireOpen(exercises(), c.date());
-            requireReferences(c);
+        changeLog.record(book.prefix() + "ajout " + noun(c.kind()), () -> {
+            requireOpen(exercises(book), c.date());
+            requireReferences(book, c);
+            if (c.gym() && !gymSection(book)) {
+                throw new IllegalArgumentException(NO_GYM_SECTION);
+            }
             insertEntry(c);
         });
     }
@@ -724,15 +952,20 @@ public class AccountingService {
      * Remplace l'écriture. Son exercice d'origine et celui de sa nouvelle date doivent être ouverts. Un chèque remis et
      * une remise gardent leur montant, leurs comptes et leur type (le total de la remise est celui de ses chèques).
      */
-    public void updateEntry(long id, EntryPayload payload) {
-        Entry existing = entry(id);
+    public void updateEntry(Long bookId, long id, EntryPayload payload) {
+        Book book = book(bookId);
+        Entry existing = entry(book, id);
         Clean c = clean(payload);
-        changeLog.record("Comptabilité : modification " + noun(existing.kind()), () -> {
-            Entry current = entry(id);
-            List<Exercise> exercises = exercises();
+        changeLog.record(book.prefix() + "modification " + noun(existing.kind()), () -> {
+            Entry current = entry(book, id);
+            List<Exercise> exercises = exercises(book);
             requireOpen(exercises, current.date());
             requireOpen(exercises, c.date());
-            requireReferences(c);
+            requireReferences(book, c);
+            // Une écriture déjà rattachée à la « Section Gym » le reste tant qu'on ne l'en détache pas
+            if (c.gym() && !current.gym() && !gymSection(book)) {
+                throw new IllegalArgumentException(NO_GYM_SECTION);
+            }
             Date lastCheque = jdbc.queryForObject("SELECT MAX(entry_date) FROM accounting_entries WHERE deposit_id = ?", Date.class, id);
             boolean sameMoney = c.kind().equals(current.kind()) && c.accountId() == current.accountId()
                     && Objects.equals(c.toAccountId(), current.toAccountId()) && c.amount().compareTo(current.amount()) == 0;
@@ -780,22 +1013,24 @@ public class AccountingService {
     }
 
     /** Pointage (la ligne figure sur le relevé) : permis même dans un exercice clos. */
-    public void setReconciled(long id, Boolean reconciled) {
-        entry(id);
+    public void setReconciled(Long bookId, long id, Boolean reconciled) {
+        Book book = book(bookId);
+        entry(book, id);
         if (reconciled == null) {
             throw new IllegalArgumentException("Pointage incorrect");
         }
-        changeLog.record(reconciled ? "Comptabilité : écriture pointée" : "Comptabilité : pointage retiré",
+        changeLog.record(book.prefix() + (reconciled ? "écriture pointée" : "pointage retiré"),
                 () -> jdbc.update("UPDATE accounting_entries SET reconciled = ? WHERE id = ?", reconciled, id));
     }
 
     /** Supprime une écriture d'un exercice ouvert. Un chèque remis ne se supprime pas ; supprimer une remise libère ses chèques. */
-    public void deleteEntry(long id) {
-        Entry existing = entry(id);
+    public void deleteEntry(Long bookId, long id) {
+        Book book = book(bookId);
+        Entry existing = entry(book, id);
         boolean deposit = isDeposit(id);
-        changeLog.record(deposit ? "Comptabilité : suppression d'une remise de chèques" : "Comptabilité : suppression " + noun(existing.kind()), () -> {
-            Entry current = entry(id);
-            requireOpen(exercises(), current.date());
+        changeLog.record(book.prefix() + (deposit ? "suppression d'une remise de chèques" : "suppression " + noun(existing.kind())), () -> {
+            Entry current = entry(book, id);
+            requireOpen(exercises(book), current.date());
             if (current.depositId() != null) {
                 throw new IllegalArgumentException("Ce chèque a été remis à la banque : supprimez d'abord la remise");
             }
@@ -808,8 +1043,10 @@ public class AccountingService {
     /**
      * Remise de chèques à la banque : un mouvement du total, daté dans un exercice ouvert, du compte des chèques vers
      * le compte choisi ; chaque chèque y est lié — y compris un chèque d'un exercice clos, dont rien d'autre ne change.
+     * Chèques et compte d'arrivée sont de la comptabilité de la remise.
      */
-    public void deposit(DepositPayload payload) {
+    public void deposit(Long bookId, DepositPayload payload) {
+        Book book = book(bookId);
         if (payload == null || payload.date() == null) {
             throw new IllegalArgumentException("La date de la remise est obligatoire");
         }
@@ -824,15 +1061,15 @@ public class AccountingService {
             throw new IllegalArgumentException("Choisissez les chèques à remettre (" + MAX_DEPOSIT + " au plus)");
         }
         String reference = text(payload.reference(), MAX_REFERENCE, "La référence", false);
-        changeLog.record("Comptabilité : remise de chèques", () -> {
-            requireOpen(exercises(), payload.date());
+        changeLog.record(book.prefix() + "remise de chèques", () -> {
+            requireOpen(exercises(book), payload.date());
             Map<Long, Account> accounts = new HashMap<>();
-            accounts().forEach(a -> accounts.put(a.id(), a));
+            accounts(book).forEach(a -> accounts.put(a.id(), a));
             Account to = accounts.get(payload.toAccountId());
             if (to == null || CHEQUES.equals(to.kind())) {
                 throw new IllegalArgumentException("Une remise se fait vers un compte de la banque");
             }
-            List<Entry> cheques = entries().stream().filter(e -> ids.contains(e.id())).toList();
+            List<Entry> cheques = entries(book).stream().filter(e -> ids.contains(e.id())).toList();
             if (cheques.size() != ids.size()) {
                 throw new IllegalArgumentException("Chèque introuvable");
             }
@@ -907,13 +1144,14 @@ public class AccountingService {
                 text(p.reference(), MAX_REFERENCE, "La référence", false), p.reconciled());
     }
 
-    private void requireReferences(Clean c) {
-        Set<Long> accounts = new HashSet<>(jdbc.queryForList("SELECT id FROM accounting_accounts", Long.class));
+    /** Comptes et nature d'une écriture : ceux de sa comptabilité, jamais ceux d'une autre. */
+    private void requireReferences(Book book, Clean c) {
+        Set<Long> accounts = new HashSet<>(jdbc.queryForList("SELECT id FROM accounting_accounts WHERE " + IN_BOOK, Long.class, book.id()));
         if (!accounts.contains(c.accountId()) || (c.toAccountId() != null && !accounts.contains(c.toAccountId()))) {
-            throw new IllegalArgumentException("Compte inconnu");
+            throw new IllegalArgumentException("Compte inconnu dans cette comptabilité");
         }
-        if (c.natureId() != null && !exists("SELECT COUNT(*) FROM accounting_categories WHERE id = ?", c.natureId())) {
-            throw new IllegalArgumentException("Nature inconnue");
+        if (c.natureId() != null && !exists("SELECT COUNT(*) FROM accounting_categories WHERE id = ? AND " + IN_BOOK, c.natureId(), book.id())) {
+            throw new IllegalArgumentException("Nature inconnue dans cette comptabilité");
         }
         if (c.eventId() != null && !exists("SELECT COUNT(*) FROM association_events WHERE id = ?", c.eventId())) {
             throw new IllegalArgumentException("Événement inconnu");
@@ -932,38 +1170,44 @@ public class AccountingService {
 
     // ===== Lectures en base =====
 
-    private List<Account> accounts() {
-        return jdbc.query("SELECT id, name, kind, opening_enc, display_order FROM accounting_accounts ORDER BY display_order, id",
+    private List<Account> accounts(Book book) {
+        return jdbc.query("SELECT id, name, kind, opening_enc, display_order FROM accounting_accounts WHERE " + IN_BOOK
+                        + " ORDER BY display_order, id",
                 (rs, i) -> new Account(rs.getLong("id"), rs.getString("name"), rs.getString("kind"), rs.getInt("display_order"),
-                        money(rs.getString("opening_enc"))));
+                        money(rs.getString("opening_enc"))), book.id());
     }
 
-    private Account account(long id) {
-        return accounts().stream().filter(a -> a.id() == id).findFirst()
+    /** Compte de cette comptabilité ; celui d'une autre est introuvable. */
+    private Account account(Book book, long id) {
+        return accounts(book).stream().filter(a -> a.id() == id).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Compte introuvable"));
     }
 
-    private List<Category> categories() {
-        return jdbc.query("SELECT id, name, display_order FROM accounting_categories ORDER BY display_order, id",
-                (rs, i) -> new Category(rs.getLong("id"), rs.getString("name"), rs.getInt("display_order")));
+    private List<Category> categories(Book book) {
+        return jdbc.query("SELECT id, name, display_order FROM accounting_categories WHERE " + IN_BOOK + " ORDER BY display_order, id",
+                (rs, i) -> new Category(rs.getLong("id"), rs.getString("name"), rs.getInt("display_order")), book.id());
     }
 
-    private Category category(long id) {
-        return categories().stream().filter(c -> c.id() == id).findFirst()
+    private Category category(Book book, long id) {
+        return categories(book).stream().filter(c -> c.id() == id).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nature introuvable"));
     }
 
+    private List<Exercise> exercises(Book book) {
+        return exercises(book.column());
+    }
+
     /**
-     * Exercices, du plus ancien au plus récent. Un exercice s'arrête où commence le suivant : c'est cette date qui est
-     * rendue comme sa fin, quoi que porte sa ligne (une annulation dans l'Historique peut la laisser vide) — deux
-     * exercices ne se chevauchent donc jamais, et chaque écriture n'appartient qu'à un seul. Le dernier n'a de fin
-     * que s'il est clos.
+     * Exercices d'une comptabilité (absente : la principale), du plus ancien au plus récent. Un exercice s'arrête où
+     * commence le suivant : c'est cette date qui est rendue comme sa fin, quoi que porte sa ligne (une annulation dans
+     * l'Historique peut la laisser vide) — deux exercices d'une comptabilité ne se chevauchent donc jamais, et chaque
+     * écriture n'appartient qu'à un seul. Le dernier n'a de fin que s'il est clos.
      */
-    List<Exercise> exercises() {
+    List<Exercise> exercises(Long bookId) {
         List<Exercise> stored = jdbc.query("SELECT id, label, start_date, end_date, closed, updated_at, updated_by FROM accounting_exercises "
-                + "ORDER BY start_date, id", (rs, i) -> new Exercise(rs.getLong("id"), rs.getString("label"),
+                + "WHERE " + IN_BOOK + " ORDER BY start_date, id", (rs, i) -> new Exercise(rs.getLong("id"), rs.getString("label"),
                 rs.getDate("start_date").toLocalDate(), day(rs.getDate("end_date")), rs.getBoolean("closed"),
-                time(rs.getTimestamp("updated_at")), rs.getString("updated_by")));
+                time(rs.getTimestamp("updated_at")), rs.getString("updated_by")), bookId == null ? 0L : bookId);
         List<Exercise> exercises = new ArrayList<>();
         for (int i = 0; i < stored.size(); i++) {
             Exercise x = stored.get(i);
@@ -976,13 +1220,16 @@ public class AccountingService {
     private static final String ENTRY_COLUMNS = "id, entry_date, kind, account_id, to_account_id, nature_id, event_id, gym, payment_mode, "
             + "amount_enc, label_enc, party_enc, reference_enc, reconciled, deposit_id, updated_at, updated_by";
 
-    /** Toutes les écritures, de la plus récente à la plus ancienne. */
-    private List<Entry> entries() {
-        return jdbc.query("SELECT " + ENTRY_COLUMNS + " FROM accounting_entries ORDER BY entry_date DESC, id DESC", this::entryOf);
+    /** Toutes les écritures d'une comptabilité, de la plus récente à la plus ancienne. */
+    private List<Entry> entries(Book book) {
+        return jdbc.query("SELECT " + ENTRY_COLUMNS + " FROM accounting_entries WHERE " + ENTRIES_IN_BOOK
+                + " ORDER BY entry_date DESC, id DESC", this::entryOf, book.id());
     }
 
-    private Entry entry(long id) {
-        return jdbc.query("SELECT " + ENTRY_COLUMNS + " FROM accounting_entries WHERE id = ?", this::entryOf, id).stream().findFirst()
+    /** Écriture de cette comptabilité ; celle d'une autre est introuvable. */
+    private Entry entry(Book book, long id) {
+        return jdbc.query("SELECT " + ENTRY_COLUMNS + " FROM accounting_entries WHERE id = ? AND " + ENTRIES_IN_BOOK,
+                        this::entryOf, id, book.id()).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Écriture introuvable"));
     }
 
@@ -1018,14 +1265,8 @@ public class AccountingService {
 
     // ===== Outils =====
 
-    /** Nombre de lignes d'une table (nom : constante de cette classe). */
-    private int count(String table) {
-        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
-        return n == null ? 0 : n;
-    }
-
-    private boolean exists(String countQuery, Object value) {
-        Integer n = jdbc.queryForObject(countQuery, Integer.class, value);
+    private boolean exists(String countQuery, Object... values) {
+        Integer n = jdbc.queryForObject(countQuery, Integer.class, values);
         return n != null && n > 0;
     }
 
@@ -1040,8 +1281,9 @@ public class AccountingService {
         return Objects.requireNonNull(keys.getKey()).longValue();
     }
 
-    private int nextOrder(String table) {
-        Integer max = jdbc.queryForObject("SELECT MAX(display_order) FROM " + table, Integer.class);
+    /** Rang suivant dans une comptabilité (table : constante de cette classe). */
+    private int nextOrder(String table, Book book) {
+        Integer max = jdbc.queryForObject("SELECT MAX(display_order) FROM " + table + " WHERE " + IN_BOOK, Integer.class, book.id());
         return (max == null ? 0 : max) + 1;
     }
 

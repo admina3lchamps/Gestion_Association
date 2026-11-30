@@ -69,13 +69,15 @@ public class ChangeLogService {
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
             "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
-            "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries", "accounting_attachments");
+            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries",
+            "accounting_attachments");
 
     /** Tables dont la modification est réservée au groupe bureau. */
     static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
             "admin_categories", "admin_accounts", "user_messages", "cr_links",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
-            "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries", "accounting_attachments");
+            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries",
+            "accounting_attachments");
     /**
      * Tables dont les lignes citent un événement sans appartenir à sa saison : la comptabilité a ses propres exercices
      * (règle d'annulation : {@code accounting.AccountingUndoRule}).
@@ -147,6 +149,7 @@ public class ChangeLogService {
             Map.entry("gym_payments", "Paiement Gym"),
             Map.entry("gym_sessions", "Séance de Gym"),
             Map.entry("gym_ledger_entries", "Ligne du compte Gym"),
+            Map.entry("accounting_books", "Comptabilité à part"),
             Map.entry("accounting_accounts", "Compte comptable"),
             Map.entry("accounting_categories", "Nature comptable"),
             Map.entry("accounting_exercises", "Exercice comptable"),
@@ -246,6 +249,7 @@ public class ChangeLogService {
             Map.entry("account_id", "compte"),
             Map.entry("to_account_id", "vers le compte"),
             Map.entry("nature_id", "nature"),
+            Map.entry("book_id", "comptabilité"),
             Map.entry("gym", "Gym"),
             Map.entry("payment_mode", "mode de paiement"),
             Map.entry("amount_enc", "montant"),
@@ -263,7 +267,8 @@ public class ChangeLogService {
     /** Libellé d'une colonne propre à une table (« table.colonne »), quand le libellé commun ne convient pas. */
     private static final Map<String, String> TABLE_COLUMN_LABELS = Map.of(
             "accounting_exercises.start_date", "début",
-            "accounting_exercises.end_date", "fin (assemblée générale)");
+            "accounting_exercises.end_date", "fin (assemblée générale)",
+            "accounting_books.gym", "comptabilité de la Gym");
 
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
@@ -915,9 +920,14 @@ public class ChangeLogService {
         names.put("event_id", events);
         names.put("member_id", members);
         names.put("season_id", seasons);
+        Map<Long, String> books = new HashMap<>();
+        jdbc.query("SELECT id, name FROM accounting_books", rs -> {
+            books.put(rs.getLong("id"), rs.getString("name"));
+        });
         names.put("account_id", accounts);
         names.put("to_account_id", accounts);
         names.put("nature_id", natures);
+        names.put("book_id", books);
         return names;
     }
 

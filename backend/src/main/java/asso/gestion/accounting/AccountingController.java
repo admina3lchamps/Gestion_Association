@@ -1,6 +1,7 @@
 package asso.gestion.accounting;
 
 import asso.gestion.accounting.AccountingService.AccountPayload;
+import asso.gestion.accounting.AccountingService.BookPayload;
 import asso.gestion.accounting.AccountingService.ClosePayload;
 import asso.gestion.accounting.AccountingService.DepositPayload;
 import asso.gestion.accounting.AccountingService.EntryPayload;
@@ -37,7 +38,9 @@ import java.util.Map;
 /**
  * Comptabilité du bureau. Qui : bureau, lecture comprise (SecurityConfig), une fois qu'un administrateur la lui a
  * ouverte — les administrateurs toujours ({@link #gate}) ; rouvrir un exercice : administrateurs.
- * Chaque écriture rend tout l'écran de l'exercice affiché ({@code ?exerciseId=}, absent : l'exercice en cours).
+ * Chaque route s'adresse à une comptabilité ({@code ?bookId=}, absent : la principale) et rend tout l'écran de
+ * l'exercice affiché ({@code ?exerciseId=}, absent : l'exercice en cours) ; ce qui est d'une autre comptabilité y est
+ * introuvable (404).
  */
 @RestController
 @RequestMapping("/api/accounting")
@@ -82,8 +85,32 @@ public class AccountingController {
     }
 
     @GetMapping
-    public Overview overview(@RequestParam(required = false) Long exerciseId) {
-        return accounting.overview(exerciseId);
+    public Overview overview(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId) {
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    // ===== Comptabilités à part =====
+
+    /** La réponse montre la comptabilité créée, vide. */
+    @PostMapping("/books")
+    public Overview createBook(@RequestBody(required = false) BookPayload payload) {
+        return accounting.overview(accounting.createBook(payload), null);
+    }
+
+    @PutMapping("/books/{id}")
+    public Overview updateBook(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId,
+                               @PathVariable long id, @RequestBody(required = false) BookPayload payload) {
+        accounting.updateBook(id, payload);
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    /** Supprimée alors qu'elle était affichée : la réponse montre la principale. */
+    @DeleteMapping("/books/{id}")
+    public Overview deleteBook(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId,
+                               @PathVariable long id) {
+        accounting.deleteBook(id);
+        boolean shown = bookId != null && bookId == id;
+        return accounting.overview(shown ? null : bookId, shown ? null : exerciseId);
     }
 
     /**
@@ -91,144 +118,146 @@ public class AccountingController {
      * avant de l'ouvrir au bureau) ; elle ne l'est plus : rien n'est ajouté.
      */
     @PostMapping("/defaults")
-    public Overview defaults(@RequestParam(required = false) Long exerciseId) {
+    public Overview defaults(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId) {
         accounting.requireKey();
-        accounting.ensureDefaults();
-        return accounting.overview(exerciseId);
+        accounting.ensureDefaults(bookId);
+        return accounting.overview(bookId, exerciseId);
     }
 
     // ===== Comptes =====
 
     @PostMapping("/accounts")
-    public Overview createAccount(@RequestParam(required = false) Long exerciseId, @RequestBody AccountPayload payload) {
-        accounting.createAccount(payload);
-        return accounting.overview(exerciseId);
+    public Overview createAccount(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @RequestBody AccountPayload payload) {
+        accounting.createAccount(bookId, payload);
+        return accounting.overview(bookId, exerciseId);
     }
 
     /** Glisser-déposer : nouvel ordre des comptes, en une seule action de l'Historique. */
     @PutMapping("/accounts/order")
-    public Overview reorderAccounts(@RequestParam(required = false) Long exerciseId, @RequestBody OrderPayload payload) {
-        accounting.reorderAccounts(payload == null ? null : payload.ids());
-        return accounting.overview(exerciseId);
+    public Overview reorderAccounts(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @RequestBody OrderPayload payload) {
+        accounting.reorderAccounts(bookId, payload == null ? null : payload.ids());
+        return accounting.overview(bookId, exerciseId);
     }
 
     @PutMapping("/accounts/{id}")
-    public Overview updateAccount(@RequestParam(required = false) Long exerciseId, @PathVariable long id,
+    public Overview updateAccount(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id,
                                   @RequestBody AccountPayload payload) {
-        accounting.updateAccount(id, payload);
-        return accounting.overview(exerciseId);
+        accounting.updateAccount(bookId, id, payload);
+        return accounting.overview(bookId, exerciseId);
     }
 
     @DeleteMapping("/accounts/{id}")
-    public Overview deleteAccount(@RequestParam(required = false) Long exerciseId, @PathVariable long id) {
-        accounting.deleteAccount(id);
-        return accounting.overview(exerciseId);
+    public Overview deleteAccount(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id) {
+        accounting.deleteAccount(bookId, id);
+        return accounting.overview(bookId, exerciseId);
     }
 
     // ===== Natures =====
 
     @PostMapping("/categories")
-    public Overview createCategory(@RequestParam(required = false) Long exerciseId, @RequestBody NamePayload payload) {
-        accounting.createCategory(payload == null ? null : payload.name());
-        return accounting.overview(exerciseId);
+    public Overview createCategory(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @RequestBody NamePayload payload) {
+        accounting.createCategory(bookId, payload == null ? null : payload.name());
+        return accounting.overview(bookId, exerciseId);
     }
 
     @PutMapping("/categories/order")
-    public Overview reorderCategories(@RequestParam(required = false) Long exerciseId, @RequestBody OrderPayload payload) {
-        accounting.reorderCategories(payload == null ? null : payload.ids());
-        return accounting.overview(exerciseId);
+    public Overview reorderCategories(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @RequestBody OrderPayload payload) {
+        accounting.reorderCategories(bookId, payload == null ? null : payload.ids());
+        return accounting.overview(bookId, exerciseId);
     }
 
     @PutMapping("/categories/{id}")
-    public Overview renameCategory(@RequestParam(required = false) Long exerciseId, @PathVariable long id,
+    public Overview renameCategory(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id,
                                    @RequestBody NamePayload payload) {
-        accounting.renameCategory(id, payload == null ? null : payload.name());
-        return accounting.overview(exerciseId);
+        accounting.renameCategory(bookId, id, payload == null ? null : payload.name());
+        return accounting.overview(bookId, exerciseId);
     }
 
     @DeleteMapping("/categories/{id}")
-    public Overview deleteCategory(@RequestParam(required = false) Long exerciseId, @PathVariable long id) {
-        accounting.deleteCategory(id);
-        return accounting.overview(exerciseId);
+    public Overview deleteCategory(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id) {
+        accounting.deleteCategory(bookId, id);
+        return accounting.overview(bookId, exerciseId);
     }
 
     // ===== Exercices : la réponse montre l'exercice concerné =====
 
     @PostMapping("/exercises")
-    public Overview openExercise(@RequestBody(required = false) ExercisePayload payload) {
-        return accounting.overview(accounting.openExercise(payload));
+    public Overview openExercise(@RequestParam(required = false) Long bookId, @RequestBody(required = false) ExercisePayload payload) {
+        return accounting.overview(bookId, accounting.openExercise(bookId, payload));
     }
 
     @PutMapping("/exercises/{id}")
-    public Overview updateExercise(@PathVariable long id, @RequestBody ExercisePayload payload) {
-        accounting.updateExercise(id, payload);
-        return accounting.overview(id);
+    public Overview updateExercise(@RequestParam(required = false) Long bookId, @PathVariable long id, @RequestBody ExercisePayload payload) {
+        accounting.updateExercise(bookId, id, payload);
+        return accounting.overview(bookId, id);
     }
 
     @PostMapping("/exercises/{id}/close")
-    public Overview closeExercise(@PathVariable long id, @RequestBody(required = false) ClosePayload payload) {
-        accounting.closeExercise(id, payload);
-        return accounting.overview(id);
+    public Overview closeExercise(@RequestParam(required = false) Long bookId, @PathVariable long id,
+                                  @RequestBody(required = false) ClosePayload payload) {
+        accounting.closeExercise(bookId, id, payload);
+        return accounting.overview(bookId, id);
     }
 
     /** Administrateurs seulement (règle de SecurityConfig, placée avant celle du bureau). */
     @PostMapping("/exercises/{id}/reopen")
-    public Overview reopenExercise(@PathVariable long id) {
-        accounting.reopenExercise(id);
-        return accounting.overview(id);
+    public Overview reopenExercise(@RequestParam(required = false) Long bookId, @PathVariable long id) {
+        accounting.reopenExercise(bookId, id);
+        return accounting.overview(bookId, id);
     }
 
     @DeleteMapping("/exercises/{id}")
-    public Overview deleteExercise(@PathVariable long id) {
-        accounting.deleteExercise(id);
-        return accounting.overview(null);
+    public Overview deleteExercise(@RequestParam(required = false) Long bookId, @PathVariable long id) {
+        accounting.deleteExercise(bookId, id);
+        return accounting.overview(bookId, null);
     }
 
     // ===== Écritures et remises de chèques =====
 
     @PostMapping("/entries")
-    public Overview createEntry(@RequestParam(required = false) Long exerciseId, @RequestBody EntryPayload payload) {
-        accounting.createEntry(payload);
-        return accounting.overview(exerciseId);
+    public Overview createEntry(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @RequestBody EntryPayload payload) {
+        accounting.createEntry(bookId, payload);
+        return accounting.overview(bookId, exerciseId);
     }
 
     @PutMapping("/entries/{id}")
-    public Overview updateEntry(@RequestParam(required = false) Long exerciseId, @PathVariable long id, @RequestBody EntryPayload payload) {
-        accounting.updateEntry(id, payload);
-        return accounting.overview(exerciseId);
+    public Overview updateEntry(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId,
+                                @PathVariable long id, @RequestBody EntryPayload payload) {
+        accounting.updateEntry(bookId, id, payload);
+        return accounting.overview(bookId, exerciseId);
     }
 
     /** Pointage : permis même dans un exercice clos. */
     @PutMapping("/entries/{id}/reconciled")
-    public Overview setReconciled(@RequestParam(required = false) Long exerciseId, @PathVariable long id,
+    public Overview setReconciled(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id,
                                   @RequestBody ReconciledPayload payload) {
-        accounting.setReconciled(id, payload == null ? null : payload.reconciled());
-        return accounting.overview(exerciseId);
+        accounting.setReconciled(bookId, id, payload == null ? null : payload.reconciled());
+        return accounting.overview(bookId, exerciseId);
     }
 
     @DeleteMapping("/entries/{id}")
-    public Overview deleteEntry(@RequestParam(required = false) Long exerciseId, @PathVariable long id) {
-        accounting.deleteEntry(id);
-        return accounting.overview(exerciseId);
+    public Overview deleteEntry(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id) {
+        accounting.deleteEntry(bookId, id);
+        return accounting.overview(bookId, exerciseId);
     }
 
     @PostMapping("/deposits")
-    public Overview deposit(@RequestParam(required = false) Long exerciseId, @RequestBody DepositPayload payload) {
-        accounting.deposit(payload);
-        return accounting.overview(exerciseId);
+    public Overview deposit(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @RequestBody DepositPayload payload) {
+        accounting.deposit(bookId, payload);
+        return accounting.overview(bookId, exerciseId);
     }
 
     // ===== Justificatifs et export =====
 
     /** Photo d'un ticket ou d'une facture, ou facture en PDF (10 Mo, 5 par écriture) : champ « file ». */
     @PostMapping(path = "/entries/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Overview addAttachment(@RequestParam(required = false) Long exerciseId, @PathVariable long id,
+    public Overview addAttachment(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id,
                                   @RequestParam("file") MultipartFile file) throws IOException {
         if (file.getSize() > AccountingReceiptService.MAX_BYTES) {
             throw new IllegalArgumentException("Fichier trop volumineux (10 Mo au plus)");
         }
-        receipts.add(id, file.getBytes());
-        return accounting.overview(exerciseId);
+        receipts.add(bookId, id, file.getBytes());
+        return accounting.overview(bookId, exerciseId);
     }
 
     /** Fichier d'un justificatif, toujours en téléchargement : l'écran l'affiche lui-même (image) ou l'enregistre (PDF). */
@@ -242,15 +271,15 @@ public class AccountingController {
     }
 
     @DeleteMapping("/attachments/{id}")
-    public Overview removeAttachment(@RequestParam(required = false) Long exerciseId, @PathVariable long id) {
-        receipts.remove(id);
-        return accounting.overview(exerciseId);
+    public Overview removeAttachment(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id) {
+        receipts.remove(bookId, id);
+        return accounting.overview(bookId, exerciseId);
     }
 
     /** Classeur Excel de l'exercice (Bilan, Journal). Par POST : un lien ouvert par mégarde ne télécharge rien. */
     @PostMapping("/export")
-    public ResponseEntity<byte[]> export(@RequestParam(required = false) Long exerciseId) {
-        AccountingExportService.Export export = exports.export(exerciseId);
+    public ResponseEntity<byte[]> export(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId) {
+        AccountingExportService.Export export = exports.export(bookId, exerciseId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + export.name() + "\"")
                 .contentType(MediaType.parseMediaType(AccountingExportService.CONTENT_TYPE))

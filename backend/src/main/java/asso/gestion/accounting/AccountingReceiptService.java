@@ -57,8 +57,8 @@ public class AccountingReceiptService {
     }
 
     /** Ajoute un justificatif à une écriture d'un exercice ouvert. */
-    public void add(long entryId, byte[] content) {
-        AccountingService.Editable entry = accounting.editable(entryId);
+    public void add(Long bookId, long entryId, byte[] content) {
+        AccountingService.Editable entry = accounting.editable(bookId, entryId);
         if (!store.enabled()) {
             throw new ReceiptStoreException(Reason.DISABLED, "Bibliothèque SharePoint non configurée");
         }
@@ -66,10 +66,10 @@ public class AccountingReceiptService {
         int already = count(entryId);
         requireRoom(already);
         String name = entry.date() + "_e" + entryId + "_" + (already + 1) + EXTENSIONS.get(type);
-        ReceiptStore.Stored stored = store.put(List.of("Exercice du " + entry.exerciseStart()), name, type, content);
-        changeLog.record("Comptabilité : ajout d'un justificatif", () -> {
+        ReceiptStore.Stored stored = store.put(entry.folders(), name, type, content);
+        changeLog.record(accounting.prefix(bookId) + "ajout d'un justificatif", () -> {
             // Pendant l'envoi, l'écriture a pu être supprimée, son exercice clos, d'autres justificatifs ajoutés
-            accounting.editable(entryId);
+            accounting.editable(bookId, entryId);
             requireRoom(count(entryId));
             jdbc.update("INSERT INTO accounting_attachments (entry_id, item_id, file_name, content_type, file_size, created_at, created_by) "
                     + "VALUES (?, ?, ?, ?, ?, ?, ?)", entryId, stored.itemId(), stored.name(), type, content.length,
@@ -78,10 +78,10 @@ public class AccountingReceiptService {
     }
 
     /** Retire un justificatif d'une écriture d'un exercice ouvert ; le fichier reste dans le stockage. */
-    public void remove(long id) {
+    public void remove(Long bookId, long id) {
         Indexed indexed = indexed(id);
-        changeLog.record("Comptabilité : retrait d'un justificatif", () -> {
-            accounting.editable(indexed.entryId());
+        changeLog.record(accounting.prefix(bookId) + "retrait d'un justificatif", () -> {
+            accounting.editable(bookId, indexed.entryId());
             jdbc.update("DELETE FROM accounting_attachments WHERE id = ?", id);
         });
     }

@@ -303,6 +303,11 @@ class AccountingSafetyTests extends AccountingTestSupport {
         jdbc.update("UPDATE accounting_entries SET label_enc = ? WHERE id = ?", "enc:v1:" + "A".repeat(44), expense);
         mvc.perform(get(URL).param("exerciseId", String.valueOf(first)).with(bureau())).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(containsString("illisible")));
+        // La refermer au bureau puis la lui rouvrir reste possible : ce réglage ne lit aucune valeur chiffrée
+        jdbc.update("UPDATE accounting_accounts SET opening_enc = ? WHERE id = ?", "enc:v1:" + "A".repeat(44), courant);
+        settings(Map.of("accountingEnabled", false));
+        settings(Map.of("accountingEnabled", true));
+        assertEquals(5, rows("accounting_accounts"));
         importFile(file, 200);
         assertEquals("Lots du loto", byId(overview(first).get("entries"), expense).get("label").asText());
 

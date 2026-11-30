@@ -1,6 +1,7 @@
 package asso.gestion.accounting;
 
 import asso.gestion.accounting.AccountingService.AccountDto;
+import asso.gestion.accounting.AccountingService.BookDto;
 import asso.gestion.accounting.AccountingService.CategoryTotals;
 import asso.gestion.accounting.AccountingService.EntryDto;
 import asso.gestion.accounting.AccountingService.EventTotals;
@@ -24,10 +25,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -57,12 +60,14 @@ public class AccountingExportService {
     /** Classeur de l'exercice ; {@code name} : « comptabilite-2026-2027.xlsx ». */
     public record Export(String name, byte[] bytes) {}
 
-    public Export export(Long exerciseId) {
-        Overview overview = accounting.overview(exerciseId);
+    public Export export(Long bookId, Long exerciseId) {
+        Overview overview = accounting.overview(bookId, exerciseId);
         ExerciseDto exercise = overview.exercise();
         if (exercise == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Aucun exercice");
         }
+        // Comptabilité à part : nommée dans le classeur et dans le nom du fichier ; la principale ne l'est pas
+        String book = overview.books().stream().filter(b -> b.id().equals(overview.bookId())).map(BookDto::name).findFirst().orElse(null);
         Map<Long, String> accounts = new HashMap<>();
         overview.accounts().forEach(a -> accounts.put(a.id(), a.name()));
         Map<Long, String> categories = new HashMap<>();
@@ -88,6 +93,9 @@ public class AccountingExportService {
                 summary.setColumnWidth(c, widths[c] * 256);
             }
             int r = 0;
+            if (book != null) {
+                pair(summary.createRow(r++), strong, "Comptabilité", book);
+            }
             pair(summary.createRow(r++), strong, "Exercice", exercise.label());
             pair(summary.createRow(r++), strong, "Période", exercise.endDate() == null
                     ? "depuis le " + date(exercise.startDate()) + " (en cours)"
@@ -110,7 +118,11 @@ public class AccountingExportService {
             head(summary.createRow(r++), header, "Recettes et dépenses", "Recettes", "Dépenses", "Résultat");
             result(summary.createRow(r++), strong, money, "Résultat de l'exercice", overview.summary().total());
             result(summary.createRow(r++), null, money, "Fonctionnement général", overview.summary().general());
-            result(summary.createRow(r++), null, money, GYM_SECTION, overview.summary().gym());
+            // Seulement s'il reste des écritures rattachées à la « Section Gym » (la Gym peut avoir sa propre comptabilité)
+            Totals gym = overview.summary().gym();
+            if (gym.income().signum() != 0 || gym.expense().signum() != 0) {
+                result(summary.createRow(r++), null, money, GYM_SECTION, gym);
+            }
             for (EventTotals e : overview.summary().byEvent()) {
                 result(summary.createRow(r++), null, money, events.getOrDefault(e.eventId(), "Événement"), new Totals(e.income(), e.expense()));
             }
@@ -161,11 +173,21 @@ public class AccountingExportService {
             journal.setAutoFilter(new CellRangeAddress(0, Math.max(0, line - 1), 0, columns.length - 1));
 
             workbook.write(out);
-            return new Export("comptabilite-" + exercise.label().replaceAll("[^0-9A-Za-z]+", "-").replaceAll("^-|-$", "") + ".xlsx",
-                    out.toByteArray());
+            return new Export("comptabilite-" + (book == null ? "" : slug(book, overview.bookId()) + "-")
+                    + exercise.label().replaceAll("[^0-9A-Za-z]+", "-").replaceAll("^-|-$", "") + ".xlsx", out.toByteArray());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /**
+     * Nom d'une comptabilité à part dans un nom de fichier : lettres sans accent et chiffres, en minuscules, séparés par
+     * des tirets ; s'il n'en reste rien, son numéro (le fichier ne prend pas le nom de celui de la principale).
+     */
+    private static String slug(String name, Long bookId) {
+        String slug = Normalizer.normalize(name, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT)
+                .replaceAll("[^0-9a-z]+", "-").replaceAll("^-|-$", "");
+        return slug.isEmpty() ? String.valueOf(bookId) : slug;
     }
 
     private static void head(Row row, CellStyle style, String... titles) {
