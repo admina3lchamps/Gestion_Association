@@ -204,8 +204,8 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   `acc.open()` à sa création (filtres remis à zéro), `acc.leave()` à sa destruction (rien de la comptabilité ne reste
   en mémoire), `acc.follow()` à chaque passe (compte ou « Vue » changés, rôle ou réglages connus après coup) — et qui
   relit au retour de l'application au premier plan. Tout écran chargé à la demande avec son service fait de même.
-- **Un seul objet d'écran** : chaque appel (`api.accounting(méthode, chemin, exercice, corps)`) rend
-  `AccountingOverview`, l'écran entier de l'exercice affiché. `rebuild()` en tire les tableaux gardés (`rows`,
+- **Un seul objet d'écran** : chaque appel (`api.accounting(méthode, chemin, at, corps)`) rend
+  `AccountingOverview`, l'écran entier de l'exercice affiché, dans la comptabilité affichée. `rebuild()` en tire les tableaux gardés (`rows`,
   `chequeRows`, `scopeRows`… : textes déjà composés, lignes non recréées) ; ne rien recalculer dans le gabarit.
 - **Enregistrements un à un, dans l'ordre demandé** (`inOrder`) : cases « Pointé » cochées à la suite, champ quitté
   pour le suivant, justificatifs, ordre glissé (`LatestWrite`) partent l'un après l'autre et chaque réponse
@@ -219,6 +219,24 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   encore affiché est **inerte** (attribut `inert` sur `.acc-actions` et `.acc-body`), la liste des exercices restant
   utilisable ; lecture en échec : l'exercice affiché reste celui de l'écran. À réemployer pour tout écran qui garde
   l'ancien contenu pendant qu'il en lit un autre.
+- **Comptabilités à part** (Gym, fête… ; `acc.bookId`, absent : la principale) : l'écran en montre une à la fois, et
+  **chaque demande dit laquelle elle vise** — `acc.at` (comptabilité et exercice de l'écran) ou `acc.here`
+  (comptabilité seule : ouvrir, clôturer, renommer un exercice) ; ne jamais envoyer un exercice sans sa comptabilité.
+  Changer de comptabilité (`selectBook`, puces `.acc-books`) suit la mécanique du changement d'exercice : `leaving`
+  porte la comptabilité **et** l'exercice quittés, l'écran est inerte (liste des exercices comprise :
+  `switchingBook`), les puces restent utilisables ; lecture en échec : on reste ; retour, avant la lecture, à la puce
+  d'où l'on vient : rien ne change ; fenêtre ouverte : on ne change pas de comptabilité dessous. La réponse d'un
+  enregistrement d'une autre comptabilité n'est **jamais** affichée (`written` relit ce qui est choisi) — pas même
+  celle d'un enregistrement qui déplace l'écran (`moves` : comptabilité ajoutée, exercice ouvert) si un autre choix a
+  été fait depuis. L'ordre glissé des comptes et des natures a **une suite `LatestWrite` par comptabilité**
+  (`orderWrite`) : un ordre en attente dans l'une n'est pas remplacé par celui d'une autre, et la liste « en avance »
+  n'est gardée que pour une réponse de la même comptabilité (les comptes de l'une ne s'affichent jamais dans
+  l'autre). Comptabilité disparue (404 : supprimée d'un autre poste, création défaite) : `bookGone` ramène à la
+  principale en le disant. `open()` retrouve la comptabilité affichée en dernier, sauf compte ou « Vue » changés.
+  La rangée de puces et le nom dans le titre des fenêtres (`titleSuffix`) n'existent que s'il y a une comptabilité à
+  part (`multi`) : avec la seule principale, l'écran est inchangé. « Section Gym » : rubrique et ligne par `showGym`
+  (section présente, ou écritures qui y sont encore rattachées), rattachement proposé par `gymScopeOffered`, saisie et
+  rappel par `o.gymSection` ; comptabilité de la Gym (`gymBook`) : raccourcis `gymPresets` de la nouvelle dépense.
 - **Cases et listes sans modèle** : `[checked]` et `[selected]` ne remettent pas l'élément en place quand le modèle
   n'a pas changé (enregistrement refusé, lecture en échec). Le service reçoit donc l'élément et le rétablit
   (`toggleReconciled`, `setAccountKind`, `setOpening`), et l'écran recale la liste des exercices sur l'exercice

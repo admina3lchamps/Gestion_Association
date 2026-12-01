@@ -144,6 +144,13 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   (`accounting_attachments`), jamais un identifiant SharePoint ; la lecture vérifie que le fichier est bien sous
   `Comptabilite` (l'index peut venir d'une sauvegarde importée) ; type reconnu par le contenu, réponse en
   téléchargement (`attachment`, `nosniff`) — un PDF n'est jamais rendu dans l'origine de l'application.
+- **Comptabilités à part** (Gym, fête… : `?bookId=`, absent : la principale) : mêmes droits que la principale, pas de
+  droit par comptabilité — mais **cloisonnées** : par aucune route une comptabilité ne lit ni n'écrit ce qui est d'une
+  autre (compte, nature, écriture, exercice, justificatif à ajouter ou à retirer : 404 ; écriture ou remise entre deux
+  comptabilités : 400), « Annuler » compris ; seule la lecture d'un justificatif par son identifiant ne dit pas sa
+  comptabilité. Toute nouvelle route de `/api/accounting` prend `bookId` et s'ajoute à
+  `AccountingBooksTests.nothingCrossesBooks`. Le nom d'une comptabilité n'est pas confidentiel : il est en clair en
+  base, dans l'Historique et dans le nom du dossier des justificatifs.
 - **Exercice clos** : ses écritures ne changent plus, par aucune route — saisie, justificatif, annulation par
   l'auteur (`AccountingUndoRule`) ; seuls le pointage et le lien d'un chèque avec sa remise restent ouverts. Les
   contrôles d'état sont faits sous le verrou de l'Historique (`changeLog.record`), pas avant.

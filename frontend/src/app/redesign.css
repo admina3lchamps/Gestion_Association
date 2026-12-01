@@ -2259,3 +2259,25 @@ app-favorite-star:empty { display: none; }
 /* Justificatif affiché en grand : toute la largeur de la fenêtre, qui défile si le ticket est long */
 .acc-viewer-frame { max-height: min(64dvh, 640px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
 .acc-viewer-frame img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+
+/* Comptabilités à part (Gym, fête…) : rangée de puces au-dessus de l'en-tête — elle n'existe que s'il y en a une —,
+   ligne d'entrée de la fenêtre « Comptes », fenêtre « Comptabilités ». Un nom long passe à la ligne dans sa puce. */
+.acc-books { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin: 0 0 0.8rem; }
+.acc-books-label { margin-right: 2px; font-size: 0.85rem; color: var(--muted); }
+.acc-books .chip { max-width: 100%; padding-block: 4px; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.app-shell .acc-books-manage { margin-left: auto; max-width: 100%; white-space: normal; }
+.acc-books-entry { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: 0.9rem; padding-top: 0.7rem; border-top: 1px solid var(--border); }
+.acc-books-entry .hint { flex: 1 1 14rem; margin: 0; }
+.modal-card.acc-books-card { max-width: 32rem; }
+.tile-row.acc-book-row { gap: 8px; padding: 0.35rem 0; }
+.acc-book-name { flex: 1 1 auto; min-width: 0; padding: 0.3rem 0; }
+.acc-book-gym { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 0.82rem; color: var(--muted); white-space: nowrap; cursor: pointer; }
+/* « .admin-cat-row input » étire tout champ de la ligne : la case, elle, garde sa taille */
+.acc-book-row .acc-book-gym input { flex: none; margin: 0; padding: 0; }
+.hint.acc-book-hint { margin: 0.6rem 0 0; }
+@media (max-width: 768px) {
+  /* Fenêtre « Comptabilités » : le nom sur toute la largeur (il se lit en entier), la case « Gym » et la suppression dessous */
+  .tile-row.acc-book-row { flex-wrap: wrap; }
+  .acc-book-row input[type='text'] { flex: 1 1 100%; }
+  .acc-book-row .acc-book-gym { margin-left: auto; }
+}

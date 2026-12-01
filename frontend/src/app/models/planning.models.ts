@@ -1090,7 +1090,26 @@ export interface AccountingEventRef {
   season: string;
 }
 
-/** GET /api/accounting : tout l'écran d'un exercice, renvoyé aussi après chaque écriture. */
+/**
+ * Comptabilité à part (Gym, fête dont l'association tient les comptes…) : ses propres comptes, natures, exercices et
+ * bilan. La principale — celle qui existe toujours — n'est pas dans la liste et n'a pas d'identifiant.
+ */
+export interface AccountingBook {
+  id: number;
+  name: string;
+  /** C'est la comptabilité de la Gym : son bilan rappelle les cotisations de l'onglet Gym, et la principale n'a plus de « Section Gym » */
+  gym: boolean;
+  /** Aucune écriture : elle peut être supprimée */
+  deletable: boolean;
+}
+
+/** Ce qu'une demande désigne : la comptabilité (absente : la principale) et l'exercice (absent : celui qui est en cours). */
+export interface AccountingAt {
+  bookId?: number;
+  exerciseId?: number;
+}
+
+/** GET /api/accounting : tout l'écran d'un exercice d'une comptabilité, renvoyé aussi après chaque écriture. */
 export interface AccountingOverview {
   /** Du plus récent au plus ancien */
   exercises: AccountingExercise[];
@@ -1120,9 +1139,18 @@ export interface AccountingOverview {
     byCategory: (AccountingTotals & { categoryId: number | null })[];
     byEvent: (AccountingTotals & { eventId: number })[];
   };
-  /** Pour mémoire : cotisations notées payées pendant l'exercice dans les onglets Adhérents et Gym */
-  reminders: { adherentFees: number; gymPayments: number };
+  /**
+   * Pour mémoire : cotisations notées payées pendant l'exercice dans les onglets Adhérents et Gym. Un montant absent
+   * (null) n'est pas à rappeler dans cette comptabilité : adhérents dans la principale, Gym dans celle de la Gym.
+   */
+  reminders: { adherentFees: number | null; gymPayments: number | null };
   events: AccountingEventRef[];
+  /** Comptabilité affichée ; null : la principale */
+  bookId: number | null;
+  /** Comptabilités à part, dans l'ordre de leur création (aucune : l'association n'a que la principale) */
+  books: AccountingBook[];
+  /** Une écriture peut être rattachée ici à la « Section Gym » : dans la principale, tant qu'aucune comptabilité n'est celle de la Gym */
+  gymSection: boolean;
 }
 
 export interface AccountingEntryPayload {

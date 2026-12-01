@@ -1,4 +1,5 @@
-<!-- Comptabilité du bureau : soldes, journal, chèques, bilan par événement, Gym, bilan de l'exercice.
+<!-- Comptabilité du bureau : soldes, journal, chèques, bilan par événement, Gym, bilan de l'exercice — de la
+     comptabilité affichée (la principale, ou une comptabilité à part : Gym, fête…).
      Données et actions : AccountingService (acc). Les fenêtres sont en fin de gabarit ; la visionneuse d'un
      justificatif vient en dernier : la coquille tient pour fenêtre du dessus la dernière du document. -->
 
@@ -39,8 +40,22 @@
 </ng-template>
 
 <ng-container *ngIf="acc.overview as o">
+  <!-- Comptabilités à part (Gym, fête…) : la rangée n'existe que s'il y en a une — une association qui n'a que la
+       principale garde son écran. La puce marquée est celle qui a été demandée ; les puces restent utilisables pendant
+       la lecture de celle-ci. -->
+  <div class="acc-books" *ngIf="acc.multi" role="group" aria-label="Comptabilité affichée">
+    <span class="acc-books-label" aria-hidden="true">Comptabilité</span>
+    <button type="button" class="chip" [class.on]="acc.bookId == null" [attr.aria-pressed]="acc.bookId == null"
+            (click)="acc.selectBook()">Principale</button>
+    <button type="button" class="chip" *ngFor="let b of o.books; trackBy: trackById" [class.on]="acc.bookId === b.id"
+            [attr.aria-pressed]="acc.bookId === b.id" (click)="acc.selectBook(b.id)">{{ b.name }}</button>
+    <button type="button" class="btn btn-outline-dark btn-sm acc-books-manage" *ngIf="acc.canEdit"
+            title="Ajouter, renommer ou supprimer une comptabilité à part" (click)="acc.openBooks()">Comptabilités…</button>
+  </div>
+
   <div class="panel-header gym-header acc-header">
-    <div class="acc-exercise" *ngIf="o.exercise as x">
+    <!-- Autre comptabilité demandée : la liste des exercices encore affichée n'est pas la sienne -->
+    <div class="acc-exercise" *ngIf="o.exercise as x" [attr.inert]="acc.switchingBook ? '' : null">
       <select #exerciseSelect *ngIf="o.exercises.length > 1" class="gym-filter acc-exercise-select" aria-label="Exercice affiché"
               (change)="acc.selectExercise(exerciseSelect.value)">
         <option *ngFor="let e of o.exercises; trackBy: trackById" [value]="e.id" [selected]="e.id === x.id">
@@ -67,7 +82,8 @@
   <p class="hint acc-lock acc-reserved" *ngIf="acc.reserved"><app-icon class="sm" name="lock"></app-icon>
     <span>Réservée aux administrateurs : le bureau n'y a pas accès. Pour la lui ouvrir : {{ nav.pathLabel('admin', 'access') }}.</span></p>
 
-  <!-- Un autre exercice vient d'être demandé : ce qui est encore affiché ne se touche plus (inert), jusqu'à sa lecture -->
+  <!-- Une autre comptabilité ou un autre exercice vient d'être demandé : ce qui est encore affiché ne se touche plus
+       (inert), jusqu'à sa lecture -->
   <div class="acc-body" [class.acc-stale]="acc.switching" [attr.inert]="acc.switching ? '' : null" [attr.aria-busy]="acc.switching">
   <!-- Ni compte ni nature : préparée par un administrateur avant d'être ouverte au bureau, elle part des comptes de départ -->
   <div class="acc-banner" *ngIf="acc.empty">
@@ -100,7 +116,7 @@
             [title]="acc.chequeRows.length + ' chèque(s) à déposer'">{{ acc.chequeRows.length }}</span></button>
     <button type="button" [class.on]="acc.view === 'scopes'" [attr.aria-pressed]="acc.view === 'scopes'"
             (click)="acc.view = 'scopes'">Événements</button>
-    <button type="button" [class.on]="acc.view === 'gym'" [attr.aria-pressed]="acc.view === 'gym'"
+    <button type="button" *ngIf="acc.showGym" [class.on]="acc.view === 'gym'" [attr.aria-pressed]="acc.view === 'gym'"
             (click)="acc.view = 'gym'">Gym</button>
     <button type="button" [class.on]="acc.view === 'summary'" [attr.aria-pressed]="acc.view === 'summary'"
             (click)="acc.view = 'summary'">Bilan</button>
@@ -149,7 +165,7 @@
       <select class="gym-filter" [ngModel]="acc.scopeFilter" (ngModelChange)="acc.setScopeFilter($event)" aria-label="Filtrer par rattachement">
         <option value="">Tous les rattachements</option>
         <option value="general">Fonctionnement général</option>
-        <option value="gym">Section Gym</option>
+        <option value="gym" *ngIf="acc.showGym">Section Gym</option>
         <optgroup *ngFor="let g of acc.eventGroups; trackBy: trackBySeason" [label]="'Événements ' + g.season">
           <option *ngFor="let e of g.events; trackBy: trackById" [value]="'event:' + e.id">{{ e.name }}</option>
         </optgroup>
@@ -236,8 +252,8 @@
 
   <!-- ==================== Événements : bilan par rattachement ==================== -->
   <ng-container *ngIf="o.exercise && acc.view === 'scopes'">
-    <p class="hint acc-note">Recettes et dépenses de l'exercice : fonctionnement général, section Gym, puis chaque événement.
-      Ouvrez une ligne pour voir ses écritures.</p>
+    <p class="hint acc-note">Recettes et dépenses de l'exercice : fonctionnement général<ng-container *ngIf="acc.showGym">, section
+      Gym</ng-container>, puis chaque événement. Ouvrez une ligne pour voir ses écritures.</p>
     <div class="entry-card-list stock-card-list">
       <div class="entry-card stock-card tappable acc-figs-card" *ngFor="let s of acc.scopeRows; trackBy: trackByKey"
            (click)="acc.showScope(s.key)">
@@ -266,14 +282,18 @@
         <span class="gym-stat-label">résultat</span>
       </div>
     </div>
-    <div class="gym-actions acc-gym-actions" *ngIf="acc.canWrite">
+    <!-- Saisie et rappel : seulement tant que la « Section Gym » existe ici (aucune comptabilité n'est celle de la Gym) -->
+    <div class="gym-actions acc-gym-actions" *ngIf="acc.canWrite && o.gymSection">
       <button type="button" class="btn btn-outline-dark" (click)="acc.openGymExpense('salary')">+ Salaire du professeur…</button>
       <button type="button" class="btn btn-outline-dark" (click)="acc.openGymExpense('charges')">+ Charges sociales…</button>
       <button type="button" class="btn btn-outline-dark" (click)="acc.openNew('EXPENSE', { scope: 'gym' })">+ Autre dépense…</button>
       <button type="button" class="btn btn-outline-dark" (click)="acc.openNew('INCOME', { scope: 'gym' })">+ Recette…</button>
     </div>
-    <p class="hint acc-note">Pour mémoire : {{ acc.money(o.reminders.gymPayments) }} de cotisations notées payées dans
+    <p class="hint acc-note" *ngIf="o.gymSection && o.reminders.gymPayments != null">Pour mémoire :
+      {{ acc.money(o.reminders.gymPayments) }} de cotisations notées payées dans
       {{ nav.pathLabel('bureau', 'gym') }} pendant l'exercice. Leur encaissement se saisit ici, en recette.</p>
+    <p class="hint acc-note" *ngIf="!o.gymSection">La Gym a maintenant sa propre comptabilité. Ces écritures, rattachées
+      auparavant à la « Section Gym », restent ici ; les nouvelles se saisissent dans la comptabilité de la Gym.</p>
     <p class="hint up-empty" *ngIf="acc.gymRows.length === 0">Aucune écriture de la Gym dans cet exercice.</p>
     <div class="entry-card-list stock-card-list" *ngIf="acc.gymRows.length > 0">
       <ng-container *ngFor="let r of acc.gymRows; trackBy: trackByRow">
@@ -355,10 +375,14 @@
       </div>
     </ng-container>
 
-    <p class="hint acc-reminders">Pour mémoire, cotisations notées payées pendant l'exercice :
-      {{ acc.money(o.reminders.adherentFees) }} dans {{ nav.pathLabel('bureau', 'adherents') }},
-      {{ acc.money(o.reminders.gymPayments) }} dans {{ nav.pathLabel('bureau', 'gym') }}. Elles ne comptent dans ce bilan
-      qu'une fois saisies en recettes.</p>
+    <!-- Rappels : adhérents dans la principale ; Gym dans la comptabilité de la Gym (dans la principale tant qu'il n'y en a pas) -->
+    <p class="hint acc-reminders" *ngIf="o.reminders.adherentFees != null || o.reminders.gymPayments != null">Pour mémoire,
+      cotisations notées payées pendant l'exercice :
+      <ng-container *ngIf="o.reminders.adherentFees != null">{{ acc.money(o.reminders.adherentFees) }} dans
+        {{ nav.pathLabel('bureau', 'adherents') }}</ng-container><ng-container
+        *ngIf="o.reminders.adherentFees != null && o.reminders.gymPayments != null">, </ng-container><ng-container
+        *ngIf="o.reminders.gymPayments != null">{{ acc.money(o.reminders.gymPayments) }} dans
+        {{ nav.pathLabel('bureau', 'gym') }}</ng-container>. Elles ne comptent dans ce bilan qu'une fois saisies en recettes.</p>
 
     <p class="hint acc-note" *ngIf="acc.canWrite && acc.openBefore as before">Clôturez d'abord l'exercice {{ before.label }}, rouvert et resté ouvert.</p>
     <div class="gym-actions acc-summary-actions">
@@ -396,6 +420,11 @@
     <div class="acc-presets" *ngIf="acc.draft.kind === 'TRANSFER' && !acc.entryLocked && !acc.moneyLocked && acc.cashPresets">
       <button type="button" class="chip" (click)="acc.presetTransfer('deposit')">Dépôt d'espèces à la banque</button>
       <button type="button" class="chip" (click)="acc.presetTransfer('withdrawal')">Retrait d'espèces</button>
+    </div>
+    <!-- Comptabilité de la Gym : les dépenses courantes de la Gym se remplissent d'un geste -->
+    <div class="acc-presets" *ngIf="acc.gymPresets">
+      <button type="button" class="chip" (click)="acc.presetGymExpense('salary')">Salaire du professeur</button>
+      <button type="button" class="chip" (click)="acc.presetGymExpense('charges')">Charges sociales</button>
     </div>
 
     <div class="form-grid-2 keep-2">
@@ -439,7 +468,7 @@
           <label for="acc-scope">Rattachement</label>
           <select id="acc-scope" [(ngModel)]="acc.draft.scope" [disabled]="acc.entryLocked">
             <option value="general">Fonctionnement général</option>
-            <option value="gym">Section Gym</option>
+            <option value="gym" *ngIf="acc.gymScopeOffered">Section Gym</option>
             <option *ngIf="acc.draftEventMissing" [value]="acc.draft.scope">Événement d'une autre saison</option>
             <optgroup *ngFor="let g of acc.eventGroups; trackBy: trackBySeason" [label]="'Événements ' + g.season">
               <option *ngFor="let e of g.events; trackBy: trackById" [value]="'event:' + e.id">{{ e.name }}</option>
@@ -568,9 +597,10 @@
 
 <!-- ==================== Fenêtre « Comptes » : nom, type, solde de départ, ordre (poignée), suppression ==================== -->
 <div class="modal-backdrop" *ngIf="acc.accountsOpen" (click)="acc.accountsOpen = false">
-  <div class="modal-card admin-cat-card acc-accounts-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Comptes">
+  <div class="modal-card admin-cat-card acc-accounts-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+       [attr.aria-label]="'Comptes' + acc.titleSuffix">
     <button type="button" class="modal-close" (click)="acc.accountsOpen = false" title="Fermer" aria-label="Fermer">✕</button>
-    <h3><app-icon class="win-icon" name="euro"></app-icon> Comptes</h3>
+    <h3><app-icon class="win-icon" name="euro"></app-icon> Comptes{{ acc.titleSuffix }}</h3>
     <p class="hint">Solde de départ : celui du compte au début du premier exercice.
       {{ acc.openingsFrozen ? 'Un exercice est clos : il ne se modifie plus.' : '' }} Seul un compte sans écriture se supprime.</p>
     <div [appRowSort]="acc.accountIds" [sortDisabled]="!acc.canEdit" [sortLabel]="acc.accountLabel" (sorted)="acc.reorderAccounts($event)">
@@ -607,6 +637,11 @@
              aria-label="Solde de départ du nouveau compte (€)" *ngIf="!acc.openingsFrozen" (keydown.enter)="acc.addAccount()" />
       <button type="button" class="btn btn-primary" [disabled]="acc.saving || !acc.newAccount.name.trim()" (click)="acc.addAccount()">Ajouter</button>
     </div>
+    <!-- Tant qu'il n'y a qu'une comptabilité, c'est d'ici qu'on en ajoute une à part ; ensuite, de la rangée des comptabilités -->
+    <div class="acc-books-entry" *ngIf="!acc.multi && acc.canEdit">
+      <span class="hint">Une comptabilité à part (Gym, fête…) a ses propres comptes.</span>
+      <button type="button" class="btn btn-outline btn-sm" (click)="acc.openBooks()">Comptabilités…</button>
+    </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" (click)="acc.accountsOpen = false">Fermer</button>
     </div>
@@ -615,9 +650,10 @@
 
 <!-- ==================== Fenêtre « Natures » : la même que « Catégories » des Stocks ==================== -->
 <div class="modal-backdrop" *ngIf="acc.categoriesOpen" (click)="acc.categoriesOpen = false">
-  <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Natures">
+  <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+       [attr.aria-label]="'Natures' + acc.titleSuffix">
     <button type="button" class="modal-close" (click)="acc.categoriesOpen = false" title="Fermer" aria-label="Fermer">✕</button>
-    <h3><app-icon class="win-icon" name="euro"></app-icon> Natures</h3>
+    <h3><app-icon class="win-icon" name="euro"></app-icon> Natures{{ acc.titleSuffix }}</h3>
     <p class="hint">Ce que classe une recette ou une dépense : buvette, assurance, frais bancaires… Glissez la poignée pour
       changer l'ordre. Seule une nature sans écriture se supprime.</p>
     <div [appRowSort]="acc.categoryIds" [sortDisabled]="!acc.canEdit" [sortLabel]="acc.categoryLabel" (sorted)="acc.reorderCategories($event)">
@@ -646,9 +682,10 @@
 
 <!-- ==================== Fenêtre d'une remise de chèques ==================== -->
 <div class="modal-backdrop" *ngIf="acc.depositOpen" (click)="acc.depositOpen = false">
-  <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Remise de chèques à la banque">
+  <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+       [attr.aria-label]="'Remise de chèques à la banque' + acc.titleSuffix">
     <button type="button" class="modal-close" (click)="acc.depositOpen = false" title="Fermer" aria-label="Fermer">✕</button>
-    <h3><app-icon class="win-icon" name="euro"></app-icon> Remise de chèques à la banque</h3>
+    <h3><app-icon class="win-icon" name="euro"></app-icon> Remise de chèques à la banque{{ acc.titleSuffix }}</h3>
     <p class="acc-deposit-total"><strong>{{ acc.chequeSelection.size === 1 ? '1 chèque' : acc.chequeSelection.size + ' chèques' }}</strong>
       · {{ acc.money(acc.selectedChequeTotal) }}</p>
     <div class="form-grid-2 keep-2">
@@ -678,10 +715,10 @@
 <!-- ==================== Fenêtre d'un exercice : ouvrir, clôturer, renommer ==================== -->
 <div class="modal-backdrop" *ngIf="acc.exerciseDialog as d" (click)="acc.exerciseDialog = undefined">
   <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
-       [attr.aria-label]="d.mode === 'open' ? 'Ouvrir un exercice' : d.mode === 'close' ? 'Clôturer l\'exercice' : 'Exercice'">
+       [attr.aria-label]="(d.mode === 'open' ? 'Ouvrir un exercice' : d.mode === 'close' ? 'Clôturer l\'exercice' : 'Exercice') + acc.titleSuffix">
     <button type="button" class="modal-close" (click)="acc.exerciseDialog = undefined" title="Fermer" aria-label="Fermer">✕</button>
     <h3><app-icon class="win-icon" name="calendar"></app-icon>
-      {{ d.mode === 'open' ? 'Ouvrir un exercice' : d.mode === 'close' ? 'Clôturer l\'exercice ' + d.label : 'Exercice' }}</h3>
+      {{ (d.mode === 'open' ? 'Ouvrir un exercice' : d.mode === 'close' ? 'Clôturer l\'exercice ' + d.label : 'Exercice') + acc.titleSuffix }}</h3>
 
     <ng-container *ngIf="d.mode === 'close'">
       <p class="hint acc-note">La clôture se fait à la date de l'assemblée générale. Les écritures de l'exercice sont alors figées ; celles
@@ -719,6 +756,40 @@
       <button type="button" class="btn btn-primary" [disabled]="acc.saving || !acc.exerciseReady" (click)="acc.saveExercise()">
         {{ d.mode === 'open' ? 'Ouvrir l\'exercice' : d.mode === 'close' ? 'Clôturer' : 'Enregistrer' }}
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Fenêtre « Comptabilités » : la principale, puis les comptabilités à part ==================== -->
+<div class="modal-backdrop" *ngIf="acc.booksOpen" (click)="acc.booksOpen = false">
+  <div class="modal-card admin-cat-card acc-books-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Comptabilités">
+    <button type="button" class="modal-close" (click)="acc.booksOpen = false" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="euro"></app-icon> Comptabilités</h3>
+    <p class="hint">Une comptabilité à part — la Gym, une fête dont l'association tient les comptes… — a ses propres comptes,
+      natures, exercices et bilan : rien ne s'y mêle à la principale. Seule une comptabilité sans écriture se supprime.</p>
+    <div class="tile-row admin-cat-row acc-book-row">
+      <span class="acc-book-name"><strong>Principale</strong> — celle de l'association, toujours présente</span>
+    </div>
+    <div class="tile-row admin-cat-row acc-book-row" *ngFor="let b of acc.books; trackBy: trackById">
+      <input #bookName type="text" [value]="b.name" maxlength="80" [attr.aria-label]="'Nom de la comptabilité ' + b.name"
+             (blur)="acc.renameBook(b, bookName)" (keydown.enter)="bookName.blur()" />
+      <label class="acc-book-gym" title="Comptabilité de la Gym : son bilan rappelle les cotisations de l'onglet Gym">
+        <input #bookGym type="checkbox" [checked]="b.gym" (change)="acc.setBookGym(b, bookGym)" />
+        <span>Gym</span><span class="visually-hidden"> : « {{ b.name }} » est la comptabilité de la Gym</span>
+      </label>
+      <button type="button" class="tile-move" [disabled]="!b.deletable" (click)="acc.deleteBook(b)"
+              [title]="b.deletable ? 'Supprimer cette comptabilité' : 'Cette comptabilité porte des écritures : elle ne se supprime pas'"
+              [attr.aria-label]="'Supprimer la comptabilité ' + b.name">✕</button>
+    </div>
+    <p class="hint acc-book-hint" *ngIf="acc.books.length > 0">Case « Gym » : à cocher pour la comptabilité de la Gym. Son bilan rappelle
+      alors les cotisations notées payées dans {{ nav.pathLabel('bureau', 'gym') }}, et la principale ne propose plus la « Section Gym ».</p>
+    <div class="admin-cat-add">
+      <input type="text" [(ngModel)]="acc.newBookName" maxlength="80" placeholder="Nouvelle comptabilité (Gym, fête…)" autocomplete="off"
+             aria-label="Nom de la nouvelle comptabilité" (keydown.enter)="acc.addBook()" />
+      <button type="button" class="btn btn-primary" [disabled]="acc.saving || !acc.newBookName.trim()" (click)="acc.addBook()">Ajouter</button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" (click)="acc.booksOpen = false">Fermer</button>
     </div>
   </div>
 </div>

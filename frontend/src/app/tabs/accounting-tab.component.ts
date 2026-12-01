@@ -12,7 +12,8 @@ const STALE_AFTER_MS = 60_000;
 
 /**
  * Onglet « Comptabilité » (administrateurs ; bureau, une fois qu'ils la lui ont ouverte) : soldes des comptes, journal des
- * recettes, dépenses et mouvements, chèques et remises, bilan par événement, section Gym, bilan de l'exercice.
+ * recettes, dépenses et mouvements, chèques et remises, bilan par événement, section Gym, bilan de l'exercice — de la
+ * comptabilité affichée : la principale, ou une comptabilité à part (Gym, fête…), choisie par sa puce.
  * Posé sur <section class="panel" app-accounting-tab>, chargé à la demande (@defer) ; données et actions :
  * AccountingService, que la coquille ne connaît pas — l'écran le prévient donc lui-même de son arrivée et de son départ.
  */

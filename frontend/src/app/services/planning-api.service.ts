@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { catchError, Observable, of, switchMap, throwError } from 'rxjs';
 import { FavoriteKind, Favorites, OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult, AvatarEntry, OwnChange } from '../models/planning.models';
-import { AccountingOverview } from '../models/planning.models';
+import { AccountingAt, AccountingOverview } from '../models/planning.models';
 import { Photo, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoPage, PhotoTarget, PhotoUploadResult } from '../models/planning.models';
 import {
   AdminAccount,
@@ -1177,21 +1177,21 @@ export class PlanningApiService {
   // ===== Comptabilité (Espace bureau) =====
 
   /**
-   * /api/accounting… — comptabilité du bureau (comptes, natures, exercices, écritures, remises de chèques) : toute
-   * route, lecture comprise, rend l'écran entier de l'exercice affiché (`exerciseId` ; absent : l'exercice en cours).
+   * /api/accounting… — comptabilité du bureau (comptes, natures, exercices, écritures, remises de chèques,
+   * comptabilités à part) : toute route, lecture comprise, rend l'écran entier de ce que `at` désigne — la comptabilité
+   * (`bookId` ; absent : la principale) et son exercice (`exerciseId` ; absent : celui qui est en cours).
    * Qui : administrateurs, et bureau une fois qu'ils la lui ont ouverte ; rouvrir un exercice : administrateurs.
    */
-  accounting(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, exerciseId?: number, body?: unknown): Observable<AccountingOverview> {
-    return this.http.request<AccountingOverview>(method, `${this.baseUrl}/accounting${path}`,
-      { body, params: exerciseId ? { exerciseId } : {} });
+  accounting(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, at?: AccountingAt, body?: unknown): Observable<AccountingOverview> {
+    return this.http.request<AccountingOverview>(method, `${this.baseUrl}/accounting${path}`, { body, params: accountingParams(at) });
   }
 
   /** POST /api/accounting/entries/{id}/attachments (multipart) — justificatif d'une écriture : photo ou PDF. Qui : bureau. */
-  addAccountingAttachment(entryId: number, file: Blob, name: string, exerciseId?: number): Observable<AccountingOverview> {
+  addAccountingAttachment(entryId: number, file: Blob, name: string, at?: AccountingAt): Observable<AccountingOverview> {
     const form = new FormData();
     form.append('file', file, name);
     return this.http.post<AccountingOverview>(`${this.baseUrl}/accounting/entries/${entryId}/attachments`, form,
-      { params: exerciseId ? { exerciseId } : {} });
+      { params: accountingParams(at) });
   }
 
   /**
@@ -1203,8 +1203,20 @@ export class PlanningApiService {
   }
 
   /** POST /api/accounting/export — classeur Excel de l'exercice (Bilan, Journal), par POST : un lien ne télécharge rien. Qui : bureau. */
-  exportAccounting(exerciseId?: number): Observable<HttpResponse<Blob>> {
+  exportAccounting(at?: AccountingAt): Observable<HttpResponse<Blob>> {
     return this.http.post(`${this.baseUrl}/accounting/export`, null,
-      { params: exerciseId ? { exerciseId } : {}, observe: 'response', responseType: 'blob' });
+      { params: accountingParams(at), observe: 'response', responseType: 'blob' });
   }
+}
+
+/** Paramètres d'une demande de la comptabilité : seuls ceux qui sont donnés partent (absents : principale, exercice en cours). */
+function accountingParams(at?: AccountingAt): Record<string, number> {
+  const params: Record<string, number> = {};
+  if (at?.bookId) {
+    params['bookId'] = at.bookId;
+  }
+  if (at?.exerciseId) {
+    params['exerciseId'] = at.exerciseId;
+  }
+  return params;
 }

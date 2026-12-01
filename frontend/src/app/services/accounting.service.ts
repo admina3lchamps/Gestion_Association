@@ -5,8 +5,9 @@ import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import { UndoService } from './undo.service';
 import {
-  AccountingAccount, AccountingAccountKind, AccountingAttachment, AccountingCategory, AccountingEntry, AccountingEntryKind,
-  AccountingEntryPayload, AccountingEventRef, AccountingExercise, AccountingOverview, AccountingPaymentMode, AccountingTotals
+  AccountingAccount, AccountingAccountKind, AccountingAt, AccountingAttachment, AccountingBook, AccountingCategory, AccountingEntry,
+  AccountingEntryKind, AccountingEntryPayload, AccountingEventRef, AccountingExercise, AccountingOverview, AccountingPaymentMode,
+  AccountingTotals
 } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
 import { normalizeForSearch } from '../utils/text';
@@ -46,6 +47,18 @@ export interface TotalsRow {
  */
 type Answer<T> = { current: true; value: T } | { current: false };
 
+/** Ordre demandé pour les comptes ou les natures, avec la comptabilité et l'exercice affichés quand il l'a été. */
+interface Order {
+  at: AccountingAt;
+  ids: number[];
+}
+
+/**
+ * Enregistrements d'ordre d'une liste (comptes, ou natures), une suite par comptabilité (clé absente : la principale) :
+ * l'ordre resté en attente dans l'une n'est pas remplacé par celui qu'on demande ensuite dans une autre.
+ */
+type OrderWrites = Map<number | undefined, LatestWrite<Order, Answer<AccountingOverview>>>;
+
 /** Justificatif prêt à l'envoi (photo déjà réduite, ou PDF). */
 export interface Receipt {
   name: string;
@@ -77,14 +90,23 @@ const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 const CASH_DEPOSIT = 'Dépôt d\'espèces à la banque';
 const CASH_WITHDRAWAL = 'Retrait d\'espèces';
 const NO_ROWS: EntryRow[] = [];
+const NO_BOOKS: AccountingBook[] = [];
 /** Nom du rattachement « Gym » : il ne doit pas se confondre avec un événement qui porterait ce nom */
 const GYM_SCOPE = 'Section Gym';
+/** Nom de la comptabilité principale : celle qui existe toujours, et que le serveur ne liste pas */
+const MAIN_BOOK = 'Principale';
+const GYM_SALARY = 'Salaire du professeur de gym';
+const GYM_CHARGES = 'Charges sociales du professeur de gym';
 
 /**
  * Comptabilité du bureau (Espace bureau › Comptabilité) : comptes, recettes, dépenses et mouvements, chèques et remises,
  * justificatifs, bilan d'un exercice. Les exercices vont d'une assemblée générale à l'autre et s'ouvrent et se
  * clôturent à la main ; ils ne suivent pas la saison de la barre du haut. Chaque écriture renvoie l'écran entier
  * (AccountingOverview). Chargé à la demande avec l'écran : la coquille n'y fait pas référence.
+ *
+ * Comptabilités à part (Gym, fête dont l'association tient les comptes…) : chacune a ses comptes, ses natures, ses
+ * exercices et son bilan. L'écran en montre une à la fois (`bookId` ; absent : la principale) et chaque demande dit
+ * laquelle elle vise (`at`) : rien ne passe de l'une à l'autre.
  */
 @Injectable({ providedIn: 'root' })
 export class AccountingService {
@@ -140,6 +162,9 @@ export class AccountingService {
   newAccount: { name: string; kind: AccountingAccountKind; opening: number | null } = { name: '', kind: 'BANK', opening: null };
   categoriesOpen = false;
   newCategoryName = '';
+  /** Fenêtre « Comptabilités » : la principale, puis les comptabilités à part (ajout, nom, case « Gym », suppression) */
+  booksOpen = false;
+  newBookName = '';
   /** Chèques cochés pour la prochaine remise */
   readonly chequeSelection = new Set<number>();
   depositOpen = false;
@@ -160,6 +185,11 @@ export class AccountingService {
   /** Comptes qui peuvent recevoir une remise : tous, sauf les comptes de chèques */
   depositAccounts: AccountingAccount[] = [];
   gymRows: EntryRow[] = [];
+  /**
+   * La rubrique « Gym » et la ligne « Section Gym » sont montrées : la section existe ici (principale, tant qu'aucune
+   * comptabilité n'est celle de la Gym), ou l'exercice affiché porte encore des écritures qui y ont été rattachées.
+   */
+  showGym = false;
   scopeRows: TotalsRow[] = [];
   categoryRows: TotalsRow[] = [];
   eventGroups: { season: string; events: AccountingEventRef[] }[] = [];
@@ -173,6 +203,11 @@ export class AccountingService {
   /** Total des comptes : la trésorerie de l'association au début et à la fin de l'exercice */
   totals = { opening: 0, income: 0, expense: 0, transfers: 0, balance: 0 };
 
+  /**
+   * Comptabilité demandée (absente : la principale). C'est celle qui est affichée, sauf le temps de lire celle qui
+   * vient d'être choisie (`switching`) ; elle ne change que par `selectBook`, par l'écran reçu, ou quand elle n'existe plus.
+   */
+  bookId?: number;
   private exerciseId?: number;
   /** Numéro de la dernière lecture demandée : seule sa réponse s'applique */
   private reads = 0;
@@ -184,8 +219,11 @@ export class AccountingService {
   private active = false;
   /** Numéro de la visite de l'écran (arrivée, départ, changement de compte) : une réponse d'une visite passée n'y entre plus */
   private visit = 0;
-  /** Exercice quitté par un choix dans la liste, tant que celui demandé n'est pas affiché : on y revient si sa lecture échoue */
-  private leaving?: { id: number | undefined };
+  /**
+   * Comptabilité et exercice quittés par un choix (puce, liste des exercices), tant que ce qui est demandé n'est pas
+   * affiché : on y revient si sa lecture échoue
+   */
+  private leaving?: { bookId: number | undefined; id: number | undefined };
   /** Numéro de la fenêtre d'écriture ouverte : un fichier choisi dans une fenêtre ne va jamais à la suivante */
   private entryWindow = 0;
   /** Compte et vue pour lesquels l'écran a été lu */
@@ -207,9 +245,24 @@ export class AccountingService {
     return !!this.sending;
   }
 
-  /** Un autre exercice a été demandé et n'est pas encore affiché : ce que l'écran montre encore ne se touche plus. */
+  /** Une autre comptabilité ou un autre exercice a été demandé et n'est pas encore affiché : ce que l'écran montre encore ne se touche plus. */
   get switching(): boolean {
     return !!this.leaving;
+  }
+
+  /** C'est une autre comptabilité qui a été demandée : la liste des exercices encore affichée n'est pas la sienne. */
+  get switchingBook(): boolean {
+    return !!this.leaving && this.leaving.bookId !== this.bookId;
+  }
+
+  /** Ce que vise une demande : la comptabilité et l'exercice de l'écran. */
+  private get at(): AccountingAt {
+    return { bookId: this.bookId, exerciseId: this.exerciseId };
+  }
+
+  /** La comptabilité de l'écran, sans exercice : pour ce qui désigne lui-même son exercice (ouvrir, clôturer, renommer…). */
+  private get here(): AccountingAt {
+    return { bookId: this.bookId };
   }
 
   /** Un enregistrement est en route (ou attend son tour), ou le classeur Excel se prépare. */
@@ -245,11 +298,18 @@ export class AccountingService {
 
   // ===== Lecture =====
 
-  /** Arrivée sur l'écran (ou changement de compte) : filtres remis à zéro, exercice en cours relu. */
+  /**
+   * Arrivée sur l'écran (ou changement de compte) : filtres remis à zéro, exercice en cours relu. On retrouve la
+   * comptabilité affichée en dernier ; compte ou « Vue » changés : la principale.
+   */
   open(): void {
     this.active = true;
     this.visit++;
-    this.seenProfile = this.profile();
+    const profile = this.profile();
+    if (profile !== this.seenProfile) {
+      this.bookId = undefined;
+    }
+    this.seenProfile = profile;
     this.view = 'journal';
     this.resetFilters();
     this.closeWindows();
@@ -261,7 +321,7 @@ export class AccountingService {
     this.load();
   }
 
-  /** Départ de l'écran : rien de la comptabilité ne reste en mémoire. */
+  /** Départ de l'écran : rien de la comptabilité ne reste en mémoire, sinon laquelle était affichée (`bookId`). */
   leave(): void {
     this.active = false;
     this.visit++;
@@ -303,17 +363,18 @@ export class AccountingService {
 
   /** Une fenêtre de l'écran est ouverte : une saisie est peut-être en cours. */
   private get windowOpen(): boolean {
-    return this.entryOpen || this.accountsOpen || this.categoriesOpen || this.depositOpen || !!this.exerciseDialog || !!this.viewer;
+    return this.entryOpen || this.accountsOpen || this.categoriesOpen || this.booksOpen || this.depositOpen || !!this.exerciseDialog
+      || !!this.viewer;
   }
 
-  /** Lit l'écran de l'exercice demandé ; en cas d'échec, l'écran garde ce qu'il montrait. */
+  /** Lit l'écran de la comptabilité et de l'exercice demandés ; en cas d'échec, l'écran garde ce qu'il montrait. */
   load(): void {
     if (!this.active || !this.state.accountingAccess) {
       return;
     }
     const read = ++this.reads;
     this.loading = true;
-    this.api.accounting('GET', '', this.exerciseId).subscribe({
+    this.api.accounting('GET', '', this.at).subscribe({
       next: (o) => {
         if (read === this.reads) {
           this.loading = false;
@@ -327,14 +388,19 @@ export class AccountingService {
         }
         this.loading = false;
         if (e.status === 404 && this.exerciseId != null) {
-          // Exercice supprimé entre-temps : retour à l'exercice en cours
+          // Exercice supprimé entre-temps (ou sa comptabilité : la lecture suivante le dira) : retour à l'exercice en cours
           this.exerciseId = undefined;
           this.leaving = undefined;
           this.load();
           return;
         }
+        if (e.status === 404 && this.bookId != null) {
+          this.bookGone();
+          return;
+        }
         if (this.leaving) {
-          // L'exercice demandé n'a pas pu être lu : celui qui est affiché reste l'exercice de l'écran
+          // Ce qui était demandé n'a pas pu être lu : la comptabilité et l'exercice affichés restent ceux de l'écran
+          this.bookId = this.leaving.bookId;
           this.exerciseId = this.leaving.id;
           this.leaving = undefined;
         }
@@ -351,16 +417,60 @@ export class AccountingService {
   }
 
   /**
+   * La comptabilité demandée n'existe plus (supprimée d'un autre poste, création défaite par « Annuler ») : retour à
+   * celle qui est encore affichée si c'en est une autre, sinon à la principale. Une fenêtre ouverte y saisissait : elle
+   * est fermée.
+   */
+  private bookGone(): void {
+    const gone = this.bookId;
+    const back = this.leaving && this.leaving.bookId !== gone ? this.leaving : undefined;
+    this.closeWindows();
+    this.bookId = back?.bookId;
+    this.exerciseId = back?.id;
+    this.state.showToast('Cette comptabilité n\'existe plus', AppStateService.ERROR_TOAST_MS);
+    this.load();
+  }
+
+  /**
    * Exercice choisi dans la liste. Tant qu'il n'est pas affiché, l'écran ne se touche plus (`switching`) ; si sa
    * lecture échoue, l'exercice affiché reste celui de l'écran.
    */
   selectExercise(id: number | string): void {
     const wanted = Number(id);
-    if (!this.overview || !Number.isFinite(wanted) || wanted === this.exerciseId) {
+    if (!this.overview || !Number.isFinite(wanted) || wanted === this.exerciseId || this.switchingBook) {
       return;
     }
-    this.leaving ??= { id: this.exercise?.id };
+    this.leaving ??= { bookId: this.bookId, id: this.exercise?.id };
     this.exerciseId = wanted;
+    this.chequeSelection.clear();
+    this.resetFilters();
+    this.load();
+  }
+
+  /**
+   * Comptabilité choisie par sa puce (sans identifiant : la principale). Comme pour un exercice : tant qu'elle n'est
+   * pas affichée, l'écran ne se touche plus ; si sa lecture échoue, on reste dans celle qui est affichée. On y arrive
+   * sur son exercice en cours, filtres remis à zéro ; la rubrique affichée (Journal, Bilan…) est gardée. Les puces
+   * restent utilisables entre-temps : on peut en choisir une autre, ou revenir à celle d'où l'on vient.
+   */
+  selectBook(id?: number): void {
+    // Fenêtre ouverte : ce qui s'y saisit est de la comptabilité affichée — on n'en change pas dessous
+    if (!this.overview || id === this.bookId || this.windowOpen) {
+      return;
+    }
+    if (this.leaving && id === this.leaving.bookId) {
+      // Retour, avant sa lecture, à la comptabilité encore affichée : rien ne change (ni l'exercice affiché), et la
+      // lecture devenue inutile ne s'appliquera pas
+      this.bookId = this.leaving.bookId;
+      this.exerciseId = this.leaving.id;
+      this.leaving = undefined;
+      this.reads++;
+      this.loading = false;
+      return;
+    }
+    this.leaving ??= { bookId: this.overview.bookId ?? undefined, id: this.exercise?.id };
+    this.bookId = id;
+    this.exerciseId = undefined;
     this.chequeSelection.clear();
     this.resetFilters();
     this.load();
@@ -441,6 +551,49 @@ export class AccountingService {
 
   get categories(): AccountingCategory[] {
     return this.overview?.categories ?? [];
+  }
+
+  /** Comptabilités à part, dans l'ordre de leur création (même tableau tant que l'écran ne change pas). */
+  get books(): AccountingBook[] {
+    return this.overview?.books ?? NO_BOOKS;
+  }
+
+  /** Il existe au moins une comptabilité à part : l'écran dit alors toujours laquelle il montre. */
+  get multi(): boolean {
+    return this.books.length > 0;
+  }
+
+  /** Comptabilité à part affichée ; aucune : c'est la principale. */
+  get book(): AccountingBook | undefined {
+    const id = this.overview?.bookId;
+    return id == null ? undefined : this.books.find((b) => b.id === id);
+  }
+
+  get bookName(): string {
+    return this.book?.name ?? MAIN_BOOK;
+  }
+
+  /** Fin du titre d'une fenêtre de saisie : dès qu'il y a plusieurs comptabilités, elle nomme celle où l'on écrit. */
+  get titleSuffix(): string {
+    return this.multi ? ` — ${this.bookName}` : '';
+  }
+
+  /** La comptabilité affichée est celle de la Gym. */
+  get gymBook(): boolean {
+    return !!this.book?.gym;
+  }
+
+  /**
+   * Le rattachement « Section Gym » est proposé dans la fenêtre d'une écriture : la section existe ici, ou l'écriture
+   * ouverte y est déjà rattachée (elle le reste tant qu'on ne l'en détache pas).
+   */
+  get gymScopeOffered(): boolean {
+    return !!this.overview?.gymSection || !!this.editing?.gym || this.draft.scope === 'gym';
+  }
+
+  /** Nouvelle dépense de la comptabilité de la Gym : le salaire du professeur et ses charges se remplissent d'un geste. */
+  get gymPresets(): boolean {
+    return this.gymBook && !this.editing && this.draft.kind === 'EXPENSE' && !this.entryLocked;
   }
 
   /** Un exercice est clos : le solde de départ des comptes ne se modifie plus. */
@@ -628,12 +781,36 @@ export class AccountingService {
 
   /** Dépense de la section Gym déjà remplie : salaire du professeur ou charges sociales. */
   openGymExpense(what: 'salary' | 'charges'): void {
-    const category = this.categories.find((c) => normalizeForSearch(c.name).startsWith('salaire'))?.id ?? null;
-    this.openNew('EXPENSE', {
-      scope: 'gym', categoryId: category,
-      label: what === 'salary' ? `Salaire du professeur de gym — ${MONTH.format(new Date())}` : 'Charges sociales du professeur de gym',
+    this.openNew('EXPENSE', { scope: 'gym', ...this.gymExpense(what) });
+  }
+
+  /**
+   * Comptabilité de la Gym : la dépense ouverte est remplie d'un geste (salaire du professeur, charges sociales) —
+   * les raccourcis de la rubrique « Gym » de la principale, sans le rattachement à une section. Un libellé déjà saisi
+   * est gardé.
+   */
+  presetGymExpense(what: 'salary' | 'charges'): void {
+    const preset = this.gymExpense(what);
+    const label = this.draft.label.trim();
+    if (!label || label.startsWith(GYM_SALARY) || label === GYM_CHARGES) {
+      this.draft.label = preset.label;
+    }
+    this.draft.paymentMode = preset.paymentMode;
+    if (preset.categoryId != null) {
+      this.draft.categoryId = preset.categoryId;
+    }
+    if (!this.accountChosen) {
+      this.draft.accountId = this.suggestedAccount();
+    }
+  }
+
+  /** Ce qu'un salaire du professeur de gym, ou ses charges sociales, remplit d'une dépense. */
+  private gymExpense(what: 'salary' | 'charges'): { categoryId: number | null; label: string; paymentMode: AccountingPaymentMode } {
+    return {
+      categoryId: this.categories.find((c) => normalizeForSearch(c.name).startsWith('salaire'))?.id ?? null,
+      label: what === 'salary' ? `${GYM_SALARY} — ${MONTH.format(new Date())}` : GYM_CHARGES,
       paymentMode: what === 'salary' ? 'VIREMENT' : 'PRELEVEMENT'
-    });
+    };
   }
 
   openEntry(e: AccountingEntry): void {
@@ -711,9 +888,11 @@ export class AccountingService {
       : '';
   }
 
+  /** Titre de la fenêtre d'une écriture ; il nomme la comptabilité dès qu'il y en a plusieurs. */
   get entryTitle(): string {
     const kind = this.kindLabel(this.draft.kind);
-    return this.editing?.chequeCount ? 'Remise de chèques' : this.editing || this.draft.kind === 'TRANSFER' ? kind : `Nouvelle ${kind.toLowerCase()}`;
+    const title = this.editing?.chequeCount ? 'Remise de chèques' : this.editing || this.draft.kind === 'TRANSFER' ? kind : `Nouvelle ${kind.toLowerCase()}`;
+    return title + this.titleSuffix;
   }
 
   /** Événements proposés, et celui de l'écriture ouverte s'il n'en fait plus partie. */
@@ -746,14 +925,14 @@ export class AccountingService {
     const payload = this.payload();
     const editing = this.editing;
     if (editing) {
-      this.write(this.api.accounting('PUT', `/entries/${editing.id}`, this.exerciseId, payload), () => {
+      this.write(this.api.accounting('PUT', `/entries/${editing.id}`, this.at, payload), () => {
         this.closeEntry();
         this.state.showToast('Écriture enregistrée');
       });
       return;
     }
     const known = new Set((this.overview?.entries ?? []).map((e) => e.id));
-    this.write(this.api.accounting('POST', '/entries', this.exerciseId, payload), (o) => {
+    this.write(this.api.accounting('POST', '/entries', this.at, payload), (o) => {
       const saved = payload.kind === 'TRANSFER' ? 'Mouvement enregistré' : `${this.kindLabel(payload.kind)} enregistrée`;
       if (this.pendingReceipts.length === 0) {
         this.closeEntry();
@@ -785,7 +964,7 @@ export class AccountingService {
     if (!e || this.entryLocked || !window.confirm(question)) {
       return;
     }
-    this.write(this.api.accounting('DELETE', `/entries/${e.id}`, this.exerciseId), () => {
+    this.write(this.api.accounting('DELETE', `/entries/${e.id}`, this.at), () => {
       // Les justificatifs en attente d'envoi partent avec l'écriture : rien à demander avant de fermer
       this.pendingReceipts = [];
       this.closeEntry();
@@ -806,7 +985,7 @@ export class AccountingService {
       revert();
       return;
     }
-    this.write(this.api.accounting('PUT', `/entries/${e.id}/reconciled`, this.exerciseId, { reconciled }), () => {
+    this.write(this.api.accounting('PUT', `/entries/${e.id}/reconciled`, this.at, { reconciled }), () => {
       if (this.editing?.id === e.id) {
         this.draft.reconciled = reconciled;
         this.followEditing();
@@ -910,7 +1089,7 @@ export class AccountingService {
     if (this.entryLocked || !window.confirm('Retirer ce justificatif de l\'écriture ?\n\nLe fichier reste dans le dossier de la comptabilité.')) {
       return;
     }
-    this.write(this.api.accounting('DELETE', `/attachments/${a.id}`, this.exerciseId), () => this.followEditing());
+    this.write(this.api.accounting('DELETE', `/attachments/${a.id}`, this.at), () => this.followEditing());
   }
 
   /** Envoie un à un les justificatifs en attente ; au premier échec, les suivants restent en attente dans la fenêtre. */
@@ -921,7 +1100,7 @@ export class AccountingService {
       return;
     }
     this.sending = next;
-    this.inOrder(this.api.addAccountingAttachment(entryId, next.blob, next.name, this.exerciseId)).subscribe({
+    this.inOrder(this.api.addAccountingAttachment(entryId, next.blob, next.name, this.at)).subscribe({
       next: (answer) => {
         if (!answer.current) {
           // Écran quitté pendant l'envoi : le justificatif est déposé, la fenêtre d'alors n'existe plus
@@ -1003,7 +1182,7 @@ export class AccountingService {
       return;
     }
     const count = this.chequeSelection.size;
-    this.write(this.api.accounting('POST', '/deposits', this.exerciseId,
+    this.write(this.api.accounting('POST', '/deposits', this.at,
       { date: d.date, toAccountId: d.toAccountId, chequeIds: [...this.chequeSelection], reference: d.reference.trim() || null }), () => {
       this.depositOpen = false;
       this.chequeSelection.clear();
@@ -1052,18 +1231,18 @@ export class AccountingService {
     }
     const label = d.label.trim();
     if (d.mode === 'open') {
-      this.write(this.api.accounting('POST', '/exercises', undefined, { label: label || null, startDate: d.date || null }), () => {
+      this.write(this.api.accounting('POST', '/exercises', this.here, { label: label || null, startDate: d.date || null }), () => {
         this.exerciseDialog = undefined;
         this.state.showToast('Exercice ouvert');
       }, undefined, true);
     } else if (x && d.mode === 'close') {
-      this.write(this.api.accounting('POST', `/exercises/${x.id}/close`, undefined, { date: d.date }), () => {
+      this.write(this.api.accounting('POST', `/exercises/${x.id}/close`, this.here, { date: d.date }), () => {
         this.exerciseDialog = undefined;
         this.view = 'summary';
         this.state.showToast('Exercice clos : voici son bilan');
       });
     } else if (x && label) {
-      this.write(this.api.accounting('PUT', `/exercises/${x.id}`, undefined,
+      this.write(this.api.accounting('PUT', `/exercises/${x.id}`, this.here,
         { label, startDate: this.startDateEditable && d.date ? d.date : null }), () => {
         this.exerciseDialog = undefined;
       });
@@ -1075,7 +1254,7 @@ export class AccountingService {
     if (!x || !this.canReopen || !window.confirm(`Rouvrir l'exercice « ${x.label} » ?\n\nSes écritures pourront de nouveau être modifiées.`)) {
       return;
     }
-    this.write(this.api.accounting('POST', `/exercises/${x.id}/reopen`), () => this.state.showToast('Exercice rouvert'));
+    this.write(this.api.accounting('POST', `/exercises/${x.id}/reopen`, this.here), () => this.state.showToast('Exercice rouvert'));
   }
 
   deleteExercise(): void {
@@ -1083,7 +1262,7 @@ export class AccountingService {
     if (!x || !this.canDeleteExercise || !window.confirm(`Supprimer l'exercice « ${x.label} », ouvert par erreur ?`)) {
       return;
     }
-    this.write(this.api.accounting('DELETE', `/exercises/${x.id}`), () => {
+    this.write(this.api.accounting('DELETE', `/exercises/${x.id}`, this.here), () => {
       this.exerciseDialog = undefined;
       this.state.showToast('Exercice supprimé');
     }, undefined, true);
@@ -1095,7 +1274,7 @@ export class AccountingService {
       return;
     }
     this.exporting = true;
-    this.api.exportAccounting(this.exerciseId).subscribe({
+    this.api.exportAccounting(this.at).subscribe({
       next: (response) => {
         this.exporting = false;
         const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'comptabilite.xlsx';
@@ -1120,7 +1299,7 @@ export class AccountingService {
     if (!this.canEdit || !this.empty || this.saving) {
       return;
     }
-    this.write(this.api.accounting('POST', '/defaults', this.exerciseId), () => this.state.showToast('Comptes et natures de départ créés'));
+    this.write(this.api.accounting('POST', '/defaults', this.at), () => this.state.showToast('Comptes et natures de départ créés'));
   }
 
   addAccount(): void {
@@ -1128,7 +1307,7 @@ export class AccountingService {
     if (!name || !this.canEdit || this.saving) {
       return;
     }
-    this.write(this.api.accounting('POST', '/accounts', this.exerciseId,
+    this.write(this.api.accounting('POST', '/accounts', this.at,
       { name, kind: this.newAccount.kind, openingBalance: round(this.newAccount.opening ?? 0) }), () => {
       this.newAccount = { name: '', kind: 'BANK', opening: null };
     });
@@ -1140,7 +1319,7 @@ export class AccountingService {
       input.value = a.name;
       return;
     }
-    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.exerciseId, { name }), undefined, () => input.value = a.name);
+    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.at, { name }), undefined, () => input.value = a.name);
   }
 
   setAccountKind(a: AccountingAccount, select: HTMLSelectElement): void {
@@ -1152,7 +1331,7 @@ export class AccountingService {
       select.value = a.kind;
       return;
     }
-    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.exerciseId, { kind }), undefined, () => select.value = a.kind);
+    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.at, { kind }), undefined, () => select.value = a.kind);
   }
 
   /** Solde de départ d'un compte : son solde au début du premier exercice (figé dès qu'un exercice est clos). */
@@ -1162,7 +1341,7 @@ export class AccountingService {
       input.value = String(a.openingBalance);
       return;
     }
-    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.exerciseId, { openingBalance: value }), undefined,
+    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.at, { openingBalance: value }), undefined,
       () => input.value = String(a.openingBalance));
   }
 
@@ -1170,7 +1349,7 @@ export class AccountingService {
     if (!this.canEdit || a.entryCount > 0 || !window.confirm(`Supprimer le compte « ${a.name} » ?`)) {
       return;
     }
-    this.write(this.api.accounting('DELETE', `/accounts/${a.id}`, this.exerciseId));
+    this.write(this.api.accounting('DELETE', `/accounts/${a.id}`, this.at));
   }
 
   reorderAccounts(order: string[]): void {
@@ -1180,7 +1359,7 @@ export class AccountingService {
     const byId = new Map(this.overview.accounts.map((a) => [String(a.id), a]));
     this.overview.accounts = order.map((id) => byId.get(id)).filter((a): a is AccountingAccount => !!a);
     this.accountIds = order;
-    this.accountOrder.push(order.map(Number));
+    this.orderWrite(this.accountOrders, '/accounts/order').push({ at: this.at, ids: order.map(Number) });
   }
 
   addCategory(): void {
@@ -1188,7 +1367,7 @@ export class AccountingService {
     if (!name || !this.canEdit || this.saving) {
       return;
     }
-    this.write(this.api.accounting('POST', '/categories', this.exerciseId, { name }), () => this.newCategoryName = '');
+    this.write(this.api.accounting('POST', '/categories', this.at, { name }), () => this.newCategoryName = '');
   }
 
   renameCategory(c: AccountingCategory, input: HTMLInputElement): void {
@@ -1197,14 +1376,14 @@ export class AccountingService {
       input.value = c.name;
       return;
     }
-    this.write(this.api.accounting('PUT', `/categories/${c.id}`, this.exerciseId, { name }), undefined, () => input.value = c.name);
+    this.write(this.api.accounting('PUT', `/categories/${c.id}`, this.at, { name }), undefined, () => input.value = c.name);
   }
 
   deleteCategory(c: AccountingCategory): void {
     if (!this.canEdit || c.entryCount > 0 || !window.confirm(`Supprimer la nature « ${c.name} » ?`)) {
       return;
     }
-    this.write(this.api.accounting('DELETE', `/categories/${c.id}`, this.exerciseId));
+    this.write(this.api.accounting('DELETE', `/categories/${c.id}`, this.at));
   }
 
   reorderCategories(order: string[]): void {
@@ -1214,27 +1393,94 @@ export class AccountingService {
     const byId = new Map(this.overview.categories.map((c) => [String(c.id), c]));
     this.overview.categories = order.map((id) => byId.get(id)).filter((c): c is AccountingCategory => !!c);
     this.categoryIds = order;
-    this.categoryOrder.push(order.map(Number));
+    this.orderWrite(this.categoryOrders, '/categories/order').push({ at: this.at, ids: order.map(Number) });
   }
 
-  /** Un enregistrement d'ordre à la fois ; flèche tenue enfoncée : seul le dernier ordre demandé part ensuite. */
-  private readonly accountOrder = new LatestWrite<number[], Answer<AccountingOverview>>(
-    (ids) => this.inOrder(this.api.accounting('PUT', '/accounts/order', this.exerciseId, { ids })),
-    (answer) => this.orderSaved(answer),
-    (e) => {
-      this.state.onWriteError(e as HttpErrorResponse);
-      this.afterFailure(e as HttpErrorResponse);
-    }
-  );
+  // ===== Comptabilités à part =====
 
-  private readonly categoryOrder = new LatestWrite<number[], Answer<AccountingOverview>>(
-    (ids) => this.inOrder(this.api.accounting('PUT', '/categories/order', this.exerciseId, { ids })),
-    (answer) => this.orderSaved(answer),
-    (e) => {
-      this.state.onWriteError(e as HttpErrorResponse);
-      this.afterFailure(e as HttpErrorResponse);
+  /** Fenêtre « Comptabilités » : ouverte de la rangée des comptabilités ou, tant qu'il n'y en a qu'une, de « Comptes… ». */
+  openBooks(): void {
+    if (!this.canEdit || this.switching) {
+      return;
     }
-  );
+    this.accountsOpen = false;
+    this.booksOpen = true;
+  }
+
+  /**
+   * Nouvelle comptabilité à part : elle s'affiche aussitôt, vide (comptes de départ proposés). La fenêtre reste
+   * ouverte : on y coche « Gym », ou on en ajoute une autre.
+   */
+  addBook(): void {
+    const name = this.newBookName.trim();
+    if (!name || !this.canEdit || this.saving) {
+      return;
+    }
+    this.write(this.api.accounting('POST', '/books', undefined, { name }), () => {
+      this.newBookName = '';
+      this.state.showToast(`Comptabilité « ${name} » créée`);
+    }, undefined, true);
+  }
+
+  renameBook(b: AccountingBook, input: HTMLInputElement): void {
+    const name = input.value.trim();
+    if (!name || name === b.name || !this.canEdit) {
+      input.value = b.name;
+      return;
+    }
+    this.write(this.api.accounting('PUT', `/books/${b.id}`, this.at, { name }), undefined, () => input.value = b.name);
+  }
+
+  /**
+   * Case « Gym » : cette comptabilité est celle de la Gym (une seule peut l'être). Son bilan rappelle alors les
+   * cotisations de l'onglet Gym, et la principale ne propose plus la « Section Gym ». La case revient à son état si le
+   * serveur refuse.
+   */
+  setBookGym(b: AccountingBook, box: HTMLInputElement): void {
+    const gym = box.checked;
+    if (!this.canEdit) {
+      box.checked = b.gym;
+      return;
+    }
+    this.write(this.api.accounting('PUT', `/books/${b.id}`, this.at, { gym }),
+      () => this.state.showToast(gym ? `« ${b.name} » est la comptabilité de la Gym` : `« ${b.name} » n'est plus la comptabilité de la Gym`),
+      () => box.checked = b.gym);
+  }
+
+  /** Seule une comptabilité sans écriture se supprime ; ses comptes, ses natures et ses exercices partent avec elle. */
+  deleteBook(b: AccountingBook): void {
+    if (!this.canEdit || !b.deletable
+        || !window.confirm(`Supprimer la comptabilité « ${b.name} » ?\n\nSes comptes, ses natures et ses exercices sont supprimés avec elle.`)) {
+      return;
+    }
+    // Supprimée alors qu'elle est affichée : le serveur rend la principale, qui prend sa place à l'écran
+    const shown = this.overview?.bookId === b.id;
+    this.write(this.api.accounting('DELETE', `/books/${b.id}`, this.at), () => this.state.showToast(`Comptabilité « ${b.name} » supprimée`),
+      undefined, shown);
+  }
+
+  private readonly accountOrders: OrderWrites = new Map();
+  private readonly categoryOrders: OrderWrites = new Map();
+
+  /**
+   * Suite des enregistrements d'ordre de la comptabilité affichée. Un enregistrement d'ordre à la fois par liste ;
+   * flèche tenue enfoncée : seul le dernier ordre demandé part ensuite.
+   */
+  private orderWrite(orders: OrderWrites, path: string): LatestWrite<Order, Answer<AccountingOverview>> {
+    let writes = orders.get(this.bookId);
+    if (!writes) {
+      writes = new LatestWrite<Order, Answer<AccountingOverview>>(
+        (order) => this.inOrder(this.api.accounting('PUT', path, order.at, { ids: order.ids })),
+        (answer) => this.orderSaved(answer),
+        (e) => {
+          this.state.onWriteError(e as HttpErrorResponse);
+          this.afterFailure(e as HttpErrorResponse);
+        }
+      );
+      orders.set(this.bookId, writes);
+    }
+    return writes;
+  }
 
   // ===== Détails =====
 
@@ -1242,16 +1488,20 @@ export class AccountingService {
    * Enregistre ; la réponse est l'écran à jour. Refus : le message du serveur est affiché et l'écran relu.
    *
    * @param refused ce qui remet le champ ou la case à son état enregistré
-   * @param moves l'enregistrement change l'exercice affiché (ouverture, suppression d'un exercice)
+   * @param moves l'enregistrement change ce qui est affiché : exercice ouvert ou supprimé, comptabilité ajoutée, ou
+   *              supprimée alors qu'elle était affichée
    */
   private write(request: Observable<AccountingOverview>, done?: (o: AccountingOverview) => void, refused?: () => void, moves = false): void {
+    // Ce que l'écran visait quand l'enregistrement a été demandé : si une autre comptabilité ou un autre exercice a été
+    // choisi depuis (fenêtre fermée avant la réponse), c'est ce dernier choix qui reste affiché
+    const asked = this.at;
     this.inOrder(request).subscribe({
       next: (answer) => {
         if (!answer.current) {
           this.outdated();
           return;
         }
-        this.written(answer.value, moves);
+        this.written(answer.value, moves && asked.bookId === this.bookId && asked.exerciseId === this.exerciseId);
         done?.(answer.value);
       },
       error: (e: HttpErrorResponse) => {
@@ -1319,12 +1569,13 @@ export class AccountingService {
   }
 
   /**
-   * Réponse d'un enregistrement : l'écran à jour. Si un autre exercice a été choisi pendant qu'il s'enregistrait, sa
-   * réponse porte l'exercice d'avant : elle n'est pas affichée, et l'exercice choisi est relu (l'enregistrement peut
-   * s'y voir : chèque en attente pointé).
+   * Réponse d'un enregistrement : l'écran à jour. Si une autre comptabilité ou un autre exercice a été choisi pendant
+   * qu'il s'enregistrait, sa réponse porte l'écran d'avant : elle n'est pas affichée, et ce qui a été choisi est relu
+   * (l'enregistrement peut s'y voir : chèque en attente pointé).
    */
   private written(o: AccountingOverview, moves = false): void {
-    if (!moves && this.exerciseId != null && o.exercise?.id !== this.exerciseId) {
+    const elsewhere = (o.bookId ?? undefined) !== this.bookId || (this.exerciseId != null && o.exercise?.id !== this.exerciseId);
+    if (!moves && elsewhere) {
       this.load();
     } else {
       this.apply(o);
@@ -1391,19 +1642,37 @@ export class AccountingService {
       return;
     }
     this.leaving = undefined;
-    // Ordre en cours d'enregistrement : la liste affichée est en avance sur cette réponse
-    if (this.accountOrder.pending && this.overview) {
-      o.accounts = this.overview.accounts.map((shown) => o.accounts.find((a) => a.id === shown.id) ?? shown);
+    const shown = this.overview;
+    const book = o.bookId ?? undefined;
+    const sameBook = !!shown && (shown.bookId ?? undefined) === book;
+    // Ordre en cours d'enregistrement dans cette comptabilité : la liste affichée est en avance sur cette réponse — si
+    // c'est bien la sienne : les comptes d'une comptabilité ne s'affichent jamais dans une autre
+    if (shown && sameBook && this.accountOrders.get(book)?.pending) {
+      o.accounts = shown.accounts.map((old) => o.accounts.find((a) => a.id === old.id) ?? old);
     }
-    if (this.categoryOrder.pending && this.overview) {
-      o.categories = this.overview.categories.map((shown) => o.categories.find((c) => c.id === shown.id) ?? shown);
+    if (shown && sameBook && this.categoryOrders.get(book)?.pending) {
+      o.categories = shown.categories.map((old) => o.categories.find((c) => c.id === old.id) ?? old);
+    }
+    if (shown && !sameBook) {
+      // Autre comptabilité que celle d'avant (ajoutée, supprimée, disparue) : ses filtres et ses chèques cochés ne valent pas ici
+      this.chequeSelection.clear();
+      this.resetFilters();
     }
     this.overview = o;
+    this.bookId = o.bookId ?? undefined;
     this.exerciseId = o.exercise?.id;
     this.loading = false;
     this.failed = false;
     this.failure = '';
     this.rebuild();
+    if (!o.exercise || (this.view === 'gym' && !this.showGym)) {
+      // Pas d'exercice (ses rubriques ne sont pas montrées), ou rubrique « Gym » absente d'ici : le Journal
+      this.view = 'journal';
+    }
+    if (this.scopeFilter === 'gym' && !this.showGym) {
+      this.scopeFilter = '';
+      this.dirty = true;
+    }
   }
 
   /** Recalcule les listes gardées à partir de l'écran reçu. */
@@ -1420,6 +1689,7 @@ export class AccountingService {
     this.depositRows = this.rows.filter((r) => r.entry.chequeCount > 0);
     this.depositAccounts = (o?.accounts ?? []).filter((a) => a.kind !== 'CHEQUES');
     this.gymRows = this.rows.filter((r) => r.entry.gym);
+    this.showGym = !!o && (o.gymSection || this.gymRows.length > 0);
     const sum = (pick: (a: AccountingAccount) => number): number => round((o?.accounts ?? []).reduce((total, a) => total + pick(a), 0));
     this.totals = { opening: sum((a) => a.opening), income: sum((a) => a.income), expense: sum((a) => a.expense),
       transfers: sum((a) => a.transfers), balance: sum((a) => a.balance) };
@@ -1437,7 +1707,7 @@ export class AccountingService {
       ({ key, label, sub, income: t.income, expense: t.expense, result: round(t.income - t.expense) });
     this.scopeRows = !s ? [] : [
       totals('general', 'Fonctionnement général', '', s.general),
-      totals('gym', GYM_SCOPE, '', s.gym),
+      ...(this.showGym ? [totals('gym', GYM_SCOPE, '', s.gym)] : []),
       ...s.byEvent.map((t) => {
         const event = this.eventsById.get(t.eventId);
         return totals(`event:${t.eventId}`, event?.name ?? 'Événement', event ? this.eventSub(event) : '', t);
@@ -1522,6 +1792,8 @@ export class AccountingService {
     this.pendingReceipts = [];
     this.accountsOpen = false;
     this.categoriesOpen = false;
+    this.booksOpen = false;
+    this.newBookName = '';
     this.depositOpen = false;
     this.exerciseDialog = undefined;
     this.openingAttachment = undefined;

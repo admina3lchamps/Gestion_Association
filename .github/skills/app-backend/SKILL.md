@@ -280,9 +280,9 @@ le cite pas, il vient donc après les onglets cités de son menu, sans rien dép
 
 Vue d'ensemble dans `accounting/package-info.java`. `AccountingService` (comptes, natures, exercices, écritures,
 remises de chèques), `AccountingReceiptService` (justificatifs), `AccountingExportService` (classeur Excel),
-`AccountingController` : **toute route rend l'écran entier d'un exercice** (`Overview`, `?exerciseId=`, à défaut
-l'exercice ouvert le plus récent) — un champ de plus pour l'écran s'ajoute à ses records et à
-`models/planning.models.ts`, pas à une nouvelle route.
+`AccountingController` : **toute route rend l'écran entier d'un exercice d'une comptabilité** (`Overview` ;
+`?bookId=`, à défaut la principale ; `?exerciseId=`, à défaut l'exercice ouvert le plus récent) — un champ de plus
+pour l'écran s'ajoute à ses records et à `models/planning.models.ts`, pas à une nouvelle route.
 
 - **Accès** : `/api/accounting/**` au bureau, lecture comprise ; `POST /api/accounting/exercises/*/reopen` aux
   administrateurs (règle placée AVANT dans `SecurityConfig`). Réglage `accountingEnabled` = « ouverte au bureau »,
@@ -294,6 +294,26 @@ l'exercice ouvert le plus récent) — un champ de plus pour l'écran s'ajoute �
   (`AccountingUndoRule`) ne laisse rien défaire au bureau une fois la comptabilité refermée. Comptes et natures de
   départ : créés seulement si elle est entièrement vide, à l'ouverture au bureau ou par `POST /api/accounting/defaults`
   (l'administrateur qui la prépare). Onglet masqué sur les deux appareils : `HiddenNavFilter` (`bureau:accounting`).
+- **Comptabilités à part** (`accounting_books`, V48 : Gym, fête dont l'association tient les comptes…) : chacune a
+  ses comptes, ses natures et ses exercices — colonne facultative `book_id`, **sans valeur pour la principale**, qui
+  n'a pas de ligne (`Book.MAIN`, identifiant 0 ; requêtes par `IN_BOOK`, `COALESCE(book_id, 0) = ?`). Une écriture
+  appartient à la comptabilité de son compte : pas de colonne sur les écritures. **Toute opération du service reçoit
+  `bookId` en premier** et ne voit que cette comptabilité : ce qui est d'une autre (compte, nature, écriture,
+  exercice, justificatif à ajouter ou à retirer) est introuvable (404), une écriture ou une remise qui citerait un
+  compte ou une nature d'une autre est refusée (400), une comptabilité inconnue rend 404 — une nouvelle route ou une
+  nouvelle requête fait de même, sinon les comptabilités se mêlent (test `AccountingBooksTests.nothingCrossesBooks`).
+  Seule la lecture des octets d'un justificatif, par son identifiant, ne dit pas sa comptabilité (mêmes droits pour
+  toutes). Unicité des noms, limites,
+  suite des exercices, solde de départ figé, comptes de départ : **par comptabilité**. `POST /books`, `PUT
+  /books/{id}`, `DELETE /books/{id}` (seulement sans écriture ; ses comptes, natures et exercices partent avec elle) :
+  bureau, comme les comptes ; nom unique sans tenir compte de la casse, différent de « Principale » ; 20 au plus.
+  **Une seule est « celle de la Gym »** (`gym`) : elle reçoit le rappel des cotisations de l'onglet Gym, et la
+  principale n'a alors plus de « Section Gym » (`Overview.gymSection` faux : une nouvelle écriture `gym` y est refusée,
+  celles qui le sont déjà le restent ; rien n'est reclassé). `Reminders` : montant nul quand il n'est pas à rappeler
+  dans cette comptabilité. Libellés de l'Historique : inchangés pour la principale, « Comptabilité « nom » : … » pour
+  une autre (`prefix`). Dossier des justificatifs : `Comptabilite/<nom nettoyé> (<id>)/Exercice du …` ; classeur
+  `comptabilite-<nom>-<exercice>.xlsx`. Aucune comptabilité à part n'est créée d'office, et aucun test ni exemple ne
+  nomme une fête réelle (« Gym », « Kermesse »).
 - **Exercices, pas saisons** : un exercice va d'une assemblée générale à la suivante, ouvert et clos à la main
   (`accounting_exercises`) ; ne rien y brancher sur la saison (`SeasonReadOnlyException`, saison de la barre du haut).
   Une écriture appartient à l'exercice dont les dates encadrent la sienne ; un exercice finit où commence le suivant
@@ -314,11 +334,14 @@ l'exercice ouvert le plus récent) — un champ de plus pour l'écran s'ajoute �
 - **Annulation par l'auteur** : `history/OwnUndoRule`, réalisée par `accounting/AccountingUndoRule` et appelée par
   `ChangeLogService.ownUndoRefusal` — écriture ou justificatif : seulement si un exercice ouvert couvre sa date, avant
   comme après ; pointage et lien de remise : toujours ; solde de départ : pas dès qu'un exercice est clos ; exercice :
-  jamais sa date de début ni sa suppression. Un module dont les règles ne se lisent pas dans les lignes fournit de
+  jamais sa date de début ni sa suppression — le tout apprécié avec les exercices de la comptabilité de la ligne ;
+  comptabilité à part : sa création tant qu'elle est vide, jamais sa suppression, son nom ou sa case « Gym » sauf si
+  une autre les a pris entre-temps. Un module dont les règles ne se lisent pas dans les lignes fournit de
   même sa `OwnUndoRule` (un `@Component` suffit). L'Historique des administrateurs n'y est pas soumis.
-- **Sauvegarde** : les cinq tables y sont, valeurs **en clair** dans le fichier (comme les mots de passe) ; à
-  l'import, chaque valeur `*_enc` est validée (montant relisible) puis rechiffrée, et un fichier qui contient une
-  comptabilité est refusé sans clé.
+- **Sauvegarde** : les six tables y sont (`accounting_books` avant celles qui la citent), valeurs **en clair** dans
+  le fichier (comme les mots de passe) ; à l'import, chaque valeur `*_enc` est validée (montant relisible) puis
+  rechiffrée, et un fichier qui contient une comptabilité est refusé sans clé. Un fichier d'avant V48 (ni table ni
+  `book_id`) s'importe : aucune comptabilité à part.
 - **Justificatifs** : interface `ReceiptStore` — `SharePointReceiptStore` écrit et lit **au jeton d'application**
   sous `Comptabilite` du dossier réservé aux sauvegardes (`SharePointBackupFolder.putUnder` / `content`, qui vérifie
   que le fichier lu est bien sous ce dossier : l'index peut venir d'une sauvegarde importée), `Comptabilite/dev` dans
@@ -327,12 +350,14 @@ l'exercice ouvert le plus récent) — un champ de plus pour l'écran s'ajoute �
   ensuite ; l'application ne supprime jamais un fichier. Lecture servie en téléchargement (`Content-Disposition:
   attachment`, type pris dans une liste fermée, `nosniff`, `no-store`) : l'écran affiche lui-même l'image. Panne ou
   refus du stockage : 502 avec message, stockage absent : 409, fichier absent : 404 — **jamais 403**.
-- Limites : 30 comptes, 100 natures, montant de 0,01 à 9 999 999,99 (deux décimales), libellé 200, tiers 120,
-  référence 60, noms 80, nom d'exercice 40.
+- Limites : 20 comptabilités à part ; par comptabilité, 30 comptes et 100 natures ; montant de 0,01 à 9 999 999,99
+  (deux décimales), libellé 200, tiers 120, référence 60, noms 80, nom d'exercice 40.
 - Tests : `accounting/AccountingTestSupport` (`enable()`, `openExercise(day(45))`, `add(entry(…))`, `uploadTicket`,
-  `changes()`, `undoOwn`…), `AccountingTests`, `AccountingEntriesTests`, `AccountingReceiptTests`,
-  `AccountingSafetyTests` (Historique masqué, annulation, sauvegarde), `AccountingNoKeyTests`,
-  `SharePointReceiptStoreTests` (Graph simulé).
+  `changes()`, `undoOwn`… ; pour une comptabilité à part : `createBook`, `in(requête, bookId)`, `overviewOf`,
+  `defaultsIn`, `openExerciseIn`, `addIn`, `uploadTicketIn`), `AccountingTests`, `AccountingEntriesTests`,
+  `AccountingReceiptTests`, `AccountingSafetyTests` (Historique masqué, annulation, sauvegarde),
+  `AccountingBooksTests` (cloisonnement, règle de la Gym, justificatifs, classeur, annulation, sauvegarde),
+  `AccountingNoKeyTests`, `SharePointReceiptStoreTests` (Graph simulé).
 
 ## Image de profil montrée aux autres (`security/AvatarController`)
 

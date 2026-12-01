@@ -110,6 +110,11 @@ sur le serveur réel le code **et** l'absence d'effet.
   vérification. Appeler `page.bringToFront()` avant d'agir sur une page et attendre l'effet (`waitForSelector`,
   `waitForFunction`) plutôt qu'un délai fixe. `axe` et `emulateMediaFeatures` (thème sombre) ne fonctionnent pas avec ce
   pilote : les faire sous Chrome.
+- Firefox, après `bringToFront()` : la page relit aussitôt ses réglages (retour au premier plan). Une adresse changée
+  pendant cette relecture (`location.hash = …`) peut être défaite : la réponse des réglages arrive avant l'événement
+  `hashchange`, et `NavService.ensureAllowed` remet l'adresse de l'écran affiché — l'écran demandé ne s'ouvre pas
+  (environ un passage sur six en local, sans rien dans la console). Attendre la fin de la relecture avant de changer
+  l'adresse : `await page.waitForNetworkIdle({ idleTime: 250 })` juste après `bringToFront()`.
 - Réglage changé par un autre compte : l'application ouverte le relit au retour au premier plan (événement
   `visibilitychange`) et en changeant d'écran après 15 s ; attendre que l'enregistrement soit fait côté serveur avant.
 - Animations : un compte neuf les joue (réglage de départ « Activées »), même si le navigateur demande de les réduire —
@@ -121,9 +126,12 @@ sur le serveur réel le code **et** l'absence d'effet.
 - Saisie au clavier dans un champ de date (`app-date-input`) : vider le champ puis taper aussitôt, à la vitesse d'une
   machine, fait perdre le premier caractère (l'écran se redessine une fois par image, et remet alors le champ vidé).
   Marquer une courte pause après l'effacement et taper avec un délai : `page.keyboard.type(texte, { delay: 25 })`.
-- Écran qui garde l'ancien contenu pendant qu'il en lit un autre (Comptabilité : changement d'exercice) : pour
-  éprouver les réponses qui se croisent, retarder ou faire échouer une requête par `page.setRequestInterception(true)`
-  (Chrome), puis vérifier ce qui reste affiché une fois toutes les réponses arrivées.
+- Écran qui garde l'ancien contenu pendant qu'il en lit un autre (Comptabilité : changement d'exercice ou de
+  comptabilité) : pour éprouver les réponses qui se croisent, retarder ou faire échouer une requête par
+  `page.setRequestInterception(true)` (Chrome), puis vérifier ce qui reste affiché une fois toutes les réponses
+  arrivées. Quand l'ordre des réponses compte (deux enregistrements en route, un troisième en attente), ne pas compter
+  sur des délais : **retenir** les requêtes dans un tableau et les relâcher une à une (`request.continue()`), en
+  contrôlant l'écran entre chacune.
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
   refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
   montrent change ; chacune se regarde avant d'être commitée.
