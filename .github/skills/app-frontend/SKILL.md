@@ -228,7 +228,10 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   d'où l'on vient : rien ne change ; fenêtre ouverte : on ne change pas de comptabilité dessous. La réponse d'un
   enregistrement d'une autre comptabilité n'est **jamais** affichée (`written` relit ce qui est choisi) — pas même
   celle d'un enregistrement qui déplace l'écran (`moves` : comptabilité ajoutée, exercice ouvert) si un autre choix a
-  été fait depuis. L'ordre glissé des comptes et des natures a **une suite `LatestWrite` par comptabilité**
+  été fait depuis. Une réponse ainsi écartée est mémorisée (`missed`) : si l'on reste finalement dans l'écran où
+  l'enregistrement a été fait (retour à sa puce avant la lecture, lecture en échec), cet écran est **relu** au lieu
+  d'être repris tel quel — sinon une écriture rouverte reprendrait son état d'avant, et l'enregistrer le déferait.
+  L'ordre glissé des comptes et des natures a **une suite `LatestWrite` par comptabilité**
   (`orderWrite`) : un ordre en attente dans l'une n'est pas remplacé par celui d'une autre, et la liste « en avance »
   n'est gardée que pour une réponse de la même comptabilité (les comptes de l'une ne s'affichent jamais dans
   l'autre). Comptabilité disparue (404 : supprimée d'un autre poste, création défaite) : `bookGone` ramène à la

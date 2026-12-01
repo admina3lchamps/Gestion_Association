@@ -874,7 +874,25 @@ public class AccountingService {
         return book(bookId).prefix();
     }
 
-    /** Comptabilité d'un compte ; null : la principale, ou compte inconnu. */
+    /** La comptabilité existe : toujours la principale (sans identifiant), une comptabilité à part tant qu'elle n'est pas supprimée. */
+    boolean bookExists(Long bookId) {
+        return bookId == null || exists("SELECT COUNT(*) FROM accounting_books WHERE id = ?", bookId);
+    }
+
+    /** Le compte existe encore (il a pu partir avec sa comptabilité). */
+    boolean accountExists(long accountId) {
+        return exists("SELECT COUNT(*) FROM accounting_accounts WHERE id = ?", accountId);
+    }
+
+    boolean categoryExists(long categoryId) {
+        return exists("SELECT COUNT(*) FROM accounting_categories WHERE id = ?", categoryId);
+    }
+
+    boolean eventExists(long eventId) {
+        return exists("SELECT COUNT(*) FROM association_events WHERE id = ?", eventId);
+    }
+
+    /** Comptabilité d'un compte ; null : la principale, ou compte inconnu (voir {@link #accountExists}). */
     Long bookOfAccount(long accountId) {
         return jdbc.query("SELECT book_id FROM accounting_accounts WHERE id = ?", (rs, i) -> rs.getObject("book_id", Long.class), accountId)
                 .stream().filter(Objects::nonNull).findFirst().orElse(null);

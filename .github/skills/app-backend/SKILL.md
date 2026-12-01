@@ -310,7 +310,7 @@ pour l'écran s'ajoute à ses records et à `models/planning.models.ts`, pas à 
   **Une seule est « celle de la Gym »** (`gym`) : elle reçoit le rappel des cotisations de l'onglet Gym, et la
   principale n'a alors plus de « Section Gym » (`Overview.gymSection` faux : une nouvelle écriture `gym` y est refusée,
   celles qui le sont déjà le restent ; rien n'est reclassé). `Reminders` : montant nul quand il n'est pas à rappeler
-  dans cette comptabilité. Libellés de l'Historique : inchangés pour la principale, « Comptabilité « nom » : … » pour
+  dans cette comptabilité, à l'écran comme dans le classeur (une ligne absente, jamais « 0,00 »). Libellés de l'Historique : inchangés pour la principale, « Comptabilité « nom » : … » pour
   une autre (`prefix`). Dossier des justificatifs : `Comptabilite/<nom nettoyé> (<id>)/Exercice du …` ; classeur
   `comptabilite-<nom>-<exercice>.xlsx`. Aucune comptabilité à part n'est créée d'office, et aucun test ni exemple ne
   nomme une fête réelle (« Gym », « Kermesse »).
@@ -336,7 +336,12 @@ pour l'écran s'ajoute à ses records et à `models/planning.models.ts`, pas à 
   comme après ; pointage et lien de remise : toujours ; solde de départ : pas dès qu'un exercice est clos ; exercice :
   jamais sa date de début ni sa suppression — le tout apprécié avec les exercices de la comptabilité de la ligne ;
   comptabilité à part : sa création tant qu'elle est vide, jamais sa suppression, son nom ou sa case « Gym » sauf si
-  une autre les a pris entre-temps. Un module dont les règles ne se lisent pas dans les lignes fournit de
+  une autre les a pris entre-temps ; **rien de ce qui concerne une comptabilité qui n'existe plus** (vidée puis
+  supprimée), **ni une écriture dont le compte, la nature ou l'événement a été supprimé depuis** : rétablir la ligne
+  violerait une clé étrangère — la règle le refuse (`GONE`), et `lastUndoableOwn` propose alors l'action d'avant au
+  lieu de rester sur une annulation qui échoue. Toute règle qui rend une suppression non annulable par son auteur
+  doit refuser de même ce qui dépendait de la ligne supprimée, et toute nouvelle clé étrangère d'une écriture
+  s'ajoute à ce contrôle (`AccountingUndoRule.entry`, test `AccountingBooksTests.undoSkipsWhatADeletedBookHeld`). Un module dont les règles ne se lisent pas dans les lignes fournit de
   même sa `OwnUndoRule` (un `@Component` suffit). L'Historique des administrateurs n'y est pas soumis.
 - **Sauvegarde** : les six tables y sont (`accounting_books` avant celles qui la citent), valeurs **en clair** dans
   le fichier (comme les mots de passe) ; à l'import, chaque valeur `*_enc` est validée (montant relisible) puis

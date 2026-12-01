@@ -224,6 +224,13 @@ export class AccountingService {
    * affiché : on y revient si sa lecture échoue
    */
   private leaving?: { bookId: number | undefined; id: number | undefined };
+  /**
+   * La réponse d'un enregistrement fait dans ce qui est encore affiché a été écartée (une autre comptabilité ou un
+   * autre exercice était demandé) : si l'on y reste finalement — retour à sa puce, lecture en échec —, cet écran n'est
+   * plus à jour et doit être relu, sans quoi une écriture rouverte reprendrait son état d'avant l'enregistrement.
+   * Levée à l'arrivée d'un écran, ou après une relecture tentée à la suite d'un échec (une seule : pas de boucle).
+   */
+  private missed = false;
   /** Numéro de la fenêtre d'écriture ouverte : un fichier choisi dans une fenêtre ne va jamais à la suivante */
   private entryWindow = 0;
   /** Compte et vue pour lesquels l'écran a été lu */
@@ -315,6 +322,7 @@ export class AccountingService {
     this.closeWindows();
     this.exerciseId = undefined;
     this.overview = undefined;
+    this.missed = false;
     this.failed = false;
     this.failure = '';
     this.rebuild();
@@ -402,6 +410,14 @@ export class AccountingService {
           // Ce qui était demandé n'a pas pu être lu : la comptabilité et l'exercice affichés restent ceux de l'écran
           this.bookId = this.leaving.bookId;
           this.exerciseId = this.leaving.id;
+          if (this.missed && e.status !== 403) {
+            // … mais la réponse d'un enregistrement fait ici a été écartée entre-temps : l'écran où l'on reste est relu,
+            // une fois (il reste inerte jusque-là) ; l'échec de la lecture demandée est dit quand même
+            this.missed = false;
+            this.state.onReadError(e);
+            this.load();
+            return;
+          }
           this.leaving = undefined;
         }
         this.failed = true;
@@ -463,6 +479,13 @@ export class AccountingService {
       // lecture devenue inutile ne s'appliquera pas
       this.bookId = this.leaving.bookId;
       this.exerciseId = this.leaving.id;
+      if (this.missed) {
+        // … sauf si la réponse d'un enregistrement fait ici a été écartée entre-temps : cet écran est relu (il reste
+        // inerte jusque-là). La marque n'est levée qu'à l'arrivée d'un écran (`apply`) : un second aller-retour avant
+        // la fin de cette relecture relit encore
+        this.load();
+        return;
+      }
       this.leaving = undefined;
       this.reads++;
       this.loading = false;
@@ -1576,6 +1599,7 @@ export class AccountingService {
   private written(o: AccountingOverview, moves = false): void {
     const elsewhere = (o.bookId ?? undefined) !== this.bookId || (this.exerciseId != null && o.exercise?.id !== this.exerciseId);
     if (!moves && elsewhere) {
+      this.missed = true;
       this.load();
     } else {
       this.apply(o);
@@ -1659,6 +1683,7 @@ export class AccountingService {
       this.resetFilters();
     }
     this.overview = o;
+    this.missed = false;
     this.bookId = o.bookId ?? undefined;
     this.exerciseId = o.exercise?.id;
     this.loading = false;

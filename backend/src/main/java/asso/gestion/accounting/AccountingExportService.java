@@ -132,10 +132,20 @@ public class AccountingExportService {
                 amounts(summary.createRow(r++), null, money, c.categoryId() == null ? "Sans nature" : categories.getOrDefault(c.categoryId(), "Nature"),
                         c.income(), c.expense());
             }
-            r++;
-            head(summary.createRow(r++), header, "Pour mémoire : cotisations notées payées pendant l'exercice", "Montant");
-            amounts(summary.createRow(r++), null, money, "Adhérents (onglet Adhérents)", overview.reminders().adherentFees());
-            amounts(summary.createRow(r), null, money, "Gym (onglet Gym)", overview.reminders().gymPayments());
+            // Rappels : seulement ceux qui sont à faire dans cette comptabilité (adhérents dans la principale, Gym dans celle
+            // de la Gym) — un rappel absent n'est pas un rappel à zéro
+            BigDecimal adherentFees = overview.reminders().adherentFees();
+            BigDecimal gymPayments = overview.reminders().gymPayments();
+            if (adherentFees != null || gymPayments != null) {
+                r++;
+                head(summary.createRow(r++), header, "Pour mémoire : cotisations notées payées pendant l'exercice", "Montant");
+                if (adherentFees != null) {
+                    amounts(summary.createRow(r++), null, money, "Adhérents (onglet Adhérents)", adherentFees);
+                }
+                if (gymPayments != null) {
+                    amounts(summary.createRow(r), null, money, "Gym (onglet Gym)", gymPayments);
+                }
+            }
 
             // ----- Journal, dans l'ordre des dates
             Sheet journal = workbook.createSheet("Journal");

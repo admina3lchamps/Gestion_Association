@@ -25,6 +25,9 @@ import java.util.function.Function;
  *   <li>comptabilité à part : sa suppression ne se rétablit pas ici (sa création se défait tant qu'elle est vide :
  *       règle commune de l'Historique sur ce qui a reçu des lignes depuis) ; son nom et sa case « Gym » ne reviennent
  *       pas si une autre les a pris depuis ;</li>
+ *   <li>rien de ce qui concerne une comptabilité qui n'existe plus (vidée puis supprimée), ni une écriture dont le
+ *       compte, la nature ou l'événement a été supprimé depuis : la ligne ne pourrait pas revenir (clé étrangère), et
+ *       « Annuler » doit alors proposer l'action d'avant ;</li>
  *   <li>écriture ou justificatif : seulement si un exercice ouvert couvre sa date (avant et après l'action) ; le
  *       pointage et le lien d'un chèque avec sa remise se défont toujours ;</li>
  *   <li>compte : pas son solde de départ dès qu'un exercice est clos ;</li>
@@ -41,6 +44,8 @@ class AccountingUndoRule implements OwnUndoRule {
             + "date qu'aucun exercice ouvert ne couvre. Un administrateur peut rouvrir l'exercice.";
     private static final String BOOK_DELETED = "Une comptabilité supprimée ne se rétablit pas par « Annuler » : créez-la de nouveau, "
             + "ou demandez à un administrateur de la rétablir par l'Historique.";
+    private static final String GONE = "Cette action de la comptabilité ne se défait plus ici : ce qu'elle concerne — compte, nature, "
+            + "événement ou comptabilité — n'existe plus.";
     /** Ce qui se modifie encore dans un exercice clos */
     private static final Set<String> FREE_COLUMNS = Set.of("reconciled", "deposit_id");
 
@@ -65,12 +70,19 @@ class AccountingUndoRule implements OwnUndoRule {
         // Exercices de chaque comptabilité concernée, lus une fois (0 : la principale)
         Map<Long, List<Exercise>> read = new HashMap<>();
         Function<Long, List<Exercise>> exercises = book -> read.computeIfAbsent(book == null ? 0L : book, key -> accounting.exercises(book));
+        // Comptabilités à part encore là, vérifiées une fois chacune
+        Map<Long, Boolean> known = new HashMap<>();
+        Function<Row, Boolean> bookGone = row -> {
+            Long book = bookOf(row);
+            return book != null && !known.computeIfAbsent(book, accounting::bookExists);
+        };
         for (Row row : rows) {
             String reason = switch (row.table()) {
                 case "accounting_entries" -> entry(row, exercises);
                 case "accounting_attachments" -> attachment(row, exercises);
-                case "accounting_accounts" -> account(row, exercises.apply(bookOf(row)));
-                case "accounting_exercises" -> exercise(row, bookOf(row), exercises.apply(bookOf(row)));
+                case "accounting_accounts" -> bookGone.apply(row) ? GONE : account(row, exercises.apply(bookOf(row)));
+                case "accounting_categories" -> bookGone.apply(row) ? GONE : null;
+                case "accounting_exercises" -> bookGone.apply(row) ? GONE : exercise(row, bookOf(row), exercises.apply(bookOf(row)));
                 case "accounting_books" -> book(row);
                 default -> null;
             };
@@ -107,6 +119,17 @@ class AccountingUndoRule implements OwnUndoRule {
         for (Map<String, Object> state : Arrays.asList(row.before(), row.after())) {
             if (state == null) {
                 continue;
+            }
+            // Compte supprimé depuis (avec sa comptabilité, vidée pour cela), nature ou événement supprimé par un autre :
+            // l'écriture ne pourrait pas revenir à cet état
+            for (String column : List.of("account_id", "to_account_id")) {
+                if (state.get(column) instanceof Number account && !accounting.accountExists(account.longValue())) {
+                    return GONE;
+                }
+            }
+            if (state.get("nature_id") instanceof Number nature && !accounting.categoryExists(nature.longValue())
+                    || state.get("event_id") instanceof Number event && !accounting.eventExists(event.longValue())) {
+                return GONE;
             }
             // Une écriture appartient à la comptabilité de son compte
             Long book = state.get("account_id") instanceof Number account ? accounting.bookOfAccount(account.longValue()) : null;

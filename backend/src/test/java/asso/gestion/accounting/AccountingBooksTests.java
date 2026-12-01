@@ -479,6 +479,8 @@ class AccountingBooksTests extends AccountingTestSupport {
             List<String> firstCells = firstCells(summary);
             assertTrue(firstCells.contains("Fonctionnement général"), firstCells.toString());
             assertFalse(firstCells.contains("Section Gym"), "aucune écriture de la « Section Gym » : pas de ligne");
+            assertFalse(firstCells.stream().anyMatch(c -> c.startsWith("Pour mémoire") || c.startsWith("Adhérents (") || c.startsWith("Gym (")),
+                    "ni adhérents ni Gym à rappeler dans cette comptabilité : aucun rappel, surtout pas à zéro — " + firstCells);
             assertEquals("Boissons", workbook.getSheet("Journal").getRow(1).getCell(2).getStringCellValue());
             assertEquals(2, workbook.getSheet("Journal").getPhysicalNumberOfRows(), "le journal de cette comptabilité seulement");
         }
@@ -488,7 +490,10 @@ class AccountingBooksTests extends AccountingTestSupport {
         assertEquals("attachment; filename=\"comptabilite-" + mainLabel + ".xlsx\"", mainExport.getResponse().getHeader("Content-Disposition"));
         try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(mainExport.getResponse().getContentAsByteArray()))) {
             assertEquals("Exercice", workbook.getSheet("Bilan").getRow(0).getCell(0).getStringCellValue());
-            assertFalse(firstCells(workbook.getSheet("Bilan")).contains("Section Gym"));
+            List<String> mainCells = firstCells(workbook.getSheet("Bilan"));
+            assertFalse(mainCells.contains("Section Gym"));
+            assertTrue(mainCells.containsAll(List.of("Pour mémoire : cotisations notées payées pendant l'exercice",
+                    "Adhérents (onglet Adhérents)", "Gym (onglet Gym)")), "principale, aucune comptabilité de la Gym : les deux rappels — " + mainCells);
             assertEquals("Timbres", workbook.getSheet("Journal").getRow(1).getCell(2).getStringCellValue());
         }
         assertNotEquals(feteExercise, overview().get("exercise").get("id").asLong());
@@ -502,6 +507,22 @@ class AccountingBooksTests extends AccountingTestSupport {
         openExerciseIn(symbols, day(30));
         String symbolsLabel = overviewOf(symbols).get("exercise").get("label").asText().replaceAll("[^0-9A-Za-z]+", "-");
         assertEquals("attachment; filename=\"comptabilite-" + symbols + "-" + symbolsLabel + ".xlsx\"", exportedAs(in(post(URL + "/export"), symbols)));
+
+        // Une comptabilité devient celle de la Gym : le rappel de la Gym passe dans son classeur, seul ; celui des
+        // adhérents reste, seul, dans celui de la principale (un rappel qui n'est pas à faire ici ne s'écrit pas « 0,00 »)
+        send(in(put(URL + "/books/" + symbols), symbols), bureau(), Map.of("gym", true)).andExpect(status().isOk());
+        List<String> gymCells = summaryCells(in(post(URL + "/export"), symbols));
+        assertTrue(gymCells.contains("Gym (onglet Gym)") && !gymCells.contains("Adhérents (onglet Adhérents)"), gymCells.toString());
+        List<String> mainAfter = summaryCells(post(URL + "/export"));
+        assertTrue(mainAfter.contains("Adhérents (onglet Adhérents)") && !mainAfter.contains("Gym (onglet Gym)"), mainAfter.toString());
+    }
+
+    /** Première cellule de chaque ligne de la feuille « Bilan » du classeur rendu au bureau par cette demande d'export. */
+    private List<String> summaryCells(MockHttpServletRequestBuilder export) throws Exception {
+        byte[] file = mvc.perform(export.with(bureau()).with(csrf())).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(file))) {
+            return firstCells(workbook.getSheet("Bilan"));
+        }
     }
 
     /** En-tête qui nomme le classeur rendu au bureau par cette demande d'export. */
@@ -576,6 +597,76 @@ class AccountingBooksTests extends AccountingTestSupport {
         assertEquals(List.of("Gym", "Kermesse"), names(overview().get("books")));
         assertEquals(ACCOUNTS, names(overviewOf(kermesse).get("accounts")));
         assertEquals(11, overviewOf(kermesse).get("categories").size());
+    }
+
+    /**
+     * Comptabilité vidée puis supprimée : « Annuler » ne propose plus rien de ce qu'elle portait (le rétablir échouerait :
+     * ni le compte ni la comptabilité n'existent plus) et passe à l'action d'avant, dans une autre comptabilité.
+     */
+    @Test
+    void undoSkipsWhatADeletedBookHeld() throws Exception {
+        enable();
+        long courant = accountId(overview(), "Compte courant");
+        openExercise(day(400));
+        add(entry("EXPENSE", day(100), courant, "10.00", "Timbres"));
+        long stamps = lastChangeId();
+        long loto = createBook("Loto");
+        JsonNode lotoScreen = defaultsIn(loto);
+        long lotoCourant = accountId(lotoScreen, "Compte courant");
+        long livret = accountId(lotoScreen, "Livret A");
+        long dons = categoryId(lotoScreen, "Dons");
+        openExerciseIn(loto, day(30));
+        long tickets = addIn(loto, entry("EXPENSE", day(10), lotoCourant, "5.00", "Carnets"));
+        // Le bureau la vide — une écriture, une nature, un compte — puis la supprime
+        send(in(delete(URL + "/entries/" + tickets), loto), bureau(), null).andExpect(status().isOk());
+        long entryDeletion = lastChangeId();
+        send(in(delete(URL + "/categories/" + dons), loto), bureau(), null).andExpect(status().isOk());
+        long natureDeletion = lastChangeId();
+        send(in(delete(URL + "/accounts/" + livret), loto), bureau(), null).andExpect(status().isOk());
+        long accountDeletion = lastChangeId();
+        send(in(delete(URL + "/books/" + loto), loto), bureau(), null).andExpect(status().isOk());
+        long bookDeletion = lastChangeId();
+        assertEquals(0, rows("accounting_books"));
+        String before = snapshot();
+
+        // La proposition saute tout cela, jusqu'à la dépense de la principale
+        assertEquals(stamps, lastOwn().get("id").asLong(), "« Annuler » propose l'action d'avant la comptabilité supprimée");
+        // Demandées directement, ces annulations sont refusées avec leur raison — pas par une erreur de la base
+        for (long change : List.of(accountDeletion, natureDeletion, entryDeletion)) {
+            String refusal = undoOwn(change).andExpect(status().isConflict()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertTrue(refusal.contains("n'existe plus"), "refus dit par la comptabilité : " + refusal);
+        }
+        undoOwn(bookDeletion).andExpect(status().isConflict());
+        assertEquals(before, snapshot(), "rien n'a été rétabli à moitié");
+        // L'action d'avant, elle, se défait toujours
+        undoOwn(stamps).andExpect(status().isOk());
+        assertEquals(0, overview().get("entries").size());
+        // Un administrateur rétablit la comptabilité par l'Historique : ce qu'elle portait redevient annulable par son auteur
+        mvc.perform(post("/api/changes/" + bookDeletion + "/undo").with(admin()).with(csrf())).andExpect(status().isOk());
+        assertEquals(accountDeletion, lastOwn().get("id").asLong(), "comptabilité rétablie : la suppression de son compte se défait de nouveau");
+        undoOwn(accountDeletion).andExpect(status().isOk());
+        assertTrue(names(overviewOf(loto).get("accounts")).contains("Livret A"));
+
+        // Même famille, dans la principale : la nature ou l'événement d'une écriture supprimée a disparu depuis, par le
+        // fait d'un autre — la rétablir échouerait de même ; « Annuler » ne la propose pas
+        long tombola = categoryId(ok(send(post(URL + "/categories"), bureau(), Map.of("name", "Tombola"))), "Tombola");
+        long fair = event(currentSeason(), "Kermesse");
+        long prizes = add(entry("EXPENSE", day(90), courant, "20.00", "Lots", "categoryId", tombola));
+        long stall = add(entry("EXPENSE", day(80), courant, "30.00", "Stand", "eventId", fair));
+        send(delete(URL + "/entries/" + prizes), bureau(), null).andExpect(status().isOk());
+        long prizesDeletion = lastChangeId();
+        send(delete(URL + "/entries/" + stall), bureau(), null).andExpect(status().isOk());
+        long stallDeletion = lastChangeId();
+        send(delete(URL + "/categories/" + tombola), admin(), null).andExpect(status().isOk());
+        jdbc.update("DELETE FROM association_events WHERE id = ?", fair);
+        String proposed = mvc.perform(get("/api/my-changes/last").with(bureau())).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertFalse(proposed.contains("\"id\":" + stallDeletion + ",") || proposed.contains("\"id\":" + prizesDeletion + ","),
+                "ni l'écriture dont l'événement a disparu, ni celle dont la nature a été supprimée : " + proposed);
+        for (long change : List.of(stallDeletion, prizesDeletion)) {
+            String refusal = undoOwn(change).andExpect(status().isConflict()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertTrue(refusal.contains("n'existe plus"), "refus dit par la comptabilité : " + refusal);
+        }
+        assertEquals(0, overview().get("entries").size());
     }
 
     /** La sauvegarde porte les comptabilités à part ; une sauvegarde plus ancienne n'en a aucune. */
