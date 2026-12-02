@@ -26,7 +26,8 @@ asso:
   mail:
     scheduler-enabled: false
     sender: contact@association.example
-  # Sauvegarde quotidienne dans SharePoint : pas de dépôt planifié pendant les tests (ni en local)
+  # Sauvegarde quotidienne dans SharePoint et export hebdomadaire de la comptabilité : pas de dépôt planifié pendant
+  # les tests (ni en local) ; les tests appellent le passage eux-mêmes
   backup:
     scheduler-enabled: false
   # Signal de réveil « push » envoyé avant la fin de l'écriture (résultats immédiatement vérifiables par les tests)

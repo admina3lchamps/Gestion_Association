@@ -280,6 +280,11 @@ public class AccountingExportService {
         }
     }
 
+    /** Nom du classeur complet fait ce jour-là : celui du téléchargement, et de l'export déposé chaque semaine. */
+    static String fullName(LocalDate day) {
+        return "comptabilite-complete-" + day + ".xlsx";
+    }
+
     /** Toutes les comptabilités — la principale, puis les autres dans l'ordre de leur création — et tous leurs exercices. */
     public Export exportAll() {
         List<Ledger> ledgers = new ArrayList<>();
@@ -303,7 +308,7 @@ public class AccountingExportService {
             naturesSheet(workbook.createSheet("Natures"), dress, periods);
             waitingSheet(workbook.createSheet("En attente"), dress, ledgers);
             workbook.write(out);
-            return new Export("comptabilite-complete-" + AccountingService.today() + ".xlsx", out.toByteArray());
+            return new Export(fullName(AccountingService.today()), out.toByteArray());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

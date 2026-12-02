@@ -178,7 +178,22 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   rien** : un lot ne doit jamais être appliqué à moitié, ni à une écriture que l'écran ne montrait pas (la sélection
   se vide quand un filtre change). 200 au plus. Prouver le refus d'un simple membre et du bureau quand elle lui est
   fermée, comme pour toute route. Le classeur complet (`POST /export?all=true`) porte **toutes** les comptabilités
-  en clair : mêmes droits que la lecture, demandé par POST, jamais déposé ailleurs que sur l'appareil.
+  en clair : mêmes droits que la lecture, demandé par POST ; cette route ne le dépose jamais ailleurs que sur
+  l'appareil.
+- **Export hebdomadaire** (`WeeklyExportService`) : ce même classeur — toute la comptabilité **en clair** — est
+  déposé chaque samedi, au jeton d'application, sous `Comptabilite/Exports` du dossier réservé. **Exception voulue**,
+  comme le fichier de sauvegarde : dossier à réserver aux administrateurs dans SharePoint, masqué et refusé par
+  `SharePointService` à toute opération faite au nom d'un utilisateur. C'est une copie **des administrateurs** : son
+  état et « Exporter maintenant » passent par `/api/backup/accounting-export` (règle `/api/backup/**`), jamais par
+  une route de `/api/accounting` — le bureau, même quand la comptabilité lui est ouverte, ne déclenche pas le dépôt
+  et n'en lit pas l'état. Prouver le refus du bureau, d'un simple membre, sans connexion, sans jeton CSRF et en
+  « Vue : Bureau », et que rien n'a été déposé (`WeeklyExportTests`). Le navigateur n'envoie ni nom de fichier ni
+  dossier ; l'erreur gardée, montrée à l'écran et rappelée dans le rapport du lundi est une phrase de l'application
+  (ni montant, ni libellé, ni jeton) ; rien du classeur n'entre dans le journal, l'Historique ni un e-mail. Le
+  ménage ne retire que des fichiers listés dans ce dossier et qui portent exactement le nom d'un export. Point
+  examiné, sans suite : la lecture d'un justificatif accepte tout fichier rangé sous `Comptabilite`, donc aussi un
+  classeur d'export qu'un index importé désignerait — sans gain, puisque qui lit un justificatif peut déjà demander
+  le classeur complet ; ne jamais ouvrir la lecture des justificatifs à un rôle qui n'aurait pas cet export.
 - **Navigateur** : rien de la comptabilité ne reste en mémoire une fois l'écran quitté ou le compte changé
   (`AccountingService.leave`, `visit`) ; une image de justificatif n'existe que par une adresse `blob:` libérée à la
   fermeture.

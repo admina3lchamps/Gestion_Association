@@ -2514,3 +2514,9 @@ span.acc-scope-name { padding: 0.3rem 0; }
   .app-shell .ma-actions .btn { flex: 1 1 auto; min-height: 44px; justify-content: center; padding: 0 6px; font-size: 0.82rem; }
   .ma-card .form-row select, .ma-card .form-row input { min-height: 44px; }
 }
+
+/* ===== Administration › Sauvegarde : export de la comptabilité dans SharePoint (shell/accounting-export) =====
+   Chemin du dossier, nom du classeur et message d'erreur sont de longs mots sans espace : ils se coupent où il faut
+   plutôt que de déborder de la carte (smartphone, texte agrandi). */
+.accounting-export .set-row .txt small,
+.accounting-export .hint-box span { overflow-wrap: anywhere; }

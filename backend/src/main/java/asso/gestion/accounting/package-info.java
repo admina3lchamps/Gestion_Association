@@ -51,7 +51,17 @@
  * <p><b>Classeurs.</b> {@link asso.gestion.accounting.AccountingExportService} : celui d'un exercice (le bilan que le
  * trésorier présente à l'assemblée générale) et celui de <b>toutes les comptabilités et de tous leurs exercices</b>
  * ({@code POST /export?all=true}), copie complète lisible sans l'application. Mêmes chiffres qu'à l'écran, même
- * présentation ({@link asso.gestion.accounting.WorkbookLook}) ; rien n'est déposé ailleurs que sur l'appareil.
+ * présentation ({@link asso.gestion.accounting.WorkbookLook}) ; ces deux routes ne déposent rien ailleurs que sur
+ * l'appareil.
+ *
+ * <p><b>Export hebdomadaire.</b> Chaque samedi à 1 h (heure de Paris), le serveur dépose de lui-même le classeur
+ * complet dans SharePoint ({@link asso.gestion.accounting.WeeklyExportService},
+ * {@link asso.gestion.accounting.WeeklyExportScheduler}), sous « Comptabilite/Exports » du dossier réservé aux
+ * sauvegardes, au nom de l'application ({@link asso.gestion.accounting.ExportArchive}) : une copie de secours pour
+ * les <b>administrateurs</b>, qui ne dépend pas de l'ouverture au bureau. Douze classeurs gardés ; production
+ * seulement ; rien tant que la comptabilité est vide. Son état et « Exporter maintenant » sont aux administrateurs
+ * seuls — routes {@code /api/backup/accounting-export}
+ * ({@link asso.gestion.accounting.WeeklyExportController}), hors de {@code /api/accounting}, que le bureau lit.
  *
  * <p><b>Exercices.</b> Une comptabilité ne suit pas les saisons de l'application : elle a ses exercices
  * ({@code accounting_exercises}), d'une assemblée générale à l'autre, que le bureau ouvre et clôt à la main. Une

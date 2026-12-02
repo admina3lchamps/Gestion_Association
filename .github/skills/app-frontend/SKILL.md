@@ -628,6 +628,22 @@ Menus et onglets (`shell/nav-editor.component.*`, chargé à la demande ; calcul
 d'arrivée d'un onglet), `{ navReset: { device } }`. Glisser-déposer : événements de pointeur (souris et doigt), et
 toujours l'équivalent clavier (poignée = bouton, flèches, Entrée, Échap, zone `aria-live`).
 
+## Carte de réglages qui a son propre état serveur
+
+Administration › Sauvegarde, « Export de la comptabilité dans SharePoint » (`shell/accounting-export.component.*`),
+comme Administration › Comptes, « Membres » (`shell/members-admin.component.*`) : composant autonome
+`section[app-…]` qui porte lui-même les classes de la carte (`host: { class: 'card set-card …' }`), chargé à la
+demande par `settings-menu` sous `showSection(…)` (`@defer (on immediate)` avec `@placeholder` et `@error`) — le
+bundle initial n'en grossit pas, et seuls les administrateurs le chargent. Ne pas ajouter son état à
+`settings-menu.component.ts`. La carte de l'export lit son état à sa création (`GET /api/backup/accounting-export`) :
+seule la réponse de la dernière lecture s'applique, un dépôt réussi rend l'état (et périme les lectures parties
+avant) ; un dépôt en échec dit le message du serveur puis relit l'état, où l'erreur vient d'être enregistrée — elle
+n'est montrée que si elle est plus récente que la dernière réussite (dates au même format, comparées en texte).
+L'interrupteur est le réglage commun `accountingExportEnabled` (`state.saveSettings`, puis `applySettings`) : case
+sans modèle, que le composant remet à sa place quand le serveur refuse. Chemin de dossier, nom de fichier et message
+d'erreur sont de longs mots sans espace : `overflow-wrap: anywhere` (bloc de la carte, fin de `redesign.css`), à
+vérifier à 360 px et 150 %.
+
 ## Ajouter un réglage administrateur
 
 Champ dans `AppSettings` (modèles) → `AppStateService.applySettings` → interrupteur dans

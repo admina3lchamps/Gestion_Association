@@ -20,7 +20,6 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
@@ -50,11 +49,6 @@ public class SharePointBackupService {
     /** Sans sauvegarde réussie depuis plus de ce nombre de jours, le rapport hebdomadaire des administrateurs le signale. */
     public static final int LATE_AFTER_DAYS = 3;
     static final String NOT_CONFIGURED = "SharePoint n'est pas configuré sur ce serveur : la sauvegarde ne peut pas y être déposée";
-    static final String ACCESS_DENIED = "Accès refusé par SharePoint : la permission d'application Microsoft Graph sur les fichiers "
-            + "(Sites.Selected avec un droit d'écriture sur le site, ou Files.ReadWrite.All) n'est pas accordée à l'application";
-    /** Permissions d'application Microsoft Graph qui donnent accès aux fichiers d'un site (Sites.Selected : après un droit sur le site) */
-    private static final Set<String> FILE_ROLES = Set.of("Sites.Selected", "Files.ReadWrite.All", "Sites.ReadWrite.All",
-            "Sites.Manage.All", "Sites.FullControl.All");
     private static final String SCHEDULED_AUTHOR = "Sauvegarde automatique";
     private static final ZoneId PARIS = ZoneId.of("Europe/Paris");
     private static final Logger log = LoggerFactory.getLogger(SharePointBackupService.class);
@@ -111,7 +105,7 @@ public class SharePointBackupService {
     }
 
     public Status status() {
-        SettingsService.BackupState state = settings.backupState();
+        SettingsService.DepositState state = settings.backupState();
         return new Status(folder.enabled(), !environment.dev(), folder.name(), folder.library(), keep,
                 text(state.lastSuccessAt()), state.lastFile(), text(state.lastErrorAt()), state.lastError(),
                 backup.name().value(), backup.name().format());
@@ -176,7 +170,7 @@ public class SharePointBackupService {
         if (environment.dev() || !folder.enabled() || !settings.backupSharepointEnabled()) {
             return null;
         }
-        SettingsService.BackupState state = settings.backupState();
+        SettingsService.DepositState state = settings.backupState();
         LocalDateTime success = state.lastSuccessAt();
         if (success != null && !success.isBefore(now().minusDays(LATE_AFTER_DAYS))) {
             return null;
@@ -227,50 +221,14 @@ public class SharePointBackupService {
         }
     }
 
-    /** Erreur → phrase affichable aux administrateurs (statuts de Microsoft Graph traduits, détail dans le journal). */
+    /** Erreur → phrase affichable aux administrateurs ({@link SharePointBackupFolder#explain} ; détail dans le journal). */
     private String explain(Exception e) {
         if (!(e instanceof SharePointException refused)) {
             log.error("Sauvegarde dans SharePoint : erreur inattendue", e);
             return "Erreur inattendue pendant la sauvegarde (détail dans le journal du serveur)";
         }
         log.warn("Sauvegarde dans SharePoint impossible ({}) : {}", refused.getStatus().value(), refused.getMessage());
-        String message = switch (refused.getStatus()) {
-            // Jeton refusé par Graph (le message « session expirée » s'adresse à un utilisateur connecté)
-            case UNAUTHORIZED -> SharePointException.SESSION_EXPIRED.equals(refused.getMessage())
-                    ? "Jeton d'application refusé par Microsoft Graph : vérifiez le certificat et l'inscription Entra ID de l'application"
-                    : refused.getMessage();
-            case FORBIDDEN -> accessDenied();
-            case NOT_FOUND -> refused.getMessage() + " : vérifiez le site et la bibliothèque SharePoint configurés, "
-                    + "et le droit donné à l'application sur ce site";
-            default -> refused.getMessage();
-        };
-        return refused.getGraphDetail() == null ? message
-                : message + " (réponse de Microsoft Graph à la requête " + refused.getGraphDetail() + ")";
-    }
-
-    /**
-     * Refus (403) : la phrase dépend des permissions d'application que porte le jeton, pour dire où agir (Entra ID,
-     * droit sur le site, ou SharePoint lui-même). Le jeton refusé a déjà été renouvelé par {@link SharePointBackupFolder}.
-     */
-    private String accessDenied() {
-        List<String> roles = folder.applicationRoles();
-        if (roles == null) {
-            return ACCESS_DENIED;
-        }
-        List<String> onFiles = roles.stream().filter(FILE_ROLES::contains).toList();
-        if (onFiles.isEmpty()) {
-            return "Accès refusé par SharePoint : le jeton de l'application ne porte aucune permission sur les fichiers "
-                    + "(permissions reçues : " + (roles.isEmpty() ? "aucune" : String.join(", ", roles)) + "). Dans Entra ID, ajoutez "
-                    + "Sites.Selected ou Files.ReadWrite.All (autorisations de l'application) puis accordez le consentement "
-                    + "d'administrateur ; la prise en compte par Microsoft peut demander quelques minutes";
-        }
-        if (onFiles.equals(List.of("Sites.Selected"))) {
-            return "Accès refusé par SharePoint : la permission Sites.Selected est accordée, mais l'application n'a pas reçu "
-                    + "le droit d'écrire sur le site des documents (à donner une fois, voir le README : « Sauvegarde quotidienne "
-                    + "dans SharePoint »)";
-        }
-        return "Accès refusé par SharePoint alors que l'application porte " + String.join(", ", onFiles) + " : le refus vient "
-                + "du site ou de la bibliothèque (bibliothèque en lecture seule, site verrouillé, stratégie d'accès du tenant…)";
+        return folder.explain(refused);
     }
 
     private void recordError(String message) {

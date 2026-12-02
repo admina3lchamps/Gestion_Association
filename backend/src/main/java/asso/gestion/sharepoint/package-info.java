@@ -11,5 +11,6 @@
  * Seule exception au « nom de l'utilisateur » : {@link asso.gestion.sharepoint.SharePointBackupFolder}, dossier des
  * sauvegardes quotidiennes à la racine de la bibliothèque, écrit avec le jeton d'application
  * ({@link asso.gestion.config.GraphAppTokenProvider}) ; il est refusé à toutes les autres opérations de ce paquet.
+ * La comptabilité y range aussi, dans ses sous-dossiers, ses justificatifs et le classeur de son export hebdomadaire.
  */
 package asso.gestion.sharepoint;

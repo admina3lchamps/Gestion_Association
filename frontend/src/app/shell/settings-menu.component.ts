@@ -18,6 +18,7 @@ import { downloadBlob } from '../utils/csv';
 import { localPrefs } from '../utils/storage';
 import { OrganizationIdentityComponent } from './organization-identity.component';
 import { MembersAdminComponent } from './members-admin.component';
+import { AccountingExportComponent } from './accounting-export.component';
 
 /**
  * Cartes de réglages intégrées aux pages Administration et Paramètres.
@@ -25,7 +26,8 @@ import { MembersAdminComponent } from './members-admin.component';
 @Component({
   selector: '[app-settings-menu]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent, MembersAdminComponent],
+  imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent, MembersAdminComponent,
+    AccountingExportComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './settings-menu.component.html'
 })

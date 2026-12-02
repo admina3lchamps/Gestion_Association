@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import asso.gestion.config.Organization;
+import asso.gestion.accounting.InMemoryExportArchive;
 import asso.gestion.accounting.InMemoryReceiptStore;
 import asso.gestion.photo.InMemoryPhotoStore;
 import asso.gestion.security.Roles;
@@ -37,8 +38,10 @@ import java.util.Map;
 public class DevUiApplication {
 
     public static void main(String[] args) {
-        // Galerie photos : stockage en mémoire à la place de SharePoint (absent en local)
-        SpringApplication.from(GestionAssociationApplication::main).with(DevLogin.class, InMemoryPhotoStore.Config.class, InMemoryReceiptStore.Config.class).run(args);
+        // Galerie photos, justificatifs et exports de la comptabilité : stockage en mémoire à la place de SharePoint
+        // (absent en local)
+        SpringApplication.from(GestionAssociationApplication::main).with(DevLogin.class, InMemoryPhotoStore.Config.class,
+                InMemoryReceiptStore.Config.class, InMemoryExportArchive.Config.class).run(args);
     }
 
     /** Connexion simulée ; importée aussi par les tests qui interrogent le serveur réel avec une session. */

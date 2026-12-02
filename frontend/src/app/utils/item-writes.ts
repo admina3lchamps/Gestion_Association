@@ -24,9 +24,10 @@ export const dataWritten = new Subject<void>();
 
 /**
  * Ce que l'Historique ne suit pas : préférences, messagerie, verrous, appareil, photos et documents, réglages, classeur
- * Excel de la comptabilité (demandé par POST, sans rien modifier).
+ * Excel de la comptabilité (demandé par POST, sans rien modifier) et son dépôt dans SharePoint (« Exporter
+ * maintenant » : rien n'est modifié non plus — l'import d'une sauvegarde, sous `/api/backup` lui aussi, reste suivi).
  */
-const UNTRACKED_URL = /^\/api\/(me|chat|locks|device|photos|sharepoint|settings|my-changes\/last|accounting\/export)(\/|\?|$)/;
+const UNTRACKED_URL = /^\/api\/(me|chat|locks|device|photos|sharepoint|settings|my-changes\/last|accounting\/export|backup\/accounting-export)(\/|\?|$)/;
 
 /** Requête d'écriture (tout sauf GET) sur des données métier. */
 export function isDataWrite(method: string, url: string): boolean {

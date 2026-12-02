@@ -161,7 +161,9 @@ asso:
     # 40 caractères au plus. À ne pas changer une fois des sauvegardes faites : elles ne s'importeraient plus.
     name: ${ORG_BACKUP_NAME:gestion-association}
     # Réglages facultatifs (valeurs par défaut dans le code) : cron (0 15 3 * * * : 3 h 15, heure de Paris), keep (30 :
-    # nombre de sauvegardes gardées), scheduler-enabled (false = aucune sauvegarde programmée)
+    # nombre de sauvegardes gardées), scheduler-enabled (false = aucune sauvegarde programmée, ni export de la
+    # comptabilité) ; export hebdomadaire de la comptabilité : accounting-export-cron (0 0 1 * * SAT : le samedi à
+    # 1 h, heure de Paris), accounting-export-keep (12 : nombre de classeurs gardés)
   # Chiffrement des mots de passe « Administratif » (AES-256-GCM). Clé : ORG_PASSWORD_KEY (Base64, 32 octets,
   # développement) sinon secret du coffre Azure Key Vault ORG_KEY_VAULT_URI, lu (lecture seule) avec l'identité managée ;
   # le secret est créé une seule fois par scripts/azure/keyvault-key.sh au déploiement, jamais par l'application.

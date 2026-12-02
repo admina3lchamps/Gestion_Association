@@ -31,7 +31,7 @@ public class SettingsController {
                                   Boolean myTasksStartup, List<String> navOrderMobile, List<String> hiddenNavMobile,
                                   String photosFolder, String photoLayout, String photoThumbsMobile, NavMask navMask,
                                   Boolean backupSharepointEnabled, NavLabel navLabel, NavMove navMove, NavReset navReset,
-                                  Boolean accountingEnabled) {}
+                                  Boolean accountingEnabled, Boolean accountingExportEnabled) {}
 
     /** Un onglet masqué ou réaffiché sur un appareil (« desktop » ou « mobile »). */
     public record NavMask(String device, String key, Boolean hidden) {}
@@ -131,6 +131,9 @@ public class SettingsController {
         }
         if (payload.backupSharepointEnabled() != null) {
             settings.updateBackupSharepointEnabled(payload.backupSharepointEnabled());
+        }
+        if (payload.accountingExportEnabled() != null) {
+            settings.updateAccountingExportEnabled(payload.accountingExportEnabled());
         }
         settings.updateFlags(payload.readOnlyMode(), payload.mailEnabled(), payload.adminReportEnabled());
         return settings.update(payload.membersWarnPct(), payload.membersAlertPct(), payload.fdfWarnPct(), payload.fdfAlertPct());

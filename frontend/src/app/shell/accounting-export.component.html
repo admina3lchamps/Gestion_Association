@@ -1,0 +1,29 @@
+<!-- Administration › Sauvegarde : dépôt hebdomadaire du classeur complet de la comptabilité dans SharePoint -->
+<div class="card-head"><h3>Export de la comptabilité dans SharePoint</h3></div>
+<div class="hint-box warn"><app-icon class="sm" name="alert"></app-icon><span>Le classeur déposé est celui du bouton « Tout exporter (Excel) »
+  de l'onglet « {{ nav.pathLabel('bureau', 'accounting') }} » : toutes les comptabilités et tous leurs exercices, en clair — une copie de
+  secours, lisible dans Excel sans l'application. Dans SharePoint, le dossier des sauvegardes doit être réservé aux administrateurs (droits à régler sur le
+  dossier lui-même). L'application ne le montre jamais dans {{ nav.pathLabel('resources', 'docs') }}.</span></div>
+<div class="set-row ax-when">
+  <div class="txt"><b>Export chaque samedi</b><small>Vers 1 h du matin, un classeur par semaine ; les {{ status?.keep ?? 12 }} plus récents sont gardés,
+    les plus anciens sont retirés du dossier. Rien n'est déposé tant que la comptabilité est vide.</small>
+    <small class="ax-dev" *ngIf="status && !status.weekly">Environnement de développement : aucun export automatique ici.
+      « Exporter maintenant » y dépose un classeur d'essai dans son propre dossier, sans toucher à ceux de la production.</small></div>
+  <div class="ctl"><input type="checkbox" class="switch" [checked]="state.accountingExportEnabled"
+                          (change)="setEnabled($any($event.target))" aria-label="Export hebdomadaire de la comptabilité dans SharePoint" /></div>
+</div>
+<div class="set-row ax-folder" *ngIf="status as s">
+  <div class="txt"><b>Dossier</b>
+    <small *ngIf="s.configured">« {{ s.folder }} », dans la bibliothèque « {{ s.library }} » (créé au premier dépôt).</small>
+    <small *ngIf="!s.configured">SharePoint n'est pas configuré sur ce serveur : aucun export n'y est déposé.</small></div>
+</div>
+<div class="set-row ax-last">
+  <div class="txt"><b>Dernier export réussi</b>
+    <small *ngIf="status?.lastSuccessAt as at">Le {{ at | date:"d MMMM yyyy 'à' HH:mm" }} · {{ status?.lastFile }}</small>
+    <small *ngIf="status && !status.lastSuccessAt">Aucun export pour l'instant.</small>
+    <small *ngIf="!status">{{ failed ? "L'état de l'export n'a pas pu être lu." : "Lecture de l'état…" }}</small></div>
+  <div class="ctl"><button type="button" class="btn ax-now" [disabled]="busy || !status?.configured" (click)="exportNow()">
+    <app-icon class="sm" name="cloud"></app-icon>{{ busy ? 'Export en cours…' : 'Exporter maintenant' }}</button></div>
+</div>
+<div class="hint-box warn" role="alert" *ngIf="errorShown"><app-icon class="sm" name="alert"></app-icon><span><b>Dernière erreur</b>
+  (le {{ status?.lastErrorAt | date:"d MMMM yyyy 'à' HH:mm" }}) : {{ status?.lastError }}</span></div>

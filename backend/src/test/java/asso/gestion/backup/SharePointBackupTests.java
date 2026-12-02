@@ -346,7 +346,7 @@ class SharePointBackupTests {
         // Permission d'application non accordée : le planificateur ne lève rien, l'erreur est enregistrée en clair
         failWith = 403;
         assertDoesNotThrow(() -> backups.runDaily());
-        SettingsService.BackupState state = settings.backupState();
+        SettingsService.DepositState state = settings.backupState();
         assertNull(state.lastSuccessAt());
         assertEquals(LocalDateTime.of(2026, 11, 23, 3, 15), state.lastErrorAt());
         assertTrue(state.lastError().startsWith("Accès refusé par SharePoint : la permission d'application"), state.lastError());

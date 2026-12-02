@@ -114,7 +114,12 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
   Le jeton d'application est gardé en mémoire environ une heure et ne porte que les permissions accordées à sa
   délivrance : sur un refus de Graph (401, 403), `GraphAppTokenProvider.forget()` puis **un seul** nouvel essai
   (`SharePointBackupFolder.asApplication`). L'erreur montrée aux administrateurs cite les permissions du jeton et la
-  réponse de Graph (`SharePointException.getGraphDetail()`), jamais le jeton.
+  réponse de Graph (`SharePointException.getGraphDetail()`), jamais le jeton : `SharePointBackupFolder.explain` est la
+  SEULE traduction d'un refus de Graph en phrase pour les administrateurs, pour tout ce que l'application range dans
+  ce dossier (sauvegarde, export hebdomadaire de la comptabilité) — ne pas la recopier. L'état d'un dépôt planifié
+  (dernière réussite, dernière erreur, jour du passage pris) se tient par les mêmes aides de `SettingsService`
+  (`DepositState`, `DepositKeys`) : un nouveau dépôt planifié y ajoute ses clés, et les ajoute à
+  `BackupService.IGNORED_SETTINGS`.
 - **Notifications Android** : un appareil reçoit les notifications de **ses comptes** (`device(token)` : celui qui l'a
   enregistré et ceux mémorisés sous le même cookie, `user_devices.switcher_hash`) ; `DeviceNotificationService.Kind` (un type = une ligne des réglages de chacun), création par
   `upsert` / `insertIfAbsent`, pertinence relue dans `stillRelevant`, lien `ouvrir=<écran>&id=<n>` (caractères autorisés
@@ -383,6 +388,31 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   exercice). Tout texte saisi passe par `text(…)` (jamais une formule) ; la seule formule est la ligne de totaux du
   Journal (`SUBTOTAL`, qui suit les filtres). Styles dans `WorkbookLook` (explicites : mêmes dans Excel et
   LibreOffice). Tests : `AccountingFullExportTests`.
+- **Export hebdomadaire dans SharePoint** (`WeeklyExportService` ; `WeeklyExportScheduler` : le samedi à 1 h, heure
+  de Paris, `asso.backup.accounting-export-cron`) : le classeur complet (`AccountingExportService.fullName`) est
+  déposé au **jeton d'application** sous `Comptabilite/Exports` du dossier réservé — interface `ExportArchive`,
+  `SharePointExportArchive` → `SharePointBackupFolder.replaceUnder` (même nom : remplacé) / `filesUnder` ;
+  `Comptabilite/dev/Exports` dans l'environnement de développement, par le bouton seulement. 12 gardés
+  (`accounting-export-keep`) : le ménage ne retire que des fichiers listés dans ce dossier et qui portent exactement
+  le nom d'un export. C'est une copie de secours **des administrateurs** : routes `GET` / `POST
+  /api/backup/accounting-export` (`WeeklyExportController`) — sous `/api/backup` à dessein, jamais sous
+  `/api/accounting`, que le bureau lit —, sans lien avec l'ouverture de la comptabilité au bureau. Le passage
+  planifié n'a pas d'utilisateur : rien de ce qu'il appelle (`exportAll`, `blank`) ne doit lire `CurrentUserService`.
+  Mécanique de la sauvegarde quotidienne (modèle : `SharePointBackupService`) : réglage `accountingExportEnabled`
+  (activé par défaut), production seulement, état dans `app_settings`
+  (`SettingsService.ACCOUNTING_EXPORT_STATE_KEYS`, ni exporté ni importé), un seul serveur prend le passage du jour
+  (`claimAccountingExportRun` — un passage en échec n'est donc pas retenté le jour même), `runWeekly` ne lève jamais.
+  Rien n'est fait, ni pris, tant que la comptabilité est vide (`AccountingService.blank()` : ni compte, ni
+  comptabilité à part). L'erreur gardée et montrée est une phrase de l'application, sans montant ni libellé :
+  celle du dossier (`ExportArchiveException`, phrase de `SharePointBackupFolder.explain`), sinon une phrase fixe (le
+  détail reste au journal) ; le classeur n'est jamais journalisé. « Exporter maintenant » : 400 avec message (rien à
+  exporter, SharePoint absent, dépôt en cours), 502 avec message (dépôt en échec, enregistré) — jamais 403.
+  `late()` (aucun dépôt encore réussi, dernier essai en échec, ou plus de `LATE_AFTER_DAYS` = 8 jours sans
+  réussite) nourrit le rapport du lundi (`AdminReportService.appendAccountingExportWarning`) : un export attendu qui
+  ne se fait pas n'est jamais silencieux — ne pas y remettre de condition « rien tant qu'aucun passage n'a eu lieu »
+  (planification coupée, passage interrompu : rien ne serait jamais dit). Tests : `WeeklyExportTests` (double
+  `accounting/InMemoryExportArchive`, à importer par sa classe interne `Config` ; `failNext(Step, exception)`,
+  `plant(nom)` ; horloge réglable `TestClock`), `SharePointReceiptStoreTests.ExportHebdomadaire` (Graph simulé).
 - **Réunir une comptabilité à part avec la principale** (`AccountingMergeService` ; `GET /books/{id}/merge` : aperçu
   `MergePlan`, rien n'est modifié ; `POST` : la réunion) : seule opération qui fait passer des écritures d'une
   comptabilité à une autre, toujours vers la principale — sur ses comptes **du même type** (jamais ceux d'une autre
@@ -454,7 +484,8 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   `AccountingScopesTests` (rattachements, solde suivi), `AccountingModesTests`, `AccountingPendingTests`,
   `AccountingBulkTests` (modification et suppression en lot), `AccountingFullExportTests` (classeur complet),
   `AccountingMergeTests` (réunion, refus, annulation par un administrateur), `AccountingNoKeyTests`,
-  `SharePointReceiptStoreTests` (Graph simulé).
+  `SharePointReceiptStoreTests` (Graph simulé : justificatifs, et dossier de l'export hebdomadaire),
+  `WeeklyExportTests` (export hebdomadaire : passage du samedi, échecs, droits, sauvegarde).
 
 ## Membres d'une saison (`member/`, `service/PlanningService`)
 

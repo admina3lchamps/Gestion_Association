@@ -23,6 +23,7 @@ import {
   CurrentUser,
   ImportSummary,
   SharePointBackupStatus,
+  AccountingExportStatus,
   MyTasks,
   MailNotifications,
   UserProfile,
@@ -973,6 +974,20 @@ export class PlanningApiService {
    */
   backupToSharePoint(): Observable<SharePointBackupStatus> {
     return this.http.post<SharePointBackupStatus>(`${this.baseUrl}/backup/sharepoint`, null);
+  }
+
+  /** GET /api/backup/accounting-export — état de l'export hebdomadaire de la comptabilité dans SharePoint. Qui : administrateurs. */
+  accountingExportStatus(): Observable<AccountingExportStatus> {
+    return this.http.get<AccountingExportStatus>(`${this.baseUrl}/backup/accounting-export`);
+  }
+
+  /**
+   * POST /api/backup/accounting-export — dépose maintenant le classeur complet de la comptabilité dans SharePoint et rend
+   * l'état mis à jour ; erreur 400 (comptabilité vide, SharePoint non configuré, dépôt déjà en cours) ou 502 (dépôt
+   * impossible), avec un message. Qui : administrateurs.
+   */
+  exportAccountingToSharePoint(): Observable<AccountingExportStatus> {
+    return this.http.post<AccountingExportStatus>(`${this.baseUrl}/backup/accounting-export`, null);
   }
 
   // ===== Documents SharePoint de l'association =====

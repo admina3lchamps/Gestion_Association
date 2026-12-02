@@ -18,5 +18,10 @@
  * Chaque nuit à 3 h 15 en production ({@link asso.gestion.backup.BackupScheduler}), ou à la demande
  * ({@code POST /api/backup/sharepoint}) ; 30 fichiers gardés ; état (dernière réussite, dernière erreur) dans les
  * réglages, lu par {@code GET /api/backup/sharepoint} et par le rapport hebdomadaire des administrateurs.
+ * <p>
+ * Sous {@code /api/backup} se trouve aussi l'export hebdomadaire de la comptabilité dans SharePoint
+ * ({@code /api/backup/accounting-export}, {@link asso.gestion.accounting.WeeklyExportController}) : même dossier
+ * réservé, même jeton d'application, mêmes droits (administrateurs), même mécanique d'état — mais c'est la
+ * comptabilité qui le réalise.
  */
 package asso.gestion.backup;

@@ -1,5 +1,6 @@
 package asso.gestion.mail;
 
+import asso.gestion.accounting.WeeklyExportService;
 import asso.gestion.backup.SharePointBackupService;
 import asso.gestion.config.Organization;
 import asso.gestion.security.OrgSecurityProperties;
@@ -23,7 +24,8 @@ import java.util.*;
  * nombre de personnes connectées par semaine (8 dernières semaines) et nombre d'ouvertures de l'application par personne
  * et par semaine (4 dernières semaines). Envoyé à l'adresse personnelle de chaque administrateur, sinon à son adresse
  * Microsoft 365. Il commence par un avertissement quand la sauvegarde quotidienne dans SharePoint n'a pas réussi depuis
- * plus de trois jours.
+ * plus de trois jours, et par un autre quand l'export hebdomadaire de la comptabilité n'a encore jamais été déposé, que
+ * son dernier essai a échoué ou qu'il n'a pas réussi depuis plus de huit jours (un samedi manqué).
  */
 @Service
 public class AdminReportService {
@@ -45,14 +47,17 @@ public class AdminReportService {
     private final OrgSecurityProperties security;
     private final ObjectProvider<Clock> clockProvider;
     private final SharePointBackupService backups;
+    private final WeeklyExportService accountingExports;
     private final String appUrl;
     private final Organization organization;
 
     public AdminReportService(JdbcTemplate jdbc, MailSender mailSender, SettingsService settings, OrgSecurityProperties security,
                               ObjectProvider<Clock> clockProvider, SharePointBackupService backups,
+                              WeeklyExportService accountingExports,
                               @Value("${asso.mail.app-url:}") String appUrl, Organization organization) {
         this.organization = organization;
         this.backups = backups;
+        this.accountingExports = accountingExports;
         this.jdbc = jdbc;
         this.mailSender = mailSender;
         this.settings = settings;
@@ -128,6 +133,7 @@ public class AdminReportService {
         sb.append("<h1 style=\"font-size:20px;color:#1e3a8a;margin:0 0 12px\">").append(esc(subject)).append("</h1>");
 
         appendBackupWarning(sb);
+        appendAccountingExportWarning(sb);
         appendInactiveAccounts(sb, now);
         appendUsersPerWeek(sb, thisMonday);
         appendAccessesPerUser(sb, thisMonday);
@@ -161,6 +167,32 @@ public class AdminReportService {
             sb.append(" Dernière erreur : ").append(esc(late.lastError())).append('.');
         }
         sb.append(" Voir Administration › Sauvegarde (bouton « Sauvegarder maintenant »).</p>");
+    }
+
+    /**
+     * Export hebdomadaire de la comptabilité dans SharePoint attendu, mais jamais encore déposé, ou dont le dernier
+     * essai a échoué, ou sans réussite depuis plus de huit jours (un samedi manqué) : avertissement, avec l'erreur
+     * survenue depuis — une phrase de l'application, sans montant ni libellé. Rien quand tout va bien.
+     */
+    private void appendAccountingExportWarning(StringBuilder sb) {
+        WeeklyExportService.Late late = accountingExports.late();
+        if (late == null) {
+            return;
+        }
+        sb.append(section("Export de la comptabilité dans SharePoint"));
+        boolean never = late.lastSuccessAt() == null;
+        sb.append("<p style=\"margin:0;padding:10px 12px;background:#fffbeb;border-left:4px solid #b45309;color:#78350f\"><strong>")
+                .append(!never ? "Aucun export n'a réussi depuis le " + late.lastSuccessAt().format(DATE)
+                                + (late.overdue() ? " (plus de " + WeeklyExportService.LATE_AFTER_DAYS + " jours)" : "") + "."
+                        : late.lastError() != null ? "Aucun export n'a encore réussi." : "Aucun export n'a encore été déposé.")
+                .append("</strong>");
+        if (late.lastError() != null) {
+            sb.append(" Dernière erreur : ").append(esc(late.lastError())).append('.');
+        } else if (never) {
+            // Ni réussite ni erreur : avant le premier samedi, c'est normal ; au-delà, le passage ne se fait pas
+            sb.append(" Le passage du samedi n'a pas encore eu lieu, ou n'a pas abouti.");
+        }
+        sb.append(" Voir Administration › Sauvegarde (bouton « Exporter maintenant »).</p>");
     }
 
     /**

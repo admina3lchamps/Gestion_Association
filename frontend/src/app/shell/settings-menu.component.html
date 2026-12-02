@@ -365,3 +365,15 @@
   <div class="hint-box warn" role="alert" *ngIf="backupErrorShown"><app-icon class="sm" name="alert"></app-icon><span><b>Dernière erreur</b>
     (le {{ backupStatus?.lastErrorAt | date:"d MMMM yyyy 'à' HH:mm" }}) : {{ backupStatus?.lastError }}</span></div>
 </section>
+
+<!-- Administration › Sauvegarde : export hebdomadaire du classeur de la comptabilité dans SharePoint (shell/accounting-export).
+     Chargé à la demande : seuls les administrateurs l'ouvrent -->
+@if (showSection('backup')) {
+  @defer (on immediate) {
+    <section app-accounting-export></section>
+  } @placeholder {
+    <section class="card set-card"><p class="photo-more">Chargement…</p></section>
+  } @error {
+    <section class="card set-card"><p class="photo-more" role="alert">L'export de la comptabilité n'a pas pu être chargé : rechargez la page.</p></section>
+  }
+}

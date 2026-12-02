@@ -37,7 +37,11 @@ ORG_TEST_DB_URL="jdbc:h2:file:/tmp/asso-verif/local;DB_CLOSE_DELAY=-1;AUTO_SERVE
   Exception : la galerie photos (Échanges › Photos) fonctionne en local sur un stockage en mémoire
   (`InMemoryPhotoStore`), vidé à l'arrêt du serveur ; les vraies vignettes et les droits SharePoint restent à vérifier
   sur l'environnement de dev. De même les justificatifs de la comptabilité (`InMemoryReceiptStore`) : le dépôt au nom
-  de l'application dans le dossier réservé de SharePoint reste à vérifier sur l'environnement de dev.
+  de l'application dans le dossier réservé de SharePoint reste à vérifier sur l'environnement de dev. De même encore
+  l'export hebdomadaire de la comptabilité (`InMemoryExportArchive`) : « Exporter maintenant » (Administration ›
+  Sauvegarde) y dépose en mémoire, rien n'y est planifié ; ce que le serveur local ne produit pas — erreur de
+  SharePoint, environnement de développement, SharePoint absent — se montre en simulant la réponse de
+  `/api/backup/accounting-export` (`page.setRequestInterception`, Chrome), le vrai dépôt sur l'environnement de dev.
 - Sur une base neuve, la comptabilité n'est ouverte qu'aux administrateurs, et vide : l'ouvrir au bureau avec le
   compte administrateur en affichant son onglet (Administration › Accès et affichage › « Menus et onglets », ou
   `api(admin, 'PUT', '/api/settings', { navMask: { device: 'desktop', key: 'bureau:accounting', hidden: false } })` —
@@ -134,6 +138,9 @@ sur le serveur réel le code **et** l'absence d'effet.
   arrivées. Quand l'ordre des réponses compte (deux enregistrements en route, un troisième en attente), ne pas compter
   sur des délais : **retenir** les requêtes dans un tableau et les relâcher une à une (`request.continue()`), en
   contrôlant l'écran entre chacune.
+- Réponses simulées (`page.setRequestInterception(true)` et un écouteur `request`) : avant de rendre la main au
+  serveur (`setRequestInterception(false)`), retirer l'écouteur (`page.off('request', écouteur)`) — sinon la requête
+  suivante lève « Request Interception is not enabled » et arrête le scénario.
 - Comptabilité sur smartphone : la comptabilité et la rubrique se choisissent dans des listes
   (`select.acc-book-select`, `select.acc-view-select`), les puces et les onglets n'existent que sur ordinateur — un
   scénario commun aux deux choisit dans la liste quand elle est là, clique l'onglet sinon. Les champs de montant sont

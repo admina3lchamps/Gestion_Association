@@ -98,6 +98,25 @@ public class SettingsService {
     public static final String BACKUP_RUN_DAY = "backup_sharepoint_run_day";
     public static final Set<String> BACKUP_STATE_KEYS = Set.of(BACKUP_LAST_SUCCESS_AT, BACKUP_LAST_FILE, BACKUP_LAST_ERROR_AT,
             BACKUP_LAST_ERROR, BACKUP_RUN_DAY);
+    /** Export hebdomadaire de la comptabilité dans SharePoint activé (par défaut) */
+    static final String ACCOUNTING_EXPORT = "accounting_export_sharepoint_enabled";
+    /**
+     * État de l'export hebdomadaire de la comptabilité dans SharePoint, tenu par l'application comme celui de la
+     * sauvegarde quotidienne : ni exporté, ni remplacé par l'import d'une sauvegarde ({@code BackupService}).
+     */
+    public static final String ACCOUNTING_EXPORT_LAST_SUCCESS_AT = "accounting_export_last_success_at";
+    public static final String ACCOUNTING_EXPORT_LAST_FILE = "accounting_export_last_file";
+    public static final String ACCOUNTING_EXPORT_LAST_ERROR_AT = "accounting_export_last_error_at";
+    public static final String ACCOUNTING_EXPORT_LAST_ERROR = "accounting_export_last_error";
+    public static final String ACCOUNTING_EXPORT_RUN_DAY = "accounting_export_run_day";
+    public static final Set<String> ACCOUNTING_EXPORT_STATE_KEYS = Set.of(ACCOUNTING_EXPORT_LAST_SUCCESS_AT,
+            ACCOUNTING_EXPORT_LAST_FILE, ACCOUNTING_EXPORT_LAST_ERROR_AT, ACCOUNTING_EXPORT_LAST_ERROR, ACCOUNTING_EXPORT_RUN_DAY);
+    /** Clés de l'état d'un dépôt planifié dans SharePoint : sauvegarde quotidienne, export de la comptabilité. */
+    private record DepositKeys(String successAt, String file, String errorAt, String error, String runDay) {}
+    private static final DepositKeys BACKUP_DEPOSIT = new DepositKeys(BACKUP_LAST_SUCCESS_AT, BACKUP_LAST_FILE,
+            BACKUP_LAST_ERROR_AT, BACKUP_LAST_ERROR, BACKUP_RUN_DAY);
+    private static final DepositKeys ACCOUNTING_EXPORT_DEPOSIT = new DepositKeys(ACCOUNTING_EXPORT_LAST_SUCCESS_AT,
+            ACCOUNTING_EXPORT_LAST_FILE, ACCOUNTING_EXPORT_LAST_ERROR_AT, ACCOUNTING_EXPORT_LAST_ERROR, ACCOUNTING_EXPORT_RUN_DAY);
     /**
      * Marqueur « base déjà mise en service », posé une seule fois au premier démarrage sur une base
      * ({@code setup.FirstStart}) : tant qu'il existe, {@code ORG_START_EMPTY} n'a plus aucun effet. Ce n'est pas un
@@ -131,10 +150,13 @@ public class SettingsService {
                            String photosFolder, String photoLayout, String photoThumbsMobile,
                            boolean backupSharepointEnabled, Organization.View organization,
                            Map<String, String> navLabels, Map<String, String> navMenus, Map<String, String> navMenusMobile,
-                           boolean accountingEnabled) {}
+                           boolean accountingEnabled, boolean accountingExportEnabled) {}
 
-    /** Dernière sauvegarde réussie dans SharePoint et dernière erreur (valeurs absentes : null). */
-    public record BackupState(LocalDateTime lastSuccessAt, String lastFile, LocalDateTime lastErrorAt, String lastError) {}
+    /**
+     * Dernier dépôt réussi dans SharePoint et dernière erreur (valeurs absentes : null) : sauvegarde quotidienne
+     * ({@link #backupState}), export hebdomadaire de la comptabilité ({@link #accountingExportState}).
+     */
+    public record DepositState(LocalDateTime lastSuccessAt, String lastFile, LocalDateTime lastErrorAt, String lastError) {}
 
     private final JdbcTemplate jdbc;
     private final String sharepointUrl;
@@ -183,7 +205,8 @@ public class SettingsService {
                 navLabels(),
                 navMenus(false),
                 navMenus(true),
-                accountingEnabled());
+                accountingEnabled(),
+                accountingExportEnabled());
     }
 
     /**
@@ -294,22 +317,19 @@ public class SettingsService {
         write(BACKUP_SHAREPOINT, String.valueOf(enabled));
     }
 
-    public BackupState backupState() {
-        return new BackupState(readDateTime(BACKUP_LAST_SUCCESS_AT), read(BACKUP_LAST_FILE, null),
-                readDateTime(BACKUP_LAST_ERROR_AT), read(BACKUP_LAST_ERROR, null));
+    public DepositState backupState() {
+        return depositState(BACKUP_DEPOSIT);
     }
 
     @Transactional
     public void recordBackupSuccess(LocalDateTime at, String file) {
-        write(BACKUP_LAST_SUCCESS_AT, at.toString());
-        write(BACKUP_LAST_FILE, file);
+        recordSuccess(BACKUP_DEPOSIT, at, file);
     }
 
     /** @param message phrase écrite par l'application, sans donnée confidentielle (elle est affichée aux administrateurs) */
     @Transactional
     public void recordBackupError(LocalDateTime at, String message) {
-        write(BACKUP_LAST_ERROR_AT, at.toString());
-        write(BACKUP_LAST_ERROR, message.length() > MAX_VALUE_LENGTH ? message.substring(0, MAX_VALUE_LENGTH) : message);
+        recordError(BACKUP_DEPOSIT, at, message);
     }
 
     /**
@@ -317,16 +337,68 @@ public class SettingsService {
      * l'application). Hors transaction : une insertion en double ne doit pas invalider une transaction PostgreSQL.
      */
     public boolean claimBackupRun(LocalDate day) {
+        return claimRun(BACKUP_DEPOSIT, day);
+    }
+
+    /**
+     * Export hebdomadaire de la comptabilité dans le dossier réservé de SharePoint (activé par défaut, désactivable
+     * par les administrateurs) : voir {@code accounting.WeeklyExportService}.
+     */
+    public boolean accountingExportEnabled() {
+        return Boolean.parseBoolean(read(ACCOUNTING_EXPORT, "true"));
+    }
+
+    @Transactional
+    public void updateAccountingExportEnabled(boolean enabled) {
+        write(ACCOUNTING_EXPORT, String.valueOf(enabled));
+    }
+
+    public DepositState accountingExportState() {
+        return depositState(ACCOUNTING_EXPORT_DEPOSIT);
+    }
+
+    @Transactional
+    public void recordAccountingExportSuccess(LocalDateTime at, String file) {
+        recordSuccess(ACCOUNTING_EXPORT_DEPOSIT, at, file);
+    }
+
+    /** @param message phrase écrite par l'application : ni montant, ni libellé (elle est affichée aux administrateurs) */
+    @Transactional
+    public void recordAccountingExportError(LocalDateTime at, String message) {
+        recordError(ACCOUNTING_EXPORT_DEPOSIT, at, message);
+    }
+
+    /** Réserve le passage planifié du jour à ce serveur, comme {@link #claimBackupRun} (hors transaction, de même). */
+    public boolean claimAccountingExportRun(LocalDate day) {
+        return claimRun(ACCOUNTING_EXPORT_DEPOSIT, day);
+    }
+
+    private DepositState depositState(DepositKeys keys) {
+        return new DepositState(readDateTime(keys.successAt()), read(keys.file(), null),
+                readDateTime(keys.errorAt()), read(keys.error(), null));
+    }
+
+    private void recordSuccess(DepositKeys keys, LocalDateTime at, String file) {
+        write(keys.successAt(), at.toString());
+        write(keys.file(), file);
+    }
+
+    private void recordError(DepositKeys keys, LocalDateTime at, String message) {
+        write(keys.errorAt(), at.toString());
+        write(keys.error(), message.length() > MAX_VALUE_LENGTH ? message.substring(0, MAX_VALUE_LENGTH) : message);
+    }
+
+    private boolean claimRun(DepositKeys keys, LocalDate day) {
         String value = day.toString();
         if (jdbc.update("UPDATE app_settings SET setting_value = ? WHERE setting_key = ? AND setting_value <> ?",
-                value, BACKUP_RUN_DAY, value) == 1) {
+                value, keys.runDay(), value) == 1) {
             return true;
         }
-        if (read(BACKUP_RUN_DAY, null) != null) {
+        if (read(keys.runDay(), null) != null) {
             return false;
         }
         try {
-            jdbc.update("INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?)", BACKUP_RUN_DAY, value);
+            jdbc.update("INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?)", keys.runDay(), value);
             return true;
         } catch (DuplicateKeyException e) {
             return false;

@@ -243,6 +243,25 @@ export interface SharePointBackupStatus {
   backupFormat: string;
 }
 
+/** Export hebdomadaire de la comptabilité dans SharePoint : dossier, dernier export, dernière erreur (administrateurs). */
+export interface AccountingExportStatus {
+  /** Un site SharePoint est configuré sur le serveur */
+  configured: boolean;
+  /** L'export planifié existe dans cet environnement (jamais dans celui de développement) */
+  weekly: boolean;
+  /** Chemin du dossier des exports, depuis la racine de la bibliothèque `library` */
+  folder: string;
+  library: string;
+  /** Nombre de classeurs gardés dans le dossier */
+  keep: number;
+  /** Date et heure de Paris (« 2026-12-05T01:00:00 ») */
+  lastSuccessAt?: string | null;
+  lastFile?: string | null;
+  lastErrorAt?: string | null;
+  /** Phrase écrite par le serveur, sans montant ni libellé */
+  lastError?: string | null;
+}
+
 /** Propriétaire possible d'une entrée administrative (choix par un administrateur). */
 export interface OwnerOption {
   username: string;
@@ -487,6 +506,8 @@ export interface AppSettings {
   photoThumbsMobile?: 'small' | 'large' | 'xlarge';
   /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
   backupSharepointEnabled?: boolean;
+  /** Export hebdomadaire de la comptabilité dans SharePoint activé (Administration › Sauvegarde) */
+  accountingExportEnabled?: boolean;
   /**
    * Lecture seulement : comptabilité (Espace bureau › Comptabilité) ouverte au bureau — son onglet est affiché sur un
    * appareil au moins ; fermée : administrateurs seuls. Elle se règle par `navMask` sur l'onglet « bureau:accounting ».

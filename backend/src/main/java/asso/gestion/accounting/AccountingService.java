@@ -384,6 +384,14 @@ public class AccountingService {
         });
     }
 
+    /**
+     * Rien à exporter : ni compte — donc aucune écriture —, ni comptabilité à part. Simple comptage : aucune valeur
+     * chiffrée n'est lue, et personne n'a besoin d'être connecté (passage planifié).
+     */
+    boolean blank() {
+        return !exists("SELECT COUNT(*) FROM accounting_accounts") && !exists("SELECT COUNT(*) FROM accounting_books");
+    }
+
     // ===== Comptabilités à part =====
 
     /** Crée une comptabilité à part, vide, et rend son identifiant. */

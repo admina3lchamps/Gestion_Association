@@ -113,12 +113,13 @@ public class BackupService {
 
     /**
      * Paramètres qui ne viennent pas du fichier : ancien lien SharePoint (désormais dans la configuration), état de la
-     * sauvegarde quotidienne dans SharePoint (dernière réussite, dernière erreur) et marqueur « base déjà mise en
-     * service » ({@link SettingsService#FIRST_START}), propres à chaque serveur. Ils ne sont pas exportés, et un import
-     * ne les remplace pas.
+     * sauvegarde quotidienne et de l'export hebdomadaire de la comptabilité dans SharePoint (dernière réussite,
+     * dernière erreur) et marqueur « base déjà mise en service » ({@link SettingsService#FIRST_START}), propres à
+     * chaque serveur. Ils ne sont pas exportés, et un import ne les remplace pas.
      */
-    private static final Set<String> IGNORED_SETTINGS = Stream.concat(Stream.of("sharepoint_url", SettingsService.FIRST_START),
-            SettingsService.BACKUP_STATE_KEYS.stream()).collect(Collectors.toUnmodifiableSet());
+    private static final Set<String> IGNORED_SETTINGS = Stream.of(Stream.of("sharepoint_url", SettingsService.FIRST_START),
+                    SettingsService.BACKUP_STATE_KEYS.stream(), SettingsService.ACCOUNTING_EXPORT_STATE_KEYS.stream())
+            .flatMap(keys -> keys).collect(Collectors.toUnmodifiableSet());
 
     /** Nombre de lignes importées par table. */
     public record ImportSummary(Map<String, Integer> rows) {}

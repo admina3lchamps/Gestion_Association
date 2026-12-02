@@ -7,6 +7,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,12 +36,14 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Justificatifs dans SharePoint : Microsoft Graph est simulé par un serveur HTTP local qui tient un petit arbre de
- * dossiers et de fichiers. Tout se fait au nom de l'application, sous le dossier réservé ; rien n'est lu ailleurs.
+ * Ce que la comptabilité range dans SharePoint — justificatifs, et export hebdomadaire ({@link ExportHebdomadaire}) :
+ * Microsoft Graph est simulé par un serveur HTTP local qui tient un petit arbre de dossiers et de fichiers. Tout se
+ * fait au nom de l'application, sous le dossier réservé ; rien n'est lu ailleurs.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -130,6 +133,10 @@ class SharePointReceiptStoreTests {
         calls.clear();
         refused.clear();
         failWith = 0;
+        // Le jeton simulé est partagé par les tests de la classe : chacun repart du jeton d'origine
+        tokens.token = "jeton-application";
+        tokens.next = null;
+        tokens.forgotten = 0;
     }
 
     private static String base() {
@@ -165,6 +172,14 @@ class SharePointReceiptStoreTests {
             }
             parent.bytes = bytes;
             return parent;
+        }
+    }
+
+    /** Élément du lecteur simulé qui se trouve à ce chemin. */
+    private static Node at(String path) {
+        synchronized (nodes) {
+            return nodes.values().stream().filter(n -> n.parent != null && pathOf(n).equals(path)).findFirst()
+                    .orElseThrow(() -> new AssertionError("« " + path + " » absent du lecteur"));
         }
     }
 
@@ -250,6 +265,98 @@ class SharePointReceiptStoreTests {
         assertArrayEquals(bytes(100, 1), read(stored.itemId()));
         // Nom de dossier refusé par SharePoint : erreur du stockage, pas une exception inattendue
         assertEquals(ReceiptStoreException.Reason.UNAVAILABLE, refusal(() -> store.put(List.of("a/b"), "ticket.jpg", "image/jpeg", bytes(1, 1))));
+    }
+
+    /**
+     * Export hebdomadaire de la comptabilité ({@link SharePointExportArchive}) : le classeur complet va sous
+     * « Comptabilite/Exports » du même dossier réservé, au nom de l'application.
+     */
+    @Nested
+    class ExportHebdomadaire {
+
+        private static final String FILE = "comptabilite-complete-2026-12-05.xlsx";
+        private static final String FOLDER = "Sauvegardes_Application/Comptabilite/Exports";
+
+        @Autowired private SharePointExportArchive archive;
+
+        private static List<String> names(List<ExportArchive.Stored> files) {
+            return files.stream().map(ExportArchive.Stored::name).sorted().toList();
+        }
+
+        @Test
+        void leClasseurEstDeposeRemplaceListeEtRetireSousLeDossierReserve() {
+            assertTrue(archive.enabled());
+            assertEquals(FOLDER, archive.folder());
+            assertEquals("Documents", archive.library());
+            // Avant le premier dépôt : aucun fichier, et lire la liste ne crée rien
+            assertEquals(List.of(), archive.files());
+            assertTrue(calls.stream().allMatch(c -> c.method().equals("GET")), calls.toString());
+            assertEquals(1, nodes.size(), "la racine seule");
+
+            // Dépôt : dossiers créés au besoin ; un second dépôt du même jour remplace le fichier, sans le numéroter
+            archive.put(FILE, bytes(2000, 1));
+            assertArrayEquals(bytes(2000, 1), at(FOLDER + "/" + FILE).bytes);
+            archive.put(FILE, bytes(3000, 2));
+            assertArrayEquals(bytes(3000, 2), at(FOLDER + "/" + FILE).bytes);
+            assertEquals(List.of(FILE), names(archive.files()));
+            assertTrue(calls.stream().allMatch(c -> "Bearer jeton-application".equals(c.authorization())), "au nom de l'application : " + calls);
+
+            // La liste est celle de ce dossier, sans ses sous-dossiers : ni justificatif, ni sauvegarde
+            put("Sauvegardes_Application/gestion-association-2026-12-04.json", bytes(20, 3));
+            put("Sauvegardes_Application/Comptabilite/Exercice du 2025-10-17/ticket.jpg", bytes(20, 4));
+            put(FOLDER + "/Archives/comptabilite-complete-2025-01-04.xlsx", bytes(20, 5));
+            put(FOLDER + "/comptabilite-complete-2026-11-28.xlsx", bytes(20, 6));
+            put(FOLDER + "/notes.txt", bytes(20, 7));
+            assertEquals(List.of("comptabilite-complete-2026-11-28.xlsx", FILE, "notes.txt"), names(archive.files()));
+
+            // Retrait d'un fichier de la liste : lui seul part
+            ExportArchive.Stored old = archive.files().stream().filter(f -> f.name().equals("comptabilite-complete-2026-11-28.xlsx"))
+                    .findFirst().orElseThrow();
+            int before = nodes.size();
+            archive.delete(old);
+            assertEquals(before - 1, nodes.size());
+            assertEquals(List.of(FILE, "notes.txt"), names(archive.files()));
+
+            // Environnement de développement (il partage la bibliothèque de la production) : son propre dossier, il ne
+            // voit ni ne remplace les exports de la production
+            SharePointExportArchive dev = new SharePointExportArchive(reserved, new AppEnvironment("dev"));
+            assertEquals("Sauvegardes_Application/Comptabilite/dev/Exports", dev.folder());
+            assertEquals(List.of(), dev.files());
+            dev.put(FILE, bytes(10, 8));
+            assertArrayEquals(bytes(10, 8), at("Sauvegardes_Application/Comptabilite/dev/Exports/" + FILE).bytes);
+            assertArrayEquals(bytes(3000, 2), at(FOLDER + "/" + FILE).bytes);
+            assertEquals(List.of(FILE), names(dev.files()));
+            assertEquals(List.of(FILE, "notes.txt"), names(archive.files()));
+        }
+
+        @Test
+        void unRefusOuUnePanneDevientUnePhrasePourLesAdministrateurs() {
+            // Jeton délivré avant l'ajout de la permission sur les fichiers : refusé, oublié, redemandé une fois
+            refused.add("Bearer jeton-application");
+            tokens.next = "jeton-neuf";
+            archive.put(FILE, bytes(100, 1));
+            assertEquals(1, tokens.forgotten);
+            assertArrayEquals(bytes(100, 1), at(FOLDER + "/" + FILE).bytes);
+
+            // Refus qui dure : la phrase dit où agir, sans le jeton
+            refused.add("Bearer jeton-neuf");
+            String denied = assertThrows(ExportArchiveException.class, () -> archive.put(FILE, bytes(100, 2))).getMessage();
+            assertTrue(denied.startsWith("Accès refusé par SharePoint : la permission d'application"), denied);
+            assertFalse(denied.contains("jeton-neuf"), denied);
+            assertTrue(assertThrows(ExportArchiveException.class, archive::files).getMessage().startsWith("Accès refusé par SharePoint"));
+            refused.clear();
+            assertArrayEquals(bytes(100, 1), at(FOLDER + "/" + FILE).bytes);
+
+            // Graph en panne : dépôt, liste et retrait
+            ExportArchive.Stored stored = archive.files().get(0);
+            failWith = 503;
+            String down = assertThrows(ExportArchiveException.class, () -> archive.put(FILE, bytes(100, 3))).getMessage();
+            assertTrue(down.startsWith("SharePoint est momentanément surchargé"), down);
+            assertThrows(ExportArchiveException.class, archive::files);
+            assertThrows(ExportArchiveException.class, () -> archive.delete(stored));
+            failWith = 0;
+            assertEquals(List.of(FILE), names(archive.files()));
+        }
     }
 
     // ---------------------------------------------------------------- Microsoft Graph simulé
@@ -343,8 +450,20 @@ class SharePointReceiptStoreTests {
         }
         String rest = item.group(2);
         String text = new String(body, StandardCharsets.UTF_8);
+        boolean replace = String.valueOf(ex.getRequestURI().getRawQuery()).contains("conflictBehavior=replace");
         if (method.equals("GET") && rest.isEmpty()) {
             reply(ex, 200, json(node));
+        } else if (method.equals("GET") && rest.equals("/children")) {
+            List<String> children = nodes.values().stream().filter(n -> node.id.equals(n.parent)).map(SharePointReceiptStoreTests::json).toList();
+            reply(ex, 200, "{\"value\":[" + String.join(",", children) + "]}");
+        } else if (method.equals("DELETE") && rest.isEmpty()) {
+            nodes.remove(node.id);
+            replyBytes(ex, 204, new byte[0]);
+        } else if (method.equals("PUT") && rest.startsWith(":/") && rest.endsWith(":/content") && replace && child(node, rest) != null) {
+            // Nom déjà pris et remplacement demandé : même élément, nouveau contenu
+            Node existing = child(node, rest);
+            existing.bytes = body;
+            reply(ex, 200, json(existing));
         } else if (method.equals("POST") && rest.equals("/children")) {
             Matcher name = Pattern.compile("\"name\":\"([^\"]+)\"").matcher(text);
             name.find();
@@ -361,6 +480,12 @@ class SharePointReceiptStoreTests {
         } else {
             reply(ex, 404, "{\"error\":{\"code\":\"inconnu\"}}");
         }
+    }
+
+    /** Fichier de ce dossier que désigne une adresse « :/nom:/content » ; null s'il n'existe pas. */
+    private static Node child(Node folder, String rest) {
+        String name = rest.substring(2, rest.length() - ":/content".length());
+        return nodes.values().stream().filter(n -> folder.id.equals(n.parent) && !n.folder && n.name.equalsIgnoreCase(name)).findFirst().orElse(null);
     }
 
     /** Nouvel élément ; un nom de fichier déjà pris dans le dossier est numéroté (« ticket 1.jpg »), comme le fait SharePoint. */
