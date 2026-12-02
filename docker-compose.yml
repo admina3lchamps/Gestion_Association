@@ -30,7 +30,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/gestion_association
       SPRING_DATASOURCE_USERNAME: asso
       SPRING_DATASOURCE_PASSWORD: asso_mot_de_passe_local
-      # Connexion Microsoft 365 : inscription d'application Entra ID (voir README), avec
+      # Connexion Microsoft 365 : inscription d'application Entra ID (voir docs/deploiement-azure.md), avec
       # http://localhost:8080/login/oauth2/code/azure comme URI de redirection ; authentification par certificat
       # (clé privée + certificat PEM encodés en Base64, générés par scripts/azure/entra-app.sh).
       ORG_ENTRA_TENANT_ID: ${ORG_ENTRA_TENANT_ID:?Renseignez ORG_ENTRA_TENANT_ID (identifiant du tenant Microsoft 365)}

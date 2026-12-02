@@ -33,8 +33,9 @@ GRAPH_SCOPES="37f7f235-527c-4136-accd-4a02d197296e 14dad69e-099b-42c9-810b-d0029
 # avec scripts/azure/exchange-restrict-mail.ps1 (Exchange Online PowerShell, une fois le consentement accordé).
 MAIL_SEND_ROLE=b633e1c5-b582-4048-a93e-9f11b44c7e96
 # Permission d'APPLICATION Microsoft Graph Sites.Selected (type « Role ») : sauvegarde quotidienne déposée dans le
-# dossier Sauvegardes_Application de la bibliothèque SharePoint, sans utilisateur connecté. Seule, elle ne donne accès à aucun
-# site : le droit d'écrire sur le site des documents s'accorde ensuite une fois (README, « Sauvegarde quotidienne »).
+# dossier Sauvegardes_Application de la bibliothèque SharePoint, sans utilisateur connecté. Seule, elle ne donne accès
+# à aucun site : le droit d'écrire sur le site des documents s'accorde ensuite une fois (docs/deploiement-azure.md,
+# « Sauvegarde quotidienne dans SharePoint »).
 SITES_SELECTED_ROLE=883ea226-0bf2-4a8f-9f9d-92c9162a727d
 
 ALREADY_CONFIGURED=0
@@ -111,7 +112,7 @@ warn "SÉCURITÉ : la permission Mail.Send permet d'envoyer au nom de toutes les
 warn "SAUVEGARDE QUOTIDIENNE : la permission Sites.Selected ne donne accès à aucun site tant que le droit d'écrire sur
    le site des documents n'a pas été accordé à l'application (une seule fois, administrateur SharePoint) :
    ./scripts/azure/sharepoint-backup-access.sh
-   D'ici là, Administration › Sauvegarde affiche « Accès refusé » (README, « Sauvegarde quotidienne dans SharePoint »)."
+   D'ici là, Administration › Sauvegarde affiche « Accès refusé » (docs/deploiement-azure.md, « Sauvegarde quotidienne dans SharePoint »)."
 
 if [ "$ALREADY_CONFIGURED" = "1" ]; then
   info "Permissions mises à jour : les utilisateurs doivent se reconnecter pour en bénéficier"

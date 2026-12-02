@@ -119,5 +119,5 @@ Outil de construction présent dans le dépôt, non livré dans l'APK : le lance
 
 Le logo et les icônes fournis (`frontend/public/logo.png`, `favicon.png`, `icons/`, icônes de l'application Android)
 sont neutres, créés pour ce projet et couverts par la même licence que le code. Chaque association les remplace par
-les siens (README, « Installer l'application pour votre association ») ; le nom et le logo qu'elle y met restent les
-siens.
+les siens (`docs/installation.md`, « Installer l'application pour votre association ») ; le nom et le logo qu'elle y
+met restent les siens.

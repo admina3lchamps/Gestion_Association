@@ -2,7 +2,8 @@
 
 Application libre (AGPL-3.0) de gestion d'une association, que chaque association installe à son nom : backend Spring
 Boot (`backend/`), frontend Angular (`frontend/`), application Android (`android/`), déploiement Azure
-(`scripts/azure/`, `infra/`). L'interface, les commentaires, le README et les réponses sont **en français**.
+(`scripts/azure/`, `infra/`). L'interface, les commentaires, le README, la documentation (`docs/`) et les réponses sont
+**en français**.
 
 **Si le fichier `.config/gestion-association/LISEZMOI.md` existe (ignoré par git), le lire en premier** : il porte les
 consignes propres à l'installation locale (ce que l'association qui travaille dans ce clone attend en plus). C'est le
@@ -21,6 +22,11 @@ identifiant de tenant, ni donnée réelle — dans le code, les tests, les donn�
 les messages de commit. Les exemples emploient le domaine réservé `association.example` et le tenant
 `00000000-0000-0000-0000-000000000000`.
 
+**Seule exception** : la ligne du `README.md` qui dit par quelle association l'application a été développée
+(« Application développée par … »), mise à sa demande. Son nom n'apparaît nulle part ailleurs — ni dans le code, les
+tests, les données de démonstration ou le reste de la documentation, ni dans un message de commit — et cette ligne
+n'en appelle aucune autre : ni sigle, ni domaine, ni adresse, ni identifiant.
+
 Ce qui est propre à une installation vit **hors des fichiers suivis**, dans des fichiers ignorés par git :
 
 | Où | Quoi |
@@ -34,7 +40,8 @@ Ce qui est propre à une installation vit **hors des fichiers suivis**, dans des
 Ne jamais ajouter un de ces fichiers au suivi de git, ni recopier son contenu dans un fichier suivi, un test ou un
 message de commit. Un besoin propre à une association se traite par un **réglage générique** (`ORG_…`, dont la valeur
 par défaut garde le comportement actuel) ou par un fichier de ces dossiers, jamais par un cas particulier dans le code.
-Détail : README, « Installer l'application pour votre association » et « Fichiers propres à l'installation ».
+Détail : `docs/installation.md`, « Installer l'application pour votre association » et « Fichiers propres à
+l'installation ».
 
 ## Secrets : ne jamais les lire
 

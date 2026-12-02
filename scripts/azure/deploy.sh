@@ -17,10 +17,10 @@
 #   3. construction de l'image dans Azure Container Registry et mise à jour de la Container App
 #   4. URI de redirection Entra ID, puis attente du démarrage : Flyway crée le schéma et charge les données
 #
-# Environnement de développement (README « Environnement de développement ») : l'activer avec ORG_DEV_ENABLED=true puis
-# --infra-dev (ou --infra, qui provisionne aussi la production) ; y déployer avec --dev ; mettre en production ce qui y
-# a été essayé avec --promote. Une commande destinée au dev ne modifie jamais l'application ni la base de production.
-# Retour à la version précédente : rollback.sh.
+# Environnement de développement (docs/deploiement-azure.md, « Environnement de développement ») : l'activer avec
+# ORG_DEV_ENABLED=true puis --infra-dev (ou --infra, qui provisionne aussi la production) ; y déployer avec --dev ;
+# mettre en production ce qui y a été essayé avec --promote. Une commande destinée au dev ne modifie jamais
+# l'application ni la base de production. Retour à la version précédente : rollback.sh.
 #
 # --infra et --infra-dev : --infra applique infra/main.bicep, qui redéclare TOUTE l'infrastructure : si un réglage du
 # conteneur de production a changé (.env.azure ou Bicep), Azure crée une nouvelle révision de la production. --infra-dev
@@ -33,10 +33,11 @@
 # sub what-if / group what-if), avec les mêmes paramètres et après les mêmes contrôles. Rien n'est créé ni modifié,
 # .env.azure n'est pas écrit ; entra-app.sh n'est pas appelé : l'inscription Entra ID doit déjà être dans .env.azure.
 #
-# Fichiers propres à l'installation (README « Fichiers propres à l'installation », scripts/installation.sh) : chaque
-# construction de l'image (sans option, --dev) y joint ceux du dossier .config/gestion-association/installation/, s'il
-# existe. Un fichier hors de la liste fermée arrête le déploiement avant la construction. Un seul déploiement à la fois
-# construit depuis un même dépôt (verrou backend/src/installation.verrou) : un second s'arrête, sans rien construire.
+# Fichiers propres à l'installation (docs/installation.md, « Fichiers propres à l'installation »,
+# scripts/installation.sh) : chaque construction de l'image (sans option, --dev) y joint ceux du dossier
+# .config/gestion-association/installation/, s'il existe. Un fichier hors de la liste fermée arrête le déploiement
+# avant la construction. Un seul déploiement à la fois construit depuis un même dépôt (verrou
+# backend/src/installation.verrou) : un second s'arrête, sans rien construire.
 # Juste avant l'envoi, les fichiers posés sont recomptés : si leur nombre a changé entre-temps (tests des scripts
 # lancés d'un autre terminal ou par un assistant : à ne jamais lancer pendant un déploiement), arrêt de même.
 # Même contrôle au retour de la construction, verrou compris : s'il échoue, l'image construite n'est pas déployée.
@@ -88,7 +89,7 @@ annonce_production() {
   total="$(find "$dir" -maxdepth 1 -name 'V*.sql' 2>/dev/null | wc -l | tr -d ' ')"
   info "Migrations de la base dans l'arbre de travail : $total, les dernières :"
   find "$dir" -maxdepth 1 -name 'V*.sql' -printf '   %f\n' 2>/dev/null | sort -V | tail -n 5
-  info "Une migration doit laisser fonctionner la version précédente (README « Revenir à la version précédente »)"
+  info "Une migration doit laisser fonctionner la version précédente (docs/deploiement-azure.md, « Revenir à la version précédente »)"
 }
 
 # Fichiers propres à l'installation (scripts/installation.sh : images, script du navigateur, migrations d'origine,
@@ -450,7 +451,7 @@ if [ "$MODE" = "infra-dev" ]; then
   if [ -n "${ORG_POSTGRES_SERVER_NAME:-}" ] && [ -n "${POSTGRES_SERVER_NAME:-}" ] && [ "$ORG_POSTGRES_SERVER_NAME" != "$POSTGRES_SERVER_NAME" ]; then
     fail "ORG_POSTGRES_SERVER_NAME ($ORG_POSTGRES_SERVER_NAME) n'est pas le serveur PostgreSQL de la production ($POSTGRES_SERVER_NAME).
    Le dev resterait seul sur un autre serveur : un changement de serveur se fait pour les deux applications, par
-     ./scripts/azure/deploy.sh --infra   (README « Revenir à la version précédente »). Rien n'a été provisionné."
+     ./scripts/azure/deploy.sh --infra   (docs/deploiement-azure.md, « Revenir à la version précédente »). Rien n'a été provisionné."
   fi
 
   require_az_login

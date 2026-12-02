@@ -1,5 +1,5 @@
 // Infrastructure de l'environnement de développement SEULE : scripts/azure/deploy.sh --infra-dev
-// (README « Environnement de développement »).
+// (docs/deploiement-azure.md, « Environnement de développement »).
 //
 // Ce gabarit ne DÉCLARE que ce qui appartient au dev : la base gestion_association_dev et l'application de dev (module
 // dev-app.bicep, le même que celui de resources.bicep). Tout ce que le dev partage avec la production — identité

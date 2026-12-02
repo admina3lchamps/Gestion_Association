@@ -202,8 +202,8 @@ public class SharePointBackupFolder {
         }
         if (onFiles.equals(List.of("Sites.Selected"))) {
             return "Accès refusé par SharePoint : la permission Sites.Selected est accordée, mais l'application n'a pas reçu "
-                    + "le droit d'écrire sur le site des documents (à donner une fois, voir le README : « Sauvegarde quotidienne "
-                    + "dans SharePoint »)";
+                    + "le droit d'écrire sur le site des documents (à donner une fois, voir docs/deploiement-azure.md : "
+                    + "« Sauvegarde quotidienne dans SharePoint »)";
         }
         return "Accès refusé par SharePoint alors que l'application porte " + String.join(", ", onFiles) + " : le refus vient "
                 + "du site ou de la bibliothèque (bibliothèque en lecture seule, site verrouillé, stratégie d'accès du tenant…)";

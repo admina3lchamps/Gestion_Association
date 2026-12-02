@@ -142,7 +142,7 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
   (variable de `build-apk.sh`, transmise à Gradle par `-PORG_START_PATH` ; la valeur commence par `/`, sinon la
   construction s'arrête) choisit le compte simulé.
 - Chaque association construit la sienne : `ORG_SHORT_NAME`, `ORG_ANDROID_APP_ID`, `ORG_APP_URL` (variables du
-  terminal ou lignes d'`android.env`, tableau du README « Générer l'APK installable »). Les icônes du dépôt
+  terminal ou lignes d'`android.env`, tableau de `docs/android.md`, « Générer l'APK installable »). Les icônes du dépôt
   (`res/mipmap-*/ic_launcher*.png`, `res/drawable/logo.png`) sont neutres et **le restent** : celles d'une
   association vivent hors des fichiers suivis, dans son dossier de ressources (`.config/gestion-association/android/res/…`,
   mêmes noms et dimensions ; `ORG_ANDROID_BRANDING_DIR`, chemin absolu), où elles l'emportent sur celles du dépôt à

@@ -25,10 +25,10 @@
 #
 # L'adresse du serveur (le site de l'association) est obligatoire : en argument, ou dans la variable ORG_APP_URL.
 #
-# --dev : application de l'environnement de développement sur Azure (README « Environnement de développement »).
-# Identifiant suffixé « .dev » (asso.gestion.app.dev) : elle s'installe à côté de l'application de production.
-# Sans push ni interrogation du serveur en arrière-plan. Sans adresse en argument, celle de l'application de dev est
-# lue dans .env.azure (DEV_WEB_URI, écrite par scripts/azure/deploy.sh --infra).
+# --dev : application de l'environnement de développement sur Azure (docs/deploiement-azure.md, « Environnement de
+# développement »). Identifiant suffixé « .dev » (asso.gestion.app.dev) : elle s'installe à côté de l'application de
+# production. Sans push ni interrogation du serveur en arrière-plan. Sans adresse en argument, celle de l'application
+# de dev est lue dans .env.azure (DEV_WEB_URI, écrite par scripts/azure/deploy.sh --infra).
 #
 # Réglages de l'association — variables d'environnement du terminal (ce script ne lit pas .env.azure pour elles),
 # facultatives sauf l'adresse. Pour ne pas les retaper à chaque construction, écrivez-les dans le fichier

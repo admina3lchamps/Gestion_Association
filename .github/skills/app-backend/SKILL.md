@@ -22,8 +22,8 @@ les fonctionnalités plus récentes (À faire, sondages, notes, messagerie…) :
   valeur ou a une valeur par défaut, nouvel index. Pas sûr : suppression, renommage, transformation de données, colonne
   obligatoire sans valeur par défaut, changement de type sur une table d'entité JPA (`ddl-auto: validate`). Ce qui n'est
   pas sûr se fait en deux versions (ajout, puis retrait plus tard). Une valeur nouvelle dans une colonne existante
-  (nouveau type de notification, nouveau statut) doit être tolérée par l'ancien code. Détail : README « Revenir à la
-  version précédente ».
+  (nouveau type de notification, nouveau statut) doit être tolérée par l'ancien code. Détail :
+  `docs/deploiement-azure.md`, « Revenir à la version précédente ».
 - **Second emplacement de Flyway, réservé aux installations** : `spring.flyway.locations:
   classpath:db/migration,classpath:db/installation/{vendor}` (`application.yml`). Le dépôt n'a **pas** de dossier
   `db/installation/` et n'en reçoit pas : une installation y fournit, hors dépôt, ses rappels
@@ -38,10 +38,10 @@ les fonctionnalités plus récentes (À faire, sondages, notes, messagerie…) :
   `BackupService.importAll` une fois la transaction validée et les compteurs d'identifiants recalés, avant la
   relecture de ce qui est gardé en mémoire) : un rappel reste rejouable sans effet. Rappel en erreur : l'import reste
   fait, réponse 500 portant `"imported": true` (l'écran relit tout et garde un avertissement affiché) ; la consigne,
-  la même au message du serveur, à l'écran et au README : **ne pas redémarrer** (au démarrage, le rappel rejouerait sur
-  les mêmes données — en échec, l'application ne démarre plus), importer la sauvegarde d'avant cet import
-  (réimporter le même fichier échoue de nouveau), puis lire le journal du serveur. Un seul mot à l'écran : « reprise
-  propre à l'installation ». Détail : README « Fichiers propres à l'installation ».
+  la même au message du serveur, à l'écran et dans `docs/installation.md` : **ne pas redémarrer** (au démarrage, le
+  rappel rejouerait sur les mêmes données — en échec, l'application ne démarre plus), importer la sauvegarde d'avant
+  cet import (réimporter le même fichier échoue de nouveau), puis lire le journal du serveur. Un seul mot à l'écran :
+  « reprise propre à l'installation ». Détail : `docs/installation.md`, « Fichiers propres à l'installation ».
 - SQL compatible H2 (tests, local) **et** PostgreSQL (production). Limiter une liste : `ORDER BY … LIMIT ?`.
   H2 accepte ce que PostgreSQL refuse ou fait autrement : `IN ()` (liste vide : ne pas lancer la requête), place des
   valeurs absentes dans un tri (`ORDER BY CASE WHEN x IS NULL THEN 1 ELSE 0 END, x` ou `NULLS FIRST`), tri des textes
@@ -170,8 +170,8 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
   suivre le chemin d'`ORG_ACCOUNTS_COOKIE` : `.env.azure.example`, `docker-compose.yml`, `infra/main.bicep`,
   `resources.bicep`, `dev-only.bicep` (et `dev-app.bicep` si le dev la traite à part), `infra/main.parameters.json`,
   les deux listes `--parameters` de `scripts/azure/deploy.sh` (juste avant `orgName=`), une ligne dans les inventaires
-  des tests `variables.sh` et `infra-bicep.sh`, des cas dans `deploy-modes.sh` et `infra-dev.sh`, le tableau du README
-  « Variables d'environnement de déploiement ». **Ce qui est propre à une
+  des tests `variables.sh` et `infra-bicep.sh`, des cas dans `deploy-modes.sh` et `infra-dev.sh`, le tableau de
+  `docs/deploiement-azure.md`, « Variables d'environnement de déploiement ». **Ce qui est propre à une
   installation n'a pas de valeur par défaut** — `ORG_ENTRA_TENANT_ID`, `ORG_TENANT_DOMAIN`, `ORG_MEMBERS_GROUP`,
   `ORG_BUREAU_GROUP`, `ORG_ADMINS`, `ORG_MAIL_SENDER`, `ORG_SHAREPOINT_SITE` (facultative) : ne jamais y remettre
   l'identifiant, le domaine ou l'adresse d'une association réelle. Exemples et tests : domaine réservé
@@ -572,8 +572,8 @@ mettre l'image dans un DTO : toute réponse qui nomme une personne en serait alo
   MockMvc, sans Tomcat, montre une adresse relative).
 - Versions : tout vient de `spring-boot-starter-parent` (`backend/pom.xml`) sauf le pilote PostgreSQL, Apache POI et les
   bibliothèques Azure, écrits en dur. Après un changement de version : `mvn clean test-compile` (sans `clean`, rien
-  n'est recompilé), suite complète, puis liste des dépendances et failles connues (README, « Mettre à jour les
-  bibliothèques du serveur »).
+  n'est recompilé), suite complète, puis liste des dépendances et failles connues (`docs/demarrage-local.md`, « Mettre
+  à jour les bibliothèques du serveur »).
 
 ## Tests (`src/test/java/asso/gestion/…`)
 
@@ -602,7 +602,7 @@ class MaFonctionTests {
 - Une base vierge par contexte Spring : base H2 en mémoire par contexte ; sur PostgreSQL, un schéma `test_…` par
   contexte, créé puis supprimé par `TestDatabaseIsolation` (`src/test/resources/META-INF/spring.factories`, sans effet
   sur H2 ni sur `DevUiApplication`). La suite doit être verte sur les deux bases ; sur PostgreSQL, base créée en
-  `en_US.utf8` comme la production (README « Tests automatisés »).
+  `en_US.utf8` comme la production (`docs/demarrage-local.md`, « Tests automatisés »).
 - Un test ne compare pas l'ordre d'un `ORDER BY` sur un texte accentué ou une colonne sans valeur : il diffère entre H2
   et PostgreSQL. Trier dans le test (Java), comparer sans ordre, ou trier sur une colonne sûre (`id`).
 - `DevUiApplication` (sources de test) : lanceur local avec `/dev-login`, jamais livré.

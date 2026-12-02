@@ -7,9 +7,9 @@ import java.util.Locale;
 
 /**
  * Environnement dans lequel tourne l'application ({@code asso.environment}, variable {@code ORG_ENVIRONMENT}) :
- * {@code prod} (par défaut) ou {@code dev} (application de développement sur Azure, voir README « Environnement de
- * développement »). En dev, aucun e-mail ne part vers les membres ({@code MailEnvironmentGuard}) et l'interface
- * affiche un bandeau ({@code GET /api/version}).
+ * {@code prod} (par défaut) ou {@code dev} (application de développement sur Azure, voir
+ * {@code docs/deploiement-azure.md}, « Environnement de développement »). En dev, aucun e-mail ne part vers les
+ * membres ({@code MailEnvironmentGuard}) et l'interface affiche un bandeau ({@code GET /api/version}).
  * <p>
  * Une valeur inconnue empêche le démarrage : une faute de frappe sur l'application de dev ne doit pas lui donner en
  * silence le comportement de la production.

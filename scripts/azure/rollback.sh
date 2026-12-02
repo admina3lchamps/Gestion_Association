@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Retour à la version précédente de l'application sur Azure (README « Revenir à la version précédente »).
+# Retour à la version précédente de l'application sur Azure (docs/deploiement-azure.md, « Revenir à la version
+# précédente »).
 #
 #   ./scripts/azure/rollback.sh                  production : redéploie l'image de la version précédente
 #   ./scripts/azure/rollback.sh --dev            même chose pour l'application de développement
@@ -9,8 +10,9 @@
 # Le script liste les dernières versions déployées (date et image : l'étiquette donne la version et le commit), puis
 # remet en service l'image de la version précédente et attend que l'application réponde.
 # La BASE N'EST PAS MODIFIÉE : une migration appliquée par la version retirée reste en place, et l'ancienne version
-# démarre quand même tant que cette migration n'a fait qu'ajouter (règle des migrations du README). Les données
-# saisies entre-temps sont conservées. Restaurer la base est une opération manuelle distincte, décrite dans le README.
+# démarre quand même tant que cette migration n'a fait qu'ajouter (règle des migrations de docs/deploiement-azure.md).
+# Les données saisies entre-temps sont conservées. Restaurer la base est une opération manuelle distincte, décrite dans
+# docs/deploiement-azure.md.
 #
 # Prérequis : az login, fichier .env.azure renseigné par un déploiement précédent.
 set -euo pipefail

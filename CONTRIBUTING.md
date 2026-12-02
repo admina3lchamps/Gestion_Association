@@ -1,12 +1,13 @@
 # Contribuer
 
 « Gestion Association » est un logiciel libre publié sous licence [GNU AGPL-3.0](LICENSE) : une application de
-gestion d'une association, que chaque association installe à son nom (README, « Installer l'application pour votre
-association »). Dépôt : <https://github.com/admina3lchamps/Gestion_Association>.
+gestion d'une association, que chaque association installe à son nom (`docs/installation.md`, « Installer l'application
+pour votre association »). Dépôt : <https://github.com/admina3lchamps/Gestion_Association>.
 
 ## Avant de proposer une modification
 
-- Lire le README : « Guide du développeur », « Règles à respecter », « Tests automatisés ».
+- Lire `docs/architecture.md` (« Guide du développeur », « Règles à respecter ») et `docs/demarrage-local.md`
+  (« Tests automatisés »).
 - Démarrer l'application en local : `./scripts/dev/run-local.sh`, puis `http://localhost:8080/dev-login?as=admin`.
 - Interface, commentaires et documentation sont en français.
 

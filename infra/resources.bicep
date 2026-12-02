@@ -114,10 +114,10 @@ param webImageName string = ''
 @description('Domaines personnalisés liés à la Container App (sinon supprimés à chaque déploiement)')
 param customDomains array = []
 
-@description('Nom du serveur PostgreSQL à utiliser ; vide = nom habituel. Sert après une restauration de la base vers un nouveau serveur (README « Revenir à la version précédente »).')
+@description('Nom du serveur PostgreSQL à utiliser ; vide = nom habituel. Sert après une restauration de la base vers un nouveau serveur (docs/deploiement-azure.md, « Revenir à la version précédente »).')
 param postgresServerName string = ''
 
-@description('Environnement de développement : base gestion_association_dev sur le même serveur et seconde Container App (README « Environnement de développement »)')
+@description('Environnement de développement : base gestion_association_dev sur le même serveur et seconde Container App (docs/deploiement-azure.md, « Environnement de développement »)')
 param devEnabled bool = false
 
 @description('Nom de la base de données de l\'environnement de développement (variable ORG_POSTGRES_DEV_DATABASE). À ne plus changer une fois le dev créé : une seconde base, vide, serait créée.')

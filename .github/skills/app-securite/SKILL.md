@@ -99,13 +99,13 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   chemin, un lien symbolique ou un faux PNG arrête la construction, et rien ne reste sur le poste après elle (test
   `scripts/azure/tests/installation.sh`). La vérification (`scripts/installation.sh verifier`) a lieu avant tout
   appel à Azure, et un `ORG_INSTALLATION_DIR` qui désigne un chemin absent est un refus. Rien ne vérifie en revanche
-  que l'image construite contient ces fichiers (README « À vérifier après chaque déploiement ») : ne jamais lancer
-  les tests des scripts pendant un déploiement, ils vident le dossier où `deploy.sh` les pose. Ne pas élargir cette
-  liste sans raison : ni page, ni classe, ni
+  que l'image construite contient ces fichiers (`docs/installation.md`, « À vérifier après chaque déploiement ») : ne
+  jamais lancer les tests des scripts pendant un déploiement, ils vident le dossier où `deploy.sh` les pose. Ne pas
+  élargir cette liste sans raison : ni page, ni classe, ni
   `application.yml`, ni migration nouvelle. `installation.js` s'exécute dans le navigateur avant l'application, servi
   par elle (`script-src 'self'` inchangé) : le relire comme du code de l'application. Une image construite autrement
   que par `deploy.sh` (`docker compose build`, `azd`) ne contient aucun de ces fichiers, sauf pose à la main (essai
-  du README : `scripts/installation.sh poser backend/src/installation`, puis `docker compose build`).
+  de `docs/installation.md` : `scripts/installation.sh poser backend/src/installation`, puis `docker compose build`).
 - **Habillage de l'application Android** (`.config/gestion-association/android/` du dépôt, sinon du dossier
   personnel ; `ORG_ANDROID_BRANDING_DIR`) : pendant des fichiers de l'installation, mais **sans liste fermée** — tout
   son `res/` entre dans l'APK **signé** (il l'emporte sur les ressources du dépôt : `res/xml/file_paths.xml`,
@@ -117,7 +117,10 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   (`aapt dump xmltree … AndroidManifest.xml`), et tenir pour un défaut toute construction qui n'annonce pas l'habillage.
 - **Aucune association dans les fichiers suivis** : ni nom, ni domaine, ni identifiant, ni donnée réelle (code, tests,
   documentation, messages de commit) ; ses réglages et ses fichiers restent dans `.env.azure` et `.config/`, ignorés
-  par git (`git status --short` ne doit jamais les proposer au suivi).
+  par git (`git status --short` ne doit jamais les proposer au suivi). Seule exception : la ligne « Application
+  développée par … » du `README.md`, qui nomme l'association à l'origine de l'application — ce nom seul, nulle part
+  ailleurs (ni autre fichier suivi, ni message de commit) ; tout autre nom, sigle, domaine, adresse ou identifiant
+  d'une association reste un défaut.
 
 ## 4 bis. Galerie photos
 

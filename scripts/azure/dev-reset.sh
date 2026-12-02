@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Remet à zéro la base de l'environnement de DÉVELOPPEMENT (README « Environnement de développement ») : la base de dev
-# est supprimée puis recréée vide, et l'application de dev la reconstruit à son démarrage (schéma, et données d'exemple
-# sauf si ORG_START_EMPTY=true, comme une installation neuve). Tout le contenu de la base de dev est perdu.
+# Remet à zéro la base de l'environnement de DÉVELOPPEMENT (docs/deploiement-azure.md, « Environnement de
+# développement ») : la base de dev est supprimée puis recréée vide, et l'application de dev la reconstruit à son
+# démarrage (schéma, et données d'exemple sauf si ORG_START_EMPTY=true, comme une installation neuve). Tout le contenu
+# de la base de dev est perdu.
 #
 #   ./scripts/azure/dev-reset.sh [--yes]
 #

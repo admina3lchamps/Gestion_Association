@@ -1,14 +1,14 @@
 ---
 name: app-fonctionnalite
-description: Ajouter ou modifier une fonctionnalité de Gestion Association de bout en bout (migration Flyway, backend Spring Boot, tests JUnit, Angular, copie du frontend compilé, vérification, README). À utiliser pour toute demande d'évolution, de correction ou d'ajustement d'interface de cette application, avant d'écrire du code.
+description: Ajouter ou modifier une fonctionnalité de Gestion Association de bout en bout (migration Flyway, backend Spring Boot, tests JUnit, Angular, copie du frontend compilé, vérification, documentation). À utiliser pour toute demande d'évolution, de correction ou d'ajustement d'interface de cette application, avant d'écrire du code.
 ---
 
 # Gestion Association : réaliser une demande de bout en bout
 
 Application libre (AGPL-3.0) de gestion d'une association, que chaque association installe à son nom : backend
 Spring Boot (Java, `backend/`), frontend Angular (`frontend/`), application Android WebView (`android/`), déploiement
-sur Azure Container Apps (`scripts/azure/`, `infra/`). L'interface, les commentaires du code et le README sont **en
-français** : répondre et écrire en français.
+sur Azure Container Apps (`scripts/azure/`, `infra/`). L'interface, les commentaires du code, le README et la
+documentation (`docs/`) sont **en français** : répondre et écrire en français.
 
 ## Règles impératives
 
@@ -53,14 +53,17 @@ français** : répondre et écrire en français.
    `backend/data/local.*` : voir le skill `app-verification-ui` (base temporaire, autre port).
 7. **Aucune association réelle dans le dépôt** : ni nom, ni adresse, ni domaine, ni identifiant de tenant, ni donnée
    personnelle, dans le code, les tests, les données de démonstration ou la documentation. Les exemples emploient le
-   domaine réservé `association.example`. Ce qui est propre à une installation vit **hors des fichiers suivis**, dans
-   des fichiers ignorés par git : les variables `ORG_…` de `.env.azure`, et le dossier `.config/gestion-association/`
-   — `.config/gestion-association/installation/` (images, script du navigateur, reprise d'une base : liste fermée de
-   `scripts/installation.sh`, jointe à l'image par `deploy.sh` seul), `android/` et `android.env` (ressources et
-   réglages de l'APK), la clé de signature et le projet Firebase. L'association déploie par `deploy.sh` seul. Un
-   besoin propre à une association se traite par un réglage générique dont la valeur par défaut garde le
-   comportement actuel, ou par un de ces fichiers — jamais par un cas particulier dans le code (README « Installer
-   l'application pour votre association », « Fichiers propres à l'installation »).
+   domaine réservé `association.example`. Seule exception : la ligne du `README.md` qui dit par quelle association
+   l'application a été développée (« Application développée par … ») — son nom seul y figure (ni sigle, ni domaine,
+   ni adresse, ni identifiant) et n'apparaît nulle part ailleurs, messages de commit compris. Ce qui est propre à une
+   installation vit **hors des fichiers suivis**, dans des fichiers ignorés par git : les variables `ORG_…` de
+   `.env.azure`, et le dossier `.config/gestion-association/` — `.config/gestion-association/installation/` (images,
+   script du navigateur, reprise d'une base : liste fermée de `scripts/installation.sh`, jointe à l'image par
+   `deploy.sh` seul), `android/` et `android.env` (ressources et réglages de l'APK), la clé de signature et le projet
+   Firebase. L'association déploie par `deploy.sh` seul. Un besoin propre à une association se traite par un réglage
+   générique dont la valeur par défaut garde le comportement actuel, ou par un de ces fichiers — jamais par un cas
+   particulier dans le code (`docs/installation.md`, « Installer l'application pour votre association », « Fichiers
+   propres à l'installation »).
 
 ## Déroulé
 
@@ -91,10 +94,14 @@ français** : répondre et écrire en français.
    réglage ou une table peut faire échouer un test existant qui les compte : corriger ce test.
 7. **Vérifier dans le navigateur** (skill `app-verification-ui`) : ordinateur 1366 px et smartphone 360 px, axe-core
    WCAG 2.1 AA, pas de débordement horizontal ; Firefox dès qu'une liste cliquable est générée par `*ngFor`.
-8. **README** : compléter le bloc des fonctionnalités en tête de `README.md` (et le tableau des services si un service est
-   ajouté). Le README est la documentation de l'application pour les bénévoles.
-9. Si l'environnement de développement est activé (README « Environnement de développement »), proposer à
-   l'utilisateur de l'essayer d'abord en dev (`deploy.sh --dev`), puis de le mettre en production par `--promote`.
+8. **Documentation** : compléter `docs/fonctionnalites.md` — le bloc d'en-tête et le point numéroté de la rubrique —
+   et, si un service est ajouté, le tableau des services de `docs/architecture.md`. `docs/` est la documentation de
+   l'application pour les bénévoles ; `README.md` n'en garde que la présentation, l'aperçu, « En bref », le sommaire
+   (« Pour aller plus loin ») et « Licence » : n'y toucher que si la présentation change (rubrique du tableau
+   d'« En bref », nouveau fichier de `docs/` au sommaire).
+9. Si l'environnement de développement est activé (`docs/deploiement-azure.md`, « Environnement de développement »),
+   proposer à l'utilisateur de l'essayer d'abord en dev (`deploy.sh --dev`), puis de le mettre en production par
+   `--promote`.
 10. **Application Android** : si la demande a touché `android/` (code Kotlin, manifeste, ressources,
    `app/build.gradle.kts`), construire l'APK de production — et celui de dev si l'environnement de développement
    existe — dans la même demande (skill `app-android`, « Quand reconstruire » : numéro de version, et jamais avec

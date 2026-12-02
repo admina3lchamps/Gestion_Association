@@ -11,7 +11,7 @@
 #
 # Usage : keyvault-key.sh [groupe de ressources] [nom du coffre] [nom du secret]
 # Nom du secret : « admin-passwords-key » par défaut ; « admin-passwords-key-dev » pour l'environnement de
-# développement, qui a sa propre clé (README « Environnement de développement »).
+# développement, qui a sa propre clé (docs/deploiement-azure.md, « Environnement de développement »).
 # Sans argument (hook postprovision d'azd), les valeurs viennent des variables AZURE_RESOURCE_GROUP et
 # AZURE_KEY_VAULT_NAME. Appelé par deploy.sh après le provisionnement.
 set -euo pipefail

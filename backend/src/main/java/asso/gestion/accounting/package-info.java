@@ -100,6 +100,6 @@
  *
  * <p><b>Retour à la version précédente.</b> Les tables et colonnes ajoutées depuis (V49 : rattachements, modes de
  * paiement, {@code scope_id}, {@code pending}) sont ignorées par une version plus ancienne, qui compterait donc une
- * dépense en attente : voir le README, « Revenir à la version précédente ».
+ * dépense en attente : voir {@code docs/deploiement-azure.md}, « Revenir à la version précédente ».
  */
 package asso.gestion.accounting;

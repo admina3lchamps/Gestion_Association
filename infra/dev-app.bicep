@@ -1,6 +1,6 @@
 // Application de développement (option devEnabled de main.bicep) : seconde Container App, dans le même environnement
 // Container Apps que la production, branchée sur la base de dev. Module séparé pour ne rien changer à la définition de
-// l'application de production (resources.bicep). Voir README « Environnement de développement ».
+// l'application de production (resources.bicep). Voir docs/deploiement-azure.md, « Environnement de développement ».
 //
 // Ce qui la distingue de la production : ORG_ENVIRONMENT=dev (bandeau dans l'interface, aucun e-mail vers les membres),
 // sa base, sa clé de chiffrement, un accès réservé aux administrateurs, pas de notifications push, SharePoint désactivé
