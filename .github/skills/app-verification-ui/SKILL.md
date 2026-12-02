@@ -102,6 +102,8 @@ sur le serveur réel le code **et** l'absence d'effet.
 ## Pièges
 
 - Écritures par `curl` : le jeton CSRF manque. Passer par l'interface ou par `api(page, 'PUT', url, corps)`.
+- Un scénario qui écrit suppose la base de démonstration neuve : ne pas en enchaîner deux sur le même serveur
+  (le second trouverait les données du premier) — arrêter le serveur, vider la base temporaire, relancer.
 - Un clic réel peut être intercepté par un élément superposé (message temporaire, fond de menu) : c'est aussi ce que
   subirait l'utilisateur — corriger l'interface plutôt que contourner avec `evaluate`.
 - La relève de la messagerie est de 3 s (fil) et 6 s (liste) : attendre en conséquence avant de vérifier une réception.

@@ -2206,9 +2206,9 @@ app-favorite-star:empty { display: none; }
 @media (max-width: 768px) {
   .acc-actions, .acc-gym-actions, .acc-summary-actions { width: 100%; }
   .app-shell .acc-actions .btn, .app-shell .acc-gym-actions .btn, .app-shell .acc-summary-actions .btn { flex: 1 1 auto; justify-content: center; }
-  /* En-tête : recette et dépense côte à côte, le mouvement dessous, comptes et natures côte à côte */
-  .acc-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .app-shell .acc-actions .acc-move { grid-column: 1 / -1; }
+  /* En-tête : recette et dépense côte à côte ; dessous, le mouvement et « Réglages ». Texte agrandi : un bouton par
+     ligne, chaque libellé en entier */
+  .acc-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
   /* Soldes : deux par ligne (un seul quand le texte est agrandi) */
   .acc-balances { grid-template-columns: repeat(auto-fit, minmax(7.6rem, 1fr)); }
   .acc-balances .gym-stat-value { font-size: 1.1rem; }
@@ -2260,14 +2260,11 @@ app-favorite-star:empty { display: none; }
 .acc-viewer-frame { max-height: min(64dvh, 640px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
 .acc-viewer-frame img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 
-/* Comptabilités à part (Gym, fête…) : rangée de puces au-dessus de l'en-tête — elle n'existe que s'il y en a une —,
-   ligne d'entrée de la fenêtre « Comptes », fenêtre « Comptabilités ». Un nom long passe à la ligne dans sa puce. */
+/* Comptabilités à part (fête dont l'association tient les comptes…) : rangée de puces au-dessus de l'en-tête — elle
+   n'existe que s'il y en a une —, fenêtre « Comptabilités ». Un nom long passe à la ligne dans sa puce. */
 .acc-books { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin: 0 0 0.8rem; }
 .acc-books-label { margin-right: 2px; font-size: 0.85rem; color: var(--muted); }
 .acc-books .chip { max-width: 100%; padding-block: 4px; white-space: normal; text-align: left; overflow-wrap: anywhere; }
-.app-shell .acc-books-manage { margin-left: auto; max-width: 100%; white-space: normal; }
-.acc-books-entry { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: 0.9rem; padding-top: 0.7rem; border-top: 1px solid var(--border); }
-.acc-books-entry .hint { flex: 1 1 14rem; margin: 0; }
 .modal-card.acc-books-card { max-width: 32rem; }
 .tile-row.acc-book-row { gap: 8px; padding: 0.35rem 0; }
 .acc-book-name { flex: 1 1 auto; min-width: 0; padding: 0.3rem 0; }
@@ -2281,3 +2278,81 @@ app-favorite-star:empty { display: none; }
   .acc-book-row input[type='text'] { flex: 1 1 100%; }
   .acc-book-row .acc-book-gym { margin-left: auto; }
 }
+
+/* ===================== Comptabilité : « Réglages », rattachements et soldes suivis, modes de paiement, dépenses en
+   attente, réunion d'une comptabilité à part ===================== */
+
+/* « Réglages » : un seul bouton pour ce qui se règle ; sa liste se pose dessous, alignée à droite */
+.acc-settings { position: relative; display: inline-flex; min-width: 0; }
+.app-shell .acc-settings-toggle { gap: 4px; }
+.acc-settings-list { top: calc(100% + 4px); right: 0; display: flex; flex-direction: column; gap: 2px; min-width: 13.5rem; max-width: min(22rem, calc(100vw - 2rem)); padding: 6px; }
+.acc-settings-list .menu-item { flex: none; white-space: normal; font: inherit; font-size: 0.92rem; }
+@media (max-width: 768px) {
+  .acc-settings { display: flex; }
+  .app-shell .acc-settings-toggle { width: 100%; }
+  /* La liste prend la largeur de sa plus longue ligne : elle ne sort pas de l'écran, même à texte agrandi */
+  .acc-settings-list { min-width: 100%; width: max-content; max-width: calc(100vw - 3.5rem); }
+}
+
+/* Solde suivi d'un rattachement : après le total, dont il est une part — pointillé, sur le fond de la page */
+.app-shell .acc-share { background: transparent; border-style: dotted; }
+.acc-share .gym-stat-value { font-size: 1.1rem; }
+
+/* Dépense en attente ou en cours : hachures légères et bord en tirets — elle n'est comptée nulle part ; son état
+   tient la place de la case « Pointé » */
+.acc-entry.pending {
+  border-style: dashed;
+  background-image: repeating-linear-gradient(135deg, transparent 0 9px, var(--surface-2) 9px 18px);
+}
+.acc-entry.pending .acc-entry-amount { color: var(--muted); font-weight: 600; }
+/* min-height : sur smartphone la case « Pointé » a 44 px de haut (zone tactile) ; l'état, lui, ne s'actionne pas */
+.acc-point.acc-pending-tag {
+  cursor: default; min-height: 0; padding: 2px 9px; border: 1px dashed var(--border-strong); border-radius: 999px; background: var(--surface);
+  color: var(--text); font-weight: 600;
+}
+.acc-count.acc-pending-note { margin-top: -0.2rem; }
+.hint.acc-pending-memo { margin: 0.8rem 0 0; }
+.acc-pending-row .hint { margin: 0.3rem 0 0; }
+
+/* Fenêtre « Rattachements » : le nom sur la première ligne ; dessous, « Suivre son solde » et le solde de départ */
+.modal-card.acc-scopes-card { max-width: 34rem; }
+.tile-row.acc-scope-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 6px 8px; padding: 0.5rem 0; }
+.acc-scope-row .row-grip, .acc-scope-nogrip { grid-column: 1; grid-row: 1 / span 2; }
+/* « Section Gym », sans poignée : la même place, vide (largeur de « .row-grip ») */
+.acc-scope-nogrip { width: 34px; }
+.acc-scope-fixed { border-bottom: 1px solid var(--border); }
+.acc-scope-row .acc-scope-name { grid-column: 2; grid-row: 1; min-width: 0; font-weight: 600; }
+span.acc-scope-name { padding: 0.3rem 0; }
+.acc-scope-row .admin-cat-count { grid-column: 3; grid-row: 1; }
+.acc-scope-row .tile-move { grid-column: 4; grid-row: 1; }
+.acc-scope-track { grid-column: 2; grid-row: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 2rem; font-size: 0.82rem; color: var(--muted); cursor: pointer; }
+/* « .admin-cat-row input » étire tout champ de la ligne : la case, elle, garde sa taille */
+.acc-scope-row .acc-scope-track input { flex: none; margin: 0; padding: 0; }
+.acc-scope-row .acc-scope-opening { grid-column: 3 / span 2; grid-row: 2; width: 8.5rem; }
+@media (max-width: 768px) {
+  /* La case sur toute la largeur (son libellé tient sur une ligne) ; le solde de départ dessous : son libellé et son
+     champ se lisent en entier */
+  .acc-scope-row .row-grip, .acc-scope-nogrip { grid-row: 1 / span 3; }
+  .acc-scope-nogrip { width: 40px; }
+  .acc-scope-row .acc-scope-track { grid-column: 2 / span 3; }
+  .acc-scope-row .acc-scope-opening { grid-column: 2 / span 3; grid-row: 3; width: auto; }
+}
+
+/* Fenêtre « Modes de paiement » : les modes d'origine, fixes, puis ceux qu'ajoute le trésorier */
+.tile-row.acc-mode-row { gap: 8px; padding: 0.3rem 0; }
+.acc-mode-name { flex: 1 1 auto; min-width: 0; padding: 0.3rem 0; }
+.acc-mode-origin { flex: none; font-size: 0.78rem; color: var(--muted); }
+
+/* Fenêtre « Comptabilités » : bouton « Réunir… » ; fenêtre de la réunion */
+.app-shell .acc-book-merge { flex: none; }
+.modal-card.acc-merge-card { max-width: 36rem; }
+.acc-merge-what { margin: 0 0 0.9rem; }
+.acc-merge-blockers {
+  margin: 0 0 0.9rem; padding: 0.6rem 0.8rem; border: 1px solid var(--danger); border-radius: var(--radius-sm);
+  background: var(--danger-soft); color: var(--text); font-size: 0.9rem;
+}
+.acc-merge-blockers ul { margin: 0; padding-left: 1.1rem; }
+.acc-merge-blockers li + li { margin-top: 0.3rem; }
+.acc-merge-card .form-row select { width: 100%; box-sizing: border-box; }
+.acc-merge-opening { margin: 0.9rem 0 0; padding: 0.6rem 0.8rem; border-left: 4px solid var(--primary); border-radius: var(--radius-sm); background: var(--surface-2); font-size: 0.9rem; }
+.hint.acc-merge-kept, .hint.acc-merge-new { margin: 0.5rem 0 0.8rem; }

@@ -1007,7 +1007,10 @@ export interface OwnChange {
 
 export type AccountingAccountKind = 'BANK' | 'SAVINGS' | 'SHARES' | 'CASH' | 'CHEQUES';
 export type AccountingEntryKind = 'INCOME' | 'EXPENSE' | 'TRANSFER';
-export type AccountingPaymentMode = 'CHEQUE' | 'ESPECES' | 'VIREMENT' | 'CARTE' | 'PRELEVEMENT' | 'AUTRE';
+/** Code d'un mode de paiement : un des six modes d'origine (« CHEQUE », « ESPECES »…) ou un mode ajouté (« M » et son numéro). */
+export type AccountingPaymentMode = string;
+/** Dépense pas encore définitive : elle n'est alors comptée nulle part. */
+export type AccountingPending = 'ATTENTE' | 'EN_COURS';
 
 /** Exercice comptable, d'une assemblée générale à l'autre ; `endDate` : premier jour qui n'en fait plus partie. */
 export interface AccountingExercise {
@@ -1045,6 +1048,38 @@ export interface AccountingCategory {
   entryCount: number;
 }
 
+/**
+ * Rattachement ajouté par le trésorier (« Buvette », « Tournoi »…), propre à une comptabilité — ou la « Section Gym »
+ * (`gym` ; `id` absent tant que ses réglages n'ont pas été touchés). Il peut suivre son solde : une part de l'argent
+ * des comptes, jamais ajoutée à leur total.
+ */
+export interface AccountingScope {
+  id: number | null;
+  name: string;
+  displayOrder: number;
+  gym: boolean;
+  /** Écritures qui le portent, tous exercices confondus : un rattachement porté ne se supprime pas */
+  entryCount: number;
+  /** Son solde est suivi : solde de départ + recettes − dépenses rattachées */
+  tracked: boolean;
+  /** Solde de départ du solde suivi (avant la première écriture) */
+  openingBalance: number;
+  /** Solde au début de l'exercice affiché ; `balance` : à sa fin (ou à ce jour) ; null quand le solde n'est pas suivi */
+  opening: number | null;
+  income: number;
+  expense: number;
+  balance: number | null;
+}
+
+/** Mode de paiement proposé : un des six modes d'origine, ou un mode ajouté par le trésorier (`custom`). */
+export interface AccountingPaymentModeInfo {
+  code: AccountingPaymentMode;
+  name: string;
+  custom: boolean;
+  /** Écritures qui le portent, toutes comptabilités confondues : un mode porté ne se supprime pas */
+  entryCount: number;
+}
+
 export interface AccountingAttachment {
   id: number;
   name: string;
@@ -1076,6 +1111,10 @@ export interface AccountingEntry {
   updatedBy: string | null;
   /** Remise de chèques : nombre de chèques qu'elle porte (son montant et ses comptes ne se modifient pas) ; sinon 0 */
   chequeCount: number;
+  /** Rattachement ajouté ; sans lui, sans événement et sans `gym` : fonctionnement général */
+  scopeId: number | null;
+  /** Dépense en attente ou en cours : comptée nulle part ; null : définitive */
+  pending: AccountingPending | null;
 }
 
 export interface AccountingTotals {
@@ -1151,6 +1190,37 @@ export interface AccountingOverview {
   books: AccountingBook[];
   /** Une écriture peut être rattachée ici à la « Section Gym » : dans la principale, tant qu'aucune comptabilité n'est celle de la Gym */
   gymSection: boolean;
+  /** Rattachements ajoutés de cette comptabilité, dans l'ordre choisi */
+  scopes: AccountingScope[];
+  /** La « Section Gym » (recettes, dépenses, solde suivi) : dans la principale seulement, sinon null */
+  gymScope: AccountingScope | null;
+  /** Modes de paiement proposés : ceux d'origine, les modes ajoutés, « Autre » en dernier */
+  paymentModes: AccountingPaymentModeInfo[];
+}
+
+/**
+ * GET /api/accounting/books/{id}/merge : ce que ferait la réunion d'une comptabilité à part avec la principale, et ce
+ * qui l'empêche. Rien n'est modifié.
+ */
+export interface AccountingMergePlan {
+  bookId: number;
+  name: string;
+  entryCount: number;
+  /** Somme des soldes de départ de ses comptes : jamais ajoutée à un compte, reprise par le rattachement choisi */
+  opening: number;
+  /** Rattachements que peuvent recevoir les écritures qui n'en ont pas ; `refusal` : pourquoi ce choix est impossible */
+  scopes: { key: string; label: string; refusal: string | null }[];
+  suggestedScope: string;
+  /** Comptes qui portent des écritures, et les comptes de la principale du même type qui peuvent les recevoir */
+  accounts: { id: number; name: string; kind: AccountingAccountKind; entryCount: number; suggested: number | null; targets: { id: number; name: string }[] }[];
+  /** Écritures déjà rattachées (événement, rattachement ajouté) : elles gardent leur rattachement ; `keptNet` : leurs recettes moins leurs dépenses */
+  keptCount: number;
+  keptNet: number;
+  /** Natures et rattachements à créer dans la principale */
+  newCategories: string[];
+  newScopes: string[];
+  /** Ce qui empêche la réunion, quel que soit le choix */
+  blockers: string[];
 }
 
 export interface AccountingEntryPayload {
@@ -1167,4 +1237,6 @@ export interface AccountingEntryPayload {
   party: string | null;
   reference: string | null;
   reconciled: boolean;
+  scopeId: number | null;
+  pending: AccountingPending | null;
 }

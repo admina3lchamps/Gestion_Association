@@ -237,9 +237,34 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   l'autre). Comptabilité disparue (404 : supprimée d'un autre poste, création défaite) : `bookGone` ramène à la
   principale en le disant. `open()` retrouve la comptabilité affichée en dernier, sauf compte ou « Vue » changés.
   La rangée de puces et le nom dans le titre des fenêtres (`titleSuffix`) n'existent que s'il y a une comptabilité à
-  part (`multi`) : avec la seule principale, l'écran est inchangé. « Section Gym » : rubrique et ligne par `showGym`
+  part (`multi`) ; la fenêtre « Comptabilités » s'ouvre par « Réglages ». « Section Gym » : rubrique et ligne par `showGym`
   (section présente, ou écritures qui y sont encore rattachées), rattachement proposé par `gymScopeOffered`, saisie et
   rappel par `o.gymSection` ; comptabilité de la Gym (`gymBook`) : raccourcis `gymPresets` de la nouvelle dépense.
+- **« Réglages »** (`.acc-settings`, dans le composant : `settingsOpen`, `openSetting`) : un seul bouton d'en-tête
+  déroule Comptes…, Natures…, Rattachements…, Modes de paiement… et, pour qui peut modifier, Comptabilités…. Modèle
+  d'une liste déroulante propre à un écran chargé à la demande, que la coquille ne connaît pas : bouton
+  `aria-expanded` / `aria-controls`, liste `.popover` de boutons `.menu-item` ; repliée par Échap
+  (`document:keydown.escape`, foyer rendu au bouton), par un appui ailleurs (`document:click`) et par le **retour du
+  téléphone** — l'élément porte `data-back-depth="1"` tant qu'elle est dépliée et contient un bouton caché
+  `.sp-back-hook`, que la coquille actionne. Avant d'ouvrir une fenêtre depuis la liste, le foyer passe au bouton :
+  la ligne choisie disparaît avec la liste, et la coquille rend le foyer, à la fermeture de la fenêtre, à ce qui
+  l'avait à son ouverture.
+- **Rattachements** : clé d'un rattachement dans le brouillon et les filtres — `general`, `gym`, `scope:<id>`
+  (rattachement ajouté par le trésorier), `event:<id>` (`scopeOf`). `Overview.scopes` (ajoutés, dans l'ordre) et
+  `gymScope` ; un solde suivi donne `shares` (cases « dont … » après le total, `showShare`) et, dans `scopeRows`,
+  `opening` / `balance` (gabarit `figures` : « Début », « Solde »). Ordre glissé : `scopeOrders`, une suite par
+  comptabilité, comme les comptes et les natures. Rattachement ou mode de paiement supprimé d'un autre poste
+  pendant qu'une écriture ouverte le montre choisi : `apply` retire ce seul choix, la saisie est gardée.
+- **Modes de paiement** : la liste vient du serveur (`modeOptions` ; `modeLabel` par `modesByCode`), plus d'une
+  liste en dur ; `AccountingPaymentMode` est un texte (code d'origine, ou « M<id> » pour un mode ajouté).
+- **Dépense en attente ou en cours** : `draft.pending` (dépense seulement ; choisie, elle retire le pointage),
+  `EntryRow.state` (carte `.acc-entry.pending`, état écrit à la place de « Pointé »), `stateFilter`, `pendingNote`
+  (écritures affichées) et `pendingMemo` (exercice). Elle n'est comptée nulle part : toute somme faite dans le
+  navigateur écarte `entry.pending != null` (`visibleTotals`).
+- **Réunion d'une comptabilité à part** (`openMerge`, `mergePlan`, `mergeDraft`, `confirmMerge`) : l'aperçu se lit
+  hors de la suite des enregistrements (aucun écran n'en dépend ; réponse d'une visite passée ignorée) ; la
+  confirmation passe par `write(…, moves)` — l'écran reçu est la principale ; refusée : l'aperçu est relu, les choix
+  encore possibles gardés.
 - **Cases et listes sans modèle** : `[checked]` et `[selected]` ne remettent pas l'élément en place quand le modèle
   n'a pas changé (enregistrement refusé, lecture en échec). Le service reçoit donc l'élément et le rétablit
   (`toggleReconciled`, `setAccountKind`, `setOpening`), et l'écran recale la liste des exercices sur l'exercice

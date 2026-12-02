@@ -2,7 +2,7 @@ import { AfterViewChecked, ChangeDetectionStrategy, Component, DoCheck, ElementR
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NavService } from '../services/nav.service';
-import { AccountingService, EntryRow, TotalsRow } from '../services/accounting.service';
+import { AccountingService, EntryRow } from '../services/accounting.service';
 import { IconComponent } from '../components/icon.component';
 import { DateInputComponent } from '../components/date-input.component';
 import { RowSortDirective } from '../components/row-sort.directive';
@@ -29,10 +29,14 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
   protected readonly nav = inject(NavService);
 
   @ViewChild('exerciseSelect') private exerciseSelect?: ElementRef<HTMLSelectElement>;
+  @ViewChild('settingsToggle') private settingsToggle?: ElementRef<HTMLButtonElement>;
 
   /** Smartphone : les listes de filtres du Journal sont dépliées (elles le sont toujours quand un filtre est choisi) */
   filtersOpen = false;
+  /** La liste du bouton « Réglages » est dépliée */
+  settingsOpen = false;
   private hiddenAt = 0;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   ngOnInit(): void {
     this.acc.open();
@@ -69,6 +73,51 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
     }
   }
 
+  toggleSettings(): void {
+    this.settingsOpen = !this.settingsOpen;
+  }
+
+  /** Échap, ou retour du téléphone (bouton caché actionné par la coquille) : la liste se replie, le foyer revient au bouton. */
+  @HostListener('document:keydown.escape')
+  closeSettings(): void {
+    if (this.settingsOpen) {
+      this.settingsOpen = false;
+      this.settingsToggle?.nativeElement.focus();
+    }
+  }
+
+  /** Un appui ailleurs que dans « Réglages » replie la liste. */
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: Event): void {
+    if (this.settingsOpen && !this.host.nativeElement.querySelector('.acc-settings')?.contains(event.target as Node)) {
+      this.settingsOpen = false;
+    }
+  }
+
+  /**
+   * Ouvre la fenêtre d'un réglage ; la liste se replie. Le foyer passe d'abord au bouton « Réglages » : la ligne
+   * choisie disparaît avec la liste, et la coquille rend le foyer, à la fermeture de la fenêtre, à ce qui l'avait
+   * quand elle s'est ouverte.
+   */
+  openSetting(which: 'accounts' | 'categories' | 'scopes' | 'modes' | 'books'): void {
+    this.settingsOpen = false;
+    this.settingsToggle?.nativeElement.focus();
+    if (this.acc.switching) {
+      return;
+    }
+    if (which === 'accounts') {
+      this.acc.accountsOpen = true;
+    } else if (which === 'categories') {
+      this.acc.categoriesOpen = true;
+    } else if (which === 'scopes') {
+      this.acc.scopesOpen = true;
+    } else if (which === 'modes') {
+      this.acc.modesOpen = true;
+    } else {
+      this.acc.openBooks();
+    }
+  }
+
   get filtersShown(): boolean {
     return this.filtersOpen || this.acc.narrowed;
   }
@@ -83,7 +132,8 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
     }
   }
 
-  trackById(_: number, item: { id: number }): number {
+  /** Par identifiant ; la « Section Gym », seule à pouvoir n'en avoir aucun, n'est jamais dans une liste. */
+  trackById(_: number, item: { id: number | null }): number | null {
     return item.id;
   }
 
@@ -91,8 +141,13 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
     return row.entry.id;
   }
 
-  trackByKey(_: number, row: TotalsRow): string {
+  /** Ligne d'un rattachement ou d'une nature, solde suivi : par sa clé. */
+  trackByKey(_: number, row: { key: string }): string {
     return row.key;
+  }
+
+  trackByCode(_: number, mode: { code: string }): string {
+    return mode.code;
   }
 
   trackBySeason(_: number, group: { season: string }): string {

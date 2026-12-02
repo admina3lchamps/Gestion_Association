@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { catchError, Observable, of, switchMap, throwError } from 'rxjs';
 import { FavoriteKind, Favorites, OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult, AvatarEntry, OwnChange } from '../models/planning.models';
-import { AccountingAt, AccountingOverview } from '../models/planning.models';
+import { AccountingAt, AccountingMergePlan, AccountingOverview } from '../models/planning.models';
 import { Photo, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoPage, PhotoTarget, PhotoUploadResult } from '../models/planning.models';
 import {
   AdminAccount,
@@ -1184,6 +1184,15 @@ export class PlanningApiService {
    */
   accounting(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, at?: AccountingAt, body?: unknown): Observable<AccountingOverview> {
     return this.http.request<AccountingOverview>(method, `${this.baseUrl}/accounting${path}`, { body, params: accountingParams(at) });
+  }
+
+  /**
+   * GET /api/accounting/books/{id}/merge — ce que ferait la réunion de cette comptabilité à part avec la principale,
+   * et ce qui l'empêche ; rien n'est modifié. La réunion elle-même : POST de la même adresse, par `accounting(…)`.
+   * Qui : bureau.
+   */
+  accountingMergePlan(bookId: number): Observable<AccountingMergePlan> {
+    return this.http.get<AccountingMergePlan>(`${this.baseUrl}/accounting/books/${bookId}/merge`);
   }
 
   /** POST /api/accounting/entries/{id}/attachments (multipart) — justificatif d'une écriture : photo ou PDF. Qui : bureau. */

@@ -6,8 +6,8 @@ import { AppStateService } from './app-state.service';
 import { UndoService } from './undo.service';
 import {
   AccountingAccount, AccountingAccountKind, AccountingAt, AccountingAttachment, AccountingBook, AccountingCategory, AccountingEntry,
-  AccountingEntryKind, AccountingEntryPayload, AccountingEventRef, AccountingExercise, AccountingOverview, AccountingPaymentMode,
-  AccountingTotals
+  AccountingEntryKind, AccountingEntryPayload, AccountingEventRef, AccountingExercise, AccountingMergePlan, AccountingOverview,
+  AccountingPaymentMode, AccountingPaymentModeInfo, AccountingPending, AccountingScope, AccountingTotals
 } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
 import { normalizeForSearch } from '../utils/text';
@@ -26,11 +26,13 @@ export interface EntryRow {
   sub: string;
   /** Montant avec son signe : « + » recette, « − » dépense, rien pour un mouvement */
   amount: string;
+  /** Dépense pas encore définitive : « En attente » ou « En cours » ; vide sinon */
+  state: string;
   /** Texte de recherche, sans accents ni majuscules */
   text: string;
 }
 
-/** Recettes et dépenses d'un rattachement (fonctionnement général, Gym, un événement) ou d'une nature. */
+/** Recettes et dépenses d'un rattachement (fonctionnement général, Gym, rattachement ajouté, événement) ou d'une nature. */
 export interface TotalsRow {
   key: string;
   label: string;
@@ -39,6 +41,17 @@ export interface TotalsRow {
   expense: number;
   /** Recettes moins dépenses */
   result: number;
+  /** Rattachement dont le solde est suivi : solde au début de l'exercice et à sa fin ; null sinon */
+  opening: number | null;
+  balance: number | null;
+}
+
+/** Solde suivi d'un rattachement, montré après le total des comptes : une part de cet argent, jamais ajoutée au total. */
+export interface Share {
+  /** Clé du rattachement dans les filtres : « gym » ou « scope:<id> » */
+  key: string;
+  label: string;
+  balance: number;
 }
 
 /**
@@ -65,7 +78,7 @@ export interface Receipt {
   blob: Blob;
 }
 
-/** Écriture en cours de saisie ; `scope` : « general », « gym » ou « event:<id> ». */
+/** Écriture en cours de saisie ; `scope` : « general », « gym », « scope:<id> » (rattachement ajouté) ou « event:<id> ». */
 export interface EntryDraft {
   kind: AccountingEntryKind;
   date: string;
@@ -79,6 +92,8 @@ export interface EntryDraft {
   categoryId: number | null;
   scope: string;
   reconciled: boolean;
+  /** Dépense pas encore définitive ; vide : définitive */
+  pending: AccountingPending | '';
 }
 
 const MONEY = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -91,6 +106,9 @@ const CASH_DEPOSIT = 'Dépôt d\'espèces à la banque';
 const CASH_WITHDRAWAL = 'Retrait d\'espèces';
 const NO_ROWS: EntryRow[] = [];
 const NO_BOOKS: AccountingBook[] = [];
+const NO_SCOPES: AccountingScope[] = [];
+const NO_MODES: AccountingPaymentModeInfo[] = [];
+const PENDING_LABELS: Record<AccountingPending, string> = { ATTENTE: 'En attente', EN_COURS: 'En cours' };
 /** Nom du rattachement « Gym » : il ne doit pas se confondre avec un événement qui porterait ce nom */
 const GYM_SCOPE = 'Section Gym';
 /** Nom de la comptabilité principale : celle qui existe toujours, et que le serveur ne liste pas */
@@ -117,15 +135,6 @@ export class AccountingService {
     { value: 'CASH', label: 'Caisse (espèces)' },
     { value: 'CHEQUES', label: 'Chèques à déposer' }
   ];
-  readonly paymentModes: { value: AccountingPaymentMode; label: string }[] = [
-    { value: 'CHEQUE', label: 'Chèque' },
-    { value: 'ESPECES', label: 'Espèces' },
-    { value: 'VIREMENT', label: 'Virement' },
-    { value: 'CARTE', label: 'Carte' },
-    { value: 'PRELEVEMENT', label: 'Prélèvement' },
-    { value: 'AUTRE', label: 'Autre' }
-  ];
-
   overview?: AccountingOverview;
   loading = false;
   /** La dernière lecture a échoué : l'écran le dit — avec le message du serveur, s'il en donne un — et propose de réessayer */
@@ -139,8 +148,10 @@ export class AccountingService {
   accountFilter = 0;
   /** 0 : toutes les natures ; -1 : sans nature */
   categoryFilter = 0;
-  /** Vide : tout ; « general », « gym » ou « event:<id> » */
+  /** Vide : tout ; « general », « gym », « scope:<id> » ou « event:<id> » */
   scopeFilter = '';
+  /** Vide : tout ; « final » : écritures définitives ; « pending » : dépenses en attente ou en cours */
+  stateFilter: '' | 'final' | 'pending' = '';
 
   // ----- Fenêtre d'une écriture
   entryOpen = false;
@@ -162,9 +173,20 @@ export class AccountingService {
   newAccount: { name: string; kind: AccountingAccountKind; opening: number | null } = { name: '', kind: 'BANK', opening: null };
   categoriesOpen = false;
   newCategoryName = '';
-  /** Fenêtre « Comptabilités » : la principale, puis les comptabilités à part (ajout, nom, case « Gym », suppression) */
+  /** Fenêtre « Rattachements » : la « Section Gym », puis ceux qu'ajoute le trésorier (nom, ordre, solde suivi, suppression) */
+  scopesOpen = false;
+  newScopeName = '';
+  /** Fenêtre « Modes de paiement » : les six modes d'origine, puis ceux qu'ajoute le trésorier */
+  modesOpen = false;
+  newModeName = '';
+  /** Fenêtre « Comptabilités » : la principale, puis les comptabilités à part (ajout, nom, case « Gym », réunion, suppression) */
   booksOpen = false;
   newBookName = '';
+  /** Fenêtre « Réunir avec la principale » : ce que ferait la réunion, et les choix faits (rattachement, compte de chaque compte) */
+  mergePlan?: AccountingMergePlan;
+  mergeDraft: { scope: string; accounts: Record<number, number | null> } = { scope: '', accounts: {} };
+  /** L'aperçu d'une réunion est en cours de lecture */
+  mergeLoading = false;
   /** Chèques cochés pour la prochaine remise */
   readonly chequeSelection = new Set<number>();
   depositOpen = false;
@@ -195,8 +217,14 @@ export class AccountingService {
   eventGroups: { season: string; events: AccountingEventRef[] }[] = [];
   accountIds: string[] = [];
   categoryIds: string[] = [];
+  scopeIds: string[] = [];
+  /** Soldes suivis (« dont Section Gym »…), montrés après le total des comptes */
+  shares: Share[] = [];
+  /** « 2 dépenses en attente ou en cours, 350,00 €, non comptées » : celles de l'exercice (Bilan) ; vide s'il n'y en a pas */
+  pendingMemo = '';
   private cachedVisible: EntryRow[] = [];
   private cachedTotals: AccountingTotals = { income: 0, expense: 0 };
+  private cachedPendingNote = '';
   private dirty = true;
   private cachedDeposit?: { id: number; rows: EntryRow[]; cheques: EntryRow[] };
 
@@ -238,6 +266,8 @@ export class AccountingService {
   private accountsById = new Map<number, AccountingAccount>();
   private categoriesById = new Map<number, AccountingCategory>();
   private eventsById = new Map<number, AccountingEventRef>();
+  private scopesById = new Map<number, AccountingScope>();
+  private modesByCode = new Map<string, AccountingPaymentModeInfo>();
 
   constructor(
     private api: PlanningApiService,
@@ -371,8 +401,8 @@ export class AccountingService {
 
   /** Une fenêtre de l'écran est ouverte : une saisie est peut-être en cours. */
   private get windowOpen(): boolean {
-    return this.entryOpen || this.accountsOpen || this.categoriesOpen || this.booksOpen || this.depositOpen || !!this.exerciseDialog
-      || !!this.viewer;
+    return this.entryOpen || this.accountsOpen || this.categoriesOpen || this.scopesOpen || this.modesOpen || this.booksOpen
+      || !!this.mergePlan || this.depositOpen || !!this.exerciseDialog || !!this.viewer;
   }
 
   /** Lit l'écran de la comptabilité et de l'exercice demandés ; en cas d'échec, l'écran garde ce qu'il montrait. */
@@ -504,24 +534,26 @@ export class AccountingService {
     this.accountFilter = 0;
     this.categoryFilter = 0;
     this.scopeFilter = '';
+    this.stateFilter = '';
     this.dirty = true;
   }
 
-  /** Un compte, une nature ou un rattachement est choisi (les listes de filtres sont alors montrées, même sur smartphone). */
+  /** Un compte, une nature, un rattachement ou un état est choisi (les listes de filtres sont alors montrées, même sur smartphone). */
   get narrowed(): boolean {
-    return this.accountFilter !== 0 || this.categoryFilter !== 0 || this.scopeFilter !== '';
+    return this.accountFilter !== 0 || this.categoryFilter !== 0 || this.scopeFilter !== '' || this.stateFilter !== '';
   }
 
-  /** Retire ces trois choix ; la recherche reste. */
+  /** Retire ces choix ; la recherche reste. */
   resetChoices(): void {
     this.accountFilter = 0;
     this.categoryFilter = 0;
     this.scopeFilter = '';
+    this.stateFilter = '';
     this.dirty = true;
   }
 
   get filtered(): boolean {
-    return !!this.search.trim() || this.accountFilter !== 0 || this.categoryFilter !== 0 || this.scopeFilter !== '';
+    return !!this.search.trim() || this.narrowed;
   }
 
   setSearch(value: string): void {
@@ -544,6 +576,11 @@ export class AccountingService {
     this.dirty = true;
   }
 
+  setStateFilter(value: string): void {
+    this.stateFilter = value === 'final' || value === 'pending' ? value : '';
+    this.dirty = true;
+  }
+
   /** Journal réduit à un compte (clic sur son solde) ; un second clic sur le même compte retire le filtre. */
   showAccount(account: AccountingAccount): void {
     this.accountFilter = this.accountFilter === account.id && this.view === 'journal' ? 0 : account.id;
@@ -551,11 +588,18 @@ export class AccountingService {
     this.dirty = true;
   }
 
-  /** Journal réduit à un rattachement (clic sur sa ligne dans « Événements »). */
+  /** Journal réduit à un rattachement (clic sur sa ligne dans « Rattachements »). */
   showScope(key: string): void {
     this.resetFilters();
     this.scopeFilter = key;
     this.view = 'journal';
+  }
+
+  /** Journal réduit au rattachement d'un solde suivi (clic sur « dont … ») ; un second clic retire le filtre. */
+  showShare(share: Share): void {
+    this.scopeFilter = this.scopeFilter === share.key && this.view === 'journal' ? '' : share.key;
+    this.view = 'journal';
+    this.dirty = true;
   }
 
   // ===== Ce que l'écran affiche =====
@@ -574,6 +618,21 @@ export class AccountingService {
 
   get categories(): AccountingCategory[] {
     return this.overview?.categories ?? [];
+  }
+
+  /** Rattachements ajoutés de la comptabilité affichée, dans l'ordre choisi. */
+  get scopes(): AccountingScope[] {
+    return this.overview?.scopes ?? NO_SCOPES;
+  }
+
+  /** La « Section Gym », telle que la fenêtre « Rattachements » la montre : là où la rubrique « Gym » existe. */
+  get gymShare(): AccountingScope | null {
+    return this.showGym ? this.overview?.gymScope ?? null : null;
+  }
+
+  /** Modes de paiement proposés : ceux d'origine, les modes ajoutés, « Autre » en dernier. */
+  get modeOptions(): AccountingPaymentModeInfo[] {
+    return this.overview?.paymentModes ?? NO_MODES;
   }
 
   /** Comptabilités à part, dans l'ordre de leur création (même tableau tant que l'écran ne change pas). */
@@ -657,10 +716,16 @@ export class AccountingService {
     return this.cachedVisible;
   }
 
-  /** Recettes et dépenses des écritures affichées dans le Journal. */
+  /** Recettes et dépenses des écritures affichées dans le Journal ; une dépense en attente ou en cours n'y compte pas. */
   get visibleTotals(): AccountingTotals {
     this.recompute();
     return this.cachedTotals;
+  }
+
+  /** Dépenses en attente ou en cours parmi les écritures affichées : combien, pour quel montant ; vide s'il n'y en a pas. */
+  get pendingNote(): string {
+    this.recompute();
+    return this.cachedPendingNote;
   }
 
   get selectedChequeTotal(): number {
@@ -711,7 +776,7 @@ export class AccountingService {
   }
 
   modeLabel(mode: string | null): string {
-    return this.paymentModes.find((m) => m.value === mode)?.label ?? '';
+    return mode == null ? '' : this.modesByCode.get(mode)?.name ?? '';
   }
 
   accountName(id: number | null): string {
@@ -747,6 +812,7 @@ export class AccountingService {
 
   readonly accountLabel = (id: string): string => this.accountName(Number(id));
   readonly categoryLabel = (id: string): string => this.categoriesById.get(Number(id))?.name ?? '';
+  readonly scopeLabel = (id: string): string => this.scopesById.get(Number(id))?.name ?? '';
 
   // ===== Écritures =====
 
@@ -792,6 +858,10 @@ export class AccountingService {
       return;
     }
     this.draft.kind = kind;
+    if (kind !== 'EXPENSE') {
+      // Seule une dépense peut être en attente ou en cours
+      this.draft.pending = '';
+    }
     if (kind === 'TRANSFER') {
       if (this.draft.toAccountId == null || this.draft.toAccountId === this.draft.accountId) {
         this.draft.toAccountId = this.accounts.find((a) => a.id !== this.draft.accountId && a.kind === 'BANK')?.id
@@ -847,7 +917,7 @@ export class AccountingService {
     this.draft = {
       kind: e.kind, date: e.date, amount: e.amount, label: e.label, party: e.party ?? '', reference: e.reference ?? '',
       paymentMode: e.paymentMode ?? '', accountId: e.accountId, toAccountId: e.toAccountId, categoryId: e.categoryId,
-      scope: e.gym ? 'gym' : e.eventId != null ? `event:${e.eventId}` : 'general', reconciled: e.reconciled
+      scope: this.scopeOf(e), reconciled: e.reconciled, pending: e.pending ?? ''
     };
     this.openedDraft = JSON.stringify(this.draft);
     this.entryWindow++;
@@ -927,6 +997,13 @@ export class AccountingService {
     this.draft.paymentMode = mode;
     if (!this.editing && !this.accountChosen && this.draft.kind !== 'TRANSFER') {
       this.draft.accountId = this.suggestedAccount();
+    }
+  }
+
+  /** État d'une dépense : en attente ou en cours, elle ne figure sur aucun relevé — son pointage est retiré. */
+  onPendingChange(): void {
+    if (this.draft.pending) {
+      this.draft.reconciled = false;
     }
   }
 
@@ -1419,15 +1496,191 @@ export class AccountingService {
     this.orderWrite(this.categoryOrders, '/categories/order').push({ at: this.at, ids: order.map(Number) });
   }
 
+  // ===== Rattachements ajoutés, solde suivi =====
+
+  addScope(): void {
+    const name = this.newScopeName.trim();
+    if (!name || !this.canEdit || this.saving) {
+      return;
+    }
+    this.write(this.api.accounting('POST', '/scopes', this.at, { name }), () => this.newScopeName = '');
+  }
+
+  renameScope(s: AccountingScope, input: HTMLInputElement): void {
+    const name = input.value.trim();
+    if (!name || name === s.name || !this.canEdit) {
+      input.value = s.name;
+      return;
+    }
+    this.write(this.api.accounting('PUT', `/scopes/${s.id}`, this.at, { name }), undefined, () => input.value = s.name);
+  }
+
+  /**
+   * Suivre le solde d'un rattachement, ou de la « Section Gym » : solde de départ + recettes − dépenses rattachées,
+   * montré après le total des comptes sans s'y ajouter. La case revient à son état si le serveur refuse.
+   */
+  setScopeTracked(s: AccountingScope, box: HTMLInputElement): void {
+    const tracked = box.checked;
+    if (!this.canEdit) {
+      box.checked = s.tracked;
+      return;
+    }
+    this.write(this.api.accounting('PUT', this.scopePath(s), this.at, { tracked }), undefined, () => box.checked = s.tracked);
+  }
+
+  /** Solde de départ d'un solde suivi : comme celui d'un compte, figé dès qu'un exercice est clos. */
+  setScopeOpening(s: AccountingScope, input: HTMLInputElement): void {
+    const value = input.value.trim() === '' ? 0 : round(Number(input.value.replace(',', '.')));
+    if (!this.canEdit || input.validity.badInput || Number.isNaN(value) || value === s.openingBalance) {
+      input.value = String(s.openingBalance);
+      return;
+    }
+    this.write(this.api.accounting('PUT', this.scopePath(s), this.at, { openingBalance: value }), undefined,
+      () => input.value = String(s.openingBalance));
+  }
+
+  deleteScope(s: AccountingScope): void {
+    if (!this.canEdit || s.gym || s.entryCount > 0 || !window.confirm(`Supprimer le rattachement « ${s.name} » ?`)) {
+      return;
+    }
+    this.write(this.api.accounting('DELETE', `/scopes/${s.id}`, this.at));
+  }
+
+  reorderScopes(order: string[]): void {
+    if (!this.canEdit || !this.overview) {
+      return;
+    }
+    const byId = new Map(this.overview.scopes.map((s) => [String(s.id), s]));
+    this.overview.scopes = order.map((id) => byId.get(id)).filter((s): s is AccountingScope => !!s);
+    this.scopeIds = order;
+    this.orderWrite(this.scopeOrders, '/scopes/order').push({ at: this.at, ids: order.map(Number) });
+  }
+
+  /** Route d'un rattachement : la « Section Gym » a la sienne (ses réglages n'ont de ligne qu'une fois touchés). */
+  private scopePath(s: AccountingScope): string {
+    return s.gym ? '/scopes/gym' : `/scopes/${s.id}`;
+  }
+
+  // ===== Modes de paiement ajoutés (communs à toutes les comptabilités) =====
+
+  addMode(): void {
+    const name = this.newModeName.trim();
+    if (!name || !this.canEdit || this.saving) {
+      return;
+    }
+    this.write(this.api.accounting('POST', '/payment-modes', this.at, { name }), () => this.newModeName = '');
+  }
+
+  renameMode(m: AccountingPaymentModeInfo, input: HTMLInputElement): void {
+    const name = input.value.trim();
+    if (!name || name === m.name || !this.canEdit || !m.custom) {
+      input.value = m.name;
+      return;
+    }
+    this.write(this.api.accounting('PUT', `/payment-modes/${m.code.slice(1)}`, this.at, { name }), undefined, () => input.value = m.name);
+  }
+
+  deleteMode(m: AccountingPaymentModeInfo): void {
+    if (!this.canEdit || !m.custom || m.entryCount > 0 || !window.confirm(`Supprimer le mode de paiement « ${m.name} » ?`)) {
+      return;
+    }
+    this.write(this.api.accounting('DELETE', `/payment-modes/${m.code.slice(1)}`, this.at));
+  }
+
   // ===== Comptabilités à part =====
 
-  /** Fenêtre « Comptabilités » : ouverte de la rangée des comptabilités ou, tant qu'il n'y en a qu'une, de « Comptes… ». */
+  /** Fenêtre « Comptabilités » : ouverte par « Réglages ». */
   openBooks(): void {
     if (!this.canEdit || this.switching) {
       return;
     }
-    this.accountsOpen = false;
     this.booksOpen = true;
+  }
+
+  /**
+   * Réunir une comptabilité à part avec la principale : la fenêtre montre d'abord ce qui va se passer (rattachement
+   * que recevront ses écritures, compte de la principale pour chacun de ses comptes, solde de départ repris par le
+   * rattachement, ce qui l'empêche). Rien n'est fait avant la confirmation.
+   */
+  openMerge(b: AccountingBook): void {
+    if (!this.canEdit || this.switching || this.mergeLoading) {
+      return;
+    }
+    this.mergeLoading = true;
+    const visit = this.visit;
+    this.api.accountingMergePlan(b.id).subscribe({
+      next: (plan) => {
+        this.mergeLoading = false;
+        if (visit !== this.visit) {
+          return;
+        }
+        const kept = this.mergePlan?.bookId === plan.bookId ? this.mergeDraft : undefined;
+        this.mergePlan = plan;
+        // Fenêtre relue après un refus : les choix encore possibles sont gardés
+        const scope = kept && plan.scopes.some((c) => c.key === kept.scope) ? kept.scope : plan.suggestedScope;
+        const accounts: Record<number, number | null> = {};
+        for (const a of plan.accounts) {
+          const chosen = kept?.accounts[a.id];
+          accounts[a.id] = chosen != null && a.targets.some((t) => t.id === chosen) ? chosen : a.suggested;
+        }
+        this.mergeDraft = { scope, accounts };
+      },
+      error: (e: HttpErrorResponse) => {
+        this.mergeLoading = false;
+        this.state.onReadError(e);
+        if (e.status === 404) {
+          // Comptabilité supprimée ou déjà réunie d'un autre poste
+          this.mergePlan = undefined;
+          this.load();
+        }
+      }
+    });
+  }
+
+  closeMerge(): void {
+    this.mergePlan = undefined;
+  }
+
+  /** Rattachement choisi pour la réunion, tel que la fenêtre le propose. */
+  get mergeChoice(): AccountingMergePlan['scopes'][number] | undefined {
+    return this.mergePlan?.scopes.find((c) => c.key === this.mergeDraft.scope);
+  }
+
+  /** Deux comptes de la comptabilité à réunir sont envoyés vers le même compte de la principale. */
+  get mergeClash(): boolean {
+    const targets = (this.mergePlan?.accounts ?? []).map((a) => this.mergeDraft.accounts[a.id]).filter((t) => t != null);
+    return new Set(targets).size !== targets.length;
+  }
+
+  /** Rien n'empêche la réunion : rattachement possible, chaque compte a le sien dans la principale. */
+  get mergeReady(): boolean {
+    const plan = this.mergePlan;
+    return !!plan && plan.blockers.length === 0 && !!this.mergeChoice && !this.mergeChoice.refusal
+      && plan.accounts.every((a) => this.mergeDraft.accounts[a.id] != null) && !this.mergeClash;
+  }
+
+  setMergeAccount(accountId: number, target: number | string | null): void {
+    this.mergeDraft.accounts[accountId] = target == null || target === '' ? null : Number(target);
+  }
+
+  /** Confirme la réunion : l'écran montre ensuite la principale, où sont passées les écritures. */
+  confirmMerge(): void {
+    const plan = this.mergePlan;
+    if (!plan || !this.mergeReady || !this.canEdit || this.saving) {
+      return;
+    }
+    const book = this.books.find((b) => b.id === plan.bookId);
+    this.write(this.api.accounting('POST', `/books/${plan.bookId}/merge`, undefined, { scope: this.mergeDraft.scope, accounts: this.mergeDraft.accounts }),
+      () => {
+        this.mergePlan = undefined;
+        this.booksOpen = false;
+        this.state.showToast(`Comptabilité « ${plan.name} » réunie avec la principale`);
+      }, () => {
+        // Refusée : ce qui l'empêche a pu changer depuis l'aperçu — il est relu
+        if (book) {
+          this.openMerge(book);
+        }
+      }, true);
   }
 
   /**
@@ -1484,6 +1737,7 @@ export class AccountingService {
 
   private readonly accountOrders: OrderWrites = new Map();
   private readonly categoryOrders: OrderWrites = new Map();
+  private readonly scopeOrders: OrderWrites = new Map();
 
   /**
    * Suite des enregistrements d'ordre de la comptabilité affichée. Un enregistrement d'ordre à la fois par liste ;
@@ -1677,6 +1931,9 @@ export class AccountingService {
     if (shown && sameBook && this.categoryOrders.get(book)?.pending) {
       o.categories = shown.categories.map((old) => o.categories.find((c) => c.id === old.id) ?? old);
     }
+    if (shown && sameBook && this.scopeOrders.get(book)?.pending) {
+      o.scopes = shown.scopes.map((old) => o.scopes.find((c) => c.id === old.id) ?? old);
+    }
     if (shown && !sameBook) {
       // Autre comptabilité que celle d'avant (ajoutée, supprimée, disparue) : ses filtres et ses chèques cochés ne valent pas ici
       this.chequeSelection.clear();
@@ -1694,10 +1951,23 @@ export class AccountingService {
       // Pas d'exercice (ses rubriques ne sont pas montrées), ou rubrique « Gym » absente d'ici : le Journal
       this.view = 'journal';
     }
-    if (this.scopeFilter === 'gym' && !this.showGym) {
+    if ((this.scopeFilter === 'gym' && !this.showGym) || this.scopeGone(this.scopeFilter)) {
       this.scopeFilter = '';
       this.dirty = true;
     }
+    // Rattachement ou mode de paiement supprimé d'un autre poste pendant qu'une écriture le montre choisi : la saisie
+    // est gardée, ce choix seul est retiré
+    if (this.entryOpen && this.scopeGone(this.draft.scope)) {
+      this.draft.scope = 'general';
+    }
+    if (this.entryOpen && this.draft.paymentMode && !this.modesByCode.has(this.draft.paymentMode)) {
+      this.draft.paymentMode = '';
+    }
+  }
+
+  /** Cette clé désigne un rattachement ajouté qui n'est plus dans la comptabilité affichée. */
+  private scopeGone(key: string): boolean {
+    return key.startsWith('scope:') && !this.scopesById.has(Number(key.slice(6)));
   }
 
   /** Recalcule les listes gardées à partir de l'écran reçu. */
@@ -1706,8 +1976,11 @@ export class AccountingService {
     this.accountsById = new Map((o?.accounts ?? []).map((a) => [a.id, a]));
     this.categoriesById = new Map((o?.categories ?? []).map((c) => [c.id, c]));
     this.eventsById = new Map((o?.events ?? []).map((e) => [e.id, e]));
+    this.scopesById = new Map((o?.scopes ?? []).map((s) => [s.id as number, s]));
+    this.modesByCode = new Map((o?.paymentModes ?? []).map((m) => [m.code, m]));
     this.accountIds = (o?.accounts ?? []).map((a) => String(a.id));
     this.categoryIds = (o?.categories ?? []).map((c) => String(c.id));
+    this.scopeIds = (o?.scopes ?? []).map((s) => String(s.id));
     this.rows = (o?.entries ?? []).map((e) => this.row(e));
     this.chequeRows = (o?.chequesToDeposit ?? []).map((e) => this.row(e));
     this.issuedRows = (o?.chequesIssued ?? []).map((e) => this.row(e));
@@ -1728,11 +2001,18 @@ export class AccountingService {
     this.eventGroups = [...groups.entries()].map(([season, events]) => ({ season, events }));
 
     const s = o?.summary;
-    const totals = (key: string, label: string, sub: string, t: AccountingTotals): TotalsRow =>
-      ({ key, label, sub, income: t.income, expense: t.expense, result: round(t.income - t.expense) });
-    this.scopeRows = !s ? [] : [
+    const totals = (key: string, label: string, sub: string, t: AccountingTotals, share?: AccountingScope | null): TotalsRow =>
+      ({ key, label, sub, income: t.income, expense: t.expense, result: round(t.income - t.expense),
+        opening: share?.tracked ? share.opening : null, balance: share?.tracked ? share.balance : null });
+    // Soldes suivis, dans l'ordre des rattachements : la « Section Gym », puis les rattachements ajoutés
+    const tracked = [...(this.showGym && o?.gymScope?.tracked ? [o.gymScope] : []), ...(o?.scopes ?? []).filter((x) => x.tracked)];
+    this.shares = tracked.map((x) => ({ key: x.gym ? 'gym' : `scope:${x.id}`, label: x.gym ? GYM_SCOPE : x.name, balance: x.balance ?? 0 }));
+    const waiting = (o?.entries ?? []).filter((e) => e.pending != null);
+    this.pendingMemo = pendingText(waiting.length, waiting.reduce((sum, e) => sum + e.amount, 0));
+    this.scopeRows = !s || !o ? [] : [
       totals('general', 'Fonctionnement général', '', s.general),
-      ...(this.showGym ? [totals('gym', GYM_SCOPE, '', s.gym)] : []),
+      ...(this.showGym ? [totals('gym', GYM_SCOPE, '', s.gym, o.gymScope)] : []),
+      ...o.scopes.map((x) => totals(`scope:${x.id}`, x.name, '', x, x)),
       ...s.byEvent.map((t) => {
         const event = this.eventsById.get(t.eventId);
         return totals(`event:${t.eventId}`, event?.name ?? 'Événement', event ? this.eventSub(event) : '', t);
@@ -1749,11 +2029,13 @@ export class AccountingService {
   private row(e: AccountingEntry): EntryRow {
     const account = this.accountName(e.accountId);
     const category = e.categoryId == null ? '' : this.categoriesById.get(e.categoryId)?.name ?? '';
-    const scope = e.gym ? GYM_SCOPE : e.eventId == null ? '' : this.eventsById.get(e.eventId)?.name ?? 'Événement';
+    const scope = e.gym ? GYM_SCOPE : e.scopeId != null ? this.scopesById.get(e.scopeId)?.name ?? 'Rattachement'
+      : e.eventId == null ? '' : this.eventsById.get(e.eventId)?.name ?? 'Événement';
     const sub = [e.party, scope, category, e.kind === 'TRANSFER' ? `${account} → ${this.accountName(e.toAccountId)}` : account,
       this.modeLabel(e.paymentMode), e.reference ? `n° ${e.reference}` : ''].filter(Boolean).join(' · ');
-    return { entry: e, day: this.day(e.date), sub, amount: this.signed(e),
-      text: normalizeForSearch([e.label, sub, this.day(e.date), String(e.amount), MONEY.format(e.amount)].join(' ')) };
+    const state = e.pending ? PENDING_LABELS[e.pending] ?? '' : '';
+    return { entry: e, day: this.day(e.date), sub, amount: this.signed(e), state,
+      text: normalizeForSearch([e.label, sub, state, this.day(e.date), String(e.amount), MONEY.format(e.amount)].join(' ')) };
   }
 
   private eventSub(event: AccountingEventRef): string {
@@ -1771,16 +2053,21 @@ export class AccountingService {
       return (this.accountFilter === 0 || e.accountId === this.accountFilter || e.toAccountId === this.accountFilter)
         && (this.categoryFilter === 0 || (this.categoryFilter === -1 ? e.categoryId == null && e.kind !== 'TRANSFER' : e.categoryId === this.categoryFilter))
         && (this.scopeFilter === '' || (e.kind !== 'TRANSFER' && this.scopeOf(e) === this.scopeFilter))
+        && (this.stateFilter === '' || (this.stateFilter === 'pending') === (e.pending != null))
         && words.every((w) => r.text.includes(w));
     });
+    // Une dépense en attente ou en cours n'est comptée nulle part : ni dans ces totaux
+    const waiting = this.cachedVisible.filter((r) => r.entry.pending != null);
     this.cachedTotals = {
       income: round(this.cachedVisible.reduce((sum, r) => sum + (r.entry.kind === 'INCOME' ? r.entry.amount : 0), 0)),
-      expense: round(this.cachedVisible.reduce((sum, r) => sum + (r.entry.kind === 'EXPENSE' ? r.entry.amount : 0), 0))
+      expense: round(this.cachedVisible.reduce((sum, r) => sum + (r.entry.kind === 'EXPENSE' && r.entry.pending == null ? r.entry.amount : 0), 0))
     };
+    this.cachedPendingNote = pendingText(waiting.length, waiting.reduce((sum, r) => sum + r.entry.amount, 0));
   }
 
+  /** Clé du rattachement d'une écriture : « gym », « scope:<id> », « event:<id> », sinon « general ». */
   private scopeOf(e: AccountingEntry): string {
-    return e.gym ? 'gym' : e.eventId != null ? `event:${e.eventId}` : 'general';
+    return e.gym ? 'gym' : e.scopeId != null ? `scope:${e.scopeId}` : e.eventId != null ? `event:${e.eventId}` : 'general';
   }
 
   private payload(): AccountingEntryPayload {
@@ -1790,13 +2077,17 @@ export class AccountingService {
       kind: d.kind, date: d.date, accountId: d.accountId!, toAccountId: transfer ? d.toAccountId : null,
       categoryId: transfer ? null : d.categoryId, eventId: !transfer && d.scope.startsWith('event:') ? Number(d.scope.slice(6)) : null,
       gym: !transfer && d.scope === 'gym', paymentMode: d.paymentMode || null, amount: round(d.amount ?? 0),
-      label: d.label.trim(), party: d.party.trim() || null, reference: d.reference.trim() || null, reconciled: d.reconciled
+      label: d.label.trim(), party: d.party.trim() || null, reference: d.reference.trim() || null,
+      // En attente ou en cours : seulement une dépense, qui n'est alors jamais pointée
+      reconciled: d.reconciled && !(d.kind === 'EXPENSE' && d.pending),
+      scopeId: !transfer && d.scope.startsWith('scope:') ? Number(d.scope.slice(6)) : null,
+      pending: d.kind === 'EXPENSE' && d.pending ? d.pending : null
     };
   }
 
   private emptyDraft(kind: AccountingEntryKind): EntryDraft {
     return { kind, date: todayIso(), amount: null, label: '', party: '', reference: '', paymentMode: '', accountId: null,
-      toAccountId: null, categoryId: null, scope: 'general', reconciled: false };
+      toAccountId: null, categoryId: null, scope: 'general', reconciled: false, pending: '' };
   }
 
   /** Compte proposé d'après le mode de paiement : chèque reçu → chèques à déposer, espèces → caisse, sinon la banque. */
@@ -1817,8 +2108,14 @@ export class AccountingService {
     this.pendingReceipts = [];
     this.accountsOpen = false;
     this.categoriesOpen = false;
+    this.scopesOpen = false;
+    this.newScopeName = '';
+    this.modesOpen = false;
+    this.newModeName = '';
     this.booksOpen = false;
     this.newBookName = '';
+    this.mergePlan = undefined;
+    this.mergeLoading = false;
     this.depositOpen = false;
     this.exerciseDialog = undefined;
     this.openingAttachment = undefined;
@@ -1829,6 +2126,12 @@ export class AccountingService {
     this.closeViewer();
     this.chequeSelection.clear();
   }
+}
+
+/** « 2 dépenses en attente ou en cours, 350,00 €, non comptées » ; vide s'il n'y en a aucune. */
+function pendingText(count: number, amount: number): string {
+  return count === 0 ? '' : count === 1 ? `1 dépense en attente ou en cours, ${MONEY.format(round(amount))}, non comptée`
+    : `${count} dépenses en attente ou en cours, ${MONEY.format(round(amount))}, non comptées`;
 }
 
 /** Montant ramené à deux décimales (les sommes de nombres à virgule en traînent davantage) ; jamais « −0 ». */
