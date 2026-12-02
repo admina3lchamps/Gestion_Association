@@ -67,8 +67,9 @@ public class AccountingController {
     }
 
     /**
-     * Avant chaque route : tant qu'un administrateur ne l'a pas ouverte au bureau (réglage de départ), la comptabilité
-     * n'est tenue que par les administrateurs. Ce refus, attendu, ne compte pas dans les « refus répétés » signalés aux
+     * Avant chaque route : tant qu'un administrateur ne l'a pas ouverte au bureau en affichant son onglet (elle est
+     * fermée au départ, et dès que l'onglet est masqué sur ordinateur et sur smartphone), la comptabilité n'est tenue
+     * que par les administrateurs. Ce refus, attendu, ne compte pas dans les « refus répétés » signalés aux
      * administrateurs (RefusalMonitorFilter) : un écran resté ouvert au moment où elle est refermée en produit.
      */
     @ModelAttribute

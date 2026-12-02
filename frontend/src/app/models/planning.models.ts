@@ -457,7 +457,10 @@ export interface AppSettings {
   photoThumbsMobile?: 'small' | 'large' | 'xlarge';
   /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
   backupSharepointEnabled?: boolean;
-  /** Comptabilité (Espace bureau › Comptabilité) ouverte au bureau par un administrateur ; fermée : administrateurs seuls */
+  /**
+   * Lecture seulement : comptabilité (Espace bureau › Comptabilité) ouverte au bureau — son onglet est affiché sur un
+   * appareil au moins ; fermée : administrateurs seuls. Elle se règle par `navMask` sur l'onglet « bureau:accounting ».
+   */
   accountingEnabled?: boolean;
   /** Écriture seulement : un onglet masqué ou réaffiché sur un appareil (le serveur part de sa liste, pas de celle de l'écran) */
   navMask?: { device: 'desktop' | 'mobile'; key: string; hidden: boolean };

@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PlanningApiService } from '../services/planning-api.service';
-import { AppStateService } from '../services/app-state.service';
+import { ACCOUNTING_TAB, AppStateService } from '../services/app-state.service';
 import { NavService } from '../services/nav.service';
 import { ChangeHistoryService } from '../services/change-history.service';
 import { IconComponent } from '../components/icon.component';
@@ -54,7 +54,7 @@ import { AccountLink } from '../models/planning.models';
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>
           <div class="set-row"><div class="txt"><b>Messagerie instantanée</b><small>{{ !state.chatEnabled ? 'Désactivée' : state.chatPrivateEnabled ? 'Activée pour tous les membres' : 'Activée · fil commun « Association » seulement' }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>
-          <div class="set-row"><div class="txt"><b>Comptabilité</b><small>{{ state.accountingEnabled ? 'Ouverte au bureau' : 'Réservée aux administrateurs' }}</small></div>
+          <div class="set-row"><div class="txt"><b>Comptabilité</b><small>{{ accountingState }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>
           <div class="set-row"><div class="txt"><b>E-mails récapitulatifs</b><small>{{ state.mailEnabled ? 'Activés · chaque jour à 7 h selon la fréquence de chacun' : 'Désactivés' }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'mail')">Modifier</button></div></div>
@@ -110,6 +110,19 @@ export class AdminOverviewComponent implements OnInit {
   private applyFilter(): void {
     this.shown = this.accounts.filter((a) => !this.onlyNever || !a.lastSeen)
       .sort((a, b) => (b.lastSeen ?? '').localeCompare(a.lastSeen ?? '') || a.displayName.localeCompare(b.displayName, 'fr'));
+  }
+
+  /**
+   * Comptabilité : ouverte au bureau (et l'appareil où son onglet reste masqué), ou réservée aux administrateurs —
+   * elle l'est tant que son onglet est masqué sur ordinateur et sur smartphone (« Menus et onglets »).
+   */
+  get accountingState(): string {
+    if (!this.state.accountingEnabled) {
+      return 'Réservée aux administrateurs';
+    }
+    const masked = this.state.hiddenNavs.mobile.includes(ACCOUNTING_TAB) ? 'smartphone'
+      : this.state.hiddenNavs.desktop.includes(ACCOUNTING_TAB) ? 'ordinateur' : '';
+    return masked ? `Ouverte au bureau · masquée sur ${masked}` : 'Ouverte au bureau';
   }
 
   /** Dernière connexion il y a plus d'un mois. */

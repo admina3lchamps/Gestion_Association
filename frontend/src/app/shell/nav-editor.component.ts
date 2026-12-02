@@ -1,7 +1,7 @@
 import { Component, ElementRef, NgZone, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { AppStateService, NavDevice } from '../services/app-state.service';
+import { ACCOUNTING_TAB, AppStateService, NavDevice } from '../services/app-state.service';
 import { NavService, PageDef, SubDef } from '../services/nav.service';
 import { IconComponent } from '../components/icon.component';
 import { AppSettings } from '../models/planning.models';
@@ -191,10 +191,11 @@ export class NavEditorComponent implements OnDestroy {
 
   private readonly queue: Partial<AppSettings>[] = [];
   private sending = false;
-  private toast = '';
+  /** Message du dernier changement demandé ; une fonction : composé à la réponse, d'après les réglages enregistrés */
+  private toast: string | (() => string) = '';
 
   /** Envoie les changements un par un, dans l'ordre des gestes (deux envois simultanés pourraient être traités dans le désordre). */
-  private send(change: Partial<AppSettings>, toast: string): void {
+  private send(change: Partial<AppSettings>, toast: string | (() => string)): void {
     this.toast = toast;
     this.queue.push(change);
     this.sendNext();
@@ -213,7 +214,7 @@ export class NavEditorComponent implements OnDestroy {
           this.sendNext();
         } else {
           this.state.applySettings(settings);
-          this.state.showToast(this.toast);
+          this.state.showToast(typeof this.toast === 'function' ? this.toast() : this.toast);
         }
       },
       error: (e: HttpErrorResponse) => {
@@ -285,9 +286,29 @@ export class NavEditorComponent implements OnDestroy {
     const other = this.otherDevice(device);
     // Réaffiché sur un appareil mais encore masqué sur l'autre : le dire, c'est la cause habituelle d'un onglet « toujours barré »
     const stillMasked = !hidden && this.state.hiddenNavs[other].includes(sub.key);
+    const told = `« ${this.nav.labelOfKey(navMenuOf(this.saved(device), sub.key) ?? sub.page)} › ${sub.label} » ${hidden ? 'masqué' : 'affiché'} sur ${this.deviceName(device)}`
+      + (stillMasked ? ` — toujours masqué sur ${this.deviceName(other)}` : '');
+    const wasOpen = this.state.accountingEnabled;
     this.send({ navMask: { device, key: sub.key, hidden } },
-      `« ${this.nav.labelOfKey(navMenuOf(this.saved(device), sub.key) ?? sub.page)} › ${sub.label} » ${hidden ? 'masqué' : 'affiché'} sur ${this.deviceName(device)}`
-      + (stillMasked ? ` — toujours masqué sur ${this.deviceName(other)}` : ''));
+      sub.key === ACCOUNTING_TAB ? () => this.accountingTold(device, wasOpen) || told : told);
+  }
+
+  /**
+   * L'onglet de la comptabilité règle aussi son accès : affiché sur un appareil, elle est ouverte au bureau ; masqué
+   * sur les deux, elle lui est fermée (les administrateurs la gardent). Quand le geste l'a ouverte ou fermée — lu dans
+   * les réglages que le serveur vient de rendre —, le message le dit ; sinon, vide : le message ordinaire de l'onglet.
+   */
+  private accountingTold(device: NavDevice, wasOpen: boolean): string {
+    const open = this.state.accountingEnabled;
+    if (open === wasOpen) {
+      return '';
+    }
+    if (!open) {
+      return 'Comptabilité fermée au bureau : son onglet est masqué partout — les administrateurs la gardent';
+    }
+    const other = this.otherDevice(device);
+    return `Comptabilité ouverte au bureau : onglet affiché sur ${this.deviceName(device)}`
+      + (this.state.hiddenNavs[other].includes(ACCOUNTING_TAB) ? `, encore masqué sur ${this.deviceName(other)}` : '');
   }
 
   /** Onglet affiché sur cet appareil mais encore masqué sur l'autre (où il existe) : rappel permanent sur sa ligne. */

@@ -268,10 +268,16 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
 - **Cases et listes sans modèle** : `[checked]` et `[selected]` ne remettent pas l'élément en place quand le modèle
   n'a pas changé (enregistrement refusé, lecture en échec). Le service reçoit donc l'élément et le rétablit
   (`toggleReconciled`, `setAccountKind`, `setOpening`), et l'écran recale la liste des exercices sur l'exercice
-  affiché (`ngAfterViewChecked`). Même piège pour l'interrupteur « Comptabilité ouverte au bureau » (`setAccounting`).
-- **Qui la voit** : `state.accountingAccess` (administrateurs toujours ; bureau une fois le réglage
-  `accountingEnabled`, « ouverte au bureau ») décide de l'onglet (`NavService`) et de la lecture ; `acc.reserved`
-  affiche aux administrateurs le rappel « Réservée aux administrateurs » ; `acc.empty` (ni compte ni nature) propose
+  affiché (`ngAfterViewChecked`).
+- **Qui la voit** : `state.accountingAccess` (administrateurs toujours, sur ordinateur comme sur smartphone ; bureau
+  une fois la comptabilité ouverte, `state.accountingEnabled`) décide de l'onglet (`NavService`) et de la lecture.
+  **Elle s'ouvre et se ferme par son onglet** (`ACCOUNTING_TAB`, dans « Menus et onglets ») : il n'y a pas
+  d'interrupteur à part. Fermée, `AppStateService.applySettings` tient l'onglet pour masqué sur les deux appareils
+  (`state.hiddenNavs`), quoi que disent les listes reçues : l'éditeur le montre ainsi, et l'y afficher l'ouvre au
+  bureau. Le message de l'éditeur dit alors « Comptabilité ouverte / fermée au bureau » d'après les réglages que le
+  serveur vient de rendre (`NavEditorComponent.accountingTold` : `send` accepte un message composé à la réponse), et
+  la Vue d'ensemble dit l'état et l'appareil où l'onglet reste masqué (`accountingState`). `acc.reserved`
+  affiche aux administrateurs le rappel « Réservée aux administrateurs », qui dit où l'ouvrir ; `acc.empty` (ni compte ni nature) propose
   les comptes et natures de départ (`createDefaults`). Refermée pendant qu'un membre du bureau a l'écran ouvert :
   le 403 relit les réglages, et l'écran se ferme.
 - **Fenêtres** dans le gabarit de l'onglet (comme la Gym) ; la visionneuse d'un justificatif vient **en dernier** : la

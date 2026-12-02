@@ -323,7 +323,7 @@ export class AccountingService {
     return this.state.isAdmin;
   }
 
-  /** Pas ouverte au bureau : seuls les administrateurs la voient (l'écran le leur rappelle). */
+  /** Pas ouverte au bureau (son onglet est masqué partout) : seuls les administrateurs la voient — l'écran le leur rappelle. */
   get reserved(): boolean {
     return this.state.isAdmin && !this.state.accountingEnabled;
   }

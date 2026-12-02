@@ -4,10 +4,13 @@
  * d'un exercice et son export Excel.
  *
  * <p><b>Qui.</b> Bureau seulement, lecture comprise (règle {@code /api/accounting/**} de SecurityConfig), et seulement
- * une fois qu'un administrateur la lui a ouverte (réglage {@code accountingEnabled}, fermé au départ). Fermée au
- * bureau, elle reste entière pour les administrateurs, qui la préparent avant de l'ouvrir et y travaillent encore une
- * fois refermée : toutes les routes sont alors refusées au bureau ({@link asso.gestion.accounting.AccountingController}),
- * « Annuler » compris ; rien n'est supprimé. Rouvrir un exercice clos : administrateurs.
+ * une fois qu'un administrateur la lui a ouverte en <b>affichant son onglet</b> dans « Menus et onglets », sur
+ * ordinateur ou sur smartphone ({@code SettingsService.accountingEnabled} — il n'y a pas d'autre interrupteur). Elle
+ * est fermée au départ, et dès que l'onglet est masqué sur les deux appareils. Fermée au bureau, elle reste entière
+ * pour les administrateurs, sur ordinateur comme sur smartphone : ils la préparent avant de l'ouvrir et y travaillent
+ * encore une fois refermée ; toutes les routes sont alors refusées au bureau
+ * ({@link asso.gestion.accounting.AccountingController}), « Annuler » compris ; rien n'est supprimé. Rouvrir un
+ * exercice clos : administrateurs.
  *
  * <p><b>Comptabilités à part.</b> À côté de la comptabilité principale, le bureau en crée d'autres, indépendantes
  * ({@code accounting_books} : une section, une fête dont l'association tient les comptes…). Chacune a ses comptes, ses

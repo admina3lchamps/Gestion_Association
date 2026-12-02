@@ -66,21 +66,41 @@ public class SettingsController {
     /** Enregistre les valeurs présentes dans la requête (chaque groupe est validé séparément). */
     @PutMapping
     public SettingsService.Settings update(@RequestBody SettingsPayload payload) {
-        // Réglages du smartphone d'abord : ceux de l'ordinateur, reçus dans la même demande, ne les remplacent pas
-        if (payload.navOrderMobile() != null) {
-            settings.updateNavOrderMobile(payload.navOrderMobile());
+        // Sauvegarde d'une version précédente (ouverte au bureau, onglet masqué partout) : elle est fermée, pour de bon
+        settings.settleAccounting();
+        boolean accountingOpen = settings.accountingEnabled();
+        if (payload.accountingEnabled() != null && payload.accountingEnabled() != accountingOpen) {
+            // Ancien interrupteur « Comptabilité ouverte au bureau » (page restée ouverte d'avant sa suppression) : rien
+            // n'est changé, et la réponse dit où cela se règle maintenant
+            throw new IllegalArgumentException("Ce réglage a changé de place : pour ouvrir ou fermer la comptabilité au bureau, "
+                    + "affichez ou masquez son onglet dans « Menus et onglets »");
         }
-        if (payload.hiddenNavMobile() != null) {
-            settings.updateHiddenNavMobile(payload.hiddenNavMobile());
+        NavMask mask = payload.navMask();
+        if (!accountingOpen && mask != null && SettingsService.ACCOUNTING_TAB.equals(mask.key()) && Boolean.FALSE.equals(mask.hidden())) {
+            // Afficher l'onglet de la comptabilité l'ouvre au bureau. Rien de la comptabilité ne s'enregistre en clair :
+            // sans clé de chiffrement, elle ne s'ouvre pas
+            accounting.requireKey();
         }
-        if (payload.navOrder() != null) {
-            settings.updateNavOrder(payload.navOrder());
-        }
-        if (payload.hiddenNav() != null) {
-            settings.updateHiddenNav(payload.hiddenNav());
-        }
-        if (payload.navMask() != null) {
-            settings.updateNavMask(payload.navMask().device(), payload.navMask().key(), payload.navMask().hidden());
+        try {
+            // Réglages du smartphone d'abord : ceux de l'ordinateur, reçus dans la même demande, ne les remplacent pas
+            if (payload.navOrderMobile() != null) {
+                settings.updateNavOrderMobile(payload.navOrderMobile());
+            }
+            if (payload.hiddenNavMobile() != null) {
+                settings.updateHiddenNavMobile(payload.hiddenNavMobile());
+            }
+            if (payload.navOrder() != null) {
+                settings.updateNavOrder(payload.navOrder());
+            }
+            if (payload.hiddenNav() != null) {
+                settings.updateHiddenNav(payload.hiddenNav());
+            }
+            if (mask != null) {
+                settings.updateNavMask(mask.device(), mask.key(), mask.hidden());
+            }
+        } finally {
+            // Même si la suite de la demande est refusée : ce qui en a été enregistré a pu fermer la comptabilité
+            accountingOpenedOrClosed(accountingOpen);
         }
         // Menus : un changement à la fois, appliqué à ce qui est enregistré, et mentionné dans l'Historique
         if (payload.navReset() != null) {
@@ -112,21 +132,25 @@ public class SettingsController {
         if (payload.backupSharepointEnabled() != null) {
             settings.updateBackupSharepointEnabled(payload.backupSharepointEnabled());
         }
-        if (payload.accountingEnabled() != null && payload.accountingEnabled() != settings.accountingEnabled()) {
-            if (payload.accountingEnabled()) {
-                // Rien de la comptabilité ne s'enregistre en clair : sans clé de chiffrement, elle ne s'ouvre pas au bureau
-                accounting.requireKey();
-            }
-            // Données confidentielles : qui les a ouvertes ou fermées au bureau reste dans l'Historique. Fermée, elle
-            // reste entière pour les administrateurs
-            settings.updateAccountingEnabled(payload.accountingEnabled());
-            if (payload.accountingEnabled()) {
-                accounting.ensureDefaults(null);
-            }
-            changeLog.note(payload.accountingEnabled() ? "Comptabilité ouverte au bureau" : "Comptabilité fermée au bureau");
-        }
         settings.updateFlags(payload.readOnlyMode(), payload.mailEnabled(), payload.adminReportEnabled());
         return settings.update(payload.membersWarnPct(), payload.membersAlertPct(), payload.fdfWarnPct(), payload.fdfAlertPct());
+    }
+
+    /**
+     * Comptabilité ouverte ou fermée au bureau par l'affichage de son onglet (masqué sur ordinateur et sur smartphone :
+     * fermée). Données confidentielles : qui l'a fait reste dans l'Historique. Ouverte alors qu'elle est entièrement
+     * vide, elle reçoit ses comptes et natures de départ ; fermée, elle reste entière pour les administrateurs.
+     */
+    private void accountingOpenedOrClosed(boolean wasOpen) {
+        settings.settleAccounting();
+        boolean open = settings.accountingEnabled();
+        if (open == wasOpen) {
+            return;
+        }
+        if (open) {
+            accounting.ensureDefaults(null);
+        }
+        changeLog.note(open ? "Comptabilité ouverte au bureau" : "Comptabilité fermée au bureau");
     }
 
     /** Mention dans l'Historique d'un réglage des menus (les réglages ne sont pas des lignes suivies : rien à annuler). */

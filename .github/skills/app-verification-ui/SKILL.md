@@ -39,9 +39,9 @@ ORG_TEST_DB_URL="jdbc:h2:file:/tmp/asso-verif/local;DB_CLOSE_DELAY=-1;AUTO_SERVE
   sur l'environnement de dev. De même les justificatifs de la comptabilité (`InMemoryReceiptStore`) : le dépôt au nom
   de l'application dans le dossier réservé de SharePoint reste à vérifier sur l'environnement de dev.
 - Sur une base neuve, la comptabilité n'est ouverte qu'aux administrateurs, et vide : l'ouvrir au bureau avec le
-  compte administrateur (interrupteur d'Administration › Accès et affichage, ou
-  `api(admin, 'PUT', '/api/settings', { accountingEnabled: true })`, qui crée aussi les comptes et natures de
-  départ) ; le serveur local a une clé de chiffrement de test.
+  compte administrateur en affichant son onglet (Administration › Accès et affichage › « Menus et onglets », ou
+  `api(admin, 'PUT', '/api/settings', { navMask: { device: 'desktop', key: 'bureau:accounting', hidden: false } })` —
+  de même avec `'mobile'` pour le smartphone —, ce qui crée aussi les comptes et natures de départ) ; le serveur local a une clé de chiffrement de test.
 - À la fin : arrêter le serveur (par son identifiant de processus) et supprimer `/tmp/asso-verif`.
 - **Agent en bac à sable** (commandes isolées) : chaque commande a son propre réseau et ne voit ni `~/.maven` ni
   `/opt/google/chrome`. Lancer alors le serveur et le scénario **dans la même commande** (un script qui démarre le

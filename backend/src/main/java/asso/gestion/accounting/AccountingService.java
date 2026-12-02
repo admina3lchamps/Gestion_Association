@@ -306,9 +306,10 @@ public class AccountingService {
     }
 
     /**
-     * Les administrateurs y entrent toujours (selon le profil affiché : en « Vue : Bureau », ils voient ce que voit le
-     * bureau) ; le bureau, seulement une fois qu'un administrateur la lui a ouverte (réglage {@code accountingEnabled},
-     * fermé au départ).
+     * Les administrateurs y entrent toujours, sur ordinateur comme sur smartphone (selon le profil affiché : en « Vue :
+     * Bureau », ils voient ce que voit le bureau) ; le bureau, seulement une fois qu'un administrateur la lui a ouverte
+     * en affichant son onglet dans « Menus et onglets » ({@code SettingsService.accountingEnabled} : fermée au départ,
+     * et dès que l'onglet est masqué sur ordinateur et sur smartphone).
      */
     public boolean accessible() {
         return settings.accountingEnabled() || currentUser.current().admin();

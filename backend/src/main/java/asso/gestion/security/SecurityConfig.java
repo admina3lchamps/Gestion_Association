@@ -114,8 +114,8 @@ public class SecurityConfig {
                 // Gym : participants (données personnelles) et paiements réservés au bureau, lecture comprise
                 .requestMatchers("/api/gym", "/api/gym/**").hasRole(Roles.BUREAU)
                 // Comptabilité : réservée au bureau, lecture comprise (données confidentielles) ; rouvrir un exercice
-                // clos : administrateurs. Tant que le réglage « accountingEnabled » ne l'ouvre pas au bureau, seuls les
-                // administrateurs y entrent (AccountingController)
+                // clos : administrateurs. Tant qu'un administrateur ne l'a pas ouverte au bureau en affichant son onglet
+                // (masqué sur ordinateur et sur smartphone : fermée), seuls les administrateurs y entrent (AccountingController)
                 .requestMatchers(HttpMethod.POST, "/api/accounting/exercises/*/reopen").hasRole(Roles.ADMIN)
                 .requestMatchers("/api/accounting", "/api/accounting/**").hasRole(Roles.BUREAU)
                 // Galerie photos : relecture de SharePoint (aperçu compris) réservée aux administrateurs

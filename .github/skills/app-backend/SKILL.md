@@ -185,7 +185,9 @@ première. L'interface envoie un changement à la fois (`navMask` : appareil, cl
 `SettingsService.updateNavMask`, appliqué à la liste enregistrée) ; les listes entières (`hiddenNav`, `hiddenNavMobile`)
 restent acceptées. Masqué sur les deux appareils : écritures refusées par `HiddenNavFilter`, sauf le fichier joint de
 la messagerie et d'un compte rendu quand Documents est masqué (`HiddenNavFilter.SHARED_FOLDERS` : ne rouvrir que ces
-appels, avec un test du refus du reste).
+appels, avec un test du refus du reste). Cas à part : l'onglet de la comptabilité (`SettingsService.ACCOUNTING_TAB`) —
+l'afficher ou le masquer ouvre ou ferme la comptabilité au bureau, lecture comprise (« Comptabilité du bureau »,
+« Ouverture au bureau : le réglage »).
 
 ## Menus et onglets : libellés, ordre, onglet rangé dans un autre menu (`settings/`)
 
@@ -289,15 +291,30 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
 (lectures et outils visibles du paquet), jamais l'inverse.
 
 - **Accès** : `/api/accounting/**` au bureau, lecture comprise ; `POST /api/accounting/exercises/*/reopen` aux
-  administrateurs (règle placée AVANT dans `SecurityConfig`). Réglage `accountingEnabled` = « ouverte au bureau »,
-  fermé au départ : **les administrateurs y entrent toujours** (profil affiché : `current().admin()`, donc pas en
-  « Vue : Bureau ») ; pour le bureau, le `@ModelAttribute` du contrôleur refuse tout (`AccountingService.requireAccess`)
+  administrateurs (règle placée AVANT dans `SecurityConfig`). Elle est **ouverte au bureau** quand un administrateur a
+  affiché son onglet dans « Menus et onglets » sur un appareil au moins ; fermée au départ, et dès que l'onglet est
+  masqué sur ordinateur ET sur smartphone (`SettingsService.accountingEnabled()` ; il n'y a pas d'autre
+  interrupteur) : **les administrateurs y entrent toujours**, sur ordinateur comme sur smartphone (profil affiché :
+  `current().admin()`, donc pas en « Vue : Bureau ») ; pour le bureau, le `@ModelAttribute` du contrôleur refuse tout (`AccountingService.requireAccess`)
   par un 403 marqué `ApiPaths.EXPECTED_REFUSAL` (refus attendu : il ne compte pas dans les refus répétés qui alertent
   les administrateurs) et qui dit pourquoi (« La comptabilité n'est pas ouverte au bureau » : son écran resté ouvert
   se ferme en le disant). Tout autre chemin vers ces données applique la même règle (`accessible()`) : « Annuler »
   (`AccountingUndoRule`) ne laisse rien défaire au bureau une fois la comptabilité refermée. Comptes et natures de
   départ : créés seulement si elle est entièrement vide, à l'ouverture au bureau ou par `POST /api/accounting/defaults`
-  (l'administrateur qui la prépare). Onglet masqué sur les deux appareils : `HiddenNavFilter` (`bureau:accounting`).
+  (l'administrateur qui la prépare).
+- **Ouverture au bureau : le réglage** — la ligne `accounting_enabled` d'`app_settings` reste l'état « ouverte au
+  bureau » (une installation mise à jour, une sauvegarde importée, un retour à la version précédente le retrouvent
+  tel quel), mais n'a plus d'entrée à elle : c'est `navMask` sur `bureau:accounting`
+  (`SettingsService.ACCOUNTING_TAB`) qui l'écrit, par `updateAccountingMask` — fermée, elle est tenue pour masquée
+  sur les deux appareils, quoi que disent les listes (au départ, aucune ne la cite) ; l'afficher sur l'un l'ouvre et
+  la laisse masquée sur l'autre ; masquée sur les deux, elle est fermée. `SettingsController` exige la clé de
+  chiffrement avant un affichage qui l'ouvrirait, crée les comptes de départ à l'ouverture, note « Comptabilité
+  ouverte / fermée au bureau » dans l'Historique à chaque changement réel, et refuse (400, qui dit où aller) l'ancien
+  champ `accountingEnabled` d'une demande s'il demande un changement. Les listes entières d'onglets masqués peuvent
+  la fermer (onglet cité des deux côtés), jamais l'ouvrir tant que le réglage est fermé. `HiddenNavFilter.ROUTES` ne
+  cite pas la comptabilité : sa propre règle est plus stricte (lecture comprise, refus « attendu »). Tests :
+  `AccountingTests.showingItsTabOpensItAndMaskingItEverywhereClosesIt`, `AccountingNoKeyTests` ; dans un test :
+  `enable()`, `close()`, `mask(appareil, masqué)` d'`AccountingTestSupport`.
 - **Comptabilités à part** (`accounting_books`, V48 : Gym, fête dont l'association tient les comptes…) : chacune a
   ses comptes, ses natures et ses exercices — colonne facultative `book_id`, **sans valeur pour la principale**, qui
   n'a pas de ligne (`Book.MAIN`, identifiant 0 ; requêtes par `IN_BOOK`, `COALESCE(book_id, 0) = ?`). Une écriture

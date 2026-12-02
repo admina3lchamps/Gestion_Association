@@ -25,6 +25,13 @@ import { computeTaskDate, relativeDayLabel, todayIso } from '../utils/dates';
 import { formatUrl, initialsOf } from '../utils/text';
 import { localPrefs } from '../utils/storage';
 
+/**
+ * Onglet de la comptabilité (Espace bureau › Comptabilité). Son affichage dans « Menus et onglets » règle aussi son
+ * accès : affiché sur un appareil au moins, elle est ouverte au bureau ; masqué sur ordinateur et sur smartphone, elle
+ * lui est fermée (les administrateurs la gardent). Le serveur applique la même règle.
+ */
+export const ACCOUNTING_TAB = 'bureau:accounting';
+
 /** Identifiants des onglets (attribut data-tab des boutons d'onglet). */
 export type TabId = 'planning' | 'upcoming' | 'todo' | 'members' | 'adherents' | 'events' | 'admin' | 'stocks' | 'polls' | 'cr' | 'notes' | 'gym' | 'history';
 
@@ -156,8 +163,9 @@ export class AppStateService {
   }
 
   /**
-   * Accès à la comptabilité (selon le profil affiché) : les administrateurs toujours, le bureau une fois qu'un
-   * administrateur la lui a ouverte. Le serveur applique la même règle.
+   * Accès à la comptabilité (selon le profil affiché) : les administrateurs toujours, sur ordinateur comme sur
+   * smartphone ; le bureau une fois qu'un administrateur la lui a ouverte en affichant son onglet (« Menus et
+   * onglets »). Le serveur applique la même règle.
    */
   get accountingAccess(): boolean {
     return this.isAdmin || (this.isBureau && this.accountingEnabled);
@@ -268,7 +276,10 @@ export class AppStateService {
   myTasksStartup = true;
   /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
   backupSharepointEnabled = true;
-  /** Comptabilité ouverte au bureau par un administrateur (fermée au départ : seuls les administrateurs y accèdent) */
+  /**
+   * Comptabilité ouverte au bureau : un administrateur a affiché son onglet sur un appareil au moins (« Menus et
+   * onglets »). Fermée au départ, et dès que l'onglet est masqué partout : seuls les administrateurs y accèdent.
+   */
   accountingEnabled = false;
   /** Dossier de la galerie photos dans SharePoint (réglage des administrateurs) */
   photosFolder = 'Photos';
@@ -379,7 +390,11 @@ export class AppStateService {
       fdfWarnPct: settings.fdfWarnPct,
       fdfAlertPct: settings.fdfAlertPct
     };
-    this.hiddenNavs = { desktop: settings.hiddenNav ?? [], mobile: settings.hiddenNavMobile ?? settings.hiddenNav ?? [] };
+    // Comptabilité fermée au bureau : son onglet est tenu pour masqué sur les deux appareils, quoi que disent les listes
+    // enregistrées (au départ, aucune ne le cite) — « Menus et onglets » le montre ainsi, et l'y afficher l'ouvre au bureau
+    const masked = (keys: string[]): string[] =>
+      settings.accountingEnabled || keys.includes(ACCOUNTING_TAB) ? keys : [...keys, ACCOUNTING_TAB];
+    this.hiddenNavs = { desktop: masked(settings.hiddenNav ?? []), mobile: masked(settings.hiddenNavMobile ?? settings.hiddenNav ?? []) };
     this.navOrders = { desktop: settings.navOrder ?? [], mobile: settings.navOrderMobile ?? settings.navOrder ?? [] };
     this.navMoves = { desktop: settings.navMenus ?? {}, mobile: settings.navMenusMobile ?? {} };
     this.navLabels = settings.navLabels ?? {};

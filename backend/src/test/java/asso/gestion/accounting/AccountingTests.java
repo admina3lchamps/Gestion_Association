@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,8 +26,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Comptabilité du bureau ({@code /api/accounting}) : activation par un administrateur, droits, comptes et natures,
- * exercices ouverts et clos à la main, écritures et soldes d'un exercice à l'autre, chèques et remises.
+ * Comptabilité du bureau ({@code /api/accounting}) : ouverture au bureau par un administrateur (affichage de son
+ * onglet), droits, comptes et natures, exercices ouverts et clos à la main, écritures et soldes d'un exercice à
+ * l'autre, chèques et remises.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -60,8 +62,11 @@ class AccountingTests extends AccountingTestSupport {
         assertEquals(0, jdbc.queryForObject(refusals, Integer.class, "bureau"));
         assertEquals(1, jdbc.queryForObject(refusals, Integer.class, "membre"));
 
-        // Seul un administrateur l'ouvre au bureau : comptes et natures de départ, puisqu'elle est encore vide
-        send(put("/api/settings"), bureau(), Map.of("accountingEnabled", true)).andExpect(status().isForbidden());
+        // Seul un administrateur l'ouvre au bureau, en affichant son onglet : comptes et natures de départ, puisqu'elle
+        // est encore vide
+        send(put("/api/settings"), bureau(), Map.of("navMask", Map.of("device", "desktop", "key", "bureau:accounting", "hidden", false)))
+                .andExpect(status().isForbidden());
+        assertFalse(ok(mvc.perform(get("/api/settings").with(membre()))).get("accountingEnabled").asBoolean());
         enable();
         assertTrue(ok(mvc.perform(get("/api/settings").with(membre()))).get("accountingEnabled").asBoolean());
         mvc.perform(get(URL).with(membre())).andExpect(status().isForbidden());
@@ -130,11 +135,18 @@ class AccountingTests extends AccountingTestSupport {
         send(post(URL + "/categories"), membre(), Map.of("name", "Membre")).andExpect(status().isForbidden());
         send(delete(URL + "/categories/" + categoryId(start, "Divers")), membre(), null).andExpect(status().isForbidden());
 
-        // Rubrique masquée sur les deux appareils : écritures refusées au bureau, pas aux administrateurs
-        settings(Map.of("hiddenNav", List.of("bureau:accounting"), "hiddenNavMobile", List.of("bureau:accounting")));
-        send(post(URL + "/categories"), bureau(), Map.of("name", "Masquée")).andExpect(status().isForbidden());
+        // Onglet masqué sur un seul appareil : elle reste ouverte au bureau (il y travaille sur l'autre)
+        mask("mobile", true);
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isOk());
+        send(post(URL + "/categories"), bureau(), Map.of("name", "Masquée sur smartphone")).andExpect(status().isOk());
+        // Masqué sur les deux appareils : fermée au bureau, lecture comprise — pas aux administrateurs
+        mask("desktop", true);
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas ouverte au bureau"));
+        send(post(URL + "/categories"), bureau(), Map.of("name", "Masquée")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("La comptabilité n'est pas ouverte au bureau"));
         send(post(URL + "/categories"), admin(), Map.of("name", "Par un administrateur")).andExpect(status().isOk());
-        settings(Map.of("hiddenNav", List.of(), "hiddenNavMobile", List.of()));
+        enable();
 
         // Lecture seule de l'application : le bureau lit, n'écrit plus ; les administrateurs écrivent encore
         settings(Map.of("readOnlyMode", true));
@@ -145,13 +157,162 @@ class AccountingTests extends AccountingTestSupport {
         settings(Map.of("readOnlyMode", false));
 
         // Refermée au bureau : il n'y entre plus, rien n'est supprimé ; rouverte : les comptes de départ ne sont pas recréés
-        settings(Map.of("accountingEnabled", false));
+        close();
         mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
         send(post(URL + "/categories"), bureau(), Map.of("name", "Refermée")).andExpect(status().isForbidden());
         assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_accounts", Integer.class));
         enable();
         assertEquals(5, overview().get("accounts").size());
-        assertEquals(NATURES.size() + 1, overview().get("categories").size());
+        assertEquals(NATURES.size() + 2, overview().get("categories").size());
+    }
+
+    /**
+     * L'onglet de la comptabilité, dans « Menus et onglets », est le seul réglage : masqué sur ordinateur ET sur
+     * smartphone, elle est fermée au bureau, lecture comprise ; affiché sur l'un des deux, elle lui est ouverte. Les
+     * administrateurs la gardent toujours.
+     */
+    @Test
+    void showingItsTabOpensItAndMaskingItEverywhereClosesIt() throws Exception {
+        String closed = "La comptabilité n'est pas ouverte au bureau";
+        String tabOnly = "[\"bureau:accounting\"]";
+        // Base neuve : fermée, sans qu'aucune liste d'onglets masqués ait à le dire
+        assertTab(false, "[]", "[]");
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value(closed));
+
+        // L'ancien interrupteur n'existe plus : une page restée ouverte d'avant la mise à jour apprend où aller ; redire
+        // l'état actuel, en revanche, ne gêne pas
+        send(put("/api/settings"), admin(), Map.of("accountingEnabled", true)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(containsString("Menus et onglets")));
+        settings(Map.of("accountingEnabled", false));
+        assertTab(false, "[]", "[]");
+        assertEquals(0, count("accounting_accounts"));
+        assertEquals(List.of(), trace());
+
+        // Affiché sur ordinateur : ouverte au bureau, comptes de départ ; le smartphone, jamais réglé, reste masqué
+        mask("desktop", false);
+        assertTab(true, "[]", tabOnly);
+        assertEquals(ACCOUNTS, names(overview().get("accounts")));
+        assertEquals(List.of("Comptabilité ouverte au bureau", "Comptabilité : comptes et natures de départ"), history().subList(0, 2));
+        // Affiché aussi sur smartphone : rien ne change pour le bureau, rien de plus dans l'Historique
+        mask("mobile", false);
+        assertTab(true, "[]", "[]");
+        assertEquals(1, trace().size());
+
+        // Masqué sur smartphone seulement : toujours ouverte ; masqué aussi sur ordinateur : fermée, lecture comprise
+        mask("mobile", true);
+        assertTab(true, "[]", tabOnly);
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isOk());
+        mask("desktop", true);
+        assertFalse(settingsNow().get("accountingEnabled").asBoolean());
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value(closed));
+        send(post(URL + "/categories"), bureau(), Map.of("name", "Fermée")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(closed));
+        mvc.perform(post(URL + "/export").with(bureau()).with(csrf())).andExpect(status().isForbidden());
+        // Refus attendu (un écran resté ouvert au moment où elle est fermée en produit) : il n'alerte pas les administrateurs
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM member_activity WHERE kind = 'REFUSAL' AND username = ?", Integer.class, "bureau"));
+        // Les administrateurs la gardent entière : ils la lisent et y écrivent
+        assertEquals(ACCOUNTS, names(ok(mvc.perform(get(URL).with(admin()))).get("accounts")));
+        send(post(URL + "/categories"), admin(), Map.of("name", "Par un administrateur")).andExpect(status().isOk());
+        assertEquals(List.of("Comptabilité fermée au bureau", "Comptabilité ouverte au bureau"), trace());
+
+        // Fermée : écrire les listes entières d'onglets masqués (ancienne forme de la demande) ne l'ouvre pas
+        settings(Map.of("hiddenNav", List.of(), "hiddenNavMobile", List.of()));
+        assertFalse(settingsNow().get("accountingEnabled").asBoolean());
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
+        assertEquals(2, trace().size());
+
+        // Affiché sur smartphone : ouverte ; l'onglet reste masqué sur ordinateur
+        mask("mobile", false);
+        assertTab(true, tabOnly, "[]");
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isOk());
+        // Listes entières qui échangent l'appareil où il est masqué : à aucun moment elle n'est fermée (les deux listes
+        // d'une même demande sont jugées ensemble, une fois enregistrées)
+        settings(Map.of("hiddenNav", List.of(), "hiddenNavMobile", List.of("bureau:accounting")));
+        assertTab(true, "[]", tabOnly);
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isOk());
+        assertEquals(3, trace().size());
+
+        // Listes entières qui le masquent partout : fermée ; affiché de nouveau sur un appareil : ouverte
+        settings(Map.of("hiddenNav", List.of("bureau:accounting"), "hiddenNavMobile", List.of("bureau:accounting")));
+        assertFalse(settingsNow().get("accountingEnabled").asBoolean());
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value(closed));
+        mvc.perform(get(URL).with(admin())).andExpect(status().isOk());
+        // … et les mêmes listes, vidées, ne la rouvrent pas : seul l'affichage de son onglet l'ouvre
+        settings(Map.of("hiddenNav", List.of(), "hiddenNavMobile", List.of()));
+        assertFalse(settingsNow().get("accountingEnabled").asBoolean());
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
+        mask("desktop", false);
+        assertTab(true, "[]", tabOnly);
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isOk());
+        // Une mention par changement réel ; les comptes de départ n'ont été créés qu'une fois
+        assertEquals(List.of("Comptabilité ouverte au bureau", "Comptabilité fermée au bureau", "Comptabilité ouverte au bureau",
+                "Comptabilité fermée au bureau", "Comptabilité ouverte au bureau"), trace());
+        assertEquals(ACCOUNTS.size(), count("accounting_accounts"));
+
+        // Installation dont le smartphone suit encore l'ordinateur (liste du smartphone jamais enregistrée) : afficher
+        // l'onglet sur smartphone l'y affiche seul — le smartphone garde les autres onglets masqués qu'il suivait
+        jdbc.update("DELETE FROM app_settings WHERE setting_key IN ('hidden_nav', 'hidden_nav_mobile', 'accounting_enabled')");
+        jdbc.update("INSERT INTO app_settings (setting_key, setting_value) VALUES ('hidden_nav', 'resources:stocks')");
+        assertTab(false, "[\"resources:stocks\"]", "[\"resources:stocks\"]");
+        mask("mobile", false);
+        assertTab(true, "[\"resources:stocks\",\"bureau:accounting\"]", "[\"resources:stocks\"]");
+        // Un autre onglet masqué ou affiché ne touche pas à la comptabilité
+        settings(Map.of("navMask", Map.of("device", "mobile", "key", "resources:stocks", "hidden", false)));
+        assertTab(true, "[\"resources:stocks\",\"bureau:accounting\"]", "[]");
+    }
+
+    /**
+     * Le réglage enregistré et les listes d'onglets masqués ne restent jamais en désaccord : une demande refusée en
+     * route, ou une sauvegarde d'avant (ouverte au bureau, onglet masqué partout), laissent la comptabilité fermée pour
+     * de bon — des listes entières ne la rouvrent pas ensuite.
+     */
+    @Test
+    void aRefusedRequestOrAnOlderBackupNeverLeavesItHalfClosed() throws Exception {
+        String tabOnly = "[\"bureau:accounting\"]";
+        enable();
+        mask("desktop", true);
+        assertTab(true, tabOnly, "[]");
+        // Demande dont la liste du smartphone ferme la comptabilité, puis dont la liste de l'ordinateur est refusée : ce
+        // qui a été enregistré la ferme bel et bien — l'Historique le dit, et elle le reste
+        send(put("/api/settings"), admin(), Map.of("hiddenNavMobile", List.of("bureau:accounting"), "hiddenNav", List.of("inconnu")))
+                .andExpect(status().isBadRequest());
+        assertTab(false, tabOnly, tabOnly);
+        assertEquals(List.of("Comptabilité fermée au bureau", "Comptabilité ouverte au bureau"), trace());
+        settings(Map.of("hiddenNav", List.of(), "hiddenNavMobile", List.of()));
+        assertTab(false, "[]", "[]");
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
+
+        // Sauvegarde d'une version précédente : ouverte au bureau, mais son onglet masqué sur les deux appareils — elle
+        // est fermée (c'est ce que l'écran montre), et des listes entières vidées ensuite ne la rouvrent pas
+        jdbc.update("DELETE FROM app_settings WHERE setting_key IN ('hidden_nav', 'hidden_nav_mobile', 'accounting_enabled')");
+        jdbc.update("INSERT INTO app_settings (setting_key, setting_value) VALUES ('hidden_nav', 'bureau:accounting'), "
+                + "('hidden_nav_mobile', 'bureau:accounting'), ('accounting_enabled', 'true')");
+        assertTab(false, tabOnly, tabOnly);
+        settings(Map.of("hiddenNav", List.of(), "hiddenNavMobile", List.of()));
+        assertTab(false, "[]", "[]");
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
+        assertEquals(2, trace().size());
+        // Seul l'affichage de son onglet l'ouvre
+        mask("mobile", false);
+        assertTab(true, tabOnly, "[]");
+        assertEquals("Comptabilité ouverte au bureau", trace().get(0));
+    }
+
+    /** Réglages lus : comptabilité ouverte au bureau ou non, onglets masqués sur ordinateur et sur smartphone. */
+    private void assertTab(boolean open, String desktop, String mobile) throws Exception {
+        JsonNode s = settingsNow();
+        assertAll(() -> assertEquals(open, s.get("accountingEnabled").asBoolean(), "ouverte au bureau"),
+                () -> assertEquals(desktop, s.get("hiddenNav").toString(), "onglets masqués sur ordinateur"),
+                () -> assertEquals(mobile, s.get("hiddenNavMobile").toString(), "onglets masqués sur smartphone"));
+    }
+
+    private JsonNode settingsNow() throws Exception {
+        return ok(mvc.perform(get("/api/settings").with(membre())));
+    }
+
+    /** Mentions de l'Historique « Comptabilité ouverte / fermée au bureau », de la plus récente à la plus ancienne. */
+    private List<String> trace() throws Exception {
+        return history().stream().filter(l -> l.startsWith("Comptabilité ") && l.endsWith(" au bureau")).toList();
     }
 
     /**
@@ -208,7 +369,7 @@ class AccountingTests extends AccountingTestSupport {
         assertEquals(giftChange, lastOwn().get("id").asLong());
 
         // Refermée : le bureau n'y entre plus, et « Annuler » ne lui laisse plus défaire ce qu'il y a fait
-        settings(Map.of("accountingEnabled", false));
+        close();
         mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
         mvc.perform(get("/api/my-changes/last").with(bureau())).andExpect(status().isNoContent());
         undoOwn(giftChange).andExpect(status().isForbidden());
@@ -228,8 +389,8 @@ class AccountingTests extends AccountingTestSupport {
         // Ouvrir la comptabilité au bureau et la lui refermer restent dans l'Historique, une mention par changement réel
         enable();
         enable();
-        settings(Map.of("accountingEnabled", false));
-        settings(Map.of("accountingEnabled", false));
+        close();
+        close();
         List<String> trace = history().stream().filter(l -> l.startsWith("Comptabilité ") && l.endsWith(" au bureau")).toList();
 
         // 30 comptes et 100 natures au plus

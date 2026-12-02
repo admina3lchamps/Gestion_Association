@@ -131,7 +131,10 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
 ## 4 ter. Comptabilité du bureau
 
 - **Accès** : bureau seulement, **lecture comprise**, et seulement une fois qu'un administrateur la lui a ouverte
-  (réglage `accountingEnabled`, fermé au départ) ; fermée, elle reste entière pour les administrateurs (profil
+  en affichant son onglet dans « Menus et onglets » — elle est fermée au départ, et dès que l'onglet est masqué sur
+  ordinateur ET sur smartphone (`SettingsService.accountingEnabled` ; aucun autre interrupteur : l'ancien champ
+  `accountingEnabled` d'une demande est refusé, et les listes entières d'onglets masqués ne peuvent pas l'ouvrir) ;
+  fermée, elle reste entière pour les administrateurs, sur ordinateur comme sur smartphone (profil
   affiché : un administrateur en « Vue : Bureau » est refusé comme le bureau) ; rouvrir un exercice clos :
   administrateurs. Prouver le refus d'un simple membre — et celui du bureau quand elle lui est fermée — sur la
   lecture, une écriture, un justificatif, l'export et « Annuler » (`/api/my-changes`), et que rien n'a changé.
@@ -215,7 +218,8 @@ suffit pas toujours : il ne suit pas les transmissions vers les pages d'erreur d
   filtre dont le refus est attendu pour tout le monde pose l'attribut `ApiPaths.EXPECTED_REFUSAL`.
 - Une rubrique masquée **sur ordinateur et sur smartphone** (`hiddenNav` et `hiddenNavMobile`) refuse les écritures par
   l'API si ses routes figurent dans `HiddenNavFilter.ROUTES` : y ajouter
-  les routes d'une nouvelle rubrique autonome. Seule exception, `HiddenNavFilter.SHARED_FOLDERS` (Documents masqué : le
+  les routes d'une nouvelle rubrique autonome. La comptabilité n'y figure pas : masquée sur les deux appareils, elle
+  est fermée au bureau par sa propre règle, lecture comprise (4 ter). Seule exception, `HiddenNavFilter.SHARED_FOLDERS` (Documents masqué : le
   fichier joint de la messagerie et d'un compte rendu passe, tant que cet écran reste affiché) : quand un écran affiché
   appelle les routes d'un onglet masqué, ne rouvrir que ces appels, avec un test du refus du reste.
 - Favoris personnels (`/api/me/favorites`, paquet `favorite/`) : hors des routes de `HiddenNavFilter` ; c'est

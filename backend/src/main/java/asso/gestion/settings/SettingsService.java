@@ -67,8 +67,13 @@ public class SettingsService {
     static final String CHAT_ENABLED = "chat_enabled";
     static final String CHAT_PRIVATE = "chat_private_enabled";
     static final String MY_TASKS_STARTUP = "my_tasks_startup";
-    /** Comptabilité (Espace bureau › Comptabilité) : réservée aux administrateurs tant que l'un d'eux ne l'ouvre pas au bureau */
+    /**
+     * Comptabilité (Espace bureau › Comptabilité) ouverte au bureau ; absent : fermée (réglage de départ). Il n'a pas
+     * d'interrupteur à lui : c'est l'affichage de l'onglet dans « Menus et onglets » qui le règle ({@link #updateNavMask}).
+     */
     static final String ACCOUNTING_ENABLED = "accounting_enabled";
+    /** Onglet de la comptabilité : affiché sur un appareil, elle est ouverte au bureau ; masqué sur les deux, fermée */
+    public static final String ACCOUNTING_TAB = "bureau:accounting";
     /** Dossier de la galerie photos dans SharePoint, sous le dossier racine des documents */
     static final String PHOTOS_FOLDER = "photos_folder";
     /** Présentation de la galerie : albums par activité (« immich ») ou fil par jour (« google ») */
@@ -182,16 +187,14 @@ public class SettingsService {
     }
 
     /**
-     * Comptabilité ouverte au bureau par un administrateur. Fermée (réglage de départ) : l'onglet n'existe que pour
-     * les administrateurs, et les routes {@code /api/accounting} sont refusées au bureau ; rien n'est supprimé.
+     * Comptabilité ouverte au bureau : un administrateur a affiché son onglet (« Menus et onglets ») sur un appareil au
+     * moins. Fermée — réglage de départ, ou onglet masqué sur ordinateur ET sur smartphone — : l'onglet n'existe que
+     * pour les administrateurs, et les routes {@code /api/accounting} sont refusées au bureau, lecture comprise ; rien
+     * n'est supprimé.
      */
     public boolean accountingEnabled() {
-        return Boolean.parseBoolean(read(ACCOUNTING_ENABLED, "false"));
-    }
-
-    @Transactional
-    public void updateAccountingEnabled(boolean enabled) {
-        write(ACCOUNTING_ENABLED, String.valueOf(enabled));
+        return Boolean.parseBoolean(read(ACCOUNTING_ENABLED, "false"))
+                && !(readHiddenNav().contains(ACCOUNTING_TAB) && hiddenNavMobile().contains(ACCOUNTING_TAB));
     }
 
     /** Mode lecture seule (toutes les modifications bloquées sauf pour les administrateurs). */
@@ -507,6 +510,20 @@ public class SettingsService {
         return get();
     }
 
+    /**
+     * À appeler une fois les listes d'onglets masqués d'une demande enregistrées (jugées ensemble : deux listes qui
+     * échangent l'appareil où l'onglet est masqué ne ferment rien). Les listes entières — ancienne forme de la demande —
+     * peuvent fermer la comptabilité au bureau, son onglet masqué sur les deux appareils, jamais la lui ouvrir : fermée
+     * ainsi, elle le reste quand ces listes cessent de citer l'onglet. Seul son affichage ({@link #updateNavMask})
+     * l'ouvre, clé de chiffrement vérifiée.
+     */
+    @Transactional
+    public void settleAccounting() {
+        if (Boolean.parseBoolean(read(ACCOUNTING_ENABLED, "false")) && !accountingEnabled()) {
+            write(ACCOUNTING_ENABLED, "false");
+        }
+    }
+
     private static String checkHiddenNav(List<String> keys) {
         Set<String> seen = new HashSet<>();
         if (keys.size() > MAX_HIDDEN_NAV) {
@@ -555,12 +572,51 @@ public class SettingsService {
         if (key == null || !NAV_SUB_KEY.matcher(key).matches()) {
             throw new IllegalArgumentException("Onglet inconnu : " + key);
         }
+        if (ACCOUNTING_TAB.equals(key)) {
+            return updateAccountingMask(mobile, hidden);
+        }
         List<String> keys = new ArrayList<>(mobile ? hiddenNavMobile() : readHiddenNav());
         keys.remove(key);
         if (hidden) {
             keys.add(key);
         }
         return mobile ? updateHiddenNavMobile(keys) : updateHiddenNav(keys);
+    }
+
+    /**
+     * Onglet de la comptabilité affiché ou masqué sur un appareil : c'est ce qui l'ouvre ou la ferme au bureau.
+     * Fermée, elle est tenue pour masquée sur les deux appareils, quoi que disent les listes (au départ, aucune ne la
+     * cite) : l'afficher sur l'un la laisse donc masquée sur l'autre. Masquée sur les deux : elle est fermée, et les
+     * listes restent telles quelles.
+     * <p>
+     * Le réglage {@link #ACCOUNTING_ENABLED} garde le sens qu'il a toujours eu : après un retour à la version
+     * précédente de l'application, la comptabilité y est ouverte ou fermée comme ici.
+     */
+    private Settings updateAccountingMask(boolean mobile, boolean hidden) {
+        boolean open = accountingEnabled();
+        List<String> desktop = new ArrayList<>(readHiddenNav());
+        List<String> phone = new ArrayList<>(hiddenNavMobile());
+        boolean onDesktop = mobile ? !open || desktop.contains(ACCOUNTING_TAB) : hidden;
+        boolean onPhone = mobile ? hidden : !open || phone.contains(ACCOUNTING_TAB);
+        if (onDesktop && onPhone) {
+            if (open) {
+                write(ACCOUNTING_ENABLED, "false");
+            }
+            return get();
+        }
+        desktop.remove(ACCOUNTING_TAB);
+        phone.remove(ACCOUNTING_TAB);
+        if (onDesktop) {
+            desktop.add(ACCOUNTING_TAB);
+        }
+        if (onPhone) {
+            phone.add(ACCOUNTING_TAB);
+        }
+        // La liste du smartphone d'abord : tant qu'elle n'est pas enregistrée, il suit celle de l'ordinateur
+        write(HIDDEN_NAV_MOBILE, checkHiddenNav(phone));
+        write(HIDDEN_NAV, checkHiddenNav(desktop));
+        write(ACCOUNTING_ENABLED, "true");
+        return get();
     }
 
     // ===== Menus : libellés, ordre par glisser-déposer, onglet affiché dans un autre menu =====

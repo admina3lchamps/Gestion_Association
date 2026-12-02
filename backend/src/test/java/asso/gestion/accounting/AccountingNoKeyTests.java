@@ -1,19 +1,19 @@
 package asso.gestion.accounting;
 
-import asso.gestion.settings.SettingsService;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.containsString;
@@ -39,13 +39,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class AccountingNoKeyTests extends AccountingTestSupport {
 
-    @Autowired private SettingsService settingsService;
-
     @Test
     void withoutAnEncryptionKeyNothingConfidentialIsStored() throws Exception {
-        // L'activation est refusée, et dit ce qui manque
-        send(put("/api/settings"), admin(), Map.of("accountingEnabled", true)).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
+        // L'ouvrir au bureau (afficher son onglet) est refusé, et dit ce qui manque ; rien n'est changé
+        for (String device : List.of("desktop", "mobile")) {
+            send(put("/api/settings"), admin(), Map.of("navMask", Map.of("device", device, "key", "bureau:accounting", "hidden", false)))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
+        }
+        JsonNode read = ok(mvc.perform(get("/api/settings").with(membre())));
+        assertFalse(read.get("accountingEnabled").asBoolean());
+        assertEquals("[]", read.get("hiddenNav").toString());
+        assertEquals("[]", read.get("hiddenNavMobile").toString());
+        // La masquer, en revanche, ne demande pas de clé (elle est déjà fermée : rien ne change)
+        mask("desktop", true);
         assertFalse(ok(mvc.perform(get("/api/settings").with(membre()))).get("accountingEnabled").asBoolean());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_accounts", Integer.class));
         mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
@@ -55,8 +61,8 @@ class AccountingNoKeyTests extends AccountingTestSupport {
                 .andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM accounting_accounts", Integer.class));
 
-        // Clé retirée du serveur après l'activation : ce qui porte un montant ou un texte ne s'enregistre plus
-        settingsService.updateAccountingEnabled(true);
+        // Clé retirée du serveur après l'ouverture au bureau : ce qui porte un montant ou un texte ne s'enregistre plus
+        jdbc.update("INSERT INTO app_settings (setting_key, setting_value) VALUES ('accounting_enabled', 'true')");
         jdbc.update("INSERT INTO accounting_accounts (name, kind, display_order) VALUES ('Compte courant', 'BANK', 1)");
         long courant = accountId(overview(), "Compte courant");
         long first = openExercise(day(400));

@@ -70,9 +70,24 @@ abstract class AccountingTestSupport {
         send(put("/api/settings"), admin(), change).andExpect(status().isOk());
     }
 
-    /** Un administrateur active la comptabilité (comptes et natures de départ créés). */
+    /**
+     * Un administrateur ouvre la comptabilité au bureau : il affiche son onglet (« Menus et onglets ») sur ordinateur
+     * et sur smartphone. Encore vide, elle reçoit ses comptes et natures de départ.
+     */
     void enable() throws Exception {
-        settings(Map.of("accountingEnabled", true));
+        mask("desktop", false);
+        mask("mobile", false);
+    }
+
+    /** Un administrateur la ferme au bureau : onglet masqué sur ordinateur et sur smartphone. */
+    void close() throws Exception {
+        mask("desktop", true);
+        mask("mobile", true);
+    }
+
+    /** Onglet de la comptabilité affiché ou masqué sur un appareil (« desktop », « mobile »). */
+    void mask(String device, boolean hidden) throws Exception {
+        settings(Map.of("navMask", Map.of("device", device, "key", "bureau:accounting", "hidden", hidden)));
     }
 
     /**

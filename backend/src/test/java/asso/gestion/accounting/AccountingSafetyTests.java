@@ -253,6 +253,8 @@ class AccountingSafetyTests extends AccountingTestSupport {
         long expense = add(entry("EXPENSE", day(300), courant, "84.30", "Lots du loto", "party", "Bazar", "reference", "FAC-1"));
         uploadTicket(expense).andExpect(status().isOk());
         closeExercise(first, day(100));
+        // Ouverte au bureau, onglet masqué sur smartphone : l'état que le fichier doit rendre tel quel
+        mask("mobile", true);
 
         // Le fichier (administrateurs) porte la comptabilité en clair, comme les mots de passe de l'Administratif
         ObjectNode file = (ObjectNode) json.readTree(mvc.perform(post("/api/backup/export").with(admin()).with(csrf()))
@@ -305,10 +307,16 @@ class AccountingSafetyTests extends AccountingTestSupport {
                 .andExpect(jsonPath("$.message").value(containsString("illisible")));
         // La refermer au bureau puis la lui rouvrir reste possible : ce réglage ne lit aucune valeur chiffrée
         jdbc.update("UPDATE accounting_accounts SET opening_enc = ? WHERE id = ?", "enc:v1:" + "A".repeat(44), courant);
-        settings(Map.of("accountingEnabled", false));
-        settings(Map.of("accountingEnabled", true));
+        close();
+        mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
+        enable();
         assertEquals(5, rows("accounting_accounts"));
+        // L'import rend aussi l'état du fichier : ouverte au bureau, onglet masqué sur smartphone seulement
         importFile(file, 200);
+        JsonNode restored = ok(mvc.perform(get("/api/settings").with(membre())));
+        assertTrue(restored.get("accountingEnabled").asBoolean());
+        assertEquals("[]", restored.get("hiddenNav").toString());
+        assertEquals("[\"bureau:accounting\"]", restored.get("hiddenNavMobile").toString());
         assertEquals("Lots du loto", byId(overview(first).get("entries"), expense).get("label").asText());
 
         // Fichier d'avant la comptabilité : ni tables ni réglage — tout est vide, la comptabilité est éteinte, rien ne plante

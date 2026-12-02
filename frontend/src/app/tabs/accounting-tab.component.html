@@ -96,7 +96,8 @@
 
   <!-- Pas ouverte au bureau : les administrateurs, qui la tiennent quand même, savent qu'ils sont seuls à la voir -->
   <p class="hint acc-lock acc-reserved" *ngIf="acc.reserved"><app-icon class="sm" name="lock"></app-icon>
-    <span>Réservée aux administrateurs : le bureau n'y a pas accès. Pour la lui ouvrir : {{ nav.pathLabel('admin', 'access') }}.</span></p>
+    <span>Réservée aux administrateurs : son onglet est masqué pour le bureau. Pour la lui ouvrir, affichez-le dans
+      {{ nav.pathLabel('admin', 'access') }} › « Menus et onglets ».</span></p>
 
   <!-- Une autre comptabilité ou un autre exercice vient d'être demandé : ce qui est encore affiché ne se touche plus
        (inert), jusqu'à sa lecture -->

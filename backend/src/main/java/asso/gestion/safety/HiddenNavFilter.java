@@ -36,7 +36,9 @@ import java.util.Set;
  * servent à d'autres écrans).
  * <p>
  * Seules les rubriques dont les routes ne servent à aucun autre écran sont concernées ({@link #ROUTES}) : « À faire » et
- * les Présences se modifient aussi depuis l'accueil et les fiches, la messagerie a son propre réglage. Exception :
+ * les Présences se modifient aussi depuis l'accueil et les fiches, la messagerie a son propre réglage, et la
+ * comptabilité applique elle-même une règle plus stricte (onglet masqué sur les deux appareils : fermée au bureau,
+ * lecture comprise — {@code SettingsService.accountingEnabled}). Exception :
  * Documents masqué laisse passer le fichier joint « depuis l'appareil » de la messagerie et des comptes rendus, qui
  * se dépose par les routes de Documents ({@link #SHARED_FOLDERS}).
  */
@@ -55,7 +57,6 @@ public class HiddenNavFilter extends OncePerRequestFilter {
             "resources:docs", List.of("/api/sharepoint"),
             "comms:photos", List.of("/api/photos"),
             "bureau:gym", List.of("/api/gym"),
-            "bureau:accounting", List.of("/api/accounting"),
             "bureau:email", List.of("/api/messages/email"));
 
     /**

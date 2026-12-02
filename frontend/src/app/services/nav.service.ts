@@ -170,8 +170,8 @@ export class NavService {
           { id: 'events', label: 'Événements', icon: 'calendar', tab: 'events' },
           { id: 'adherents', label: 'Adhérents', icon: 'users', tab: 'adherents' },
           { id: 'gym', label: 'Gym', icon: 'dumbbell', tab: 'gym' },
-          // Comptabilité : pour le bureau, absente tant qu'un administrateur ne la lui a pas ouverte (réglage
-          // accountingEnabled) ; les administrateurs l'ont toujours
+          // Comptabilité : pour le bureau, absente tant qu'un administrateur ne la lui a pas ouverte en affichant cet
+          // onglet (« Menus et onglets » ; masqué sur les deux appareils : fermée) ; les administrateurs l'ont toujours
           { id: 'accounting', label: 'Comptabilité', icon: 'euro', allowed: () => this.state.accountingAccess },
           { id: 'messages', label: 'Messages', icon: 'pin' },
           { id: 'email', label: 'E-mail groupé', icon: 'send' }
