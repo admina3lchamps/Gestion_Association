@@ -12,7 +12,9 @@ import { dataWritten } from '../utils/item-writes';
  *  - `last` : ma dernière action encore annulable (GET /api/my-changes/last), relue après chaque écriture réussie,
  *    en changeant d'écran et au retour au premier plan ; sans elle, le bouton n'est pas affiché ;
  *  - `undo()` : confirmation qui nomme l'action, puis POST /api/my-changes/{id}/undo ; le serveur refuse l'action d'un
- *    autre, une action trop ancienne ou des données modifiées depuis (rien n'est jamais forcé) ;
+ *    autre, une action trop ancienne ou des données modifiées depuis (rien n'est jamais forcé). Bouton actionné
+ *    aussitôt après une écriture (avant que `last` soit relu) : l'action est relue d'abord — la confirmation ne
+ *    propose jamais l'action d'avant à la place de celle qui vient d'être faite ;
  *  - `undone` : émis après une annulation, pour que la coquille relise les données affichées.
  * Ce que l'Historique ne suit pas ne s'annule pas ici (messagerie, photos, réglages, préférences).
  */
@@ -26,8 +28,15 @@ export class UndoService {
   readonly undone = new Subject<void>();
 
   private requested = 0;
+  /** Une écriture vient de réussir : `last` n'est peut-être plus ma dernière action, tant qu'elle n'a pas été relue */
+  private stale = false;
+  /** Le bouton a été actionné avant cette relecture : l'annulation est proposée dès sa réponse */
+  private wanted = false;
 
   constructor(private api: PlanningApiService, private state: AppStateService) {
+    dataWritten.subscribe(() => {
+      this.stale = true;
+    });
     dataWritten.pipe(debounceTime(500)).subscribe(() => this.refresh());
   }
 
@@ -41,22 +50,46 @@ export class UndoService {
     const request = ++this.requested;
     if (!this.state.me || this.state.me.viewAsUser) {
       this.last = null;
+      this.stale = false;
+      this.wanted = false;
       return;
     }
     this.api.getLastOwnChange().subscribe({
       next: (change) => {
-        if (request === this.requested) {
-          this.last = change ?? null;
+        if (request !== this.requested) {
+          return;
+        }
+        this.last = change ?? null;
+        this.stale = false;
+        if (this.wanted) {
+          this.wanted = false;
+          this.undo();
         }
       },
-      error: () => undefined
+      error: (e: HttpErrorResponse) => {
+        if (request === this.requested && this.wanted) {
+          // Le bouton attendait cette relecture : dire pourquoi rien ne se passe
+          this.wanted = false;
+          this.state.onWriteError(e);
+        }
+      }
     });
   }
 
   /** Annule ma dernière action, après confirmation. */
   undo(): void {
+    if (this.busy) {
+      return;
+    }
+    if (this.stale) {
+      // Une écriture vient de réussir : ma dernière action est relue avant d'être proposée (sinon la confirmation
+      // nommerait l'action d'avant, et c'est elle qui serait annulée)
+      this.wanted = true;
+      this.refresh();
+      return;
+    }
     const change = this.last;
-    if (!change || this.busy) {
+    if (!change) {
       return;
     }
     if (!window.confirm(`Annuler votre dernière action ?\n\n« ${change.label} »\n${UndoService.when(change.createdAt)}`)) {
@@ -68,7 +101,9 @@ export class UndoService {
       next: (result) => {
         this.busy = false;
         if (request === this.requested) {
+          // La réponse porte l'action suivante, lue après l'annulation : elle est à jour
           this.last = result.next ?? null;
+          this.stale = false;
         }
         this.state.showToast(`Action annulée : ${change.label}`);
         this.undone.next();

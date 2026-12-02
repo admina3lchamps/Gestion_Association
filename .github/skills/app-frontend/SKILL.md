@@ -297,6 +297,37 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
 - **Mise en page** : aucun tableau — une carte par ligne, dont les chiffres (`.acc-figs`) passent sous le nom quand
   la place manque ; filtres du Journal repliés sous « Filtres » sur smartphone (un filtre replié est retiré : jamais
   de filtre actif caché) ; styles du bloc « Comptabilité du bureau », à la fin de `redesign.css`.
+- **Smartphone** (`appearance.isMobile`, comme l'onglet Stocks) : la comptabilité et la rubrique se choisissent dans
+  une liste (`.acc-list-row` : `select.acc-book-select`, `select.acc-view-select` — « Chèques (2 à déposer) »), la
+  liste des exercices porte son nom (« Exercice », options sans le mot) ; les puces `.acc-books` et les onglets
+  `.acc-tabs` ne sont rendus que sur ordinateur. Soldes `.acc-balances` : une ligne par compte (nom à gauche,
+  montant à droite, `white-space: nowrap` sur le montant seul), « Total », puis les soldes suivis ; la ligne choisie
+  porte un filet à gauche, pas le fond bleuté des blocs (le vert d'un solde positif n'y a pas le contraste voulu).
+  Ces listes natives (sans `ngModel`) sont ramenées au choix du service dans `ngAfterViewChecked`, comme la liste des
+  exercices : une liste ne suit pas d'elle-même un modèle resté le même (choix resté sans suite).
+- **Montants** (`utils/french-amount.ts` : `parseAmount`, `formatAmount`) : champ de **texte** `inputmode="decimal"`
+  (jamais `type="number"`, qui refuse la virgule selon la langue du navigateur) ; point ou virgule suivis d'un ou
+  deux chiffres : décimales, de trois : milliers ; ce qui est compris est dit sous le champ pendant la frappe
+  (`amountHint`), ce qui ne l'est pas est refusé en le disant (`amountError`) — rien n'est deviné. Les soldes de
+  départ passent par les mêmes fonctions (`allowNegative`). Tout nouveau champ de montant de la comptabilité fait de
+  même.
+- **« + Ajouter… »** dans les listes Nature, Rattachement et Mode de paiement de la fenêtre d'une écriture
+  (`acc.adding`, `startAdding`, `confirmAdding`, gabarit `#addingField`) : la liste laisse place au champ du nom,
+  ce qui est créé est choisi ; le foyer suit (`followAdding`). Absent quand l'écriture est verrouillée.
+- **Plusieurs écritures à la fois** (`acc.selecting`, `acc.picked`, barre `.acc-bulk-bar`, fenêtre
+  `.acc-bulk-card`) : la sélection ne contient **que des écritures affichées** — tout changement de filtre passe par
+  `filtersChanged()`, qui la vide (le mode reste) ; changer de rubrique (`setView`, jamais `acc.view = …`),
+  d'exercice ou de comptabilité y met fin (`endSelecting`), et `rebuild()` en retire ce qu'une relecture n'affiche
+  plus. Un nouveau filtre appelle `filtersChanged()`, une nouvelle façon de quitter le Journal `endSelecting()`.
+  En mode sélection, la carte bascule la case (`.acc-pick`) au lieu d'ouvrir l'écriture, et « Pointé » est inerte
+  (`pointer-events: none` : l'appui revient à la carte). Le refus du serveur se dit **là où le geste a été fait** :
+  `write(…, refused)` — un `refused` qui rend `true` a dit lui-même le refus (pas de message passager en double) ;
+  la fenêtre reste ouverte avec ses choix (`bulkRefusal`), la suppression le dit dans la barre (`bulkError`) ; 404 :
+  une écriture cochée n'existe plus, la liste est relue. La barre est collante sous `.top` et `.main .sub-bar`
+  (`--acc-bulk-top`, mesuré par l'écran : leur hauteur dépend de l'appareil et de la taille du texte) et compte pour
+  un niveau de « retour » (`data-back-depth`, `.sp-back-hook`) : le retour du téléphone termine la sélection. La
+  confirmation d'une suppression compte les lignes touchées (écritures, justificatifs, chèques libérés) et ne promet
+  la flèche « Annuler » que jusqu'à 200 (`OWN_UNDO_MAX_ROWS` du serveur).
 
 ## Favoris : étoile et bloc de l'Accueil
 
@@ -414,7 +445,9 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   logo garde sa place : il ramène à l'Accueil ; zone tactile de 44 px par `::after`, étendue vers le nom, jamais
   vers la saison). `undo.last` se relit après
   chaque écriture réussie sur des données métier : signal `dataWritten` de `utils/item-writes.ts`, émis par
-  l'intercepteur — une nouvelle famille de routes que l'Historique ne suit pas s'ajoute à `UNTRACKED_URL`. Après une
+  l'intercepteur — une nouvelle famille de routes que l'Historique ne suit pas s'ajoute à `UNTRACKED_URL`. Cette
+  relecture est différée (500 ms) : actionné entre-temps, le bouton relit d'abord (`stale`, `wanted`) et ne propose
+  qu'ensuite — jamais l'action d'avant à la place de celle qui vient d'être faite. Après une
   annulation, la coquille relit ce qui est affiché (`undo.undone`).
 - **Fiche** : la croix et les flèches sont au-dessus du titre (`z-index`, bloc « Fiche sur smartphone » de
   `redesign.css`) ; tout élément positionné ajouté au titre d'une fiche doit le rester sous elles. **Ligne

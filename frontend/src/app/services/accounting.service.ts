@@ -14,6 +14,7 @@ import { normalizeForSearch } from '../utils/text';
 import { downloadBlob } from '../utils/csv';
 import { LatestWrite } from '../utils/latest-write';
 import { shrinkReceipt } from '../utils/receipt-image';
+import { formatAmount, parseAmount } from '../utils/french-amount';
 
 export type AccountingView = 'journal' | 'cheques' | 'scopes' | 'gym' | 'summary';
 
@@ -115,6 +116,27 @@ const GYM_SCOPE = 'Section Gym';
 const MAIN_BOOK = 'Principale';
 const GYM_SALARY = 'Salaire du professeur de gym';
 const GYM_CHARGES = 'Charges sociales du professeur de gym';
+/** Modification en lot : valeur d'une liste laissée sur « Ne pas changer » */
+const KEEP = '=';
+/** Écritures modifiées ou supprimées à la fois, au plus (le serveur applique la même limite) */
+const MAX_BULK = 200;
+/** Lignes qu'une action peut toucher pour que son auteur la défasse encore par la flèche « Annuler » (limite du serveur) */
+const UNDO_MAX_ROWS = 200;
+
+/** Fenêtre « Modifier N écritures » : une valeur par liste ; KEEP : ne pas changer */
+export interface BulkDraft {
+  /** « general », « gym », « scope:<id> », « event:<id> » */
+  scope: string;
+  /** Identifiant d'une nature ; « 0 » : sans nature */
+  category: string;
+  /** Code d'un mode de paiement ; vide : aucun */
+  mode: string;
+  account: string;
+  /** « final » (définitive), « ATTENTE », « EN_COURS » */
+  pending: string;
+  /** « yes », « no » */
+  reconciled: string;
+}
 
 /**
  * Comptabilité du bureau (Espace bureau › Comptabilité) : comptes, recettes, dépenses et mouvements, chèques et remises,
@@ -165,12 +187,27 @@ export class AccountingService {
   private accountChosen = false;
   /** Saisie telle qu'à l'ouverture de la fenêtre : dit si elle a été touchée */
   private openedDraft = '';
+  /**
+   * Montant tel qu'il est tapé (« 1.234,5 », « 5,1 »…) ; `draft.amount` en est la lecture — absent tant que la saisie
+   * est vide ou n'est pas comprise : l'écriture ne s'enregistre pas.
+   */
+  amountText = '';
+  /** Pourquoi le montant tapé n'est pas compris ; vide s'il l'est */
+  amountError = '';
+  private openedAmount = '';
+  /**
+   * Nature, rattachement ou mode de paiement en cours d'ajout depuis la fenêtre d'une écriture (« + Ajouter… » en fin
+   * de liste) : la liste laisse place à un champ de nom ; créé, il est choisi.
+   */
+  adding: '' | 'category' | 'scope' | 'mode' = '';
+  addingName = '';
   /** Écriture tout juste créée avec des justificatifs : message à dire, fenêtre à fermer, une fois ceux-ci envoyés */
   private createdMessage?: string;
 
   // ----- Autres fenêtres
   accountsOpen = false;
-  newAccount: { name: string; kind: AccountingAccountKind; opening: number | null } = { name: '', kind: 'BANK', opening: null };
+  /** `opening` : solde de départ tel qu'il est tapé */
+  newAccount: { name: string; kind: AccountingAccountKind; opening: string } = { name: '', kind: 'BANK', opening: '' };
   categoriesOpen = false;
   newCategoryName = '';
   /** Fenêtre « Rattachements » : la « Section Gym », puis ceux qu'ajoute le trésorier (nom, ordre, solde suivi, suppression) */
@@ -190,6 +227,18 @@ export class AccountingService {
   /** Chèques cochés pour la prochaine remise */
   readonly chequeSelection = new Set<number>();
   depositOpen = false;
+  /** Journal : mode « sélection » — une case par écriture, pour en modifier ou en supprimer plusieurs à la fois */
+  selecting = false;
+  /** Écritures cochées dans le Journal : toujours des écritures affichées (un filtre changé vide la sélection) */
+  readonly picked = new Set<number>();
+  /** Fenêtre « Modifier N écritures » : ses choix, et le refus du serveur — elle reste alors ouverte */
+  bulkOpen = false;
+  bulkDraft: BulkDraft = emptyBulk();
+  bulkRefusal = '';
+  /** Refus d'une suppression en lot : dit dans la barre de sélection */
+  bulkError = '';
+  /** Choix « Ne pas changer » des listes de la fenêtre « Modifier N écritures » */
+  readonly keep = KEEP;
   depositDraft = { date: '', toAccountId: null as number | null, reference: '' };
   /** Ouvrir, clôturer ou renommer un exercice */
   exerciseDialog?: { mode: 'open' | 'close' | 'rename'; label: string; date: string };
@@ -369,6 +418,8 @@ export class AccountingService {
     this.closeWindows();
     this.draft = this.emptyDraft('EXPENSE');
     this.rebuild();
+    // Les lignes affichées, leurs totaux et leur rappel sont recalculés aussitôt, sur l'écran vidé : eux non plus ne restent pas
+    this.recompute();
   }
 
   /**
@@ -378,6 +429,10 @@ export class AccountingService {
   follow(): void {
     if (!this.active) {
       return;
+    }
+    if (this.selecting && !this.canEdit) {
+      // Lecture seule activée entre-temps : plus rien ne se coche
+      this.endSelecting();
     }
     if (this.profile() !== this.seenProfile) {
       this.open();
@@ -402,7 +457,7 @@ export class AccountingService {
   /** Une fenêtre de l'écran est ouverte : une saisie est peut-être en cours. */
   private get windowOpen(): boolean {
     return this.entryOpen || this.accountsOpen || this.categoriesOpen || this.scopesOpen || this.modesOpen || this.booksOpen
-      || !!this.mergePlan || this.depositOpen || !!this.exerciseDialog || !!this.viewer;
+      || !!this.mergePlan || this.depositOpen || !!this.exerciseDialog || !!this.viewer || this.bulkOpen;
   }
 
   /** Lit l'écran de la comptabilité et de l'exercice demandés ; en cas d'échec, l'écran garde ce qu'il montrait. */
@@ -489,6 +544,7 @@ export class AccountingService {
     this.leaving ??= { bookId: this.bookId, id: this.exercise?.id };
     this.exerciseId = wanted;
     this.chequeSelection.clear();
+    this.endSelecting();
     this.resetFilters();
     this.load();
   }
@@ -525,6 +581,7 @@ export class AccountingService {
     this.bookId = id;
     this.exerciseId = undefined;
     this.chequeSelection.clear();
+    this.endSelecting();
     this.resetFilters();
     this.load();
   }
@@ -535,7 +592,24 @@ export class AccountingService {
     this.categoryFilter = 0;
     this.scopeFilter = '';
     this.stateFilter = '';
+    this.filtersChanged();
+  }
+
+  /**
+   * Un filtre a changé : la liste affichée est à recalculer, et plus rien n'y est coché — jamais une écriture que
+   * l'on ne voit plus n'est modifiée en lot. Le mode « sélection » reste.
+   */
+  private filtersChanged(): void {
     this.dirty = true;
+    this.unpick();
+  }
+
+  /** Rubrique affichée (Journal, Chèques, Rattachements, Gym, Bilan) ; en changer termine le mode « sélection » du Journal. */
+  setView(view: AccountingView): void {
+    if (view !== this.view) {
+      this.view = view;
+      this.endSelecting();
+    }
   }
 
   /** Un compte, une nature, un rattachement ou un état est choisi (les listes de filtres sont alors montrées, même sur smartphone). */
@@ -549,7 +623,7 @@ export class AccountingService {
     this.categoryFilter = 0;
     this.scopeFilter = '';
     this.stateFilter = '';
-    this.dirty = true;
+    this.filtersChanged();
   }
 
   get filtered(): boolean {
@@ -558,48 +632,48 @@ export class AccountingService {
 
   setSearch(value: string): void {
     this.search = value;
-    this.dirty = true;
+    this.filtersChanged();
   }
 
   setAccountFilter(value: number | string): void {
     this.accountFilter = Number(value);
-    this.dirty = true;
+    this.filtersChanged();
   }
 
   setCategoryFilter(value: number | string): void {
     this.categoryFilter = Number(value);
-    this.dirty = true;
+    this.filtersChanged();
   }
 
   setScopeFilter(value: string): void {
     this.scopeFilter = value;
-    this.dirty = true;
+    this.filtersChanged();
   }
 
   setStateFilter(value: string): void {
     this.stateFilter = value === 'final' || value === 'pending' ? value : '';
-    this.dirty = true;
+    this.filtersChanged();
   }
 
   /** Journal réduit à un compte (clic sur son solde) ; un second clic sur le même compte retire le filtre. */
   showAccount(account: AccountingAccount): void {
     this.accountFilter = this.accountFilter === account.id && this.view === 'journal' ? 0 : account.id;
-    this.view = 'journal';
-    this.dirty = true;
+    this.setView('journal');
+    this.filtersChanged();
   }
 
   /** Journal réduit à un rattachement (clic sur sa ligne dans « Rattachements »). */
   showScope(key: string): void {
     this.resetFilters();
     this.scopeFilter = key;
-    this.view = 'journal';
+    this.setView('journal');
   }
 
   /** Journal réduit au rattachement d'un solde suivi (clic sur « dont … ») ; un second clic retire le filtre. */
   showShare(share: Share): void {
     this.scopeFilter = this.scopeFilter === share.key && this.view === 'journal' ? '' : share.key;
-    this.view = 'journal';
-    this.dirty = true;
+    this.setView('journal');
+    this.filtersChanged();
   }
 
   // ===== Ce que l'écran affiche =====
@@ -833,6 +907,16 @@ export class AccountingService {
       this.draft.toAccountId = this.accounts.find((a) => a.id !== this.draft.accountId && a.kind === 'BANK')?.id
         ?? this.accounts.find((a) => a.id !== this.draft.accountId)?.id ?? null;
     }
+    this.opened();
+  }
+
+  /** La fenêtre d'une écriture s'ouvre sur le brouillon qui vient d'être préparé : c'est l'état auquel on compare la saisie. */
+  private opened(): void {
+    this.amountText = this.draft.amount == null ? '' : formatAmount(this.draft.amount);
+    this.amountError = '';
+    this.openedAmount = this.amountText;
+    this.adding = '';
+    this.addingName = '';
     this.openedDraft = JSON.stringify(this.draft);
     this.entryWindow++;
     this.entryOpen = true;
@@ -919,14 +1003,14 @@ export class AccountingService {
       paymentMode: e.paymentMode ?? '', accountId: e.accountId, toAccountId: e.toAccountId, categoryId: e.categoryId,
       scope: this.scopeOf(e), reconciled: e.reconciled, pending: e.pending ?? ''
     };
-    this.openedDraft = JSON.stringify(this.draft);
-    this.entryWindow++;
-    this.entryOpen = true;
+    this.opened();
   }
 
   /** Clic à côté de la fenêtre : elle ne se ferme que si rien n'a été saisi (une saisie en cours ne se perd pas ainsi). */
   dismissEntry(): void {
-    if (this.entryLocked || (JSON.stringify(this.draft) === this.openedDraft && this.pendingReceipts.length === 0)) {
+    const untouched = JSON.stringify(this.draft) === this.openedDraft && this.amountText.trim() === this.openedAmount
+      && !this.addingName.trim() && this.pendingReceipts.length === 0;
+    if (this.entryLocked || untouched) {
       this.closeEntry();
     }
   }
@@ -942,6 +1026,8 @@ export class AccountingService {
     this.editing = undefined;
     this.pendingReceipts = [];
     this.createdMessage = undefined;
+    this.adding = '';
+    this.addingName = '';
   }
 
   /** L'écriture ouverte ne se modifie pas : exercice clos, lecture seule, ou écriture d'un exercice antérieur. */
@@ -993,11 +1079,110 @@ export class AccountingService {
     return this.draft.scope.startsWith('event:') && !this.eventsById.has(Number(this.draft.scope.slice(6)));
   }
 
+  /** Montant en cours de frappe : compris aussitôt (le point comme la virgule, les milliers), sans être réécrit sous les doigts. */
+  setAmountText(text: string): void {
+    this.amountText = text;
+    const parsed = parseAmount(text);
+    this.draft.amount = parsed.value;
+    this.amountError = parsed.error;
+  }
+
+  /** Champ du montant quitté : ce qui a été compris est réécrit comme il se lit (« 1 234,50 »). */
+  tidyAmount(): void {
+    if (this.draft.amount != null && !this.amountError) {
+      this.amountText = formatAmount(this.draft.amount);
+    }
+  }
+
+  /** « Compris : 1 234,00 € », tant que la saisie ne s'écrit pas déjà ainsi : c'est là que « 1.234 » se lit mille deux cent trente-quatre. */
+  get amountHint(): string {
+    const amount = this.draft.amount;
+    return amount == null || this.amountError || this.amountText.trim() === formatAmount(amount) ? '' : `Compris : ${formatAmount(amount)} €`;
+  }
+
+  /** Montant tel qu'un champ le montre : « 1 234,50 ». */
+  amount(value: number | null | undefined): string {
+    return formatAmount(value ?? 0);
+  }
+
+  /** Dernière ligne des listes Nature, Rattachement et Mode de paiement de la fenêtre d'une écriture : « + Ajouter… » */
+  readonly addOption = '+';
+  readonly addCategoryOption = -1;
+
   onModeChange(mode: AccountingPaymentMode | ''): void {
+    if (mode === this.addOption) {
+      this.startAdding('mode');
+      return;
+    }
     this.draft.paymentMode = mode;
     if (!this.editing && !this.accountChosen && this.draft.kind !== 'TRANSFER') {
       this.draft.accountId = this.suggestedAccount();
     }
+  }
+
+  onScopeChange(scope: string): void {
+    if (scope === this.addOption) {
+      this.startAdding('scope');
+    } else {
+      this.draft.scope = scope;
+    }
+  }
+
+  onCategoryChange(id: number | null): void {
+    if (id === this.addCategoryOption) {
+      this.startAdding('category');
+    } else {
+      this.draft.categoryId = id;
+    }
+  }
+
+  /** « + Ajouter… » choisi dans une liste : elle laisse place au champ du nom (le choix d'avant est gardé si l'on renonce). */
+  startAdding(what: 'category' | 'scope' | 'mode'): void {
+    if (this.entryLocked || !this.canEdit) {
+      return;
+    }
+    this.adding = what;
+    this.addingName = '';
+  }
+
+  cancelAdding(): void {
+    this.adding = '';
+    this.addingName = '';
+  }
+
+  /**
+   * Crée la nature, le rattachement ou le mode de paiement nommé, puis le choisit pour l'écriture ouverte, sans la
+   * quitter. Refus du serveur (nom déjà porté, limite atteinte) : il est dit, le nom saisi est gardé.
+   */
+  confirmAdding(): void {
+    const what = this.adding;
+    const name = this.addingName.trim();
+    const o = this.overview;
+    if (!what || !name || !o || this.saving || this.entryLocked || !this.canEdit) {
+      return;
+    }
+    const entryWindow = this.entryWindow;
+    const known = new Set<number | string | null>(what === 'category' ? o.categories.map((c) => c.id)
+      : what === 'scope' ? o.scopes.map((x) => x.id) : o.paymentModes.map((m) => m.code));
+    const path = what === 'category' ? '/categories' : what === 'scope' ? '/scopes' : '/payment-modes';
+    this.write(this.api.accounting('POST', path, this.at, { name }), (answer) => {
+      if (entryWindow !== this.entryWindow || this.adding !== what) {
+        // Fenêtre fermée, ou ajout abandonné, avant la réponse : ce qui est créé reste dans la liste, rien n'est choisi
+        return;
+      }
+      if (what === 'category') {
+        this.draft.categoryId = answer.categories.find((c) => !known.has(c.id))?.id ?? this.draft.categoryId;
+      } else if (what === 'scope') {
+        const created = answer.scopes.find((x) => !known.has(x.id));
+        this.draft.scope = created?.id != null ? `scope:${created.id}` : this.draft.scope;
+      } else {
+        const created = answer.paymentModes.find((m) => !known.has(m.code));
+        if (created) {
+          this.onModeChange(created.code);
+        }
+      }
+      this.cancelAdding();
+    });
   }
 
   /** État d'une dépense : en attente ou en cours, elle ne figure sur aucun relevé — son pointage est retiré. */
@@ -1014,8 +1199,8 @@ export class AccountingService {
 
   get entryValid(): boolean {
     const d = this.draft;
-    return !!d.date && d.amount != null && d.amount > 0 && !!d.label.trim() && d.accountId != null
-      && (d.kind !== 'TRANSFER' || (d.toAccountId != null && d.toAccountId !== d.accountId));
+    return !!d.date && !this.amountError && d.amount != null && d.amount > 0 && !!d.label.trim() && d.accountId != null
+      && !this.adding && (d.kind !== 'TRANSFER' || (d.toAccountId != null && d.toAccountId !== d.accountId));
   }
 
   saveEntry(): void {
@@ -1290,6 +1475,207 @@ export class AccountingService {
     });
   }
 
+  // ===== Journal : plusieurs écritures à la fois =====
+
+  /** Entre dans le mode « sélection » du Journal (une case par écriture, la barre de sélection), ou en sort. */
+  toggleSelecting(): void {
+    if (this.selecting) {
+      this.endSelecting();
+    } else if (this.canEdit && !this.switching) {
+      this.selecting = true;
+    }
+  }
+
+  /** Fin du mode « sélection » : plus rien n'est coché, la fenêtre « Modifier N écritures » se ferme. */
+  private endSelecting(): void {
+    this.selecting = false;
+    this.bulkOpen = false;
+    this.bulkRefusal = '';
+    this.unpick();
+  }
+
+  /** Plus rien de coché (filtre changé, sélection terminée) : le refus affiché dans la barre ne vaut plus. */
+  private unpick(): void {
+    this.picked.clear();
+    this.bulkError = '';
+  }
+
+  togglePicked(id: number): void {
+    if (!this.selecting) {
+      return;
+    }
+    if (!this.picked.delete(id)) {
+      this.picked.add(id);
+    }
+    this.bulkError = '';
+  }
+
+  /** « Tout cocher » : les écritures affichées seulement — les filtres servent à choisir. */
+  pickAll(checked: boolean): void {
+    this.unpick();
+    if (checked) {
+      this.visibleRows.forEach((r) => this.picked.add(r.entry.id));
+    }
+  }
+
+  /** Toutes les écritures affichées sont cochées (une écriture cochée est toujours affichée). */
+  get pickedAll(): boolean {
+    return this.picked.size > 0 && this.picked.size === this.visibleRows.length;
+  }
+
+  get pickedSome(): boolean {
+    return this.picked.size > 0 && this.picked.size < this.visibleRows.length;
+  }
+
+  /** Trop d'écritures cochées pour un seul enregistrement. */
+  get bulkTooMany(): boolean {
+    return this.picked.size > MAX_BULK;
+  }
+
+  get bulkReady(): boolean {
+    return this.picked.size > 0 && !this.bulkTooMany && !this.saving && !this.switching;
+  }
+
+  /** Ce que dit la barre de sélection : combien d'écritures sont cochées, et pourquoi rien ne se fait au-delà de la limite. */
+  get bulkNote(): string {
+    const n = this.picked.size;
+    return n === 0 ? 'Cochez les écritures à modifier' : n === 1 ? '1 écriture cochée'
+      : `${n} écritures cochées` + (this.bulkTooMany ? ` — ${MAX_BULK} au plus à la fois : affinez avec les filtres` : '');
+  }
+
+  openBulk(): void {
+    if (!this.selecting || !this.canEdit || !this.bulkReady) {
+      return;
+    }
+    this.bulkDraft = emptyBulk();
+    this.bulkRefusal = '';
+    this.bulkOpen = true;
+  }
+
+  closeBulk(): void {
+    this.bulkOpen = false;
+    this.bulkRefusal = '';
+  }
+
+  get bulkTitle(): string {
+    return (this.picked.size === 1 ? 'Modifier 1 écriture' : `Modifier ${this.picked.size} écritures`) + this.titleSuffix;
+  }
+
+  /** Mouvements entre comptes parmi les écritures cochées : ils n'acceptent en lot que le pointage — dit avant d'essayer. */
+  get bulkMovesNote(): string {
+    const moves = this.rows.filter((r) => r.entry.kind === 'TRANSFER' && this.picked.has(r.entry.id)).length;
+    return moves === 0 ? '' : (moves === 1 ? 'Dont 1 mouvement entre comptes : seul son pointage' : `Dont ${moves} mouvements entre comptes : seul leur pointage`)
+      + ' se modifie ici. Un autre choix serait refusé, pour toutes les écritures cochées.';
+  }
+
+  /** « En attente » ou « En cours » demandé : une telle dépense n'est jamais pointée — la liste « Pointé » le montre, figée. */
+  get bulkUnreconciled(): boolean {
+    return this.bulkDraft.pending === 'ATTENTE' || this.bulkDraft.pending === 'EN_COURS';
+  }
+
+  /** Ce que montre la liste « Pointé » : le choix fait, ou « Non pointé » tant que l'état demandé l'impose. */
+  get bulkReconciled(): string {
+    return this.bulkUnreconciled ? 'no' : this.bulkDraft.reconciled;
+  }
+
+  /** Un choix de la fenêtre ; le refus affiché, qui portait sur les choix d'avant, s'efface. */
+  setBulk(field: keyof BulkDraft, value: string): void {
+    this.bulkDraft[field] = value;
+    this.bulkRefusal = '';
+  }
+
+  /** Au moins une liste a quitté « Ne pas changer ». */
+  get bulkChanged(): boolean {
+    return Object.values(this.bulkDraft).some((value) => value !== KEEP);
+  }
+
+  /**
+   * Enregistre les choix pour toutes les écritures cochées — tout ou rien : si l'une d'elles ne peut pas les recevoir,
+   * le serveur ne modifie rien et dit laquelle et pourquoi. Une seule action dans l'Historique.
+   */
+  saveBulk(): void {
+    if (!this.bulkOpen || !this.bulkChanged || !this.bulkReady) {
+      return;
+    }
+    const d = this.bulkDraft;
+    const ids = [...this.picked];
+    const body: Record<string, unknown> = { ids };
+    if (d.scope !== KEEP) {
+      body['scope'] = d.scope;
+    }
+    if (d.category !== KEEP) {
+      body['categoryId'] = Number(d.category);
+    }
+    if (d.mode !== KEEP) {
+      body['paymentMode'] = d.mode;
+    }
+    if (d.account !== KEEP) {
+      body['accountId'] = Number(d.account);
+    }
+    if (d.pending !== KEEP) {
+      body['pending'] = d.pending === 'final' ? '' : d.pending;
+    }
+    if (this.bulkReconciled !== KEEP) {
+      body['reconciled'] = this.bulkReconciled === 'yes';
+    }
+    this.write(this.api.accounting('PUT', '/entries/bulk', this.at, body), () => {
+      this.endSelecting();
+      this.state.showToast(ids.length === 1 ? '1 écriture modifiée' : `${ids.length} écritures modifiées`);
+    }, (e) => this.bulkRefused(e, 'modifié'));
+  }
+
+  /** Supprime les écritures cochées, après une confirmation qui dit combien ; tout ou rien, comme la modification. */
+  deletePicked(): void {
+    if (!this.selecting || !this.canWrite || !this.bulkReady) {
+      return;
+    }
+    const ids = [...this.picked];
+    const chosen = this.rows.filter((r) => this.picked.has(r.entry.id)).map((r) => r.entry);
+    const deposits = chosen.filter((e) => e.chequeCount > 0);
+    // Lignes touchées : les écritures, leurs justificatifs, et les chèques que libère une remise supprimée sans eux
+    const touched = chosen.length + chosen.reduce((sum, e) => sum + e.attachments.length, 0)
+      + deposits.reduce((sum, d) => sum + d.chequeCount - chosen.filter((e) => e.depositId === d.id).length, 0);
+    const question = (ids.length === 1 ? 'Supprimer l\'écriture cochée ?' : `Supprimer les ${ids.length} écritures cochées ?`)
+      + (deposits.length > 0 ? '\n\nLes chèques d\'une remise supprimée redeviennent « à déposer », sauf ceux qui sont cochés aussi.' : '')
+      + (touched <= UNDO_MAX_ROWS ? '\n\nVous pourrez l\'annuler par la flèche « Annuler », en haut de l\'écran.'
+        : `\n\nAttention : avec leurs justificatifs et les chèques de leurs remises, cette suppression touche plus de ${UNDO_MAX_ROWS} lignes. `
+          + 'Elle ne s\'annulera pas par la flèche « Annuler » : seul un administrateur pourra la défaire, dans l\'Historique.');
+    if (!window.confirm(question)) {
+      return;
+    }
+    this.bulkError = '';
+    this.write(this.api.accounting('POST', '/entries/bulk-delete', this.at, { ids }), () => {
+      this.endSelecting();
+      this.state.showToast(ids.length === 1 ? '1 écriture supprimée' : `${ids.length} écritures supprimées`);
+    }, (e) => this.bulkRefused(e, 'supprimé'));
+  }
+
+  /**
+   * Refus d'une modification ou d'une suppression en lot : rien n'a été fait. La raison que donne le serveur est
+   * montrée là où le geste a été fait — dans la fenêtre, qui reste ouverte avec ses choix, ou dans la barre de
+   * sélection — et non dans un message passager. Une écriture cochée n'existe plus (supprimée d'un autre poste) : la
+   * liste est relue, et seules celles qui existent encore restent cochées.
+   *
+   * @return vrai si le refus a été dit ici
+   */
+  private bulkRefused(e: HttpErrorResponse, done: string): boolean {
+    if (e.status === 404) {
+      this.closeBulk();
+      this.state.showToast(`Une écriture cochée n'existe plus : la liste a été relue. Rien n'a été ${done}.`, AppStateService.ERROR_TOAST_MS);
+      return true;
+    }
+    const message = e.status === 400 || e.status === 409 ? this.state.serverMessage(e) : '';
+    if (!message) {
+      return false;
+    }
+    if (this.bulkOpen) {
+      this.bulkRefusal = message;
+    } else {
+      this.bulkError = message;
+    }
+    return true;
+  }
+
   // ===== Exercices =====
 
   openExerciseDialog(mode: 'open' | 'close' | 'rename'): void {
@@ -1338,7 +1724,7 @@ export class AccountingService {
     } else if (x && d.mode === 'close') {
       this.write(this.api.accounting('POST', `/exercises/${x.id}/close`, this.here, { date: d.date }), () => {
         this.exerciseDialog = undefined;
-        this.view = 'summary';
+        this.setView('summary');
         this.state.showToast('Exercice clos : voici son bilan');
       });
     } else if (x && label) {
@@ -1368,16 +1754,22 @@ export class AccountingService {
     }, undefined, true);
   }
 
-  /** Classeur Excel de l'exercice affiché (Bilan, Journal). */
-  exportExcel(): void {
+  /** Classeur de toutes les comptabilités et de tous leurs exercices : la copie qui sert quand l'application ne répond pas. */
+  exportAll(): void {
+    this.exportExcel(true);
+  }
+
+  /** Classeur de l'exercice affiché ; `all` : le classeur complet. */
+  exportExcel(all = false): void {
     if (this.saving) {
       return;
     }
     this.exporting = true;
-    this.api.exportAccounting(this.at).subscribe({
+    this.api.exportAccounting(this.at, all).subscribe({
       next: (response) => {
         this.exporting = false;
-        const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'comptabilite.xlsx';
+        const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1]
+          ?? (all ? 'comptabilite-complete.xlsx' : 'comptabilite.xlsx');
         if (response.body) {
           downloadBlob(name, response.body);
         }
@@ -1407,9 +1799,14 @@ export class AccountingService {
     if (!name || !this.canEdit || this.saving) {
       return;
     }
+    const opening = parseAmount(this.newAccount.opening, true);
+    if (opening.error) {
+      this.state.showToast(`Solde de départ — ${lowerFirst(opening.error)}`, AppStateService.ERROR_TOAST_MS);
+      return;
+    }
     this.write(this.api.accounting('POST', '/accounts', this.at,
-      { name, kind: this.newAccount.kind, openingBalance: round(this.newAccount.opening ?? 0) }), () => {
-      this.newAccount = { name: '', kind: 'BANK', opening: null };
+      { name, kind: this.newAccount.kind, openingBalance: opening.value ?? 0 }), () => {
+      this.newAccount = { name: '', kind: 'BANK', opening: '' };
     });
   }
 
@@ -1436,13 +1833,29 @@ export class AccountingService {
 
   /** Solde de départ d'un compte : son solde au début du premier exercice (figé dès qu'un exercice est clos). */
   setOpening(a: AccountingAccount, input: HTMLInputElement): void {
-    const value = input.value.trim() === '' ? 0 : round(Number(input.value.replace(',', '.')));
-    if (!this.canEdit || input.validity.badInput || Number.isNaN(value) || value === a.openingBalance) {
-      input.value = String(a.openingBalance);
-      return;
+    const value = this.typedOpening(input, a.openingBalance);
+    if (value !== undefined) {
+      this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.at, { openingBalance: value }), undefined,
+        () => input.value = formatAmount(a.openingBalance));
     }
-    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.at, { openingBalance: value }), undefined,
-      () => input.value = String(a.openingBalance));
+  }
+
+  /**
+   * Solde de départ tapé dans un champ (négatif permis) : le montant à enregistrer, ou rien — saisie vide de sens
+   * (elle est dite, et le champ reprend le solde enregistré), solde inchangé (le champ est réécrit comme il se lit),
+   * ou consultation seule.
+   */
+  private typedOpening(input: HTMLInputElement, current: number): number | undefined {
+    const parsed = parseAmount(input.value, true);
+    if (parsed.error) {
+      this.state.showToast(`Solde de départ — ${lowerFirst(parsed.error)}`, AppStateService.ERROR_TOAST_MS);
+    }
+    const value = parsed.value ?? 0;
+    if (!this.canEdit || parsed.error || value === current) {
+      input.value = formatAmount(current);
+      return undefined;
+    }
+    return value;
   }
 
   deleteAccount(a: AccountingAccount): void {
@@ -1530,13 +1943,11 @@ export class AccountingService {
 
   /** Solde de départ d'un solde suivi : comme celui d'un compte, figé dès qu'un exercice est clos. */
   setScopeOpening(s: AccountingScope, input: HTMLInputElement): void {
-    const value = input.value.trim() === '' ? 0 : round(Number(input.value.replace(',', '.')));
-    if (!this.canEdit || input.validity.badInput || Number.isNaN(value) || value === s.openingBalance) {
-      input.value = String(s.openingBalance);
-      return;
+    const value = this.typedOpening(input, s.openingBalance);
+    if (value !== undefined) {
+      this.write(this.api.accounting('PUT', this.scopePath(s), this.at, { openingBalance: value }), undefined,
+        () => input.value = formatAmount(s.openingBalance));
     }
-    this.write(this.api.accounting('PUT', this.scopePath(s), this.at, { openingBalance: value }), undefined,
-      () => input.value = String(s.openingBalance));
   }
 
   deleteScope(s: AccountingScope): void {
@@ -1764,11 +2175,12 @@ export class AccountingService {
   /**
    * Enregistre ; la réponse est l'écran à jour. Refus : le message du serveur est affiché et l'écran relu.
    *
-   * @param refused ce qui remet le champ ou la case à son état enregistré
+   * @param refused ce qui remet le champ ou la case à son état enregistré ; s'il rend vrai, il a dit lui-même le refus
    * @param moves l'enregistrement change ce qui est affiché : exercice ouvert ou supprimé, comptabilité ajoutée, ou
    *              supprimée alors qu'elle était affichée
    */
-  private write(request: Observable<AccountingOverview>, done?: (o: AccountingOverview) => void, refused?: () => void, moves = false): void {
+  private write(request: Observable<AccountingOverview>, done?: (o: AccountingOverview) => void,
+                refused?: (e: HttpErrorResponse) => unknown, moves = false): void {
     // Ce que l'écran visait quand l'enregistrement a été demandé : si une autre comptabilité ou un autre exercice a été
     // choisi depuis (fenêtre fermée avant la réponse), c'est ce dernier choix qui reste affiché
     const asked = this.at;
@@ -1782,8 +2194,9 @@ export class AccountingService {
         done?.(answer.value);
       },
       error: (e: HttpErrorResponse) => {
-        refused?.();
-        this.state.onWriteError(e);
+        if (refused?.(e) !== true) {
+          this.state.onWriteError(e);
+        }
         this.afterFailure(e);
       }
     });
@@ -1953,7 +2366,7 @@ export class AccountingService {
     }
     if ((this.scopeFilter === 'gym' && !this.showGym) || this.scopeGone(this.scopeFilter)) {
       this.scopeFilter = '';
-      this.dirty = true;
+      this.filtersChanged();
     }
     // Rattachement ou mode de paiement supprimé d'un autre poste pendant qu'une écriture le montre choisi : la saisie
     // est gardée, ce choix seul est retiré
@@ -2024,6 +2437,14 @@ export class AccountingService {
       .map((t) => totals(String(t.categoryId ?? 'none'),
         t.categoryId == null ? 'Sans nature' : this.categoriesById.get(t.categoryId)?.name ?? 'Nature', '', t));
     this.dirty = true;
+    if (this.selecting && this.rows.length === 0) {
+      // Plus aucune écriture (ni exercice) : rien à cocher
+      this.endSelecting();
+    } else if (this.picked.size > 0) {
+      // Écriture cochée qui n'existe plus, ou n'est plus affichée (modifiée d'un autre poste) : elle n'est plus cochée
+      const shown = new Set(this.visibleRows.map((r) => r.entry.id));
+      [...this.picked].filter((id) => !shown.has(id)).forEach((id) => this.picked.delete(id));
+    }
   }
 
   private row(e: AccountingEntry): EntryRow {
@@ -2106,7 +2527,12 @@ export class AccountingService {
     this.entryOpen = false;
     this.editing = undefined;
     this.pendingReceipts = [];
+    this.amountText = '';
+    this.amountError = '';
+    this.adding = '';
+    this.addingName = '';
     this.accountsOpen = false;
+    this.newAccount = { name: '', kind: 'BANK', opening: '' };
     this.categoriesOpen = false;
     this.scopesOpen = false;
     this.newScopeName = '';
@@ -2125,7 +2551,12 @@ export class AccountingService {
     this.entryWindow++;
     this.closeViewer();
     this.chequeSelection.clear();
+    this.endSelecting();
   }
+}
+
+function emptyBulk(): BulkDraft {
+  return { scope: KEEP, category: KEEP, mode: KEEP, account: KEEP, pending: KEEP, reconciled: KEEP };
 }
 
 /** « 2 dépenses en attente ou en cours, 350,00 €, non comptées » ; vide s'il n'y en a aucune. */
@@ -2138,4 +2569,9 @@ function pendingText(count: number, amount: number): string {
 function round(value: number): number {
   const rounded = Math.round(value * 100) / 100;
   return rounded === 0 ? 0 : rounded;
+}
+
+/** Message placé à la suite d'un intitulé : sa première lettre en minuscule. */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }

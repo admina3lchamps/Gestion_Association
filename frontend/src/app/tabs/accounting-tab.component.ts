@@ -2,7 +2,8 @@ import { AfterViewChecked, ChangeDetectionStrategy, Component, DoCheck, ElementR
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NavService } from '../services/nav.service';
-import { AccountingService, EntryRow } from '../services/accounting.service';
+import { AccountingService, AccountingView, EntryRow } from '../services/accounting.service';
+import { AppearanceService } from '../services/appearance.service';
 import { IconComponent } from '../components/icon.component';
 import { DateInputComponent } from '../components/date-input.component';
 import { RowSortDirective } from '../components/row-sort.directive';
@@ -27,8 +28,12 @@ const STALE_AFTER_MS = 60_000;
 export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked, OnDestroy {
   protected readonly acc = inject(AccountingService);
   protected readonly nav = inject(NavService);
+  /** Smartphone : listes déroulantes à la place des puces (comptabilités) et des onglets (rubriques) */
+  protected readonly appearance = inject(AppearanceService);
 
   @ViewChild('exerciseSelect') private exerciseSelect?: ElementRef<HTMLSelectElement>;
+  @ViewChild('bookSelect') private bookSelect?: ElementRef<HTMLSelectElement>;
+  @ViewChild('viewSelect') private viewSelect?: ElementRef<HTMLSelectElement>;
   @ViewChild('settingsToggle') private settingsToggle?: ElementRef<HTMLButtonElement>;
 
   /** Smartphone : les listes de filtres du Journal sont dépliées (elles le sont toujours quand un filtre est choisi) */
@@ -57,11 +62,84 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
     if (select && shown != null && !this.acc.switching && select.value !== String(shown)) {
       select.value = String(shown);
     }
+    // Smartphone : de même les listes « Comptabilité » (celle qui est demandée, comme la puce marquée) et « Rubrique »
+    this.keep(this.bookSelect, this.acc.bookId == null ? '' : String(this.acc.bookId));
+    this.keep(this.viewSelect, this.acc.view);
+    this.followAdding();
+    if (this.focusToggle) {
+      this.focusToggle = false;
+      this.host.nativeElement.querySelector<HTMLElement>('.acc-select-toggle')?.focus();
+    }
+    this.placeBulkBar();
+  }
+
+  private keep(list: ElementRef<HTMLSelectElement> | undefined, value: string): void {
+    const select = list?.nativeElement;
+    if (select && select.value !== value) {
+      select.value = value;
+    }
+  }
+
+  /** « Sélectionner » vient d'être actionné, ou « Terminer » : le bouton a changé de place, le foyer le suit */
+  private focusToggle = false;
+  /** Largeur de l'écran et taille du texte pour lesquelles la barre de sélection a été placée */
+  private bulkBarKey = '';
+
+  /**
+   * « Sélectionner » laisse place à « Terminer », dans la barre de sélection, et inversement : le foyer suit le bouton
+   * (il était sur celui qui vient de disparaître). Aussi actionné par le retour du téléphone (bouton caché de la
+   * barre) : il termine la sélection au lieu de quitter l'écran.
+   */
+  toggleSelecting(): void {
+    this.acc.toggleSelecting();
+    this.focusToggle = true;
+  }
+
+  /** Rubrique choisie dans la liste du smartphone. */
+  setView(view: string): void {
+    this.acc.setView(view as AccountingView);
+  }
+
+  /**
+   * La barre de sélection se fige sous la barre du haut et la barre d'onglets, dont la hauteur dépend de l'appareil
+   * et de la taille du texte : mesurée quand la sélection commence, puis quand l'une ou l'autre change.
+   */
+  private placeBulkBar(): void {
+    if (!this.acc.selecting) {
+      this.bulkBarKey = '';
+      return;
+    }
+    const key = `${window.innerWidth}|${this.appearance.fontScale}`;
+    if (key !== this.bulkBarKey) {
+      this.bulkBarKey = key;
+      const height = (selector: string): number => document.querySelector<HTMLElement>(selector)?.offsetHeight ?? 0;
+      this.host.nativeElement.style.setProperty('--acc-bulk-top', `${height('.top') + height('.main .sub-bar')}px`);
+    }
+  }
+
+  /**
+   * Fenêtre d'une écriture, « + Ajouter… » : la liste laisse place au champ du nom, puis revient — le foyer suit (il
+   * était sur l'élément qui vient de disparaître), pour que la saisie continue au clavier.
+   */
+  private followAdding(): void {
+    const adding = this.acc.adding;
+    if (adding === this.addingShown) {
+      return;
+    }
+    const before = this.addingShown;
+    this.addingShown = adding;
+    if (this.acc.entryOpen) {
+      const list = before === 'mode' ? 'acc-mode' : before === 'scope' ? 'acc-scope' : 'acc-category';
+      document.getElementById(adding ? 'acc-adding-name' : list)?.focus();
+    }
   }
 
   ngOnDestroy(): void {
     this.acc.leave();
   }
+
+  /** Ce que la fenêtre d'une écriture montrait au dernier rendu : la liste, ou le champ d'ajout de l'une d'elles */
+  private addingShown = '';
 
   @HostListener('document:visibilitychange')
   onVisibilityChange(): void {

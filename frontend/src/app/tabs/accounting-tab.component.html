@@ -12,7 +12,14 @@
 <!-- Carte d'une écriture : Journal, chèques émis, remises, Gym -->
 <ng-template #entryCard let-r>
   <div class="entry-card stock-card tappable acc-entry" [class.income]="r.entry.kind === 'INCOME'"
-       [class.transfer]="r.entry.kind === 'TRANSFER'" [class.pending]="r.state" (click)="acc.openEntry(r.entry)">
+       [class.transfer]="r.entry.kind === 'TRANSFER'" [class.pending]="r.state" [class.selecting]="acc.selecting"
+       [class.picked]="acc.selecting && acc.picked.has(r.entry.id)"
+       (click)="acc.selecting ? acc.togglePicked(r.entry.id) : acc.openEntry(r.entry)">
+    <!-- Mode « sélection » du Journal : une case en tête ; un appui n'importe où sur la carte la bascule -->
+    <label class="acc-pick" *ngIf="acc.selecting" (click)="$event.stopPropagation()">
+      <input type="checkbox" [checked]="acc.picked.has(r.entry.id)" (change)="acc.togglePicked(r.entry.id)" />
+      <span class="visually-hidden">Cocher : {{ r.entry.label }}, {{ r.day }}, {{ r.amount }}</span>
+    </label>
     <span class="acc-entry-date">{{ r.day }}</span>
     <div class="stock-card-main acc-entry-main">
       <div class="stock-card-title">{{ r.entry.label }}</div>
@@ -26,8 +33,9 @@
     </span>
     <!-- Pas encore définitive : son état à la place de la case « Pointé » (elle ne figure sur aucun relevé) -->
     <span class="acc-point acc-pending-tag" *ngIf="r.state" title="Pas encore définitive : cette dépense n'est comptée nulle part">{{ r.state }}</span>
-    <label class="acc-point" *ngIf="!r.state" (click)="$event.stopPropagation()" title="Pointé : la ligne figure sur le relevé du compte">
-      <input #point type="checkbox" [checked]="r.entry.reconciled" [disabled]="!acc.canEdit"
+    <!-- Pendant la sélection, la case « Pointé » ne se règle pas : l'appui revient à la carte -->
+    <label class="acc-point" *ngIf="!r.state" (click)="acc.selecting || $event.stopPropagation()" title="Pointé : la ligne figure sur le relevé du compte">
+      <input #point type="checkbox" [checked]="r.entry.reconciled" [disabled]="!acc.canEdit || acc.selecting"
              (change)="acc.toggleReconciled(r.entry, point)" />
       <span>Pointé</span><span class="visually-hidden"> : {{ r.entry.label }}, {{ r.day }}</span>
     </label>
@@ -35,19 +43,37 @@
 </ng-template>
 
 <!-- Recettes, dépenses et résultat d'un rattachement ou d'une nature ; rattachement au solde suivi : son début et son solde -->
+<!-- « + Ajouter… » choisi dans une liste de la fenêtre d'une écriture : le nom de ce qui est créé, puis choisi -->
+<ng-template #addingField let-label let-max="max">
+  <div class="acc-adding">
+    <input id="acc-adding-name" type="text" [(ngModel)]="acc.addingName" [attr.maxlength]="max" autocomplete="off"
+           [attr.aria-label]="label" [placeholder]="label" (keydown.enter)="$event.preventDefault(); acc.confirmAdding()"
+           (keydown.escape)="$event.stopPropagation(); acc.cancelAdding()" />
+    <button type="button" class="btn btn-primary btn-sm" [disabled]="acc.saving || !acc.addingName.trim()" (click)="acc.confirmAdding()">Créer</button>
+    <button type="button" class="btn btn-outline btn-sm" (click)="acc.cancelAdding()">Annuler</button>
+  </div>
+</ng-template>
+
 <ng-template #figures let-t>
   <span class="acc-fig" *ngIf="t.opening != null"><small>Début</small>{{ acc.money(t.opening) }}</span>
   <span class="acc-fig"><small>Recettes</small>{{ acc.money(t.income) }}</span>
   <span class="acc-fig"><small>Dépenses</small>{{ acc.money(t.expense) }}</span>
-  <span class="acc-fig strong" [class.neg]="t.result < 0"><small>Résultat</small>{{ acc.money(t.result) }}</span>
-  <span class="acc-fig strong" *ngIf="t.balance != null" [class.neg]="t.balance < 0"><small>Solde</small>{{ acc.money(t.balance) }}</span>
+  <span class="acc-fig strong" [class.neg]="t.result < 0" [class.pos]="t.result > 0"><small>Résultat</small>{{ acc.money(t.result) }}</span>
+  <span class="acc-fig strong" *ngIf="t.balance != null" [class.neg]="t.balance < 0" [class.pos]="t.balance > 0"><small>Solde</small>{{ acc.money(t.balance) }}</span>
 </ng-template>
 
 <ng-container *ngIf="acc.overview as o">
   <!-- Comptabilités à part (Gym, fête…) : la rangée n'existe que s'il y en a une — une association qui n'a que la
        principale garde son écran. La puce marquée est celle qui a été demandée ; les puces restent utilisables pendant
-       la lecture de celle-ci. -->
-  <div class="acc-books" *ngIf="acc.multi" role="group" aria-label="Comptabilité affichée">
+       la lecture de celle-ci. Smartphone : une liste déroulante à la place des puces, qui passeraient à la ligne. -->
+  <div class="acc-list-row" *ngIf="acc.multi && appearance.isMobile">
+    <label for="acc-book-select">Comptabilité</label>
+    <select #bookSelect id="acc-book-select" class="acc-book-select" (change)="acc.selectBook(bookSelect.value ? +bookSelect.value : undefined)">
+      <option value="" [selected]="acc.bookId == null">Principale</option>
+      <option *ngFor="let b of o.books; trackBy: trackById" [value]="b.id" [selected]="acc.bookId === b.id">{{ b.name }}</option>
+    </select>
+  </div>
+  <div class="acc-books" *ngIf="acc.multi && !appearance.isMobile" role="group" aria-label="Comptabilité affichée">
     <span class="acc-books-label" aria-hidden="true">Comptabilité</span>
     <button type="button" class="chip" [class.on]="acc.bookId == null" [attr.aria-pressed]="acc.bookId == null"
             (click)="acc.selectBook()">Principale</button>
@@ -57,11 +83,14 @@
 
   <div class="panel-header gym-header acc-header">
     <!-- Autre comptabilité demandée : la liste des exercices encore affichée n'est pas la sienne -->
-    <div class="acc-exercise" *ngIf="o.exercise as x" [attr.inert]="acc.switchingBook ? '' : null">
-      <select #exerciseSelect *ngIf="o.exercises.length > 1" class="gym-filter acc-exercise-select" aria-label="Exercice affiché"
-              (change)="acc.selectExercise(exerciseSelect.value)">
+    <div class="acc-exercise" *ngIf="o.exercise as x" [class.acc-list-row]="appearance.isMobile && o.exercises.length > 1"
+         [attr.inert]="acc.switchingBook ? '' : null">
+      <!-- Smartphone : la liste porte son nom à gauche, comme « Comptabilité » et « Rubrique » ; ses lignes ne le répètent pas -->
+      <label for="acc-exercise-select" *ngIf="appearance.isMobile && o.exercises.length > 1">Exercice</label>
+      <select #exerciseSelect id="acc-exercise-select" *ngIf="o.exercises.length > 1" class="gym-filter acc-exercise-select"
+              [attr.aria-label]="appearance.isMobile ? null : 'Exercice affiché'" (change)="acc.selectExercise(exerciseSelect.value)">
         <option *ngFor="let e of o.exercises; trackBy: trackById" [value]="e.id" [selected]="e.id === x.id">
-          Exercice {{ e.label }}{{ e.closed ? ' (clos)' : '' }}</option>
+          {{ appearance.isMobile ? '' : 'Exercice ' }}{{ e.label }}{{ e.closed ? ' (clos)' : '' }}</option>
       </select>
       <strong class="acc-exercise-name" *ngIf="o.exercises.length === 1">Exercice {{ x.label }}</strong>
       <span class="acc-exercise-state">
@@ -125,49 +154,61 @@
             (click)="acc.openExerciseDialog('open')">Ouvrir l'exercice suivant…</button>
   </div>
 
-  <div class="seg view-tabs acc-tabs" role="group" aria-label="Rubriques de la comptabilité" *ngIf="o.exercise">
+  <div class="seg view-tabs acc-tabs" role="group" aria-label="Rubriques de la comptabilité" *ngIf="o.exercise && !appearance.isMobile">
     <button type="button" [class.on]="acc.view === 'journal'" [attr.aria-pressed]="acc.view === 'journal'"
-            (click)="acc.view = 'journal'">Journal</button>
+            (click)="acc.setView('journal')">Journal</button>
     <button type="button" [class.on]="acc.view === 'cheques'" [attr.aria-pressed]="acc.view === 'cheques'"
-            (click)="acc.view = 'cheques'">Chèques<span class="sub-count" *ngIf="acc.chequeRows.length > 0"
+            (click)="acc.setView('cheques')">Chèques<span class="sub-count" *ngIf="acc.chequeRows.length > 0"
             [title]="acc.chequeRows.length + ' chèque(s) à déposer'">{{ acc.chequeRows.length }}</span></button>
     <button type="button" [class.on]="acc.view === 'scopes'" [attr.aria-pressed]="acc.view === 'scopes'"
-            (click)="acc.view = 'scopes'">Rattachements</button>
+            (click)="acc.setView('scopes')">Rattachements</button>
     <button type="button" *ngIf="acc.showGym" [class.on]="acc.view === 'gym'" [attr.aria-pressed]="acc.view === 'gym'"
-            (click)="acc.view = 'gym'">Gym</button>
+            (click)="acc.setView('gym')">Gym</button>
     <button type="button" [class.on]="acc.view === 'summary'" [attr.aria-pressed]="acc.view === 'summary'"
-            (click)="acc.view = 'summary'">Bilan</button>
+            (click)="acc.setView('summary')">Bilan</button>
+  </div>
+  <!-- Smartphone : la rubrique se choisit dans une liste (les onglets passeraient à la ligne) ; le nombre de chèques à
+       déposer y reste dit -->
+  <div class="acc-list-row" *ngIf="o.exercise && appearance.isMobile">
+    <label for="acc-view-select">Rubrique</label>
+    <select #viewSelect id="acc-view-select" class="acc-view-select" (change)="setView(viewSelect.value)">
+      <option value="journal" [selected]="acc.view === 'journal'">Journal</option>
+      <option value="cheques" [selected]="acc.view === 'cheques'">Chèques{{ acc.chequeRows.length > 0 ? ' (' + acc.chequeRows.length + ' à déposer)' : '' }}</option>
+      <option value="scopes" [selected]="acc.view === 'scopes'">Rattachements</option>
+      <option value="gym" *ngIf="acc.showGym" [selected]="acc.view === 'gym'">Gym</option>
+      <option value="summary" [selected]="acc.view === 'summary'">Bilan</option>
+    </select>
   </div>
 
   <!-- ==================== Soldes des comptes ==================== -->
   <div class="gym-stats acc-balances" *ngIf="o.accounts.length > 0 && (!o.exercise || acc.view === 'journal')">
     <ng-container *ngFor="let a of o.accounts; trackBy: trackById">
-      <button type="button" class="gym-stat acc-balance" *ngIf="o.exercise" [class.alert]="a.balance < 0"
+      <button type="button" class="gym-stat acc-balance" *ngIf="o.exercise" [class.alert]="a.balance < 0" [class.pos]="a.balance > 0"
               [class.on]="acc.accountFilter === a.id" [attr.aria-pressed]="acc.accountFilter === a.id"
               [title]="acc.accountFilter === a.id ? 'Afficher toutes les écritures' : 'Afficher les écritures de ce compte'"
               (click)="acc.showAccount(a)">
         <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
         <span class="gym-stat-label">{{ a.name }}</span>
       </button>
-      <div class="gym-stat" *ngIf="!o.exercise" [class.alert]="a.balance < 0">
+      <div class="gym-stat" *ngIf="!o.exercise" [class.alert]="a.balance < 0" [class.pos]="a.balance > 0">
         <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
         <span class="gym-stat-label">{{ a.name }}</span>
       </div>
     </ng-container>
-    <div class="gym-stat acc-total" [class.alert]="acc.totals.balance < 0">
+    <div class="gym-stat acc-total" [class.alert]="acc.totals.balance < 0" [class.pos]="acc.totals.balance > 0">
       <span class="gym-stat-value">{{ acc.money(acc.totals.balance) }}</span>
       <span class="gym-stat-label">Total</span>
     </div>
     <!-- Soldes suivis : la part d'un rattachement dans l'argent des comptes, après le total — elle n'y est pas ajoutée -->
     <ng-container *ngFor="let s of acc.shares; trackBy: trackByKey">
-      <button type="button" class="gym-stat acc-balance acc-share" *ngIf="o.exercise" [class.alert]="s.balance < 0"
+      <button type="button" class="gym-stat acc-balance acc-share" *ngIf="o.exercise" [class.alert]="s.balance < 0" [class.pos]="s.balance > 0"
               [class.on]="acc.scopeFilter === s.key" [attr.aria-pressed]="acc.scopeFilter === s.key"
               [title]="acc.scopeFilter === s.key ? 'Afficher toutes les écritures' : 'Afficher les écritures de ce rattachement'"
               (click)="acc.showShare(s)">
         <span class="gym-stat-value">{{ acc.money(s.balance) }}</span>
         <span class="gym-stat-label">dont {{ s.label }}</span>
       </button>
-      <div class="gym-stat acc-share" *ngIf="!o.exercise" [class.alert]="s.balance < 0">
+      <div class="gym-stat acc-share" *ngIf="!o.exercise" [class.alert]="s.balance < 0" [class.pos]="s.balance > 0">
         <span class="gym-stat-value">{{ acc.money(s.balance) }}</span>
         <span class="gym-stat-label">dont {{ s.label }}</span>
       </div>
@@ -209,6 +250,31 @@
       </select>
       </div>
       <button type="button" class="btn btn-outline btn-sm" *ngIf="acc.filtered" (click)="filtersOpen = false; acc.resetFilters()">Tout afficher</button>
+      <!-- Plusieurs écritures à la fois : le bouton fait apparaître une case sur chaque écriture et la barre de
+           sélection, où il devient « Terminer » -->
+      <button type="button" class="btn btn-outline-dark acc-select-toggle" *ngIf="acc.canEdit && !acc.selecting"
+              title="Cocher plusieurs écritures, pour les modifier ou les supprimer ensemble" (click)="toggleSelecting()">Sélectionner</button>
+    </div>
+
+    <!-- Barre de sélection : elle reste sous la barre du haut quand la liste défile. « Tout cocher » ne coche que les
+         écritures affichées : les filtres servent à choisir. Un niveau de « retour » de plus pour la coquille
+         (data-back-depth, bouton caché .sp-back-hook) : le retour du téléphone termine la sélection au lieu de quitter
+         l'écran. -->
+    <div class="acc-bulk-bar" *ngIf="acc.selecting" role="group" aria-label="Écritures cochées" data-back-depth="1">
+      <button type="button" class="sp-back-hook" hidden aria-hidden="true" tabindex="-1" (click)="toggleSelecting()"></button>
+      <label class="check-row acc-bulk-all">
+        <input #allPicked type="checkbox" [checked]="acc.pickedAll" [indeterminate]="acc.pickedSome"
+               [disabled]="acc.visibleRows.length === 0" (change)="acc.pickAll(allPicked.checked)" />
+        Tout cocher
+      </label>
+      <span class="acc-bulk-note" role="status">{{ acc.bulkNote }}</span>
+      <span class="acc-bulk-actions">
+        <button type="button" class="btn btn-primary acc-bulk-edit" [disabled]="!acc.bulkReady" (click)="acc.openBulk()">Modifier…</button>
+        <button type="button" class="btn btn-outline-dark acc-bulk-delete" *ngIf="acc.canWrite" [disabled]="!acc.bulkReady"
+                (click)="acc.deletePicked()">Supprimer…</button>
+        <button type="button" class="btn btn-outline acc-select-toggle" (click)="toggleSelecting()">Terminer</button>
+      </span>
+      <p class="gym-error acc-bulk-error" role="alert" *ngIf="acc.bulkError">{{ acc.bulkError }}</p>
     </div>
 
     <p class="acc-count" *ngIf="acc.rows.length > 0" role="status">
@@ -307,7 +373,7 @@
   <ng-container *ngIf="o.exercise && acc.view === 'gym'">
     <div class="gym-stats">
       <!-- Solde suivi de la Gym : ce qui lui revenait au début de l'exercice -->
-      <div class="gym-stat" *ngIf="o.gymScope?.tracked" [class.alert]="(o.gymScope?.opening ?? 0) < 0">
+      <div class="gym-stat" *ngIf="o.gymScope?.tracked" [class.alert]="(o.gymScope?.opening ?? 0) < 0" [class.pos]="(o.gymScope?.opening ?? 0) > 0">
         <span class="gym-stat-value">{{ acc.money(o.gymScope?.opening) }}</span>
         <span class="gym-stat-label">au début de l'exercice</span>
       </div>
@@ -319,11 +385,11 @@
         <span class="gym-stat-value">{{ acc.money(o.summary.gym.expense) }}</span>
         <span class="gym-stat-label">dépenses, salaire compris</span>
       </div>
-      <div class="gym-stat" [class.alert]="acc.gymResult < 0">
+      <div class="gym-stat" [class.alert]="acc.gymResult < 0" [class.pos]="acc.gymResult > 0">
         <span class="gym-stat-value">{{ acc.money(acc.gymResult) }}</span>
         <span class="gym-stat-label">résultat</span>
       </div>
-      <div class="gym-stat" *ngIf="o.gymScope?.tracked" [class.alert]="(o.gymScope?.balance ?? 0) < 0">
+      <div class="gym-stat" *ngIf="o.gymScope?.tracked" [class.alert]="(o.gymScope?.balance ?? 0) < 0" [class.pos]="(o.gymScope?.balance ?? 0) > 0">
         <span class="gym-stat-value">{{ acc.money(o.gymScope?.balance) }}</span>
         <span class="gym-stat-label">solde de la Gym</span>
       </div>
@@ -363,11 +429,11 @@
         <span class="gym-stat-value">{{ acc.money(o.summary.total.expense) }}</span>
         <span class="gym-stat-label">dépenses</span>
       </div>
-      <div class="gym-stat" [class.alert]="acc.result < 0">
+      <div class="gym-stat" [class.alert]="acc.result < 0" [class.pos]="acc.result > 0">
         <span class="gym-stat-value">{{ acc.money(acc.result) }}</span>
         <span class="gym-stat-label">résultat de l'exercice</span>
       </div>
-      <div class="gym-stat" [class.alert]="acc.totals.balance < 0">
+      <div class="gym-stat" [class.alert]="acc.totals.balance < 0" [class.pos]="acc.totals.balance > 0">
         <span class="gym-stat-value">{{ acc.money(acc.totals.balance) }}</span>
         <span class="gym-stat-label">trésorerie {{ x.closed ? 'à la clôture' : 'à ce jour' }}</span>
       </div>
@@ -385,7 +451,7 @@
           <span class="acc-fig"><small>Recettes</small>{{ acc.money(a.income) }}</span>
           <span class="acc-fig"><small>Dépenses</small>{{ acc.money(a.expense) }}</span>
           <span class="acc-fig"><small>Mouvements</small>{{ acc.money(a.transfers) }}</span>
-          <span class="acc-fig strong" [class.neg]="a.balance < 0"><small>Fin</small>{{ acc.money(a.balance) }}</span>
+          <span class="acc-fig strong" [class.neg]="a.balance < 0" [class.pos]="a.balance > 0"><small>Fin</small>{{ acc.money(a.balance) }}</span>
         </div>
       </div>
       <div class="entry-card stock-card acc-figs-card acc-figs-total">
@@ -395,7 +461,7 @@
           <span class="acc-fig"><small>Recettes</small>{{ acc.money(acc.totals.income) }}</span>
           <span class="acc-fig"><small>Dépenses</small>{{ acc.money(acc.totals.expense) }}</span>
           <span class="acc-fig"><small>Mouvements</small>{{ acc.money(acc.totals.transfers) }}</span>
-          <span class="acc-fig strong" [class.neg]="acc.totals.balance < 0"><small>Fin</small>{{ acc.money(acc.totals.balance) }}</span>
+          <span class="acc-fig strong" [class.neg]="acc.totals.balance < 0" [class.pos]="acc.totals.balance > 0"><small>Fin</small>{{ acc.money(acc.totals.balance) }}</span>
         </div>
       </div>
     </div>
@@ -433,8 +499,12 @@
 
     <p class="hint acc-note" *ngIf="acc.canWrite && acc.openBefore as before">Clôturez d'abord l'exercice {{ before.label }}, rouvert et resté ouvert.</p>
     <div class="gym-actions acc-summary-actions">
-      <button type="button" class="btn btn-outline-dark" [disabled]="acc.saving" (click)="acc.exportExcel()">
-        <app-icon class="sm" name="download"></app-icon> Exporter (Excel)</button>
+      <button type="button" class="btn btn-outline-dark" [disabled]="acc.saving" (click)="acc.exportExcel()"
+              title="Classeur de cet exercice : Bilan et Journal">
+        <app-icon class="sm" name="download"></app-icon> Exporter l'exercice (Excel)</button>
+      <button type="button" class="btn btn-outline-dark" [disabled]="acc.saving" (click)="acc.exportAll()"
+              title="Un seul classeur pour toutes les comptabilités et tous leurs exercices : la copie à garder pour le jour où l'application ne répond pas">
+        <app-icon class="sm" name="download"></app-icon> Tout exporter (Excel)</button>
       <button type="button" class="btn btn-outline-dark" *ngIf="acc.canEdit" [disabled]="acc.saving"
               (click)="acc.openExerciseDialog('rename')">Modifier l'exercice…</button>
       <button type="button" class="btn btn-outline-dark" *ngIf="acc.canReopen" [disabled]="acc.saving"
@@ -482,10 +552,14 @@
       </div>
       <div class="form-row">
         <label for="acc-amount">Montant (€)</label>
-        <input id="acc-amount" type="number" min="0" step="0.01" inputmode="decimal" [(ngModel)]="acc.draft.amount"
-               [readonly]="acc.entryLocked || acc.moneyLocked" />
+        <!-- Champ de texte : le point comme la virgule sont compris, et ce qui est compris est dit dessous pendant la frappe -->
+        <input #amount id="acc-amount" type="text" inputmode="decimal" autocomplete="off" [value]="acc.amountText"
+               (input)="acc.setAmountText(amount.value)" (blur)="acc.tidyAmount(); amount.value = acc.amountText"
+               [readonly]="acc.entryLocked || acc.moneyLocked" [attr.aria-invalid]="acc.amountError ? 'true' : null"
+               aria-describedby="acc-amount-note" />
       </div>
     </div>
+    <p id="acc-amount-note" class="acc-amount-note" [class.error]="acc.amountError" aria-live="polite">{{ acc.amountError || acc.amountHint }}</p>
     <div class="form-row">
       <label for="acc-label">Libellé</label>
       <input id="acc-label" type="text" [(ngModel)]="acc.draft.label" [readonly]="acc.entryLocked" maxlength="200"
@@ -497,10 +571,14 @@
       <div class="form-grid-2 keep-2">
         <div class="form-row">
           <label for="acc-mode">Mode de paiement</label>
-          <select id="acc-mode" [ngModel]="acc.draft.paymentMode" (ngModelChange)="acc.onModeChange($event)" [disabled]="acc.entryLocked">
+          <select id="acc-mode" *ngIf="acc.adding !== 'mode'" [ngModel]="acc.draft.paymentMode" (ngModelChange)="acc.onModeChange($event)"
+                  [disabled]="acc.entryLocked">
             <option value="">—</option>
             <option *ngFor="let m of acc.modeOptions; trackBy: trackByCode" [value]="m.code">{{ m.name }}</option>
+            <option *ngIf="!acc.entryLocked" [value]="acc.addOption">+ Ajouter…</option>
           </select>
+          <ng-container *ngIf="acc.adding === 'mode'" [ngTemplateOutlet]="addingField"
+                        [ngTemplateOutletContext]="{ $implicit: 'Nouveau mode de paiement', max: 40 }"></ng-container>
         </div>
         <div class="form-row">
           <label for="acc-account">Compte</label>
@@ -513,7 +591,8 @@
       <div class="form-grid-2">
         <div class="form-row">
           <label for="acc-scope">Rattachement</label>
-          <select id="acc-scope" [(ngModel)]="acc.draft.scope" [disabled]="acc.entryLocked">
+          <select id="acc-scope" *ngIf="acc.adding !== 'scope'" [ngModel]="acc.draft.scope" (ngModelChange)="acc.onScopeChange($event)"
+                  [disabled]="acc.entryLocked">
             <option value="general">Fonctionnement général</option>
             <option value="gym" *ngIf="acc.gymScopeOffered">Section Gym</option>
             <option *ngFor="let x of acc.scopes; trackBy: trackById" [value]="'scope:' + x.id">{{ x.name }}</option>
@@ -521,14 +600,21 @@
             <optgroup *ngFor="let g of acc.eventGroups; trackBy: trackBySeason" [label]="'Événements ' + g.season">
               <option *ngFor="let e of g.events; trackBy: trackById" [value]="'event:' + e.id">{{ e.name }}</option>
             </optgroup>
+            <option *ngIf="!acc.entryLocked" [value]="acc.addOption">+ Ajouter…</option>
           </select>
+          <ng-container *ngIf="acc.adding === 'scope'" [ngTemplateOutlet]="addingField"
+                        [ngTemplateOutletContext]="{ $implicit: 'Nouveau rattachement', max: 80 }"></ng-container>
         </div>
         <div class="form-row">
           <label for="acc-category">Nature</label>
-          <select id="acc-category" [(ngModel)]="acc.draft.categoryId" [disabled]="acc.entryLocked">
+          <select id="acc-category" *ngIf="acc.adding !== 'category'" [ngModel]="acc.draft.categoryId"
+                  (ngModelChange)="acc.onCategoryChange($event)" [disabled]="acc.entryLocked">
             <option [ngValue]="null">—</option>
             <option *ngFor="let c of acc.categories; trackBy: trackById" [ngValue]="c.id">{{ c.name }}</option>
+            <option *ngIf="!acc.entryLocked" [ngValue]="acc.addCategoryOption">+ Ajouter…</option>
           </select>
+          <ng-container *ngIf="acc.adding === 'category'" [ngTemplateOutlet]="addingField"
+                        [ngTemplateOutletContext]="{ $implicit: 'Nouvelle nature', max: 80 }"></ng-container>
         </div>
       </div>
       <div class="form-grid-2">
@@ -679,7 +765,7 @@
         </label>
         <label class="acc-account-field">
           <span>Solde de départ (€)</span>
-          <input #accountOpening type="number" step="0.01" inputmode="decimal" [value]="a.openingBalance"
+          <input #accountOpening type="text" autocomplete="off" [value]="acc.amount(a.openingBalance)"
                  [disabled]="!acc.canEdit || acc.openingsFrozen" (blur)="acc.setOpening(a, accountOpening)"
                  (keydown.enter)="accountOpening.blur()" />
         </label>
@@ -692,7 +778,7 @@
       <select [(ngModel)]="acc.newAccount.kind" aria-label="Type du nouveau compte">
         <option *ngFor="let k of acc.accountKinds" [value]="k.value">{{ k.label }}</option>
       </select>
-      <input type="number" step="0.01" inputmode="decimal" [(ngModel)]="acc.newAccount.opening" placeholder="Solde de départ"
+      <input type="text" autocomplete="off" [(ngModel)]="acc.newAccount.opening" placeholder="Solde de départ"
              aria-label="Solde de départ du nouveau compte (€)" *ngIf="!acc.openingsFrozen" (keydown.enter)="acc.addAccount()" />
       <button type="button" class="btn btn-primary" [disabled]="acc.saving || !acc.newAccount.name.trim()" (click)="acc.addAccount()">Ajouter</button>
     </div>
@@ -754,7 +840,7 @@
       </label>
       <label class="acc-account-field acc-scope-opening" *ngIf="g.tracked">
         <span>Solde de départ (€)</span>
-        <input #gymOpening type="number" step="0.01" inputmode="decimal" [value]="g.openingBalance"
+        <input #gymOpening type="text" autocomplete="off" [value]="acc.amount(g.openingBalance)"
                [disabled]="!acc.canEdit || acc.openingsFrozen" (blur)="acc.setScopeOpening(g, gymOpening)" (keydown.enter)="gymOpening.blur()" />
       </label>
     </div>
@@ -774,7 +860,7 @@
         </label>
         <label class="acc-account-field acc-scope-opening" *ngIf="x.tracked">
           <span>Solde de départ (€)</span>
-          <input #scopeOpening type="number" step="0.01" inputmode="decimal" [value]="x.openingBalance"
+          <input #scopeOpening type="text" autocomplete="off" [value]="acc.amount(x.openingBalance)"
                  [disabled]="!acc.canEdit || acc.openingsFrozen" (blur)="acc.setScopeOpening(x, scopeOpening)" (keydown.enter)="scopeOpening.blur()" />
         </label>
       </div>
@@ -990,6 +1076,87 @@
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" (click)="acc.closeMerge()">Annuler</button>
       <button type="button" class="btn btn-primary" [disabled]="acc.saving || !acc.mergeReady" (click)="acc.confirmMerge()">Réunir</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== Fenêtre « Modifier N écritures » : ce qui classe une écriture, pour toutes celles qui sont cochées.
+     Tout ou rien : le refus du serveur est dit ici, la fenêtre reste ouverte avec ses choix. ==================== -->
+<div class="modal-backdrop" *ngIf="acc.bulkOpen" (click)="acc.closeBulk()">
+  <div class="modal-card acc-bulk-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="acc.bulkTitle">
+    <button type="button" class="modal-close" (click)="acc.closeBulk()" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="euro"></app-icon> {{ acc.bulkTitle }}</h3>
+    <p class="hint acc-note">Seuls les choix faits ici sont enregistrés, pour toutes les écritures cochées — ou pour aucune, si l'une
+      d'elles ne peut pas les recevoir.</p>
+    <p class="hint acc-lock acc-bulk-closed" *ngIf="!acc.canWrite && acc.exercise as x"><app-icon class="sm" name="lock"></app-icon>
+      <span>L'exercice « {{ x.label }} » est clos : seul le pointage s'y modifie.</span></p>
+    <p class="hint acc-bulk-moves" *ngIf="acc.canWrite && acc.bulkMovesNote as moves">{{ moves }}</p>
+    <ng-container *ngIf="acc.canWrite">
+      <div class="form-grid-2">
+        <div class="form-row">
+          <label for="acc-bulk-scope">Rattachement</label>
+          <select id="acc-bulk-scope" [ngModel]="acc.bulkDraft.scope" (ngModelChange)="acc.setBulk('scope', $event)">
+            <option [value]="acc.keep">Ne pas changer</option>
+            <option value="general">Fonctionnement général</option>
+            <option value="gym" *ngIf="acc.overview?.gymSection">Section Gym</option>
+            <option *ngFor="let x of acc.scopes; trackBy: trackById" [value]="'scope:' + x.id">{{ x.name }}</option>
+            <optgroup *ngFor="let g of acc.eventGroups; trackBy: trackBySeason" [label]="'Événements ' + g.season">
+              <option *ngFor="let e of g.events; trackBy: trackById" [value]="'event:' + e.id">{{ e.name }}</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="acc-bulk-category">Nature</label>
+          <select id="acc-bulk-category" [ngModel]="acc.bulkDraft.category" (ngModelChange)="acc.setBulk('category', $event)">
+            <option [value]="acc.keep">Ne pas changer</option>
+            <option value="0">Sans nature</option>
+            <option *ngFor="let c of acc.categories; trackBy: trackById" [value]="c.id">{{ c.name }}</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-row">
+          <label for="acc-bulk-mode">Mode de paiement</label>
+          <select id="acc-bulk-mode" [ngModel]="acc.bulkDraft.mode" (ngModelChange)="acc.setBulk('mode', $event)">
+            <option [value]="acc.keep">Ne pas changer</option>
+            <option value="">Aucun</option>
+            <option *ngFor="let m of acc.modeOptions; trackBy: trackByCode" [value]="m.code">{{ m.name }}</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="acc-bulk-account">Compte</label>
+          <select id="acc-bulk-account" [ngModel]="acc.bulkDraft.account" (ngModelChange)="acc.setBulk('account', $event)">
+            <option [value]="acc.keep">Ne pas changer</option>
+            <option *ngFor="let a of acc.accounts; trackBy: trackById" [value]="a.id">{{ a.name }}</option>
+          </select>
+        </div>
+      </div>
+    </ng-container>
+    <div class="form-grid-2">
+      <div class="form-row" *ngIf="acc.canWrite">
+        <label for="acc-bulk-pending">État</label>
+        <select id="acc-bulk-pending" [ngModel]="acc.bulkDraft.pending" (ngModelChange)="acc.setBulk('pending', $event)">
+          <option [value]="acc.keep">Ne pas changer</option>
+          <option value="final">Définitive</option>
+          <option value="ATTENTE">En attente</option>
+          <option value="EN_COURS">En cours</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="acc-bulk-reconciled">Pointé</label>
+        <!-- « En attente » ou « En cours » : une telle dépense n'est jamais pointée — la liste le montre et ne se règle plus -->
+        <select id="acc-bulk-reconciled" [ngModel]="acc.bulkReconciled" (ngModelChange)="acc.setBulk('reconciled', $event)"
+                [disabled]="acc.bulkUnreconciled">
+          <option [value]="acc.keep">Ne pas changer</option>
+          <option value="yes">Pointé</option>
+          <option value="no">Non pointé</option>
+        </select>
+      </div>
+    </div>
+    <p class="gym-error acc-bulk-refusal" role="alert" *ngIf="acc.bulkRefusal">{{ acc.bulkRefusal }}</p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" (click)="acc.closeBulk()">Annuler</button>
+      <button type="button" class="btn btn-primary" [disabled]="acc.saving || !acc.bulkChanged" (click)="acc.saveBulk()">Modifier</button>
     </div>
   </div>
 </div>

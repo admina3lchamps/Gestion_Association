@@ -2209,9 +2209,6 @@ app-favorite-star:empty { display: none; }
   /* En-tête : recette et dépense côte à côte ; dessous, le mouvement et « Réglages ». Texte agrandi : un bouton par
      ligne, chaque libellé en entier */
   .acc-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
-  /* Soldes : deux par ligne (un seul quand le texte est agrandi) */
-  .acc-balances { grid-template-columns: repeat(auto-fit, minmax(7.6rem, 1fr)); }
-  .acc-balances .gym-stat-value { font-size: 1.1rem; }
   .acc-figs { flex: 1 1 100%; justify-content: flex-start; gap: 4px 14px; }
   .acc-fig { align-items: flex-start; min-width: 5.6rem; }
 }
@@ -2356,3 +2353,108 @@ span.acc-scope-name { padding: 0.3rem 0; }
 .acc-merge-card .form-row select { width: 100%; box-sizing: border-box; }
 .acc-merge-opening { margin: 0.9rem 0 0; padding: 0.6rem 0.8rem; border-left: 4px solid var(--primary); border-radius: var(--radius-sm); background: var(--surface-2); font-size: 0.9rem; }
 .hint.acc-merge-kept, .hint.acc-merge-new { margin: 0.5rem 0 0.8rem; }
+
+/* ===================== Comptabilité : saisie des montants, montants positifs en vert, ajout depuis une liste ===================== */
+
+/* Sous le champ du montant : ce qui est compris pendant la frappe (« Compris : 1 234,00 € »), ou pourquoi ce ne l'est
+   pas. La ligne garde sa hauteur, vide ou non : la fenêtre ne bouge pas sous les doigts. */
+.acc-amount-note { margin: -0.35rem 0 0.55rem; min-height: 1.2em; font-size: 0.82rem; line-height: 1.2; color: var(--muted); text-align: right; }
+.acc-amount-note.error { color: var(--danger); font-weight: 600; }
+#acc-amount, .acc-account-field input[type='text'], .acc-account-add input[aria-label^='Solde'] { font-variant-numeric: tabular-nums; }
+#acc-amount[aria-invalid='true'] { border-color: var(--danger); }
+
+/* Un montant positif est vert, un montant négatif rouge, zéro reste neutre : soldes, total, résultat, trésorerie.
+   (Les dépenses du Journal restent neutres : une liste entièrement rouge ne se lit plus.) */
+.gym-stat.pos .gym-stat-value, .acc-fig.pos { color: var(--success); }
+
+/* « + Ajouter… » choisi dans une liste de la fenêtre d'une écriture : le champ du nom à la place de la liste */
+.acc-adding { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.acc-adding input { flex: 1 1 8rem; min-width: 0; }
+.app-shell .acc-adding .btn, .modal-backdrop .acc-adding .btn { flex: none; }
+@media (max-width: 768px) {
+  /* Le nom sur toute la largeur (il se lit en entier), ses deux boutons dessous, à hauteur de doigt */
+  .acc-adding input { flex-basis: 100%; }
+  .app-shell .acc-adding .btn, .modal-backdrop .acc-adding .btn { flex: 1 1 0; min-height: 44px; justify-content: center; }
+  /* Bilan : un libellé long (« Exporter l'exercice (Excel) ») passe à la ligne au lieu de sortir de l'écran, texte agrandi */
+  .app-shell .acc-summary-actions .btn { white-space: normal; text-align: center; min-width: 0; max-width: 100%; }
+}
+
+/* ===================== Comptabilité : plusieurs écritures à la fois (mode « sélection » du Journal) ; smartphone :
+   listes « Comptabilité », « Exercice » et « Rubrique », soldes en lignes ===================== */
+
+/* « Sélectionner » : au bout de la barre du Journal */
+.app-shell .acc-toolbar .acc-select-toggle { flex: none; margin-left: auto; }
+
+/* Carte en mode sélection : la case en tête ; un appui n'importe où sur la carte la bascule */
+.acc-entry.selecting { grid-template-columns: auto 5.4rem minmax(0, 1fr) auto auto; }
+.acc-pick { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; min-width: 28px; cursor: pointer; }
+.acc-pick input { flex: none; width: 1.05rem; height: 1.05rem; margin: 0; cursor: pointer; }
+/* Cochée : un filet à gauche et le bord, sans changer le fond — le vert d'une recette n'y serait plus assez lisible */
+.acc-entry.picked { border-color: var(--primary); box-shadow: inset 4px 0 0 var(--primary); }
+/* La case « Pointé » ne se règle pas pendant la sélection : l'appui la traverse, jusqu'à la carte */
+.acc-entry.selecting .acc-point { pointer-events: none; }
+
+/* Barre de sélection : figée sous la barre du haut et la barre d'onglets, dont l'écran mesure la hauteur (--acc-bulk-top) */
+.acc-bulk-bar {
+  position: sticky; top: var(--acc-bulk-top, 60px); z-index: 11; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
+  margin: 0.6rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--primary); border-radius: var(--radius-sm); background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.acc-bulk-all { flex: none; cursor: pointer; }
+.acc-bulk-all input { flex: none; margin: 0; }
+.acc-bulk-note { flex: 1 1 12rem; min-width: 0; font-size: 0.9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.acc-bulk-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.app-shell .acc-bulk-delete { border-color: var(--danger); color: var(--danger); }
+.acc-bulk-bar .acc-bulk-error { flex: 1 1 100%; margin: 0; }
+
+/* Fenêtre « Modifier N écritures » */
+.modal-card.acc-bulk-card { max-width: 34rem; }
+.acc-bulk-card .hint.acc-note { margin-bottom: 0.9rem; }
+.acc-bulk-card .form-row select { width: 100%; box-sizing: border-box; }
+.hint.acc-bulk-moves { margin: 0 0 0.8rem; padding: 0.5rem 0.7rem; border-left: 4px solid var(--primary); border-radius: var(--radius-sm); background: var(--surface-2); }
+.acc-bulk-card .acc-bulk-refusal { margin: 0.2rem 0 0.8rem; }
+
+/* Smartphone : une liste déroulante à la place des puces (comptabilités) et des onglets (rubriques) ; chacune porte son
+   nom à gauche, et passe dessous quand la place manque (texte agrandi) */
+.acc-list-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 0.6rem; }
+.acc-list-row > label { flex: 0 0 6.4rem; margin: 0; font-size: 0.85rem; color: var(--muted); }
+.acc-list-row > select {
+  flex: 1 1 11rem; min-width: 0; max-width: 100%; min-height: 44px; box-sizing: border-box; padding: 0.42rem 0.6rem;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; font-size: 0.95rem; font-weight: 600;
+}
+.acc-exercise.acc-list-row { width: 100%; margin: 0; }
+.acc-exercise.acc-list-row .acc-exercise-state { flex: 1 1 100%; }
+
+@media (max-width: 768px) {
+  /* Soldes : une ligne par compte — nom à gauche, montant à droite, jamais coupé —, puis « Total », puis les soldes
+     suivis (« dont … »). Un nom long passe à la ligne ; son montant, non. */
+  .acc-balances { display: flex; flex-direction: column; gap: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; }
+  .acc-balances .gym-stat {
+    flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; box-sizing: border-box;
+    padding: 0.35rem 0.8rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: var(--surface);
+  }
+  .acc-balances .gym-stat:last-child { border-bottom: 0; }
+  .acc-balances .gym-stat-label { order: 1; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-size: 0.92rem; color: var(--text); text-align: left; }
+  .acc-balances .gym-stat-value { order: 2; flex: none; font-size: 1rem; white-space: nowrap; overflow-wrap: normal; }
+  .acc-balances .acc-total { background: var(--surface-2); }
+  .acc-balances .acc-total .gym-stat-label { font-weight: 700; }
+  .acc-balances .acc-share .gym-stat-label { padding-left: 1rem; font-size: 0.86rem; color: var(--muted); }
+  .acc-balances .acc-share .gym-stat-value { font-size: 0.95rem; }
+  /* Compte choisi : un filet à gauche, sur le fond de la ligne (le vert d'un solde positif n'est pas assez lisible sur
+     le fond bleuté des blocs de l'ordinateur, à cette taille de chiffres) */
+  .app-shell .acc-balances .acc-balance.on { background: var(--surface); box-shadow: inset 4px 0 0 var(--primary); }
+
+  /* Mode sélection : case et commandes à hauteur de doigt ; les commandes sur leur ligne, à parts égales */
+  /* (« .app-shell label:has(> input[type='checkbox']) » fixe 32 px en affichage compact : précision supérieure ici) */
+  .app-shell .acc-entry .acc-pick { order: 0; flex: 0 0 44px; min-width: 44px; min-height: 44px; justify-content: flex-start; }
+  .acc-pick input { width: 1.25rem; height: 1.25rem; }
+  .app-shell .acc-toolbar .acc-select-toggle { min-height: 44px; }
+  .acc-bulk-bar { gap: 4px 10px; padding: 0.35rem 0.5rem; }
+  .app-shell .acc-bulk-bar .acc-bulk-all { min-height: 44px; }
+  .acc-bulk-note { flex-basis: 8rem; }
+  /* Les trois commandes sur une ligne à 360 px (marges et texte des boutons un peu réduits) ; texte agrandi, ou
+     police plus large : la dernière passe dessous */
+  .acc-bulk-actions { display: flex; flex: 1 1 100%; gap: 6px; }
+  .app-shell .acc-bulk-actions .btn { flex: 1 1 auto; min-height: 44px; justify-content: center; padding: 0 6px; font-size: 0.82rem; }
+  .acc-bulk-card .form-row select { min-height: 44px; }
+}

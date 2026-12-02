@@ -1211,10 +1211,13 @@ export class PlanningApiService {
     return this.http.get(`${this.baseUrl}/accounting/attachments/${id}/content`, { responseType: 'blob' });
   }
 
-  /** POST /api/accounting/export — classeur Excel de l'exercice (Bilan, Journal), par POST : un lien ne télécharge rien. Qui : bureau. */
-  exportAccounting(at?: AccountingAt): Observable<HttpResponse<Blob>> {
+  /**
+   * POST /api/accounting/export — classeur Excel de l'exercice (Bilan, Journal) ; `all` : le classeur complet, toutes les
+   * comptabilités et tous leurs exercices. Par POST : un lien ne télécharge rien. Qui : bureau.
+   */
+  exportAccounting(at?: AccountingAt, all = false): Observable<HttpResponse<Blob>> {
     return this.http.post(`${this.baseUrl}/accounting/export`, null,
-      { params: accountingParams(at), observe: 'response', responseType: 'blob' });
+      { params: all ? { all: true } : accountingParams(at), observe: 'response', responseType: 'blob' });
   }
 }
 

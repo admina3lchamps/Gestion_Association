@@ -134,6 +134,13 @@ sur le serveur réel le code **et** l'absence d'effet.
   arrivées. Quand l'ordre des réponses compte (deux enregistrements en route, un troisième en attente), ne pas compter
   sur des délais : **retenir** les requêtes dans un tableau et les relâcher une à une (`request.continue()`), en
   contrôlant l'écran entre chacune.
+- Comptabilité sur smartphone : la comptabilité et la rubrique se choisissent dans des listes
+  (`select.acc-book-select`, `select.acc-view-select`), les puces et les onglets n'existent que sur ordinateur — un
+  scénario commun aux deux choisit dans la liste quand elle est là, clique l'onglet sinon. Les champs de montant sont
+  des champs de texte : les repérer par leur nom (`input[aria-label^="Solde de départ"]`), pas par `type=number`.
+- Flèche « Annuler » (`.undo-btn`) cliquée aussitôt après un enregistrement : la confirmation (`window.confirm`)
+  n'arrive qu'après la relecture de la dernière action — attendre le dialogue (événement `dialog` de la page) avant
+  de contrôler son texte, plutôt que de le lire juste après le clic.
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
   refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
   montrent change ; chacune se regarde avant d'être commitée.
