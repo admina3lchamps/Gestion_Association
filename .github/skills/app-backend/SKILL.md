@@ -456,6 +456,32 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   `AccountingMergeTests` (réunion, refus, annulation par un administrateur), `AccountingNoKeyTests`,
   `SharePointReceiptStoreTests` (Graph simulé).
 
+## Membres d'une saison (`member/`, `service/PlanningService`)
+
+- Un membre est une ligne de `members` **par saison** (`category` : `MEMBRE`, ou `BENEVOLE` = participant
+  supplémentaire). Tâches (`planning_tasks.responsible`), événements (`association_events.global_responsible`) et
+  « À faire » (`todo_items.responsible`, sans saison) désignent leur responsable par son **nom** : toute comparaison
+  passe par `MemberNames` (`key`, `same` : sans la casse ni les espaces de bord, **en Java**, jamais `LOWER` en SQL).
+  Un nom ne se porte qu'une fois dans la saison, membres et participants confondus (`MemberNames.checked`), et ne
+  peut pas être « À définir », « All » ni « Non attribué ».
+- **Le bureau ne retire plus un membre** : `DELETE /api/members/{id}` ne vaut que pour un participant ; la catégorie
+  d'un membre ne redevient pas `BENEVOLE` ; `POST` / `PUT /api/members` ne lisent jamais `inactive` dans la fiche
+  reçue. Ne pas rouvrir un de ces chemins : chacun viderait le planning d'un membre (`MemberRulesTests`).
+- **Membre désactivé** (`members.inactive`, V50) : il garde tout, mais ne se désigne plus — `InactiveMembers.
+  requireDesignable(saison, demandé, actuel)` est appelé partout où un responsable s'écrit (tâche, événement, « À
+  faire » : `requireDesignableToday`) ; garder le responsable déjà en place n'est pas le désigner. Il n'entre dans
+  aucun total des présences (`buildMemberMatrix`, `attendanceLines`), ses présences ne se modifient plus, la copie
+  d'un événement ne lui confie rien et la saison suivante ne le recopie pas. **Toute nouvelle route qui écrit un
+  responsable appelle `requireDesignable`**, toute nouvelle somme de présences écarte `inactive`.
+- **Administration › Comptes, « Membres »** (`MemberAdminService`, `/api/admin/members`, administrateurs, lecture
+  comprise) : `PUT /{id}/inactive`, `POST /{id}/transfer` `{toMemberId}`, `POST /{id}/replace` `{name}`,
+  `DELETE /{id}` ; chaque écriture rend la liste à jour. Charge d'un membre = les lignes qui portent son nom : tâches
+  de la saison faites ou non, événements, « À faire » **non faits** ; un champ qui cite deux noms n'est celui de
+  personne. Transfert et remplacement : tout ou rien, une seule action de l'Historique, rien hors de la saison
+  d'aujourd'hui ; une ligne ouverte par quelqu'un d'autre (verrou d'édition) arrête tout avant la première écriture
+  (409). Refus : membre absent 404, saison terminée 409, le reste 400 avec message. Tests : `member/MemberAdminTests`
+  (aides `MemberTestSupport` : `state()` compare membres, présences et responsables de toute la base).
+
 ## Image de profil montrée aux autres (`security/AvatarController`)
 
 L'image choisie dans « Mon compte » (`app_users.avatar`, « data URL » de 300 000 caractères au plus) est visible de

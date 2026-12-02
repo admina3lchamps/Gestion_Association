@@ -6,6 +6,8 @@ import java.util.Map;
 /**
  * Matrice des présences (onglet Membres) : une colonne par activité dont la présence est suivie, une ligne par membre.
  *
+ * Un membre désactivé garde sa ligne ({@code inactive}) et ses présences passées, mais n'entre dans aucun total.
+ *
  * @param totalMembersPresentByEvent nombre de présents de catégorie « MEMBRE », par identifiant d'activité
  * @param totalAllPresentByEvent     nombre total de présents (membres et bénévoles), par identifiant d'activité
  */
@@ -17,12 +19,16 @@ public record MemberMatrixDto(
 ) {
     public record EventColumnDto(Long id, String name, String dateJ) {}
 
-    /** @param attendances statut de présence par identifiant d'activité (chaîne vide : non renseigné) */
+    /**
+     * @param inactive    membre désactivé : plus désigné, plus compté, présences lisibles mais plus modifiables
+     * @param attendances statut de présence par identifiant d'activité (chaîne vide : non renseigné)
+     */
     public record MemberRowDto(
         Long id,
         String name,
         String category,
         Integer displayOrder,
+        boolean inactive,
         Map<Long, String> attendances
     ) {}
 }

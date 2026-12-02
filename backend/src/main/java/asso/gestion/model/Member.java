@@ -28,6 +28,14 @@ public class Member {
 
     private Integer displayOrder = 0;
 
+    /**
+     * Membre désactivé (parti, ou qui a changé de rôle) : il garde ce dont il a la charge et ses présences, mais ne se
+     * désigne plus, ne compte plus dans les présences et n'est pas recopié dans la saison suivante. Seuls les
+     * administrateurs le changent (paquet {@code member}) : les routes du bureau ne le lisent jamais dans la fiche reçue.
+     */
+    @Column(nullable = false)
+    private boolean inactive;
+
     public Member() {
     }
 
@@ -51,4 +59,7 @@ public class Member {
 
     public Integer getDisplayOrder() { return displayOrder; }
     public void setDisplayOrder(Integer displayOrder) { this.displayOrder = displayOrder; }
+
+    public boolean isInactive() { return inactive; }
+    public void setInactive(boolean inactive) { this.inactive = inactive; }
 }

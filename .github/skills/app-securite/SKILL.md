@@ -23,6 +23,14 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
 - les champs renvoyés aux simples membres ne contiennent-ils pas de données personnelles (adhérents : masquées par
   `AdherentController`) ni de mots de passe (Administratif : lus et modifiés par le bureau et les administrateurs
   seulement, chiffrés en base) ?
+- **une action réservée aux administrateurs ne se refait-elle pas par une route du bureau ?** Exemple à garder en
+  tête, les membres (`member/`) : désactiver, transférer, remplacer et supprimer un membre sont aux administrateurs
+  (`/api/admin/members/**`) ; les routes du bureau (`/api/members`) ne retirent donc qu'un participant
+  supplémentaire, refusent de changer un membre en participant, refusent un nom déjà porté (un participant homonyme,
+  retiré ensuite, viderait le planning du membre : le responsable d'une tâche est un nom) et ne lisent jamais
+  `inactive` dans la fiche reçue. Tests : `member/MemberRulesTests`, `MemberAdminTests`. Une entité JPA reçue telle
+  quelle en `@RequestBody` (`Member`, `AssociationEvent`) porte tous ses champs : le service ne recopie que ceux que
+  la route a le droit d'écrire.
 
 ## 2. Identité et « Vue comme »
 

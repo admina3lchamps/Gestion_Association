@@ -1,0 +1,25 @@
+/**
+ * Membres de l'association : ce qu'un administrateur fait d'un membre qui part ou change de rôle (Administration ›
+ * Comptes, « Membres »), sans rien perdre de ce dont il avait la charge.
+ * <p>
+ * Un membre est une ligne de {@code members} par saison ({@link asso.gestion.model.Member}) ; tâches, événements et
+ * « À faire » désignent leur responsable par son <b>nom</b> ({@link asso.gestion.member.MemberNames} : comparaison
+ * sans la casse ni les espaces de bord, en Java). Ajout, renommage, présences et retrait d'un participant
+ * supplémentaire restent à {@code PlanningService} (bureau) ; le bureau ne retire plus un membre.
+ * <ul>
+ *   <li><b>Désactivé</b> ({@code members.inactive}, V50) : il garde tout — tâches, événements, « À faire », présences
+ *       passées, compte relié — mais ne se désigne plus ({@link asso.gestion.member.InactiveMembers}, appliqué par le
+ *       serveur partout où un responsable se choisit), ne compte plus dans les présences, ne se modifie plus dans
+ *       Présences et n'est pas recopié dans la saison suivante.</li>
+ *   <li><b>Quatre actions des administrateurs</b> ({@link asso.gestion.member.MemberAdminService},
+ *       {@code /api/admin/members}, règle de {@code SecurityConfig}) sur un membre de la saison d'aujourd'hui :
+ *       désactiver ou réactiver ; <b>transférer</b> ce dont il a la charge — tâches de la saison faites ou non,
+ *       événements dont il est responsable global, « À faire » non faits — à un autre membre actif, tout ou rien ;
+ *       le <b>remplacer</b> par un nouvel arrivant, qui prend sa place et sa charge (l'ancien est désactivé) ;
+ *       le <b>supprimer</b> s'il n'a la charge de rien et aucune présence notée. Chacune est une seule action de
+ *       l'Historique, annulable ; l'état est revérifié dans {@code changeLog.record}.</li>
+ * </ul>
+ * Ce qui ne change pas : un membre désactivé reste relié à son compte (« Mes tâches », récapitulatif) tant qu'il a une
+ * charge ; un « À faire » fait garde le nom de qui l'a fait ; rien n'est écrit dans une autre saison.
+ */
+package asso.gestion.member;

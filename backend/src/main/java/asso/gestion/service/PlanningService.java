@@ -6,6 +6,8 @@ import asso.gestion.controller.EventTemplates;
 import asso.gestion.dto.DashboardResponseDto;
 import asso.gestion.dto.MemberMatrixDto;
 import asso.gestion.dto.PlanningTaskDto;
+import asso.gestion.member.InactiveMembers;
+import asso.gestion.member.MemberNames;
 import asso.gestion.model.*;
 import asso.gestion.repository.*;
 import asso.gestion.security.CurrentUserService;
@@ -22,8 +24,10 @@ import java.util.*;
  * (bureau / membre) sont vérifiés par SecurityConfig, et l'historique par l'appelant ({@code PlanningController}, qui
  * enveloppe chaque appel dans {@code ChangeLogService.record}).
  * <p>
- * Les responsables des tâches sont des <em>noms</em> de membres (texte), pas des clés étrangères : renommer ou retirer
- * un membre met donc à jour les tâches et activités de la saison.
+ * Les responsables des tâches sont des <em>noms</em> de membres (texte), pas des clés étrangères : renommer un membre
+ * met donc à jour les tâches et activités de la saison. Le bureau ne retire plus un membre (il viderait son planning) :
+ * un administrateur le désactive, transfère ce dont il a la charge ou le supprime (paquet {@code member}) ; un membre
+ * désactivé ne se désigne plus ({@link InactiveMembers}) et ne compte plus dans les présences.
  */
 @Service
 public class PlanningService {
@@ -49,6 +53,8 @@ public class PlanningService {
     private static final String PRESENT = "Présent";
     /** Catégorie des membres de l'association (les bénévoles, « BENEVOLE », ne comptent que dans le total général). */
     private static final String CATEGORY_MEMBER = "MEMBRE";
+    /** Participant supplémentaire (bénévole, sans compte) */
+    private static final String CATEGORY_VOLUNTEER = "BENEVOLE";
 
     private final AssociationEventRepository eventRepository;
     private final PlanningTaskRepository taskRepository;
@@ -59,6 +65,7 @@ public class PlanningService {
     private final CommentService commentService;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final CurrentUserService currentUser;
+    private final InactiveMembers inactiveMembers;
 
     public PlanningService(
             AssociationEventRepository eventRepository,
@@ -69,7 +76,9 @@ public class PlanningService {
             SeasonService seasonService,
             CommentService commentService,
             org.springframework.jdbc.core.JdbcTemplate jdbc,
-            CurrentUserService currentUser) {
+            CurrentUserService currentUser,
+            InactiveMembers inactiveMembers) {
+        this.inactiveMembers = inactiveMembers;
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.eventRepository = eventRepository;
@@ -151,7 +160,8 @@ public class PlanningService {
             for (AssociationEvent ev : attendanceEvents) {
                 String status = stored.getOrDefault(ev.getId(), "");
                 memberAtt.put(ev.getId(), status);
-                if (PRESENT.equalsIgnoreCase(status)) {
+                // Un membre désactivé garde ses présences passées, lisibles, mais n'entre plus dans aucun total
+                if (!m.isInactive() && PRESENT.equalsIgnoreCase(status)) {
                     totalAllPresent.merge(ev.getId(), 1, Integer::sum);
                     if (CATEGORY_MEMBER.equalsIgnoreCase(m.getCategory())) {
                         totalMembersPresent.merge(ev.getId(), 1, Integer::sum);
@@ -159,7 +169,7 @@ public class PlanningService {
                 }
             }
             rows.add(new MemberMatrixDto.MemberRowDto(m.getId(), m.getName(), m.getCategory(), m.getDisplayOrder(),
-                    memberAtt));
+                    m.isInactive(), memberAtt));
         }
 
         return new MemberMatrixDto(eventCols, rows, totalMembersPresent, totalAllPresent);
@@ -213,6 +223,8 @@ public class PlanningService {
         input.setDayJColor(EventColors.dayJColor(input.getTaskColor()));
         if (isUnassigned(input.getGlobalResponsible())) {
             input.setGlobalResponsible(UNASSIGNED);
+        } else {
+            inactiveMembers.requireDesignable(season.getId(), input.getGlobalResponsible(), null);
         }
         if (input.getTrackAttendance() == null) {
             input.setTrackAttendance(true);
@@ -261,12 +273,18 @@ public class PlanningService {
         copy.setDateJ(source.getDateJ());
         copy.setPeriodLabel(source.getPeriodLabel());
         copy.setTaskColor(source.getTaskColor());
-        copy.setGlobalResponsible(source.getGlobalResponsible());
+        // La copie ne confie rien à un membre désactivé : ce qu'il portait y repasse à « À définir »
+        Set<String> inactive = inactiveMembers.keys(source.getSeasonId());
+        copy.setGlobalResponsible(inactive.contains(MemberNames.key(source.getGlobalResponsible())) ? UNASSIGNED : source.getGlobalResponsible());
         copy.setTrackAttendance(source.getTrackAttendance());
         AssociationEvent created = createEvent(source.getSeasonId(), copy);
         for (PlanningTask t : taskRepository.findByEvent_SeasonId(source.getSeasonId())) {
             if (t.getEvent().getId().equals(id)) {
-                createTask(created.getId(), copyOfTask(t, source.getName(), created.getName()), null);
+                PlanningTask task = copyOfTask(t, source.getName(), created.getName());
+                if (inactive.contains(MemberNames.key(task.getResponsible()))) {
+                    task.setResponsible(UNASSIGNED);
+                }
+                createTask(created.getId(), task, null);
             }
         }
         return created;
@@ -300,6 +318,10 @@ public class PlanningService {
         AssociationEvent existing = eventRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Événement introuvable: " + id));
         seasonService.requireEditable(existing.getSeasonId());
+        // Avant de toucher à l'événement : un membre désactivé ne se désigne plus (le garder n'est pas le désigner)
+        if (!isUnassigned(updated.getGlobalResponsible())) {
+            inactiveMembers.requireDesignable(existing.getSeasonId(), updated.getGlobalResponsible(), existing.getGlobalResponsible());
+        }
         existing.setName(updated.getName());
         existing.setDateJ(updated.getDateJ());
         existing.setPeriodLabel(updated.getPeriodLabel());
@@ -341,7 +363,11 @@ public class PlanningService {
         input.setOffsetValue(clampOffset(input.getOffsetValue() == null ? 0 : input.getOffsetValue()));
         if (input.getOffsetUnit() == null || input.getOffsetUnit().isBlank()) input.setOffsetUnit("jours");
         if (input.getStatus() == null || input.getStatus().isBlank()) input.setStatus(STATUS_TODO);
-        if (isUnassigned(input.getResponsible())) input.setResponsible(UNASSIGNED);
+        if (isUnassigned(input.getResponsible())) {
+            input.setResponsible(UNASSIGNED);
+        } else {
+            inactiveMembers.requireDesignable(event.getSeasonId(), input.getResponsible(), null);
+        }
         if (input.getDayJTask() == null) {
             input.setDayJTask(input.getDescription() != null && input.getDescription().contains("JOUR J"));
         }
@@ -363,6 +389,10 @@ public class PlanningService {
         PlanningTask existing = taskRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Tâche introuvable: " + id));
         seasonService.requireEditable(existing.getEvent().getSeasonId());
+        // Avant de toucher à la tâche : un membre désactivé ne se désigne plus (le garder n'est pas le désigner)
+        if (!isUnassigned(updated.getResponsible())) {
+            inactiveMembers.requireDesignable(existing.getEvent().getSeasonId(), updated.getResponsible(), existing.getResponsible());
+        }
         if (eventId != null && !eventId.equals(existing.getEvent().getId())) {
             AssociationEvent ev = eventRepository.findById(eventId)
                     .orElseThrow(() -> new IllegalArgumentException("Événement introuvable: " + eventId));
@@ -439,13 +469,33 @@ public class PlanningService {
         seasonService.requireEditable(season.getId());
         input.setId(null);
         input.setSeasonId(season.getId());
-        if (input.getCategory() == null || input.getCategory().isBlank()) {
-            input.setCategory(CATEGORY_MEMBER);
-        }
+        input.setName(checkedName(input.getName(), season.getId(), null));
+        input.setCategory(input.getCategory() == null || input.getCategory().isBlank() ? CATEGORY_MEMBER : checkedCategory(input.getCategory()));
+        // Toujours actif : désactiver un membre est réservé aux administrateurs, jamais lu dans la fiche reçue
+        input.setInactive(false);
         if (input.getDisplayOrder() == null || input.getDisplayOrder() == 0) {
             input.setDisplayOrder(memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(season.getId()).size() + 1);
         }
         return memberRepository.save(input);
+    }
+
+    /**
+     * Nom d'un membre ou d'un participant ({@link MemberNames#checked}) : obligatoire, qui désigne une personne, porté
+     * une seule fois dans la saison.
+     *
+     * @param self ligne renommée (elle peut reprendre son propre nom, autrement écrit) ; absente : création
+     */
+    private String checkedName(String raw, Long seasonId, Long self) {
+        return MemberNames.checked(raw, memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(seasonId).stream()
+                .filter(other -> !other.getId().equals(self)).map(Member::getName).toList());
+    }
+
+    private static String checkedCategory(String raw) {
+        String category = raw.strip().toUpperCase(Locale.ROOT);
+        if (!CATEGORY_MEMBER.equals(category) && !CATEGORY_VOLUNTEER.equals(category)) {
+            throw new IllegalArgumentException("Catégorie inconnue : membre ou participant supplémentaire");
+        }
+        return category;
     }
 
     @Transactional
@@ -454,8 +504,20 @@ public class PlanningService {
                 .orElseThrow(() -> new IllegalArgumentException("Membre introuvable: " + id));
         seasonService.requireEditable(existing.getSeasonId());
         String oldName = existing.getName();
+        // Nom inchangé : il n'est pas revérifié (une ligne d'avant ces règles se modifie encore)
+        if (updated.getName() == null || !updated.getName().equals(oldName)) {
+            updated.setName(checkedName(updated.getName(), existing.getSeasonId(), existing.getId()));
+        }
         existing.setName(updated.getName());
-        if (updated.getCategory() != null) existing.setCategory(updated.getCategory());
+        if (updated.getCategory() != null && !updated.getCategory().isBlank()) {
+            String category = checkedCategory(updated.getCategory());
+            // Un membre ne redevient pas participant : le bureau pourrait alors le retirer, et vider son planning
+            if (CATEGORY_MEMBER.equalsIgnoreCase(existing.getCategory()) && !CATEGORY_MEMBER.equals(category)) {
+                throw new IllegalArgumentException("Un membre ne devient pas participant supplémentaire. S'il quitte l'association, "
+                        + "un administrateur le désactive dans Administration › Comptes");
+            }
+            existing.setCategory(category);
+        }
 
         // Renommage répercuté sur les tâches et activités de la même saison uniquement
         if (oldName != null && !oldName.equalsIgnoreCase(updated.getName())) {
@@ -470,13 +532,27 @@ public class PlanningService {
         return memberRepository.save(existing);
     }
 
-    /** Retire le membre : ses tâches et activités repassent à « À définir », ses présences sont supprimées. */
+    /**
+     * Retire un participant supplémentaire : ses présences sont supprimées, et ce qu'on lui aurait confié repasse à
+     * « À définir ». Un <b>membre</b> ne se retire plus ici — toutes ses tâches repasseraient à « À définir » : un
+     * administrateur le désactive, transfère ce dont il a la charge ou le supprime ({@code MemberAdminService}).
+     */
     @Transactional
     public void deleteMember(Long id) {
         Member existing = memberRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Membre introuvable: " + id));
         seasonService.requireEditable(existing.getSeasonId());
-        replaceResponsible(existing.getSeasonId(), existing.getName(), UNASSIGNED);
+        if (CATEGORY_MEMBER.equalsIgnoreCase(existing.getCategory())) {
+            throw new IllegalArgumentException("Un membre ne se retire plus ici : un administrateur le désactive, transfère ce dont il a "
+                    + "la charge ou le supprime dans Administration › Comptes");
+        }
+        // Participant qui porte le nom d'un membre (lignes d'avant la règle du nom unique) : les tâches sont celles du membre
+        boolean namesake = memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(existing.getSeasonId()).stream()
+                .anyMatch(m -> !m.getId().equals(id) && CATEGORY_MEMBER.equalsIgnoreCase(m.getCategory())
+                        && MemberNames.same(m.getName(), existing.getName()));
+        if (!namesake) {
+            replaceResponsible(existing.getSeasonId(), existing.getName(), UNASSIGNED);
+        }
         attendanceRepository.deleteByMemberId(id);
         memberRepository.delete(existing);
     }
@@ -509,6 +585,9 @@ public class PlanningService {
             throw new IllegalArgumentException("Le membre et l'activité n'appartiennent pas à la même saison");
         }
         seasonService.requireEditable(event.getSeasonId());
+        if (member.isInactive()) {
+            throw new IllegalArgumentException("« " + member.getName() + " » est désactivé : ses présences ne se modifient plus");
+        }
         MemberAttendance attendance = attendanceRepository.findByMemberIdAndEventId(memberId, eventId)
                 .orElseGet(() -> new MemberAttendance(member, event, ""));
         attendance.setStatus(status != null ? status.trim() : "");

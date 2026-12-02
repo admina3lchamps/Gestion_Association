@@ -106,6 +106,30 @@ public class MyTasksService {
                 members);
     }
 
+    /**
+     * Membre relié à chacun de ces comptes — lien enregistré, sinon deviné, comme {@link #memberOf} — en une seule
+     * lecture des membres et des liens (Administration › Comptes, « Membres » : une ligne par membre).
+     *
+     * @param accounts identifiant du compte → nom affiché
+     * @return identifiant du compte → membre ; un compte relié à aucun membre n'y figure pas
+     */
+    @Transactional(readOnly = true)
+    public Map<String, String> membersOf(Map<String, String> accounts) {
+        List<String> members = currentMembers(seasonService.resolve(null));
+        Map<String, Optional<String>> links = new HashMap<>();
+        jdbc.query("SELECT username, member_name FROM user_member_links", rs -> {
+            links.put(rs.getString("username").toLowerCase(Locale.ROOT), Optional.ofNullable(rs.getString("member_name")));
+        });
+        Map<String, String> linked = new LinkedHashMap<>();
+        accounts.forEach((username, displayName) -> {
+            Optional<String> stored = links.get(username.toLowerCase(Locale.ROOT));
+            Optional<String> member = stored != null ? stored.flatMap(name -> findMember(members, name))
+                    : guess(new CurrentUser(username, displayName == null ? username : displayName, true, false, false, false, null), members);
+            member.ifPresent(name -> linked.put(username, name));
+        });
+        return linked;
+    }
+
     /** Membres de l'association (pas les bénévoles) de la saison en cours, auxquels un compte peut être relié. */
     List<String> currentMembers(Season season) {
         return memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(season.getId()).stream()

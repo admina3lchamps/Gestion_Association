@@ -205,9 +205,18 @@ class SecurityAndHistoryTests {
                 .andExpect(status().isOk());
     }
 
+    /**
+     * Retrait d'un participant supplémentaire : au bureau, et annulable en entier. Un membre, lui, ne se retire plus par
+     * cette route (ses tâches repasseraient à « À définir ») : voir {@code member.MemberRulesTests}.
+     */
     @Test
-    void deletingMemberIsBureauOnlyAndFullyUndoable() throws Exception {
+    void removingAParticipantIsBureauOnlyAndFullyUndoable() throws Exception {
         Member capucine = memberRepository.findBySeasonIdAndNameIgnoreCase(1L, "Capucine").orElseThrow();
+        Member member = memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(1L).stream()
+                .filter(m -> "MEMBRE".equals(m.getCategory()) && !m.getId().equals(capucine.getId())).findFirst().orElseThrow();
+        mvc.perform(delete("/api/members/" + member.getId()).with(bureau()).with(csrf())).andExpect(status().isBadRequest());
+        assertTrue(memberRepository.findById(member.getId()).isPresent());
+        jdbcTemplate.update("UPDATE members SET category = 'BENEVOLE' WHERE id = ?", capucine.getId());
         jdbcTemplate.update("UPDATE planning_tasks SET responsible = 'Capucine' WHERE id IN (3, 40)");
         jdbcTemplate.update("DELETE FROM member_attendances WHERE member_id = ?", capucine.getId());
         jdbcTemplate.update("INSERT INTO member_attendances (member_id, event_id, status) VALUES (?, 4, 'Présent')", capucine.getId());

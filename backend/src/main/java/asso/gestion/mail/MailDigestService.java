@@ -331,7 +331,8 @@ public class MailDigestService {
     /**
      * « Présences » : toutes les activités suivies (présence) à venir de la saison, et celles des
      * {@link #ATTENDANCE_PAST_DAYS} derniers jours, par date.
-     * Seuls les membres (catégorie MEMBRE) sont comptés ; {@code member} : membre relié au compte (colonne « Vous »).
+     * Seuls les membres (catégorie MEMBRE) actifs sont comptés — un membre désactivé ne répondra plus ;
+     * {@code member} : membre relié au compte (colonne « Vous »).
      */
     static List<AttendanceLine> attendanceLines(MemberMatrixDto matrix, String member, LocalDate today) {
         if (matrix == null) {
@@ -339,7 +340,7 @@ public class MailDigestService {
         }
         LocalDate from = today.minusDays(ATTENDANCE_PAST_DAYS);
         List<MemberMatrixDto.MemberRowDto> members = matrix.rows().stream()
-                .filter(m -> CATEGORY_MEMBER.equalsIgnoreCase(m.category()))
+                .filter(m -> CATEGORY_MEMBER.equalsIgnoreCase(m.category()) && !m.inactive())
                 .toList();
         List<AttendanceLine> lines = new ArrayList<>();
         for (MemberMatrixDto.EventColumnDto ev : matrix.events()) {

@@ -167,6 +167,7 @@ public class ChangeLogService {
             Map.entry("global_responsible", "responsable global"),
             Map.entry("display_order", "ordre"),
             Map.entry("track_attendance", "suivi présence"),
+            Map.entry("inactive", "désactivé"),
             Map.entry("category", "catégorie"),
             Map.entry("subcategory", "sous-catégorie"),
             Map.entry("category_id", "catégorie"),

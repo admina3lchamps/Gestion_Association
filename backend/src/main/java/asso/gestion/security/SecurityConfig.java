@@ -103,6 +103,9 @@ public class SecurityConfig {
                 .requestMatchers("/api/settings/organization", "/api/settings/organization/**").hasRole(Roles.ADMIN)
                 // Administration › Comptes : administrateurs uniquement
                 .requestMatchers("/api/member-links/**").hasRole(Roles.ADMIN)
+                // Administration › Comptes, « Membres » : désactiver un membre, transférer ce dont il a la charge, le
+                // remplacer, le supprimer — administrateurs uniquement, lecture comprise (MemberAdminController)
+                .requestMatchers("/api/admin/members", "/api/admin/members/**").hasRole(Roles.ADMIN)
                 // Administratif : changement de propriétaire par les administrateurs
                 .requestMatchers("/api/admin-accounts/owners", "/api/admin-accounts/*/owner").hasRole(Roles.ADMIN)
                 // Messages aux utilisateurs : gestion par le bureau (lecture des messages actifs par tous)

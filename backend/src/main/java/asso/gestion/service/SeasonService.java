@@ -170,6 +170,10 @@ public class SeasonService {
 
     private void copyMembers(Season from, Season to) {
         for (Member m : memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(from.getId())) {
+            // Un membre désactivé (parti, ou qui a changé de rôle) ne fait pas partie de la saison suivante
+            if (m.isInactive()) {
+                continue;
+            }
             Member copy = new Member(m.getName(), m.getCategory(), m.getDisplayOrder());
             copy.setSeasonId(to.getId());
             memberRepository.save(copy);

@@ -93,10 +93,11 @@ final class MigrationData {
                     "SELECT e.name, t.description, t.offset_value, t.offset_unit, t.status, t.responsible, t.dayjtask, "
                             + "t.display_order, t.fixed_date FROM planning_tasks t JOIN association_events e ON e.id = t.event_id",
                     143, "a5b32934af4af8870acd2f83db5a7cf0ab00d9c114744f6769d4356f82e477e7"),
-            // V2 : 17 membres et 7 bénévoles (prénoms inventés)
+            // V2 : 17 membres et 7 bénévoles (prénoms inventés) ; V50 : tous actifs
             new Seed("members", true,
-                    "SELECT s.start_year, m.name, m.category, m.display_order FROM members m JOIN seasons s ON s.id = m.season_id",
-                    24, "5246f5fe336c85c0572b81a3add1176dfe1e724027b3abc9d4e0a3907d58e579"),
+                    "SELECT s.start_year, m.name, m.category, m.display_order, m.inactive FROM members m "
+                            + "JOIN seasons s ON s.id = m.season_id",
+                    24, "fc5aad58887f22567b4b6c8bacb2c63961d40be7ce8c04b63a5f52aafb647343"),
             // V2 : présences de ces personnes aux activités
             new Seed("member_attendances", true,
                     "SELECT m.name, e.name, a.status FROM member_attendances a JOIN members m ON m.id = a.member_id "

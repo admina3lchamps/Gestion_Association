@@ -106,6 +106,7 @@ class SeasonReadOnlyTests {
     private long pastEvent;
     private long pastTask;
     private long pastMember;
+    private long pastOtherMember;
     private long pastComment;
     private long pastAdherent;
     private long pastParticipant;
@@ -266,7 +267,8 @@ class SeasonReadOnlyTests {
         assertNotNull(namesake, "un membre de la saison terminée y est responsable d'au moins une tâche");
         long currentNamesake = jdbc.queryForObject("SELECT id FROM members WHERE season_id = ? AND name = ?", Long.class, current, namesake);
         ok(put("/api/members/" + currentNamesake).with(bureau()), "{\"name\":\"" + namesake + " (renommé)\"}");
-        mvc.perform(delete("/api/members/" + currentNamesake).with(bureau()).with(csrf())).andExpect(status().isNoContent());
+        // Le bureau ne retire plus un membre (member.MemberRulesTests)
+        mvc.perform(delete("/api/members/" + currentNamesake).with(bureau()).with(csrf())).andExpect(status().isBadRequest());
         JsonNode imported = ok(post("/api/adherents/import").with(bureau()),
                 "{\"adherents\":[{\"lastName\":\"Durand\",\"firstName\":\"Léa\",\"comment\":\"Import de la rentrée\"}]}");
         assertEquals(1, imported.get("updated").asInt(), "l'import complète l'adhérente recopiée dans la saison en cours");
@@ -364,6 +366,16 @@ class SeasonReadOnlyTests {
         list.add(new Attempt("membre : modification", BUREAU,
                 () -> body(put("/api/members/" + pastMember), "{\"name\":\"Renommé\",\"category\":\"BENEVOLE\"}")));
         list.add(new Attempt("membre : retrait", BUREAU, () -> delete("/api/members/" + pastMember)));
+        // Administration › Comptes, « Membres » (administrateurs) : un membre d'une saison terminée ne se touche plus
+        list.add(new Attempt("membre : désactivation", ADMIN,
+                () -> body(put("/api/admin/members/" + pastMember + "/inactive"), "{\"inactive\":true}")));
+        list.add(new Attempt("membre : réactivation", ADMIN,
+                () -> body(put("/api/admin/members/" + pastMember + "/inactive"), "{\"inactive\":false}")));
+        list.add(new Attempt("membre : transfert de sa charge", ADMIN,
+                () -> body(post("/api/admin/members/" + pastMember + "/transfer"), "{\"toMemberId\":" + pastOtherMember + "}")));
+        list.add(new Attempt("membre : remplacement", ADMIN,
+                () -> body(post("/api/admin/members/" + pastMember + "/replace"), "{\"name\":\"Nouvel arrivant\"}")));
+        list.add(new Attempt("membre : suppression", ADMIN, () -> delete("/api/admin/members/" + pastMember)));
         list.add(new Attempt("présence", MEMBRE, () -> body(put("/api/attendances"),
                 "{\"memberId\":" + pastMember + ",\"eventId\":" + pastEvent + ",\"status\":\"Absent\"}")));
 
@@ -439,6 +451,7 @@ class SeasonReadOnlyTests {
         pastEvent = jdbc.queryForObject("SELECT MIN(id) FROM association_events WHERE season_id = ?", Long.class, past);
         pastTask = jdbc.queryForObject("SELECT MIN(id) FROM planning_tasks WHERE event_id = ?", Long.class, pastEvent);
         pastMember = jdbc.queryForObject("SELECT MIN(id) FROM members WHERE season_id = ?", Long.class, past);
+        pastOtherMember = jdbc.queryForObject("SELECT MAX(id) FROM members WHERE season_id = ? AND category = 'MEMBRE'", Long.class, past);
         // Destinataires des e-mails de sondage, et adresse personnelle du bureau pour l'e-mail de test
         jdbc.update("DELETE FROM app_users WHERE username IN ('claire', 'bureau', 'admin')");
         jdbc.update("INSERT INTO app_users (username, display_name, external_email) VALUES ('claire', 'Claire', 'claire@courriel.example'), "

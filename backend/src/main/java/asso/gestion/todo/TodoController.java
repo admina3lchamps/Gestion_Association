@@ -4,6 +4,7 @@ import asso.gestion.comment.CommentService;
 import asso.gestion.comment.CommentService.CommentDto;
 import asso.gestion.comment.CommentService.Target;
 import asso.gestion.history.ChangeLogService;
+import asso.gestion.member.InactiveMembers;
 import asso.gestion.lock.EditLock.Type;
 import asso.gestion.lock.EditLockService;
 import asso.gestion.security.CurrentUserService;
@@ -56,9 +57,11 @@ public class TodoController {
     private final CurrentUserService currentUser;
     private final CommentService comments;
     private final EditLockService locks;
+    private final InactiveMembers inactiveMembers;
 
     public TodoController(JdbcTemplate jdbc, ChangeLogService changeLog, CurrentUserService currentUser, CommentService comments,
-                          EditLockService locks) {
+                          EditLockService locks, InactiveMembers inactiveMembers) {
+        this.inactiveMembers = inactiveMembers;
         this.locks = locks;
         this.comments = comments;
         this.jdbc = jdbc;
@@ -100,6 +103,7 @@ public class TodoController {
         TodoPayload p = validate(payload);
         String author = currentUser.current().displayName();
         Long id = changeLog.record("À faire : ajout de « " + p.title() + " »", () -> {
+            inactiveMembers.requireDesignableToday(p.responsible(), null);
             GeneratedKeyHolder keys = new GeneratedKeyHolder();
             jdbc.update(con -> {
                 PreparedStatement ps = con.prepareStatement("INSERT INTO todo_items (title, todo_date, due_date, event_id, "
@@ -136,10 +140,14 @@ public class TodoController {
         String label = before.done() != Boolean.TRUE.equals(p.done()) && sameExceptDone(before, p)
                 ? "À faire : « " + before.title() + " » " + (Boolean.TRUE.equals(p.done()) ? "fait" : "à refaire")
                 : "À faire : modification de « " + before.title() + " »";
-        changeLog.record(label, () -> jdbc.update("UPDATE todo_items SET title = ?, todo_date = ?, due_date = ?, event_id = ?, "
-                        + "responsible = ?, done = ?, updated_at = ? WHERE id = ?",
-                p.title(), sqlDate(p.todoDate()), sqlDate(p.dueDate()), p.eventId(), p.responsible(),
-                Boolean.TRUE.equals(p.done()), now(), id));
+        changeLog.record(label, () -> {
+            // Un membre désactivé ne se désigne plus ; l'élément qu'il porte déjà s'enregistre encore
+            inactiveMembers.requireDesignableToday(p.responsible(), before.responsible());
+            jdbc.update("UPDATE todo_items SET title = ?, todo_date = ?, due_date = ?, event_id = ?, "
+                            + "responsible = ?, done = ?, updated_at = ? WHERE id = ?",
+                    p.title(), sqlDate(p.todoDate()), sqlDate(p.dueDate()), p.eventId(), p.responsible(),
+                    Boolean.TRUE.equals(p.done()), now(), id);
+        });
         return get(id);
     }
 
