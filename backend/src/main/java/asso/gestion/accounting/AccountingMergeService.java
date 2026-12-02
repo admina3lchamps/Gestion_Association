@@ -34,10 +34,12 @@ import java.util.stream.Collectors;
  *       compte de la casse, ou créés ; une écriture sans rattachement reçoit celui qui est choisi, les autres gardent
  *       le leur ; chèques et remises restent liés, les justificatifs suivent leur écriture ;</li>
  *   <li>le <b>solde de départ</b> de ses comptes est de l'argent déjà compté dans ceux de la principale : il n'y est
- *       jamais ajouté. Il devient le solde de départ du rattachement choisi, dont le solde est alors suivi ;</li>
+ *       jamais ajouté, et la réunion ne fait rien afficher de plus. Il est gardé avec le rattachement choisi (son solde
+ *       de départ), dont le solde n'est suivi que si le trésorier le demande (« Suivre son solde ») ; un rattachement
+ *       que le trésorier suivait dans la comptabilité réunie, lui, reste suivi dans la principale ;</li>
  *   <li>rien n'est deviné : ce qui empêche la réunion est dit ({@link MergePlan#blockers}) — exercice clos dans la
  *       comptabilité à réunir (ses écritures ne changent plus), écriture hors d'un exercice ouvert de la principale,
- *       type de compte qui y manque, solde de départ à reprendre alors qu'un exercice y est clos, limites dépassées —
+ *       type de compte qui y manque, solde de départ à garder alors qu'un exercice y est clos, limites dépassées —
  *       et tout est revérifié au moment de la faire.</li>
  * </ul>
  * Deux actions de l'Historique : d'abord ce qui manque dans la principale (natures, rattachements), puis la réunion
@@ -59,11 +61,13 @@ public class AccountingMergeService {
     /**
      * Ce que ferait la réunion, pour la fenêtre qui la propose.
      *
-     * @param opening        somme des soldes de départ des comptes de la comptabilité : reprise par le rattachement choisi
+     * @param opening        somme des soldes de départ des comptes de la comptabilité : gardée avec le rattachement choisi,
+     *                       sans que son solde soit suivi pour autant (rien ne s'affiche à part)
      * @param scopes         rattachements que peuvent recevoir les écritures qui n'en ont pas ; {@code suggestedScope} : celui proposé
      * @param accounts       comptes qui portent des écritures, et les comptes de la principale qui peuvent les recevoir
      * @param keptCount      écritures déjà rattachées (événement, rattachement ajouté) : elles gardent leur rattachement et ne
-     *                       comptent donc pas dans le solde du rattachement choisi ; {@code keptNet} : leurs recettes moins leurs dépenses
+     *                       comptent donc pas dans les recettes et les dépenses du rattachement choisi ; {@code keptNet} : leurs
+     *                       recettes moins leurs dépenses
      * @param newCategories  natures à créer dans la principale ; {@code newScopes} : rattachements à y créer
      * @param blockers       ce qui empêche la réunion, quel que soit le choix
      */
@@ -187,13 +191,13 @@ public class AccountingMergeService {
             }
         }
 
-        // Solde de départ : repris par le rattachement choisi — dont le solde de départ, comme celui d'un compte, ne bouge
-        // plus dès qu'un exercice de la principale est clos
+        // Solde de départ : gardé avec le rattachement choisi — dont le solde de départ, suivi ou non, ne bouge plus, comme
+        // celui d'un compte, dès qu'un exercice de la principale est clos
         BigDecimal opening = accounts.stream().map(Account::opening).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
         boolean carried = opening.signum() != 0 || scopes.stream().anyMatch(s -> s.tracked() && s.opening().signum() != 0);
         if (carried) {
             mainExercises.stream().filter(Exercise::closed).findFirst().ifPresent(x -> blockers.add("Le solde de départ de cette comptabilité ne "
-                    + "peut pas être repris : l'exercice « " + x.label() + " » de la principale est clos, et le solde de départ d'un rattachement "
+                    + "peut pas être gardé : l'exercice « " + x.label() + " » de la principale est clos, et le solde de départ d'un rattachement "
                     + "ne s'y modifie plus. Rouvrez-le d'abord, ou remettez ce solde de départ à zéro"));
         }
 
@@ -230,7 +234,7 @@ public class AccountingMergeService {
             choices.add(new ScopeChoice(GYM, AccountingService.GYM_SCOPE, null));
         }
         choices.add(new ScopeChoice(GENERAL, AccountingService.GENERAL_SCOPE, opening.signum() == 0 ? null
-                : "« " + AccountingService.GENERAL_SCOPE + " » ne suit pas de solde : le solde de départ de cette comptabilité ne peut pas y être repris"));
+                : "« " + AccountingService.GENERAL_SCOPE + " » n'a pas de solde de départ : celui de cette comptabilité ne peut pas y être gardé"));
         mainScopes.forEach(s -> choices.add(new ScopeChoice(SCOPE + s.id(), s.name(), null)));
         Scope homonym = mainScopes.stream().filter(s -> s.name().equalsIgnoreCase(book.name())).findFirst().orElse(null);
         boolean original = book.name().equalsIgnoreCase(AccountingService.GYM_SCOPE) || book.name().equalsIgnoreCase(AccountingService.GENERAL_SCOPE);
@@ -331,14 +335,17 @@ public class AccountingMergeService {
                     nature, scope, e.gym() || (free && toGym), e.id());
         }
 
-        // Soldes de départ : jamais dans un compte — celui des comptes va au rattachement choisi, celui d'un rattachement
-        // suivi à son homonyme de la principale
+        // Soldes de départ : jamais dans un compte. Celui des comptes est gardé avec le rattachement choisi, dont le suivi
+        // ne change pas (la réunion ne fait rien afficher à part) ; celui d'un rattachement que le trésorier suivait va à
+        // son homonyme de la principale, qui est suivi à son tour
         if (now.plan().opening().signum() != 0) {
-            carry(required(target), now.plan().opening());
+            keep(required(target), now.plan().opening());
         }
         for (Scope s : now.scopes()) {
             if (s.tracked()) {
-                carry(required(scopes.get(s.id())), s.opening());
+                long homonym = required(scopes.get(s.id()));
+                jdbc.update("UPDATE accounting_scopes SET tracked = TRUE WHERE id = ? AND tracked = FALSE", homonym);
+                keep(homonym, s.opening());
             }
         }
 
@@ -350,9 +357,8 @@ public class AccountingMergeService {
         jdbc.update("DELETE FROM accounting_books WHERE id = ?", id);
     }
 
-    /** Le rattachement suit son solde, et son solde de départ reçoit ce montant. */
-    private void carry(long scopeId, BigDecimal amount) {
-        jdbc.update("UPDATE accounting_scopes SET tracked = TRUE WHERE id = ? AND tracked = FALSE", scopeId);
+    /** Le solde de départ du rattachement reçoit ce montant ; son suivi (« Suivre son solde ») n'y change pas. */
+    private void keep(long scopeId, BigDecimal amount) {
         if (amount.signum() != 0) {
             BigDecimal current = accounting.money(jdbc.queryForObject("SELECT opening_enc FROM accounting_scopes WHERE id = ?", String.class, scopeId));
             jdbc.update("UPDATE accounting_scopes SET opening_enc = ? WHERE id = ?", cipher.encryptRequired(current.add(amount).toPlainString()), scopeId);

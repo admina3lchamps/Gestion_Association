@@ -159,6 +159,17 @@ sur le serveur réel le code **et** l'absence d'effet.
   `Emulation.setCPUThrottlingRate` (4), puis le temps jusqu'à `.home-greeting` **à froid** (`Network.clearBrowserCache`
   avant) et **à chaud** (sans) ; `Network.loadingFinished` donne les octets reçus de chaque demande. Animations du
   compte « Réduites » d'abord, plusieurs passes. Les en-têtes eux-mêmes sont tenus par `StaticFilesDeliveryTests`.
+- **Texte agrandi par le téléphone** (taille de police d'Android : zoom de texte de la WebView) : les glyphes
+  grandissent, pas la mise en page — ce que ne reproduisent ni la taille du texte de l'application (qui agrandit
+  aussi les longueurs en `rem`), ni un zoom de page. Sous Chrome : lancer le navigateur avec
+  `--blink-settings=textAutosizingEnabled=true,accessibilityFontScaleFactor=1.01`, émulation smartphone
+  (`isMobile: true`), `page.setBypassCSP(true)` avant la navigation, puis ajouter à la page la feuille
+  `html { -webkit-text-size-adjust: 145%; text-size-adjust: 145%; }` (à remettre après chaque rechargement), et
+  contrôler l'agrandissement obtenu : largeur d'un texte dans la page, rapportée à sa largeur dans un `<canvas>`.
+  Firefox ne le reproduit pas (son zoom du texte agrandit aussi les longueurs en `rem`). Jouer aussi des largeurs de
+  grand téléphone — 412, 480, 493 px — et pas seulement 360 : une grille `auto-fit` y change de nombre de colonnes,
+  et un élément prévu « à droite » se retrouve à gauche (liste « Réglages » de la comptabilité, coupée sur un écran
+  de 493 px à texte agrandi alors qu'elle tenait à 360 px, à 100 comme à 150 %).
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
   refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
   montrent change ; chacune se regarde avant d'être commitée.

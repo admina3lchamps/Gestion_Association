@@ -136,6 +136,12 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
 - La taille du texte est réglable jusqu'à 150 % (et le téléphone peut l'agrandir encore) : un libellé sur une ligne dans
   une colonne étroite déborde. Barre du bas : `AppComponent.fitBottomNav` réduit les libellés (`--bnav-scale`), relancé
   au redimensionnement. Vérifier les écrans touchés avec le texte à 150 % (Paramètres › Apparence, bouton « A+ »).
+- **Le téléphone agrandit le texte SEUL** : la taille de police d'Android passe par le zoom de texte de la WebView —
+  les glyphes grandissent (145 % sur un téléphone vu en service), pas les longueurs en `rem` ni les colonnes d'une
+  grille, à l'inverse du réglage de l'application. Un libellé peut donc être bien plus large que la boîte prévue pour
+  lui, à mise en page inchangée : ne jamais dimensionner ni placer une liste, une bulle ou un bouton en supposant la
+  largeur de son texte. Un smartphone n'a pas non plus toujours 360 px : un grand téléphone en a 480 à 500, où une
+  grille `auto-fit` prend une colonne de plus. Comment le reproduire : skill `app-verification-ui`, « Pièges ».
 - Une sous-rubrique inadaptée au smartphone se retire par `allowed: () => !appearance.isMobile` dans `NavService`
   (ex. Planning › Tableau), jamais par du CSS : l'adresse retombe alors sur la première sous-rubrique visible.
 - Une règle CSS placée **plus bas** dans `redesign.css` l'emporte sur une règle `@media` placée plus haut, à sélecteur
@@ -248,7 +254,14 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   téléphone** — l'élément porte `data-back-depth="1"` tant qu'elle est dépliée et contient un bouton caché
   `.sp-back-hook`, que la coquille actionne. Avant d'ouvrir une fenêtre depuis la liste, le foyer passe au bouton :
   la ligne choisie disparaît avec la liste, et la coquille rend le foyer, à la fermeture de la fenêtre, à ce qui
-  l'avait à son ouverture.
+  l'avait à son ouverture. **Place de la liste** : elle est plus large que son bouton, et le bouton n'est pas
+  toujours du même côté — dernier de sa rangée sur ordinateur et sur un petit smartphone, premier de la rangée
+  suivante dès que trois boutons tiennent de front (écran d'environ 480 px et plus). `placeSettings()` (à chaque
+  passe tant qu'elle est dépliée, comme `placeBulkBar`) mesure le bouton et pose sur `.acc-settings` la classe
+  `from-left` — la liste part du bord gauche du bouton quand l'écran lui laisse plus de place de ce côté, du droit
+  sinon — et `--acc-settings-room`, la place qu'elle a, que ni son `min-width` ni son `max-width` ne dépassent :
+  jamais hors de l'écran. Toute liste ancrée à son bouton fait de même : ne supposer ni que le bouton est à droite,
+  ni que la liste est moins large que lui.
 - **Rattachements** : clé d'un rattachement dans le brouillon et les filtres — `general`, `gym`, `scope:<id>`
   (rattachement ajouté par le trésorier), `event:<id>` (`scopeOf`). `Overview.scopes` (ajoutés, dans l'ordre) et
   `gymScope` ; un solde suivi donne `shares` (cases « dont … » après le total, `showShare`) et, dans `scopeRows`,

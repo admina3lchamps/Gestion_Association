@@ -1260,7 +1260,7 @@ export interface AccountingMergePlan {
   bookId: number;
   name: string;
   entryCount: number;
-  /** Somme des soldes de départ de ses comptes : jamais ajoutée à un compte, reprise par le rattachement choisi */
+  /** Somme des soldes de départ de ses comptes : jamais ajoutée à un compte ; gardée avec le rattachement choisi, sans que son solde soit suivi */
   opening: number;
   /** Rattachements que peuvent recevoir les écritures qui n'en ont pas ; `refusal` : pourquoi ce choix est impossible */
   scopes: { key: string; label: string; refusal: string | null }[];

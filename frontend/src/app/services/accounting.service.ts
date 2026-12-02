@@ -2010,8 +2010,8 @@ export class AccountingService {
 
   /**
    * Réunir une comptabilité à part avec la principale : la fenêtre montre d'abord ce qui va se passer (rattachement
-   * que recevront ses écritures, compte de la principale pour chacun de ses comptes, solde de départ repris par le
-   * rattachement, ce qui l'empêche). Rien n'est fait avant la confirmation.
+   * que recevront ses écritures, compte de la principale pour chacun de ses comptes, solde de départ gardé avec le
+   * rattachement sans rien afficher à part, ce qui l'empêche). Rien n'est fait avant la confirmation.
    */
   openMerge(b: AccountingBook): void {
     if (!this.canEdit || this.switching || this.mergeLoading) {

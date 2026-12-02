@@ -418,10 +418,15 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   comptabilité à une autre, toujours vers la principale — sur ses comptes **du même type** (jamais ceux d'une autre
   comptabilité à part), natures et rattachements retrouvés par leur nom (sans la casse) ou créés, écriture sans
   rattachement rattachée au choix (`gym`, `general`, `scope:<id>`, `new`), les autres gardant le leur. Le **solde de
-  départ** de ses comptes n'est jamais ajouté à un compte : il rejoint celui du rattachement choisi, qui devient
-  suivi (`general` est refusé s'il n'est pas nul). Rien n'est deviné : `MergePlan.blockers` — exercice clos dans la
-  comptabilité à réunir, écriture hors d'un exercice ouvert de la principale, type de compte absent, solde de départ
-  à reprendre alors qu'un exercice de la principale est clos, limites —, revérifiés sous le verrou. **Deux actions de
+  départ** de ses comptes n'est jamais ajouté à un compte, et **la réunion ne fait rien afficher de plus** : il
+  rejoint le solde de départ du rattachement choisi (`opening_enc`) **sans que `tracked` change** — le compte reçoit
+  les recettes et les dépenses, pas ce solde, et le montant n'apparaît que si le trésorier coche « Suivre son solde »
+  (`general`, qui n'a pas de ligne, est refusé s'il n'est pas nul). Seul un rattachement que la comptabilité réunie
+  suivait déjà est suivi dans la principale, sous le même nom — s'il est aussi le rattachement choisi, son solde
+  compte donc ce solde de départ. Ne pas remettre de `tracked = TRUE` pour le solde de départ des comptes
+  (`AccountingMergeTests`). Rien n'est deviné : `MergePlan.blockers` — exercice clos dans la comptabilité à
+  réunir, écriture hors d'un exercice ouvert de la principale, type de compte absent, solde de départ à garder
+  alors qu'un exercice de la principale est clos, limites —, revérifiés sous le verrou. **Deux actions de
   l'Historique**, créations dans la principale puis réunion : la seconde ne crée aucune ligne, pour qu'un
   administrateur puisse l'annuler (annuler une action supprime d'abord ce qu'elle a créé : les écritures qui
   citeraient encore ces lignes l'en empêcheraient). Son auteur ne l'annule pas (comptabilité supprimée).

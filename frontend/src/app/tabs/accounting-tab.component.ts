@@ -10,6 +10,8 @@ import { RowSortDirective } from '../components/row-sort.directive';
 
 /** Application restée en arrière-plan plus longtemps que cela : l'écran est relu au retour (un autre membre a pu saisir). */
 const STALE_AFTER_MS = 60_000;
+/** Espace gardé entre la liste « Réglages » et le bord de l'écran, en pixels */
+const SETTINGS_MARGIN = 12;
 
 /**
  * Onglet « Comptabilité » (administrateurs ; bureau, une fois qu'ils la lui ont ouverte) : soldes des comptes, journal des
@@ -71,6 +73,7 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
       this.host.nativeElement.querySelector<HTMLElement>('.acc-select-toggle')?.focus();
     }
     this.placeBulkBar();
+    this.placeSettings();
   }
 
   private keep(list: ElementRef<HTMLSelectElement> | undefined, value: string): void {
@@ -153,6 +156,36 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
 
   toggleSettings(): void {
     this.settingsOpen = !this.settingsOpen;
+  }
+
+  /** Largeur de l'écran et bords du bouton pour lesquels la liste « Réglages » a été placée */
+  private settingsKey = '';
+
+  /**
+   * La liste « Réglages » est plus large que son bouton — bien plus quand le téléphone agrandit le texte sans agrandir
+   * la mise en page (taille de police d'Android) —, et le bouton n'est pas toujours du même côté : dernier de sa rangée
+   * sur ordinateur et sur un petit smartphone, premier de la rangée suivante dès que trois boutons tiennent de front.
+   * La liste part donc du bord du bouton d'où l'écran lui laisse le plus de place (le droit à place égale), et ne
+   * dépasse pas cette place — jamais hors de l'écran. Mesuré quand elle se déplie, puis quand la largeur de l'écran ou
+   * la place du bouton change ; posé sur l'élément lui-même, comme la place de la barre de sélection.
+   */
+  private placeSettings(): void {
+    const toggle = this.settingsOpen ? this.settingsToggle?.nativeElement : undefined;
+    const holder = toggle?.parentElement;
+    if (!toggle || !holder) {
+      this.settingsKey = '';
+      return;
+    }
+    const box = toggle.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    const key = `${width}|${Math.round(box.left)}|${Math.round(box.right)}`;
+    // (un écran redessiné pendant que la liste est dépliée a un élément neuf, sans rien de posé)
+    if (key !== this.settingsKey || !holder.style.getPropertyValue('--acc-settings-room')) {
+      this.settingsKey = key;
+      const fromLeft = width - box.left > box.right + 1;
+      holder.classList.toggle('from-left', fromLeft);
+      holder.style.setProperty('--acc-settings-room', `${Math.max(0, Math.floor((fromLeft ? width - box.left : box.right) - SETTINGS_MARGIN))}px`);
+    }
   }
 
   /** Échap, ou retour du téléphone (bouton caché actionné par la coquille) : la liste se replie, le foyer revient au bouton. */

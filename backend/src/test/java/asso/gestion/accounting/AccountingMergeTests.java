@@ -29,7 +29,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Réunir une comptabilité à part avec la principale ({@code /api/accounting/books/{id}/merge}) : ses écritures y
  * passent sans ressaisie, sur les comptes du même type ; son solde de départ — de l'argent déjà compté dans les comptes
- * de la principale — n'y est jamais ajouté : il devient celui du rattachement choisi, dont le solde est alors suivi.
+ * de la principale — n'y est jamais ajouté et ne s'affiche pas : il est gardé avec le rattachement choisi, dont le
+ * solde n'est suivi que si le trésorier le demande.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -80,12 +81,12 @@ class AccountingMergeTests extends AccountingTestSupport {
         JsonNode plan = planOf(gym);
         assertEquals("Gym", plan.get("name").asText());
         assertEquals(6, plan.get("entryCount").asInt());
-        assertMoney("2000.00", plan.get("opening"), "solde de départ à reprendre");
+        assertMoney("2000.00", plan.get("opening"), "solde de départ à garder");
         assertEquals("gym", plan.get("suggestedScope").asText());
         assertEquals(List.of("gym", "general", "new"), keys(plan));
         assertTrue(choice(plan, "gym").get("refusal").isNull());
         assertEquals("Section Gym", choice(plan, "gym").get("label").asText());
-        assertFalse(choice(plan, "general").get("refusal").isNull(), "le fonctionnement général ne suit pas de solde");
+        assertFalse(choice(plan, "general").get("refusal").isNull(), "le fonctionnement général n'a pas de solde de départ");
         assertEquals(2, plan.get("accounts").size(), "seulement les comptes qui portent des écritures");
         JsonNode moveCourant = byId(plan.get("accounts"), gCourant);
         assertEquals(courant, moveCourant.get("suggested").asLong());
@@ -111,13 +112,14 @@ class AccountingMergeTests extends AccountingTestSupport {
         assertMoney("405.00", mainCourant.get("balance"), "solde du compte courant");
         assertMoney("0.00", byId(merged.get("accounts"), cheques).get("balance"), "chèque reçu puis remis");
         assertEquals(5, merged.get("accounts").size(), "aucun compte de plus");
-        // Le détail de la Gym reste lisible : solde suivi, solde de départ compris
+        // Rien ne s'affiche à part : la réunion ne fait pas suivre le solde de la « Section Gym », dont on lit les
+        // recettes et les dépenses ; le solde de départ de la Gym est gardé avec elle, pour qui suivrait son solde
         JsonNode gymScope = merged.get("gymScope");
-        assertTrue(gymScope.get("tracked").asBoolean());
-        assertMoney("2000.00", gymScope.get("openingBalance"), "solde de départ de la Gym");
+        assertFalse(gymScope.get("tracked").asBoolean(), "la réunion ne coche pas « Suivre son solde »");
+        assertTrue(gymScope.get("opening").isNull() && gymScope.get("balance").isNull(), "aucun solde de la Gym affiché : " + gymScope);
+        assertMoney("2000.00", gymScope.get("openingBalance"), "solde de départ de la Gym, gardé");
         assertMoney("165.00", gymScope.get("income"), "recettes de la Gym");
         assertMoney("300.00", gymScope.get("expense"), "dépenses de la Gym");
-        assertMoney("1865.00", gymScope.get("balance"), "solde de la Gym");
         assertTotals("165.00", "300.00", merged.get("summary").get("gym"), "Section Gym");
         // Chaque écriture : son compte du même type, sa nature retrouvée ou créée, son rattachement gardé
         JsonNode entries = merged.get("entries");
@@ -238,10 +240,10 @@ class AccountingMergeTests extends AccountingTestSupport {
         refused(loto, payload("scope:999999", lCourant, courant, lBis, bis, lCaisse, caisse));
         refused(loto, payload(null, lCourant, courant, lBis, bis, lCaisse, caisse));
 
-        // Solde de départ non nul : jamais vers le fonctionnement général, qui ne suit pas de solde
+        // Solde de départ non nul : jamais vers le fonctionnement général, qui n'a pas de solde de départ où le garder
         send(in(put(URL + "/accounts/" + lCourant), loto), bureau(), Map.of("openingBalance", new BigDecimal("150.00"))).andExpect(status().isOk());
         plan = planOf(loto);
-        assertMoney("150.00", plan.get("opening"), "solde de départ à reprendre");
+        assertMoney("150.00", plan.get("opening"), "solde de départ à garder");
         assertFalse(choice(plan, "general").get("refusal").isNull());
         assertEquals("new", plan.get("suggestedScope").asText());
         refused(loto, payload("general", lCourant, courant, lBis, bis, lCaisse, caisse));
@@ -328,7 +330,8 @@ class AccountingMergeTests extends AccountingTestSupport {
         refused(early, payload("general", eCourant, courant));
         openExercise(day(400));
 
-        // Vers un rattachement neuf, au nom de la comptabilité : il suit son solde, solde de départ compris
+        // Vers un rattachement neuf, au nom de la comptabilité : il reçoit les écritures ; le solde de départ n'entre dans
+        // aucun compte et ne s'affiche pas — il est gardé avec ce rattachement, qui ne suit pas son solde
         long kermesse = createBook("Kermesse");
         long kCourant = accountId(defaultsIn(kermesse), "Compte courant");
         send(in(put(URL + "/accounts/" + kCourant), kermesse), bureau(), Map.of("openingBalance", new BigDecimal("150.00"))).andExpect(status().isOk());
@@ -342,12 +345,17 @@ class AccountingMergeTests extends AccountingTestSupport {
         assertEquals(List.of("Kermesse"), names(merged.get("scopes")));
         JsonNode share = scope(merged, "Kermesse");
         long shareId = share.get("id").asLong();
-        assertTrue(share.get("tracked").asBoolean());
-        assertMoney("150.00", share.get("openingBalance"), "solde de départ repris par le rattachement");
-        assertMoney("230.00", share.get("balance"), "solde suivi");
+        assertFalse(share.get("tracked").asBoolean(), "la réunion ne coche pas « Suivre son solde »");
+        assertTrue(share.get("opening").isNull() && share.get("balance").isNull(), "aucun solde affiché à part : " + share);
+        assertMoney("150.00", share.get("openingBalance"), "solde de départ gardé avec le rattachement");
         assertEquals(shareId, byId(merged.get("entries"), stand).get("scopeId").asLong());
         assertMoney("80.00", byId(merged.get("accounts"), courant).get("balance"), "le solde de départ n'entre pas dans le compte");
         assertEquals(List.of(String.format(MERGED, "Kermesse"), String.format(PREPARED, "Kermesse")), history().subList(0, 2));
+        // Le trésorier coche « Suivre son solde » : le solde part du solde de départ gardé, sans rien changer aux comptes
+        share = scope(ok(send(put(URL + "/scopes/" + shareId), bureau(), Map.of("tracked", true))), "Kermesse");
+        assertMoney("150.00", share.get("opening"), "solde au début de l'exercice");
+        assertMoney("230.00", share.get("balance"), "solde suivi");
+        assertMoney("80.00", byId(overview().get("accounts"), courant).get("balance"), "suivre un solde ne change pas un compte");
 
         // Sans solde de départ, vers le fonctionnement général : rien à créer, donc une seule action
         long brocante = createBook("Brocante");
@@ -363,8 +371,8 @@ class AccountingMergeTests extends AccountingTestSupport {
         assertEquals(String.format(MERGED, "Brocante"), history().get(0));
         assertNotEquals(String.format(PREPARED, "Brocante"), history().get(1));
 
-        // Vers un rattachement de la principale : les soldes de départ s'ajoutent ; un rattachement suivi de la
-        // comptabilité réunie garde son suivi et son solde de départ, même sans écriture
+        // Vers un rattachement de la principale, que le trésorier suit : il le reste, et les soldes de départ s'ajoutent ;
+        // un rattachement suivi de la comptabilité réunie garde son suivi et son solde de départ, même sans écriture
         long tournoi = createBook("Tournoi");
         long tCourant = accountId(defaultsIn(tournoi), "Compte courant");
         send(in(put(URL + "/accounts/" + tCourant), tournoi), bureau(), Map.of("openingBalance", new BigDecimal("20.00"))).andExpect(status().isOk());
@@ -377,6 +385,7 @@ class AccountingMergeTests extends AccountingTestSupport {
         assertEquals("new", plan.get("suggestedScope").asText());
         assertEquals(List.of("Buvette"), texts(plan.get("newScopes")));
         merged = ok(send(post(URL + "/books/" + tournoi + "/merge"), bureau(), payload("scope:" + shareId, tCourant, courant)));
+        assertTrue(scope(merged, "Kermesse").get("tracked").asBoolean(), "un rattachement déjà suivi le reste");
         assertMoney("170.00", scope(merged, "Kermesse").get("openingBalance"), "soldes de départ ajoutés");
         assertMoney("290.00", scope(merged, "Kermesse").get("balance"), "solde suivi après la seconde réunion");
         assertTrue(scope(merged, "Buvette").get("tracked").asBoolean());
@@ -389,7 +398,63 @@ class AccountingMergeTests extends AccountingTestSupport {
         assertFalse(keys(plan).contains("new"));
         assertEquals(0, plan.get("entryCount").asInt());
         // Une comptabilité dont le nom commence par « Gym », sans que sa case soit cochée : la « Section Gym » est proposée
-        assertEquals("gym", planOf(createBook("Gymnastique")).get("suggestedScope").asText());
+        long gymnastique = createBook("Gymnastique");
+        assertEquals("gym", planOf(gymnastique).get("suggestedScope").asText());
+        // Réunie vers la « Section Gym » : le compte courant reçoit ses recettes et ses dépenses, pas son solde de départ,
+        // et rien ne s'affiche à part
+        long gCourant = accountId(defaultsIn(gymnastique), "Compte courant");
+        send(in(put(URL + "/accounts/" + gCourant), gymnastique), bureau(), Map.of("openingBalance", new BigDecimal("500.00"))).andExpect(status().isOk());
+        openExerciseIn(gymnastique, day(300));
+        addIn(gymnastique, entry("INCOME", day(60), gCourant, "300.00", "Cotisations"));
+        addIn(gymnastique, entry("EXPENSE", day(50), gCourant, "120.00", "Salaire"));
+        assertMoney("105.00", byId(overview().get("accounts"), courant).get("balance"), "compte courant avant la réunion");
+        merged = ok(send(post(URL + "/books/" + gymnastique + "/merge"), bureau(), payload("gym", gCourant, courant)));
+        assertMoney("285.00", byId(merged.get("accounts"), courant).get("balance"), "compte courant : recettes et dépenses de la Gym en plus");
+        assertMoney("0.00", byId(merged.get("accounts"), courant).get("openingBalance"), "solde de départ du compte courant inchangé");
+        JsonNode section = merged.get("gymScope");
+        assertFalse(section.get("tracked").asBoolean(), "la réunion ne coche pas « Suivre son solde »");
+        assertTrue(section.get("opening").isNull() && section.get("balance").isNull(), "aucun solde de la Gym affiché : " + section);
+        assertTotals("300.00", "120.00", merged.get("summary").get("gym"), "Section Gym");
+        // « Suivre son solde », coché par le trésorier : le solde de la Gym part de son solde de départ, gardé
+        section = ok(send(put(URL + "/scopes/gym"), bureau(), Map.of("tracked", true))).get("gymScope");
+        assertMoney("500.00", section.get("opening"), "solde de la Gym au début de l'exercice");
+        assertMoney("680.00", section.get("balance"), "solde de la Gym");
+        assertMoney("285.00", byId(overview().get("accounts"), courant).get("balance"), "suivre un solde ne change pas un compte");
+        // Décoché : plus rien à part, et le solde de départ reste gardé
+        section = ok(send(put(URL + "/scopes/gym"), bureau(), Map.of("tracked", false))).get("gymScope");
+        assertTrue(section.get("balance").isNull(), section.toString());
+        assertMoney("500.00", section.get("openingBalance"), "solde de départ toujours gardé");
+
+        // Vers un rattachement de la principale que personne ne suit : il le reste, le solde de départ gardé avec lui
+        long loto = addScope("Loto");
+        long loterie = createBook("Loterie");
+        long lCourant = accountId(defaultsIn(loterie), "Compte courant");
+        send(in(put(URL + "/accounts/" + lCourant), loterie), bureau(), Map.of("openingBalance", new BigDecimal("30.00"))).andExpect(status().isOk());
+        openExerciseIn(loterie, day(300));
+        addIn(loterie, entry("INCOME", day(40), lCourant, "12.00", "Grilles"));
+        merged = ok(send(post(URL + "/books/" + loterie + "/merge"), bureau(), payload("scope:" + loto, lCourant, courant)));
+        assertFalse(scope(merged, "Loto").get("tracked").asBoolean(), "un rattachement non suivi le reste");
+        assertTrue(scope(merged, "Loto").get("balance").isNull(), scope(merged, "Loto").toString());
+        assertMoney("30.00", scope(merged, "Loto").get("openingBalance"), "solde de départ gardé avec le rattachement choisi");
+        assertMoney("12.00", scope(merged, "Loto").get("income"), "recettes du rattachement choisi");
+
+        // Le rattachement choisi est aussi celui que la comptabilité réunie suivait, sous le même nom : déjà là dans la
+        // principale, non suivi, il devient suivi comme elle le voulait — et son solde compte alors les deux soldes de départ
+        long tirage = addScope("Tirage");
+        long tombola = createBook("Tombola");
+        long oCourant = accountId(defaultsIn(tombola), "Compte courant");
+        send(in(put(URL + "/accounts/" + oCourant), tombola), bureau(), Map.of("openingBalance", new BigDecimal("8.00"))).andExpect(status().isOk());
+        long oTirage = scopeId(ok(send(in(post(URL + "/scopes"), tombola), bureau(), Map.of("name", "tirage"))), "tirage");
+        ok(send(in(put(URL + "/scopes/" + oTirage), tombola), bureau(), Map.of("tracked", true, "openingBalance", new BigDecimal("7.00"))));
+        openExerciseIn(tombola, day(300));
+        addIn(tombola, entry("INCOME", day(30), oCourant, "5.00", "Billets"));
+        plan = planOf(tombola);
+        assertEquals(0, plan.get("newScopes").size(), "« tirage » est retrouvé dans la principale, sans tenir compte de la casse");
+        merged = ok(send(post(URL + "/books/" + tombola + "/merge"), bureau(), payload("scope:" + tirage, oCourant, courant)));
+        assertTrue(scope(merged, "Tirage").get("tracked").asBoolean(), "le rattachement que la comptabilité réunie suivait est suivi");
+        assertMoney("15.00", scope(merged, "Tirage").get("openingBalance"), "solde de départ des comptes et du rattachement suivi");
+        assertMoney("20.00", scope(merged, "Tirage").get("balance"), "solde suivi");
+        assertMoney("302.00", byId(merged.get("accounts"), courant).get("balance"), "les soldes de départ n'entrent jamais dans le compte");
     }
 
     private JsonNode planOf(long bookId) throws Exception {

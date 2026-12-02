@@ -22,7 +22,8 @@
  * qui y sont déjà rattachées le restent). Une comptabilité ne se supprime que sans aucune écriture.
  * Une comptabilité créée à part alors que son argent est sur les comptes de l'association se <b>réunit</b> avec la
  * principale ({@link asso.gestion.accounting.AccountingMergeService}) : ses écritures y passent, sur les comptes du
- * même type ; son solde de départ n'est jamais ajouté à un compte — il devient celui du rattachement choisi.
+ * même type ; son solde de départ n'est jamais ajouté à un compte, et rien ne s'affiche de plus — il est gardé comme
+ * solde de départ du rattachement choisi, dont le solde n'est suivi que si le trésorier le demande.
  *
  * <p><b>Rattachements.</b> Une recette ou une dépense a un seul rattachement : le fonctionnement général (aucune
  * marque), la « Section Gym » (colonne {@code gym}), un événement du planning ({@code event_id}) ou un rattachement

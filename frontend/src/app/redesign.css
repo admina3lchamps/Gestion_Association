@@ -2279,16 +2279,22 @@ app-favorite-star:empty { display: none; }
 /* ===================== Comptabilité : « Réglages », rattachements et soldes suivis, modes de paiement, dépenses en
    attente, réunion d'une comptabilité à part ===================== */
 
-/* « Réglages » : un seul bouton pour ce qui se règle ; sa liste se pose dessous, alignée à droite */
+/* « Réglages » : un seul bouton pour ce qui se règle ; sa liste se pose dessous. Elle part du bord droit du bouton, ou
+   du gauche (.from-left) quand c'est de ce côté que l'écran lui laisse le plus de place, et ne dépasse pas cette place
+   (--acc-settings-room) : l'écran pose l'un et l'autre quand elle se déplie — jamais hors de l'écran, où que soit le
+   bouton et même quand le téléphone agrandit le texte sans agrandir la mise en page */
 .acc-settings { position: relative; display: inline-flex; min-width: 0; }
 .app-shell .acc-settings-toggle { gap: 4px; }
-.acc-settings-list { top: calc(100% + 4px); right: 0; display: flex; flex-direction: column; gap: 2px; min-width: 13.5rem; max-width: min(22rem, calc(100vw - 2rem)); padding: 6px; }
-.acc-settings-list .menu-item { flex: none; white-space: normal; font: inherit; font-size: 0.92rem; }
+/* (largeur : celle de sa plus longue ligne, entre ces bornes — un mot ne se coupe, et une ligne ne passe à la suivante,
+   que si la place manque) */
+.acc-settings-list { top: calc(100% + 4px); right: 0; display: flex; flex-direction: column; gap: 2px; width: max-content; min-width: min(13.5rem, var(--acc-settings-room, 13.5rem)); max-width: min(22rem, var(--acc-settings-room, calc(100vw - 2rem))); padding: 6px; }
+.acc-settings.from-left .acc-settings-list { right: auto; left: 0; }
+.acc-settings-list .menu-item { flex: none; white-space: normal; overflow-wrap: anywhere; font: inherit; font-size: 0.92rem; }
 @media (max-width: 768px) {
   .acc-settings { display: flex; }
   .app-shell .acc-settings-toggle { width: 100%; }
-  /* La liste prend la largeur de sa plus longue ligne : elle ne sort pas de l'écran, même à texte agrandi */
-  .acc-settings-list { min-width: 100%; width: max-content; max-width: calc(100vw - 3.5rem); }
+  /* Au moins la largeur du bouton ; au-delà de la place mesurée, ses lignes passent à la ligne */
+  .acc-settings-list { min-width: min(100%, var(--acc-settings-room, 100%)); max-width: var(--acc-settings-room, calc(100vw - 3.5rem)); }
 }
 
 /* Solde suivi d'un rattachement : après le total, dont il est une part — pointillé, sur le fond de la page */

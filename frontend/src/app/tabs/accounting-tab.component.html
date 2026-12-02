@@ -1052,7 +1052,7 @@
     </div>
     <p class="hint acc-merge-kept" *ngIf="plan.keptCount > 0">{{ plan.keptCount === 1 ? 'Une écriture déjà rattachée garde son rattachement'
       : plan.keptCount + ' écritures déjà rattachées gardent leur rattachement' }} (résultat : {{ acc.money(plan.keptNet) }}) :
-      {{ plan.keptCount === 1 ? 'elle ne compte' : 'elles ne comptent' }} pas dans le solde du rattachement choisi.</p>
+      {{ plan.keptCount === 1 ? 'elle ne compte' : 'elles ne comptent' }} pas dans les recettes et les dépenses du rattachement choisi.</p>
 
     <div class="form-row acc-merge-account" *ngFor="let a of plan.accounts; trackBy: trackById">
       <label [attr.for]="'acc-merge-account-' + a.id">« {{ a.name }} » ({{ a.entryCount }} écriture{{ a.entryCount > 1 ? 's' : '' }}) va sur le compte</label>
@@ -1063,9 +1063,10 @@
     </div>
     <p class="gym-error" role="alert" *ngIf="acc.mergeClash">Deux comptes ne peuvent pas aller vers le même compte de la principale.</p>
 
+    <!-- Rien de plus à l'écran après la réunion : le solde de départ est gardé avec le rattachement, sans que son solde soit suivi -->
     <p class="acc-merge-opening" *ngIf="plan.opening !== 0">Solde de départ : <strong>{{ acc.money(plan.opening) }}</strong>. Cet argent est déjà dans
-      les comptes de la principale : il n'y est pas ajouté. Il devient le solde de départ du rattachement choisi, dont le solde est
-      alors suivi et affiché après le total.</p>
+      les comptes de la principale : il n'y est pas ajouté. Il est gardé avec le rattachement choisi, et ne s'affiche que si le solde de
+      ce rattachement est suivi (« Réglages » › « Rattachements… », « Suivre son solde »).</p>
     <p class="hint acc-merge-new" *ngIf="plan.newCategories.length > 0 || plan.newScopes.length > 0">Créés dans la principale :
       <ng-container *ngIf="plan.newCategories.length > 0">{{ plan.newCategories.length === 1 ? 'la nature' : 'les natures' }}
         « {{ plan.newCategories.join(' », « ') }} »</ng-container><ng-container
