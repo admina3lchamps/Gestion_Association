@@ -61,6 +61,11 @@ spring:
 
 server:
   port: ${PORT:8080}
+  # Ce qui est textuel — programme, styles, pages, réponses JSON de l'API — part compressé quand le navigateur le
+  # demande (types et seuil par défaut de Spring Boot : 2 ko). Sur un téléphone, c'est l'essentiel du temps d'ouverture :
+  # le programme pèse cinq fois moins sur le réseau. Ce que l'appareil garde, lui, est décidé par config/SpaWebConfig.
+  compression:
+    enabled: true
   # Derrière l'ingress HTTPS d'Azure Container Apps : nécessaire pour générer des URL de redirection en https
   # (en-têtes X-Forwarded-Proto, X-Forwarded-Host… lus par le filtre de Spring ; X-Forwarded-Prefix n'est pas lu)
   request:

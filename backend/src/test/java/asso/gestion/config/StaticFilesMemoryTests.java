@@ -60,7 +60,11 @@ class StaticFilesMemoryTests {
         for (int i = 0; i < 200; i++) {
             mvc.perform(get("/planning/page-" + i).with(user("membre").roles("MEMBRE"))).andExpect(status().isOk());
         }
-        assertEquals(files, remembered(), "aucune de ces 404 adresses n'est retenue");
+        // Membre connecté : noms à empreinte que cette version ne connaît pas (fichiers d'une autre version), tous différents
+        for (int i = 0; i < 200; i++) {
+            mvc.perform(get("/chunk-" + String.format("%08d", i) + ".js").with(user("membre").roles("MEMBRE"))).andExpect(status().isNotFound());
+        }
+        assertEquals(files, remembered(), "aucune de ces 604 adresses n'est retenue");
 
         // Les fichiers et les règles d'accès restent ceux d'avant
         mvc.perform(get("/icons/icon-192.png")).andExpect(status().isOk());
@@ -69,11 +73,14 @@ class StaticFilesMemoryTests {
         mvc.perform(get("/api/inconnu").with(user("membre").roles("MEMBRE"))).andExpect(status().isNotFound());
     }
 
-    /** Nombre d'emplacements que le gestionnaire des fichiers statiques garde en mémoire. */
+    /** Nombre d'emplacements que les gestionnaires des fichiers statiques (fichiers à empreinte, et tout le reste) gardent en mémoire. */
     private int remembered() {
-        ResourceHttpRequestHandler handler = (ResourceHttpRequestHandler) ((SimpleUrlHandlerMapping) resources).getUrlMap().get("/**");
-        return handler.getResourceResolvers().stream().filter(CachingResourceResolver.class::isInstance)
-                .map(r -> ((ConcurrentMapCache) ((CachingResourceResolver) r).getCache()).getNativeCache().size())
-                .findFirst().orElse(0);
+        var handlers = ((SimpleUrlHandlerMapping) resources).getUrlMap().values().stream()
+                .filter(ResourceHttpRequestHandler.class::isInstance).map(ResourceHttpRequestHandler.class::cast).distinct().toList();
+        assertTrue(handlers.size() >= 2, "le gestionnaire des fichiers à empreinte et celui du reste : " + handlers.size());
+        return handlers.stream().flatMap(handler -> handler.getResourceResolvers().stream())
+                .filter(CachingResourceResolver.class::isInstance)
+                .mapToInt(r -> ((ConcurrentMapCache) ((CachingResourceResolver) r).getCache()).getNativeCache().size())
+                .sum();
     }
 }

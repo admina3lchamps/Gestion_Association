@@ -184,6 +184,14 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
 - CSRF : jeton en cookie lu par Angular ; seules les routes `/api/device/**` (application Android, authentifiées par le
   jeton de l'appareil dont seule l'empreinte SHA-256 est conservée) en sont dispensées.
 - Réponses contenant des données privées servies au navigateur : `Cache-Control: private` au plus.
+- Ce que l'appareil garde : **seuls** les fichiers du programme nommés d'après leur contenu
+  (`SpaWebConfig.FINGERPRINTED`, un an, `private`) et les images dont l'adresse porte une version (image de profil,
+  photos) ; jamais la page d'entrée, un fichier sans empreinte, des données de l'API ni un 404
+  (`config/StaticFilesDeliveryTests`, serveur réel). Ne pas élargir ce motif.
+- Compression (`server.compression`, Tomcat) : ce qui est textuel part compressé. La session et le jeton CSRF ne sont
+  jamais dans un corps de réponse (cookies) : ne pas les y mettre, et ne pas reprendre tel quel, dans une réponse qui
+  porte un secret, un texte venu de l'adresse demandée — la taille d'une réponse compressée renseigne qui observe le
+  réseau.
 - Rien de ce que le serveur garde en mémoire ne doit grossir avec ce qu'envoie un inconnu : `/icons/**`, le manifeste,
   `/offline.html`, `/sw.js` et `/favicon.png` sont lus sans session. Les fichiers statiques (`config/SpaWebConfig`)
   restent en `resourceChain(false)` : la mémoire des emplacements de Spring (`CachingResourceResolver`) retient une

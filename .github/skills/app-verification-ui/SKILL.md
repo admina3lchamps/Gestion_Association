@@ -141,6 +141,11 @@ sur le serveur réel le code **et** l'absence d'effet.
 - Flèche « Annuler » (`.undo-btn`) cliquée aussitôt après un enregistrement : la confirmation (`window.confirm`)
   n'arrive qu'après la relecture de la dernière action — attendre le dialogue (événement `dialog` de la page) avant
   de contrôler son texte, plutôt que de le lire juste après le clic.
+- Mesurer l'ouverture de l'application (compression, fichiers gardés par l'appareil) : sous Chrome, session du
+  protocole (`page.createCDPSession()`), `Network.emulateNetworkConditions` (4G lente : 150 ms, 1,6 Mbit/s) et
+  `Emulation.setCPUThrottlingRate` (4), puis le temps jusqu'à `.home-greeting` **à froid** (`Network.clearBrowserCache`
+  avant) et **à chaud** (sans) ; `Network.loadingFinished` donne les octets reçus de chaque demande. Animations du
+  compte « Réduites » d'abord, plusieurs passes. Les en-têtes eux-mêmes sont tenus par `StaticFilesDeliveryTests`.
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
   refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
   montrent change ; chacune se regarde avant d'être commitée.

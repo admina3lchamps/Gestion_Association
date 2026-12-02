@@ -466,6 +466,25 @@ qui change avec l'image). L'identifiant ne dit pas le compte (empreinte tronqué
 (`photo/ImageSignature`), jamais dans l'en-tête enregistré ; un compte retiré (`hidden`) n'y figure pas. Ne jamais
 mettre l'image dans un DTO : toute réponse qui nomme une personne en serait alourdie. Test : `security/AvatarDirectoryTests`.
 
+## Fichiers servis au navigateur : compression et durée de garde (`config/SpaWebConfig`)
+
+- **Compression** : `server.compression.enabled` (`application.yml` ; Tomcat, types et seuil par défaut de Spring
+  Boot : HTML, CSS, JavaScript, JSON, texte ; 2 ko). Tomcat ne compresse pas une réponse qui porte un « ETag »
+  fort : ne pas en ajouter aux fichiers statiques.
+- **Durée de garde** : **seuls** les fichiers que la construction Angular nomme d'après leur contenu
+  (`SpaWebConfig.FINGERPRINTED` : `main-`, `polyfills-`, `chunk-`, `styles-` suivis de huit caractères, à la racine)
+  partent avec `Cache-Control: max-age=31536000, private, immutable`. L'en-tête est posé par leur gestionnaire, donc
+  seulement sur un fichier trouvé : un nom que cette version ne connaît pas répond 404 **sans** durée de garde (après
+  un retour arrière, l'appareil doit retrouver le fichier). Les autres fichiers gardent le « ne rien garder » de
+  Spring Security — page d'entrée, fichiers sans empreinte (plusieurs sont récrits à l'identité de l'association) :
+  c'est ce qui fait prendre une nouvelle version dès l'ouverture suivante. Ne pas donner de durée de garde à un
+  fichier sans empreinte ; un nouveau préfixe de fichier à empreinte s'ajoute au motif et au test. Les réponses de
+  l'API ne sont pas concernées : jamais gardées, sauf les images dont l'adresse porte une version (image de profil,
+  photos), qui posent leur propre en-tête.
+- Ces en-têtes se vérifient sur le **serveur réel** : `config/StaticFilesDeliveryTests` (`RANDOM_PORT`, session par
+  `DevUiApplication.DevLogin`) — MockMvc ne passe pas par Tomcat, la compression ne s'y voit pas. La mémoire du
+  serveur : `config/StaticFilesMemoryTests` (les deux gestionnaires en `resourceChain(false)`).
+
 ## Données sensibles
 
 - Chiffrement : `crypto/PasswordCipher` (AES-256-GCM, valeurs `enc:v1:…`, clé `ORG_PASSWORD_KEY` ou Key Vault). Sans clé

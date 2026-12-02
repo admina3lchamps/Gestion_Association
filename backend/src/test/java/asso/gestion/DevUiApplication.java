@@ -41,8 +41,9 @@ public class DevUiApplication {
         SpringApplication.from(GestionAssociationApplication::main).with(DevLogin.class, InMemoryPhotoStore.Config.class, InMemoryReceiptStore.Config.class).run(args);
     }
 
+    /** Connexion simulée ; importée aussi par les tests qui interrogent le serveur réel avec une session. */
     @TestConfiguration(proxyBeanMethods = false)
-    static class DevLogin {
+    public static class DevLogin {
 
         @Bean
         FilterRegistrationBean<OncePerRequestFilter> devLoginFilter(Organization organization) {
