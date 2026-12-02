@@ -7,6 +7,7 @@ import asso.gestion.accounting.AccountingService.EntryDto;
 import asso.gestion.accounting.AccountingService.EventTotals;
 import asso.gestion.accounting.AccountingService.ExerciseDto;
 import asso.gestion.accounting.AccountingService.Overview;
+import asso.gestion.accounting.AccountingService.ScopeDto;
 import asso.gestion.accounting.AccountingService.Totals;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -28,6 +29,7 @@ import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -46,10 +48,9 @@ public class AccountingExportService {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final Map<String, String> KINDS = Map.of("INCOME", "Recette", "EXPENSE", "Dépense", "TRANSFER", "Mouvement");
-    private static final Map<String, String> MODES = Map.of("CHEQUE", "Chèque", "ESPECES", "Espèces", "VIREMENT", "Virement",
-            "CARTE", "Carte", "PRELEVEMENT", "Prélèvement", "AUTRE", "Autre");
+    private static final Map<String, String> PENDING = Map.of("ATTENTE", "En attente", "EN_COURS", "En cours");
     /** Rattachement à la Gym, comme à l'écran : il ne se confond pas avec un événement qui porterait le nom « Gym » */
-    private static final String GYM_SECTION = "Section Gym";
+    private static final String GYM_SECTION = AccountingService.GYM_SCOPE;
 
     private final AccountingService accounting;
 
@@ -74,6 +75,10 @@ public class AccountingExportService {
         overview.categories().forEach(c -> categories.put(c.id(), c.name()));
         Map<Long, String> events = new HashMap<>();
         overview.events().forEach(e -> events.put(e.id(), e.name()));
+        Map<Long, String> scopes = new HashMap<>();
+        overview.scopes().forEach(s -> scopes.put(s.id(), s.name()));
+        Map<String, String> modes = new HashMap<>();
+        overview.paymentModes().forEach(m -> modes.put(m.code(), m.name()));
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Font bold = workbook.createFont();
             bold.setBold(true);
@@ -123,8 +128,35 @@ public class AccountingExportService {
             if (gym.income().signum() != 0 || gym.expense().signum() != 0) {
                 result(summary.createRow(r++), null, money, GYM_SECTION, gym);
             }
+            // Rattachements ajoutés, dans leur ordre : ceux qui portent des écritures dans l'exercice
+            for (ScopeDto s : overview.scopes()) {
+                if (s.income().signum() != 0 || s.expense().signum() != 0) {
+                    result(summary.createRow(r++), null, money, s.name(), new Totals(s.income(), s.expense()));
+                }
+            }
             for (EventTotals e : overview.summary().byEvent()) {
                 result(summary.createRow(r++), null, money, events.getOrDefault(e.eventId(), "Événement"), new Totals(e.income(), e.expense()));
+            }
+            // Dépenses en attente ou en cours : listées dans le Journal, comptées nulle part
+            List<EntryDto> pendings = overview.entries().stream().filter(e -> e.pending() != null).toList();
+            if (!pendings.isEmpty()) {
+                amounts(summary.createRow(r++), null, money, pendings.size() == 1 ? "Pour mémoire : 1 dépense en attente ou en cours, non comptée"
+                        : "Pour mémoire : " + pendings.size() + " dépenses en attente ou en cours, non comptées",
+                        pendings.stream().map(EntryDto::amount).reduce(BigDecimal.ZERO, BigDecimal::add));
+            }
+            // Soldes suivis : la part de chaque rattachement dans l'argent des comptes — jamais ajoutée à leur total
+            List<ScopeDto> shares = new ArrayList<>();
+            if (overview.gymScope() != null && overview.gymScope().tracked()) {
+                shares.add(overview.gymScope());
+            }
+            overview.scopes().stream().filter(ScopeDto::tracked).forEach(shares::add);
+            if (!shares.isEmpty()) {
+                r++;
+                head(summary.createRow(r++), header, "Soldes suivis (parts des comptes, non ajoutées au total)", "Solde au début", "Recettes",
+                        "Dépenses", "Solde de fin");
+                for (ScopeDto s : shares) {
+                    amounts(summary.createRow(r++), null, money, s.name(), s.opening(), s.income(), s.expense(), s.balance());
+                }
             }
             r++;
             head(summary.createRow(r++), header, "Par nature", "Recettes", "Dépenses");
@@ -149,9 +181,10 @@ public class AccountingExportService {
 
             // ----- Journal, dans l'ordre des dates
             Sheet journal = workbook.createSheet("Journal");
+            // Une dépense en attente ou en cours a son montant dans la dernière colonne : la somme de « Dépense » reste celle du Bilan
             String[] columns = {"Date", "Type", "Libellé", "Tiers", "Nature", "Pour", "Mode", "Référence", "Compte", "Vers le compte",
-                    "Recette", "Dépense", "Mouvement", "Pointé", "Justificatifs"};
-            int[] journalWidths = {12, 12, 40, 24, 24, 24, 14, 16, 22, 22, 12, 12, 12, 9, 13};
+                    "Recette", "Dépense", "Mouvement", "Pointé", "Justificatifs", "État", "Dépense non comptée"};
+            int[] journalWidths = {12, 12, 40, 24, 24, 24, 14, 16, 22, 22, 12, 12, 12, 9, 13, 12, 20};
             Row top = journal.createRow(0);
             for (int c = 0; c < columns.length; c++) {
                 Cell cell = top.createCell(c);
@@ -168,15 +201,19 @@ public class AccountingExportService {
                 text(row, 2, e.label());
                 text(row, 3, e.party());
                 text(row, 4, e.categoryId() == null ? "" : categories.getOrDefault(e.categoryId(), ""));
-                text(row, 5, e.gym() ? GYM_SECTION : e.eventId() == null ? "" : events.getOrDefault(e.eventId(), ""));
-                text(row, 6, e.paymentMode() == null ? "" : MODES.getOrDefault(e.paymentMode(), e.paymentMode()));
+                text(row, 5, e.gym() ? GYM_SECTION : e.scopeId() != null ? scopes.getOrDefault(e.scopeId(), "")
+                        : e.eventId() == null ? "" : events.getOrDefault(e.eventId(), ""));
+                text(row, 6, e.paymentMode() == null ? "" : modes.getOrDefault(e.paymentMode(), e.paymentMode()));
                 text(row, 7, e.reference());
                 text(row, 8, accounts.getOrDefault(e.accountId(), ""));
                 text(row, 9, e.toAccountId() == null ? "" : accounts.getOrDefault(e.toAccountId(), ""));
-                amount(row, "INCOME".equals(e.kind()) ? 10 : "EXPENSE".equals(e.kind()) ? 11 : 12, e.amount(), money);
+                amount(row, "INCOME".equals(e.kind()) ? 10 : !"EXPENSE".equals(e.kind()) ? 12 : e.pending() == null ? 11 : 16, e.amount(), money);
                 text(row, 13, e.reconciled() ? "oui" : "");
                 if (!e.attachments().isEmpty()) {
                     row.createCell(14).setCellValue(e.attachments().size());
+                }
+                if (e.pending() != null) {
+                    text(row, 15, PENDING.getOrDefault(e.pending(), e.pending()));
                 }
             }
             journal.createFreezePane(0, 1);

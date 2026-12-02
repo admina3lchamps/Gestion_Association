@@ -73,6 +73,12 @@ class AccountingNoKeyTests extends AccountingTestSupport {
         assertNull(jdbc.queryForObject("SELECT opening_enc FROM accounting_accounts WHERE id = ?", String.class, courant));
         // Le nom d'un compte, lui, n'est pas confidentiel
         send(put(URL + "/accounts/" + courant), bureau(), Map.of("name", "Compte chèques")).andExpect(status().isOk());
+        // De même le nom d'un rattachement ; le solde de départ de son solde suivi, lui, ne s'enregistre pas sans clé
+        long buvette = addScope("Buvette");
+        send(put(URL + "/scopes/" + buvette), bureau(), Map.of("tracked", true, "openingBalance", new BigDecimal("10.00")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
+        assertNull(jdbc.queryForObject("SELECT opening_enc FROM accounting_scopes WHERE id = ?", String.class, buvette));
+        assertFalse(scope(overview(), "Buvette").get("tracked").asBoolean(), "rien n'est enregistré à moitié");
 
         // Sauvegarde qui porte une comptabilité : import refusé, rien n'est modifié
         ObjectNode file = (ObjectNode) json.readTree(mvc.perform(post("/api/backup/export").with(admin()).with(csrf()))

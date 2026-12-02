@@ -279,10 +279,14 @@ le cite pas, il vient donc après les onglets cités de son menu, sans rien dép
 ## Comptabilité du bureau (`accounting/`)
 
 Vue d'ensemble dans `accounting/package-info.java`. `AccountingService` (comptes, natures, exercices, écritures,
-remises de chèques), `AccountingReceiptService` (justificatifs), `AccountingExportService` (classeur Excel),
+remises de chèques, et **toute la lecture**), `AccountingScopeService` (rattachements ajoutés, soldes suivis),
+`AccountingModeService` (modes de paiement ajoutés), `AccountingMergeService` (réunion d'une comptabilité à part avec
+la principale), `AccountingReceiptService` (justificatifs), `AccountingExportService` (classeur Excel),
 `AccountingController` : **toute route rend l'écran entier d'un exercice d'une comptabilité** (`Overview` ;
 `?bookId=`, à défaut la principale ; `?exerciseId=`, à défaut l'exercice ouvert le plus récent) — un champ de plus
-pour l'écran s'ajoute à ses records et à `models/planning.models.ts`, pas à une nouvelle route.
+pour l'écran s'ajoute à ses records et à `models/planning.models.ts`, pas à une nouvelle route (seule exception :
+l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des services ajoutés vers `AccountingService`
+(lectures et outils visibles du paquet), jamais l'inverse.
 
 - **Accès** : `/api/accounting/**` au bureau, lecture comprise ; `POST /api/accounting/exercises/*/reopen` aux
   administrateurs (règle placée AVANT dans `SecurityConfig`). Réglage `accountingEnabled` = « ouverte au bureau »,
@@ -314,6 +318,43 @@ pour l'écran s'ajoute à ses records et à `models/planning.models.ts`, pas à 
   une autre (`prefix`). Dossier des justificatifs : `Comptabilite/<nom nettoyé> (<id>)/Exercice du …` ; classeur
   `comptabilite-<nom>-<exercice>.xlsx`. Aucune comptabilité à part n'est créée d'office, et aucun test ni exemple ne
   nomme une fête réelle (« Gym », « Kermesse »).
+- **Rattachement d'une écriture** : un seul — aucun (fonctionnement général), `gym` (« Section Gym »), `event_id`
+  (événement du planning) ou `scope_id` (rattachement ajouté par le trésorier : `accounting_scopes`, V49, propres à
+  chaque comptabilité ; `POST /scopes`, `PUT /scopes/{id}`, `PUT /scopes/order`, `DELETE /scopes/{id}` — seulement
+  sans écriture, tous exercices confondus). Deux à la fois : 400 ; un mouvement n'en a pas. Un rattachement — la
+  « Section Gym » comprise, dont les réglages ont une ligne `gym = TRUE` créée au besoin (`PUT /scopes/gym` ;
+  `ensureGymRow()`, toujours dans `changeLog.record`), que rien ne renomme, n'ordonne ni ne supprime et qu'aucune
+  écriture ne cite par `scope_id` — peut **suivre son solde** (`tracked`, `opening_enc`) : solde de départ + recettes
+  − dépenses rattachées, cumulé d'un exercice à l'autre dans `overview` (`ScopeDto.opening` et `balance`, nuls sans
+  suivi ; `Overview.scopes`, `Overview.gymScope`). **Ni ce solde ni son solde de départ n'entrent dans un compte ou
+  dans leur total** : c'est une part de l'argent déjà compté dans les comptes. Son solde de départ suit la règle de
+  celui d'un compte (figé dès qu'un exercice est clos : 409 ; un rattachement suivi qui en porte un ne se supprime
+  plus alors) ; `tracked` se change toujours.
+- **Modes de paiement** : six modes d'origine, fixes (`PAYMENT_MODES`, noms `PAYMENT_MODE_NAMES`), et ceux qu'ajoute
+  le trésorier (`accounting_payment_modes` ; `POST`, `PUT`, `DELETE /payment-modes`), **communs à toutes les
+  comptabilités** — exception voulue au cloisonnement : leur nom n'est pas confidentiel. Une écriture porte le code
+  « M<id> » dans `payment_mode` (12 caractères, sans clé étrangère) : son existence est vérifiée à l'écriture
+  (`modeExists`), sa suppression refusée tant qu'une écriture le porte, et l'annulation par l'auteur refuse l'ajout
+  d'un mode porté comme l'écriture dont le mode a disparu. Un mode ajouté n'a aucun rôle (les rôles tiennent aux
+  codes `CHEQUE` et `ESPECES`). `Overview.paymentModes` : modes d'origine, modes ajoutés, « Autre » en dernier.
+- **Dépense en attente ou en cours** (`accounting_entries.pending` : `ATTENTE`, `EN_COURS` ; absent : définitive ;
+  dépense seulement, jamais pointée) : elle reste dans `Overview.entries` mais **n'entre dans aucune somme** —
+  comptes (avant et pendant l'exercice), `summary`, natures, rattachements, soldes suivis, `chequesIssued` —, tout en
+  comptant dans les `entryCount`. Toute nouvelle somme de la comptabilité l'écarte de même (`counted`, dans
+  `overview` ; test `AccountingPendingTests`). `closeExercise` est refusé (400, qui dit combien) tant que l'exercice
+  en contient.
+- **Réunir une comptabilité à part avec la principale** (`AccountingMergeService` ; `GET /books/{id}/merge` : aperçu
+  `MergePlan`, rien n'est modifié ; `POST` : la réunion) : seule opération qui fait passer des écritures d'une
+  comptabilité à une autre, toujours vers la principale — sur ses comptes **du même type** (jamais ceux d'une autre
+  comptabilité à part), natures et rattachements retrouvés par leur nom (sans la casse) ou créés, écriture sans
+  rattachement rattachée au choix (`gym`, `general`, `scope:<id>`, `new`), les autres gardant le leur. Le **solde de
+  départ** de ses comptes n'est jamais ajouté à un compte : il rejoint celui du rattachement choisi, qui devient
+  suivi (`general` est refusé s'il n'est pas nul). Rien n'est deviné : `MergePlan.blockers` — exercice clos dans la
+  comptabilité à réunir, écriture hors d'un exercice ouvert de la principale, type de compte absent, solde de départ
+  à reprendre alors qu'un exercice de la principale est clos, limites —, revérifiés sous le verrou. **Deux actions de
+  l'Historique**, créations dans la principale puis réunion : la seconde ne crée aucune ligne, pour qu'un
+  administrateur puisse l'annuler (annuler une action supprime d'abord ce qu'elle a créé : les écritures qui
+  citeraient encore ces lignes l'en empêcheraient). Son auteur ne l'annule pas (comptabilité supprimée).
 - **Exercices, pas saisons** : un exercice va d'une assemblée générale à la suivante, ouvert et clos à la main
   (`accounting_exercises`) ; ne rien y brancher sur la saison (`SeasonReadOnlyException`, saison de la barre du haut).
   Une écriture appartient à l'exercice dont les dates encadrent la sienne ; un exercice finit où commence le suivant
@@ -335,18 +376,21 @@ pour l'écran s'ajoute à ses records et à `models/planning.models.ts`, pas à 
   `ChangeLogService.ownUndoRefusal` — écriture ou justificatif : seulement si un exercice ouvert couvre sa date, avant
   comme après ; pointage et lien de remise : toujours ; solde de départ : pas dès qu'un exercice est clos ; exercice :
   jamais sa date de début ni sa suppression — le tout apprécié avec les exercices de la comptabilité de la ligne ;
-  comptabilité à part : sa création tant qu'elle est vide, jamais sa suppression, son nom ou sa case « Gym » sauf si
-  une autre les a pris entre-temps ; **rien de ce qui concerne une comptabilité qui n'existe plus** (vidée puis
-  supprimée), **ni une écriture dont le compte, la nature ou l'événement a été supprimé depuis** : rétablir la ligne
+  comptabilité à part : sa création tant qu'elle est vide, jamais sa suppression (ni sa réunion), son nom ou sa case
+  « Gym » sauf si une autre les a pris entre-temps ; rattachement : son solde de départ comme celui d'un compte ; mode
+  de paiement : pas son ajout dès qu'une écriture le porte ; **rien de ce qui concerne une comptabilité qui n'existe
+  plus** (vidée puis supprimée), **ni une écriture dont le compte, la nature, le rattachement, le mode de paiement ou
+  l'événement a été supprimé depuis** : rétablir la ligne
   violerait une clé étrangère — la règle le refuse (`GONE`), et `lastUndoableOwn` propose alors l'action d'avant au
   lieu de rester sur une annulation qui échoue. Toute règle qui rend une suppression non annulable par son auteur
   doit refuser de même ce qui dépendait de la ligne supprimée, et toute nouvelle clé étrangère d'une écriture
   s'ajoute à ce contrôle (`AccountingUndoRule.entry`, test `AccountingBooksTests.undoSkipsWhatADeletedBookHeld`). Un module dont les règles ne se lisent pas dans les lignes fournit de
   même sa `OwnUndoRule` (un `@Component` suffit). L'Historique des administrateurs n'y est pas soumis.
-- **Sauvegarde** : les six tables y sont (`accounting_books` avant celles qui la citent), valeurs **en clair** dans
-  le fichier (comme les mots de passe) ; à l'import, chaque valeur `*_enc` est validée (montant relisible) puis
-  rechiffrée, et un fichier qui contient une comptabilité est refusé sans clé. Un fichier d'avant V48 (ni table ni
-  `book_id`) s'importe : aucune comptabilité à part.
+- **Sauvegarde** : les huit tables y sont (`accounting_books` avant celles qui la citent, `accounting_scopes` avant
+  les écritures), valeurs **en clair** dans le fichier (comme les mots de passe) ; à l'import, chaque valeur `*_enc`
+  est validée (montant relisible) puis rechiffrée, et un fichier qui contient une comptabilité est refusé sans clé.
+  Un fichier d'avant V48 (ni table ni `book_id`) s'importe : aucune comptabilité à part ; de même un fichier d'avant
+  V49 (ni rattachements, ni modes de paiement, ni `scope_id`, ni `pending`).
 - **Justificatifs** : interface `ReceiptStore` — `SharePointReceiptStore` écrit et lit **au jeton d'application**
   sous `Comptabilite` du dossier réservé aux sauvegardes (`SharePointBackupFolder.putUnder` / `content`, qui vérifie
   que le fichier lu est bien sous ce dossier : l'index peut venir d'une sauvegarde importée), `Comptabilite/dev` dans
@@ -355,14 +399,19 @@ pour l'écran s'ajoute à ses records et à `models/planning.models.ts`, pas à 
   ensuite ; l'application ne supprime jamais un fichier. Lecture servie en téléchargement (`Content-Disposition:
   attachment`, type pris dans une liste fermée, `nosniff`, `no-store`) : l'écran affiche lui-même l'image. Panne ou
   refus du stockage : 502 avec message, stockage absent : 409, fichier absent : 404 — **jamais 403**.
-- Limites : 20 comptabilités à part ; par comptabilité, 30 comptes et 100 natures ; montant de 0,01 à 9 999 999,99
-  (deux décimales), libellé 200, tiers 120, référence 60, noms 80, nom d'exercice 40.
+- Limites : 20 comptabilités à part ; par comptabilité, 30 comptes, 100 natures et 50 rattachements ; 30 modes de
+  paiement ajoutés (nom de 40 caractères) ; montant de 0,01 à 9 999 999,99 (deux décimales), libellé 200, tiers 120,
+  référence 60, noms 80, nom d'exercice 40.
 - Tests : `accounting/AccountingTestSupport` (`enable()`, `openExercise(day(45))`, `add(entry(…))`, `uploadTicket`,
   `changes()`, `undoOwn`… ; pour une comptabilité à part : `createBook`, `in(requête, bookId)`, `overviewOf`,
-  `defaultsIn`, `openExerciseIn`, `addIn`, `uploadTicketIn`), `AccountingTests`, `AccountingEntriesTests`,
+  `defaultsIn`, `openExerciseIn`, `addIn`, `uploadTicketIn` ; rattachements, sauvegarde, classeur, état de la
+  base : `addScope`, `scope`, `scopeId`, `backup()`, `restore()`, `excel()`, `cells`, `rowAfter`,
+  `accountingState()`), `AccountingTests`, `AccountingEntriesTests`,
   `AccountingReceiptTests`, `AccountingSafetyTests` (Historique masqué, annulation, sauvegarde),
   `AccountingBooksTests` (cloisonnement, règle de la Gym, justificatifs, classeur, annulation, sauvegarde),
-  `AccountingNoKeyTests`, `SharePointReceiptStoreTests` (Graph simulé).
+  `AccountingScopesTests` (rattachements, solde suivi), `AccountingModesTests`, `AccountingPendingTests`,
+  `AccountingMergeTests` (réunion, refus, annulation par un administrateur), `AccountingNoKeyTests`,
+  `SharePointReceiptStoreTests` (Graph simulé).
 
 ## Image de profil montrée aux autres (`security/AvatarController`)
 

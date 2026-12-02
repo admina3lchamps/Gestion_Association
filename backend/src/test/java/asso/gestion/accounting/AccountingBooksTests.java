@@ -172,15 +172,20 @@ class AccountingBooksTests extends AccountingTestSupport {
         long gymDons = categoryId(g, "Dons");
         long gymExercise = openExerciseIn(gym, day(400));
         long gymCheque = addIn(gym, entry("INCOME", day(280), gymCheques, "20.00", "Cotisation gym", "paymentMode", "CHEQUE"));
-        String before = snapshot();
+        long buvette = addScope("Buvette");
+        long gymStage = scopeId(ok(send(in(post(URL + "/scopes"), gym), bureau(), Map.of("name", "Stage"))), "Stage");
+        String before = accountingState();
 
         // Une écriture ne cite que des comptes et une nature de sa comptabilité
         for (Map<String, Object> wrong : List.of(
                 entry("EXPENSE", day(100), courant, "5.00", "Compte d'une autre"),
                 entry("TRANSFER", day(100), gymCourant, "5.00", "Vers une autre", "toAccountId", courant),
-                entry("EXPENSE", day(100), gymCourant, "5.00", "Nature d'une autre", "categoryId", dons))) {
+                entry("EXPENSE", day(100), gymCourant, "5.00", "Nature d'une autre", "categoryId", dons),
+                entry("EXPENSE", day(100), gymCourant, "5.00", "Rattachement d'une autre", "scopeId", buvette))) {
             send(in(post(URL + "/entries"), gym), bureau(), wrong).andExpect(status().isBadRequest());
         }
+        send(post(URL + "/entries"), bureau(), entry("EXPENSE", day(100), courant, "5.00", "Rattachement d'une autre", "scopeId", gymStage))
+                .andExpect(status().isBadRequest());
         send(post(URL + "/entries"), bureau(), entry("EXPENSE", day(100), gymCourant, "5.00", "Compte d'une autre")).andExpect(status().isBadRequest());
         send(post(URL + "/entries"), bureau(), entry("TRANSFER", day(100), courant, "5.00", "Vers une autre", "toAccountId", gymCaisse))
                 .andExpect(status().isBadRequest());
@@ -202,6 +207,10 @@ class AccountingBooksTests extends AccountingTestSupport {
         send(put(URL + "/accounts/" + gymCourant), bureau(), renamed).andExpect(status().isNotFound());
         send(in(put(URL + "/categories/" + dons), gym), bureau(), renamed).andExpect(status().isNotFound());
         send(delete(URL + "/categories/" + gymDons), bureau(), null).andExpect(status().isNotFound());
+        send(in(put(URL + "/scopes/" + buvette), gym), bureau(), renamed).andExpect(status().isNotFound());
+        send(in(delete(URL + "/scopes/" + buvette), gym), bureau(), null).andExpect(status().isNotFound());
+        send(put(URL + "/scopes/" + gymStage), bureau(), Map.of("tracked", true)).andExpect(status().isNotFound());
+        send(delete(URL + "/scopes/" + gymStage), bureau(), null).andExpect(status().isNotFound());
         send(in(put(URL + "/entries/" + mainEntry), gym), bureau(), rewritten).andExpect(status().isNotFound());
         send(in(put(URL + "/entries/" + mainEntry + "/reconciled"), gym), bureau(), Map.of("reconciled", true)).andExpect(status().isNotFound());
         send(in(delete(URL + "/entries/" + mainEntry), gym), bureau(), null).andExpect(status().isNotFound());
@@ -222,9 +231,13 @@ class AccountingBooksTests extends AccountingTestSupport {
         mvc.perform(in(get(URL), 0).with(bureau())).andExpect(status().isNotFound());
         send(in(post(URL + "/defaults"), 999999), bureau(), null).andExpect(status().isNotFound());
         send(in(post(URL + "/accounts"), 999999), bureau(), Map.of("name", "Nulle part")).andExpect(status().isNotFound());
-        // Un ordre qui cite les comptes d'une autre comptabilité ne déplace rien
+        send(in(post(URL + "/scopes"), 999999), bureau(), Map.of("name", "Nulle part")).andExpect(status().isNotFound());
+        mvc.perform(get(URL + "/books/999999/merge").with(bureau())).andExpect(status().isNotFound());
+        // Un ordre qui cite les comptes, ou les rattachements, d'une autre comptabilité ne déplace rien
         send(in(put(URL + "/accounts/order"), gym), bureau(), Map.of("ids", List.of(cheques, courant))).andExpect(status().isOk());
-        assertEquals(before, snapshot(), "rien n'a changé");
+        send(in(put(URL + "/scopes/order"), gym), bureau(), Map.of("ids", List.of(buvette, gymStage))).andExpect(status().isOk());
+        send(put(URL + "/scopes/order"), bureau(), Map.of("ids", List.of(gymStage, buvette))).andExpect(status().isOk());
+        assertEquals(before, accountingState(), "rien n'a changé");
 
         // Dans sa comptabilité, chacun de ces gestes aboutit
         send(in(post(URL + "/deposits"), gym), bureau(), Map.of("date", day(100), "toAccountId", gymCourant, "chequeIds", List.of(gymCheque)))
@@ -627,7 +640,7 @@ class AccountingBooksTests extends AccountingTestSupport {
         send(in(delete(URL + "/books/" + loto), loto), bureau(), null).andExpect(status().isOk());
         long bookDeletion = lastChangeId();
         assertEquals(0, rows("accounting_books"));
-        String before = snapshot();
+        String before = accountingState();
 
         // La proposition saute tout cela, jusqu'à la dépense de la principale
         assertEquals(stamps, lastOwn().get("id").asLong(), "« Annuler » propose l'action d'avant la comptabilité supprimée");
@@ -637,7 +650,7 @@ class AccountingBooksTests extends AccountingTestSupport {
             assertTrue(refusal.contains("n'existe plus"), "refus dit par la comptabilité : " + refusal);
         }
         undoOwn(bookDeletion).andExpect(status().isConflict());
-        assertEquals(before, snapshot(), "rien n'a été rétabli à moitié");
+        assertEquals(before, accountingState(), "rien n'a été rétabli à moitié");
         // L'action d'avant, elle, se défait toujours
         undoOwn(stamps).andExpect(status().isOk());
         assertEquals(0, overview().get("entries").size());
@@ -744,13 +757,4 @@ class AccountingBooksTests extends AccountingTestSupport {
         return jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
     }
 
-    /** Contenu des tables de la comptabilité : pour vérifier qu'un refus n'a rien modifié. */
-    private String snapshot() {
-        StringBuilder all = new StringBuilder();
-        for (String table : List.of("accounting_books", "accounting_accounts", "accounting_categories", "accounting_exercises",
-                "accounting_entries", "accounting_attachments")) {
-            all.append(table).append(jdbc.queryForList("SELECT * FROM " + table + " ORDER BY id")).append('\n');
-        }
-        return all.toString();
-    }
 }

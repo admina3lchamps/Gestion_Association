@@ -5,11 +5,14 @@ import asso.gestion.accounting.AccountingService.BookPayload;
 import asso.gestion.accounting.AccountingService.ClosePayload;
 import asso.gestion.accounting.AccountingService.DepositPayload;
 import asso.gestion.accounting.AccountingService.EntryPayload;
+import asso.gestion.accounting.AccountingMergeService.MergePayload;
+import asso.gestion.accounting.AccountingMergeService.MergePlan;
 import asso.gestion.accounting.AccountingService.ExercisePayload;
 import asso.gestion.accounting.AccountingService.NamePayload;
 import asso.gestion.accounting.AccountingService.OrderPayload;
 import asso.gestion.accounting.AccountingService.Overview;
 import asso.gestion.accounting.AccountingService.ReconciledPayload;
+import asso.gestion.accounting.AccountingScopeService.ScopePayload;
 import asso.gestion.security.ApiPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ContentDisposition;
@@ -49,11 +52,18 @@ public class AccountingController {
     private final AccountingService accounting;
     private final AccountingReceiptService receipts;
     private final AccountingExportService exports;
+    private final AccountingScopeService scopes;
+    private final AccountingModeService modes;
+    private final AccountingMergeService merges;
 
-    public AccountingController(AccountingService accounting, AccountingReceiptService receipts, AccountingExportService exports) {
+    public AccountingController(AccountingService accounting, AccountingReceiptService receipts, AccountingExportService exports,
+                                AccountingScopeService scopes, AccountingModeService modes, AccountingMergeService merges) {
         this.accounting = accounting;
         this.receipts = receipts;
         this.exports = exports;
+        this.scopes = scopes;
+        this.modes = modes;
+        this.merges = merges;
     }
 
     /**
@@ -111,6 +121,19 @@ public class AccountingController {
         accounting.deleteBook(id);
         boolean shown = bookId != null && bookId == id;
         return accounting.overview(shown ? null : bookId, shown ? null : exerciseId);
+    }
+
+    /** Ce que ferait la réunion de cette comptabilité à part avec la principale, et ce qui l'empêche : rien n'est modifié. */
+    @GetMapping("/books/{id}/merge")
+    public MergePlan mergePlan(@PathVariable long id) {
+        return merges.plan(id);
+    }
+
+    /** Réunit une comptabilité à part avec la principale ; la réponse montre la principale. */
+    @PostMapping("/books/{id}/merge")
+    public Overview merge(@PathVariable long id, @RequestBody(required = false) MergePayload payload) {
+        merges.merge(id, payload);
+        return accounting.overview(null, null);
     }
 
     /**
@@ -176,6 +199,62 @@ public class AccountingController {
     @DeleteMapping("/categories/{id}")
     public Overview deleteCategory(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id) {
         accounting.deleteCategory(bookId, id);
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    // ===== Rattachements ajoutés, solde suivi =====
+
+    @PostMapping("/scopes")
+    public Overview createScope(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @RequestBody NamePayload payload) {
+        scopes.create(bookId, payload == null ? null : payload.name());
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    @PutMapping("/scopes/order")
+    public Overview reorderScopes(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @RequestBody OrderPayload payload) {
+        scopes.reorder(bookId, payload == null ? null : payload.ids());
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    /** « Section Gym » de la principale : suivi de son solde, solde de départ. */
+    @PutMapping("/scopes/gym")
+    public Overview updateGymScope(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId,
+                                   @RequestBody(required = false) ScopePayload payload) {
+        scopes.updateGym(bookId, payload);
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    @PutMapping("/scopes/{id}")
+    public Overview updateScope(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id,
+                                @RequestBody(required = false) ScopePayload payload) {
+        scopes.update(bookId, id, payload);
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    @DeleteMapping("/scopes/{id}")
+    public Overview deleteScope(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id) {
+        scopes.delete(bookId, id);
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    // ===== Modes de paiement ajoutés : communs à toutes les comptabilités =====
+
+    @PostMapping("/payment-modes")
+    public Overview createMode(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @RequestBody NamePayload payload) {
+        modes.create(payload == null ? null : payload.name());
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    @PutMapping("/payment-modes/{id}")
+    public Overview renameMode(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id,
+                               @RequestBody NamePayload payload) {
+        modes.rename(id, payload == null ? null : payload.name());
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    @DeleteMapping("/payment-modes/{id}")
+    public Overview deleteMode(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id) {
+        modes.delete(id);
         return accounting.overview(bookId, exerciseId);
     }
 

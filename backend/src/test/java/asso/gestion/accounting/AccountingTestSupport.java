@@ -1,6 +1,8 @@
 package asso.gestion.accounting;
 
 import asso.gestion.security.Roles;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,8 +14,10 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -300,5 +304,74 @@ abstract class AccountingTestSupport {
         byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
         return mvc.perform(multipart(URL + "/entries/" + entryId + "/attachments").file(new MockMultipartFile("file", "ticket.jpg", "image/jpeg", jpeg))
                 .param("bookId", String.valueOf(bookId)).with(bureau()).with(csrf()));
+    }
+
+    // ===== Rattachements, sauvegarde, classeur, état de la base =====
+
+    static JsonNode scope(JsonNode overview, String name) {
+        return byName(overview.get("scopes"), name);
+    }
+
+    static long scopeId(JsonNode overview, String name) {
+        return scope(overview, name).get("id").asLong();
+    }
+
+    /** Le bureau ajoute un rattachement à la principale ; rend son identifiant. */
+    long addScope(String name) throws Exception {
+        return scopeId(ok(send(post(URL + "/scopes"), bureau(), Map.of("name", name))), name);
+    }
+
+    int count(String table) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
+    }
+
+    /** Fichier de sauvegarde, tel qu'un administrateur l'exporte. */
+    ObjectNode backup() throws Exception {
+        return (ObjectNode) json.readTree(mvc.perform(post("/api/backup/export").with(admin()).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    /** Un administrateur importe ce fichier de sauvegarde. */
+    void restore(JsonNode file) throws Exception {
+        mvc.perform(post("/api/backup/import").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(file.toString()))
+                .andExpect(status().isOk());
+    }
+
+    /** Classeur Excel rendu au bureau par cette demande d'export. */
+    byte[] excel(MockHttpServletRequestBuilder export) throws Exception {
+        return mvc.perform(export.with(bureau()).with(csrf())).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+    }
+
+    /** Texte de la cellule de cette colonne dans chaque ligne d'une feuille (vide : cellule absente). */
+    static List<String> cells(Sheet sheet, int column) {
+        List<String> cells = new ArrayList<>();
+        for (Row row : sheet) {
+            cells.add(row.getCell(column) == null ? "" : row.getCell(column).toString());
+        }
+        return cells;
+    }
+
+    /** Première ligne d'une feuille qui porte ce texte en première cellule, après la ligne qui porte cet en-tête. */
+    static Row rowAfter(Sheet sheet, String header, String title) {
+        boolean inside = false;
+        for (Row row : sheet) {
+            String first = row.getCell(0) == null ? "" : row.getCell(0).toString();
+            if (inside && title.equals(first)) {
+                return row;
+            }
+            inside = inside || header.equals(first);
+        }
+        throw new AssertionError("ligne « " + title + " » absente après « " + header + " » dans la feuille « " + sheet.getSheetName() + " » : "
+                + cells(sheet, 0));
+    }
+
+    /** Contenu des tables de la comptabilité : pour vérifier qu'un refus n'a rien modifié. */
+    String accountingState() {
+        StringBuilder all = new StringBuilder();
+        for (String table : List.of("accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes",
+                "accounting_payment_modes", "accounting_exercises", "accounting_entries", "accounting_attachments")) {
+            all.append(table).append(jdbc.queryForList("SELECT * FROM " + table + " ORDER BY id")).append('\n');
+        }
+        return all.toString();
     }
 }

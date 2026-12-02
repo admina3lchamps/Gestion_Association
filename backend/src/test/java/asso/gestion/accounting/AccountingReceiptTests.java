@@ -242,7 +242,7 @@ class AccountingReceiptTests extends AccountingTestSupport {
             List<String> headers = new ArrayList<>();
             journal.getRow(0).forEach(cell -> headers.add(cell.getStringCellValue()));
             assertEquals(List.of("Date", "Type", "Libellé", "Tiers", "Nature", "Pour", "Mode", "Référence", "Compte", "Vers le compte",
-                    "Recette", "Dépense", "Mouvement", "Pointé", "Justificatifs"), headers);
+                    "Recette", "Dépense", "Mouvement", "Pointé", "Justificatifs", "État", "Dépense non comptée"), headers);
             Row grant = journal.getRow(1);
             assertEquals(today().minusDays(390).format(french), grant.getCell(0).getStringCellValue());
             assertEquals("Recette", grant.getCell(1).getStringCellValue());

@@ -72,8 +72,8 @@ public class BackupService {
             "member_attendances", "user_messages", "user_message_dismissals", "cr_links", "todo_items", "comments",
             "note_sections", "note_pages", "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
-            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries",
-            "accounting_attachments",
+            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
+            "accounting_exercises", "accounting_entries", "accounting_attachments",
             "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "app_users", "user_member_links", "app_settings", "org_logo");
 
@@ -82,8 +82,8 @@ public class BackupService {
             "todo_items", "comments", "note_sections", "note_pages", "stock_categories", "stock_items",
             "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
-            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries",
-            "accounting_attachments",
+            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
+            "accounting_exercises", "accounting_entries", "accounting_attachments",
             "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "user_member_links", "adherents", "app_users", "admin_categories", "org_logo");
 
@@ -93,8 +93,8 @@ public class BackupService {
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
             "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
-            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries",
-            "accounting_attachments",
+            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
+            "accounting_exercises", "accounting_entries", "accounting_attachments",
             "photos", "photo_comments");
 
     /**

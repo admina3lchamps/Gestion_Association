@@ -186,6 +186,15 @@ class AccountingTests extends AccountingTestSupport {
                 .andExpect(jsonPath("$.message").value("La comptabilité n'est pas ouverte au bureau"));
         send(post(URL + "/entries"), bureau(), entry("INCOME", day(90), courant, "5.00", "Don")).andExpect(status().isForbidden());
         mvc.perform(post(URL + "/export").with(bureau()).with(csrf())).andExpect(status().isForbidden());
+        // Rattachements, modes de paiement, réunion d'une comptabilité à part : fermés de même
+        long party = ok(send(post(URL + "/books"), admin(), Map.of("name", "Kermesse"))).get("bookId").asLong();
+        send(post(URL + "/scopes"), bureau(), Map.of("name", "Buvette")).andExpect(status().isForbidden());
+        send(put(URL + "/scopes/gym"), bureau(), Map.of("tracked", true)).andExpect(status().isForbidden());
+        send(post(URL + "/payment-modes"), bureau(), Map.of("name", "Coupon sport")).andExpect(status().isForbidden());
+        mvc.perform(get(URL + "/books/" + party + "/merge").with(bureau())).andExpect(status().isForbidden());
+        send(post(URL + "/books/" + party + "/merge"), bureau(), Map.of("scope", "general", "accounts", Map.of())).andExpect(status().isForbidden());
+        send(delete(URL + "/books/" + party), admin(), null).andExpect(status().isOk());
+        assertEquals(0, count("accounting_scopes") + count("accounting_payment_modes") + count("accounting_books"));
         assertEquals(1, entryCount());
 
         // Ouverte au bureau : il y trouve ce que l'administrateur a préparé, sans compte ni nature en double

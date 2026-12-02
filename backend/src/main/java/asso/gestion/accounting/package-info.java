@@ -1,6 +1,7 @@
 /**
  * Comptabilité du bureau (Espace bureau › Comptabilité) : comptes de l'association, recettes, dépenses et mouvements
- * entre comptes, chèques et remises à la banque, justificatifs, section Gym, bilan d'un exercice et son export Excel.
+ * entre comptes, rattachements et soldes suivis, chèques et remises à la banque, justificatifs, section Gym, bilan
+ * d'un exercice et son export Excel.
  *
  * <p><b>Qui.</b> Bureau seulement, lecture comprise (règle {@code /api/accounting/**} de SecurityConfig), et seulement
  * une fois qu'un administrateur la lui a ouverte (réglage {@code accountingEnabled}, fermé au départ). Fermée au
@@ -16,6 +17,27 @@
  * ni nature. Toutes les règles ci-dessous valent par comptabilité. Une seule peut être « celle de la Gym » : elle
  * reçoit le rappel des cotisations de l'onglet Gym, et la principale n'a alors plus de « Section Gym » (les écritures
  * qui y sont déjà rattachées le restent). Une comptabilité ne se supprime que sans aucune écriture.
+ * Une comptabilité créée à part alors que son argent est sur les comptes de l'association se <b>réunit</b> avec la
+ * principale ({@link asso.gestion.accounting.AccountingMergeService}) : ses écritures y passent, sur les comptes du
+ * même type ; son solde de départ n'est jamais ajouté à un compte — il devient celui du rattachement choisi.
+ *
+ * <p><b>Rattachements.</b> Une recette ou une dépense a un seul rattachement : le fonctionnement général (aucune
+ * marque), la « Section Gym » (colonne {@code gym}), un événement du planning ({@code event_id}) ou un rattachement
+ * ajouté par le trésorier ({@code scope_id} → {@code accounting_scopes}, propres à chaque comptabilité :
+ * {@link asso.gestion.accounting.AccountingScopeService}). Un rattachement — la « Section Gym » comprise, dont les
+ * réglages ont une ligne marquée {@code gym} dans cette table — peut <b>suivre son solde</b> : solde de départ +
+ * recettes − dépenses rattachées, reporté d'un exercice au suivant. C'est une part de l'argent des comptes : ni ce
+ * solde ni son solde de départ n'entrent dans un compte ou dans leur total.
+ *
+ * <p><b>Modes de paiement.</b> Six modes d'origine, fixes (codes {@code CHEQUE}, {@code ESPECES}… ; chèque et espèces
+ * ont un rôle), et ceux qu'ajoute le trésorier ({@code accounting_payment_modes}, communs à toutes les comptabilités :
+ * {@link asso.gestion.accounting.AccountingModeService}), qu'une écriture porte par le code « M » suivi de
+ * l'identifiant, dans la même colonne {@code payment_mode} — sans clé étrangère.
+ *
+ * <p><b>Dépense en attente.</b> Une dépense peut être « en attente » ou « en cours » (colonne {@code pending}) :
+ * elle reste dans le Journal mais n'entre dans <b>aucune</b> somme — soldes, totaux, natures, rattachements, chèques
+ * émis — tant qu'elle n'est pas définitive ; elle ne se pointe pas, et un exercice ne se clôt pas tant qu'il en
+ * contient.
  *
  * <p><b>Exercices.</b> Une comptabilité ne suit pas les saisons de l'application : elle a ses exercices
  * ({@code accounting_exercises}), d'une assemblée générale à l'autre, que le bureau ouvre et clôt à la main. Une
@@ -26,7 +48,8 @@
  * remis) est vérifié dans {@code changeLog.record}, sous son verrou.
  *
  * <p><b>Soldes.</b> Rien n'est stocké : le solde d'un compte au début d'un exercice est son solde de départ (saisi une
- * fois, figé dès qu'un exercice est clos) plus toutes les écritures antérieures.
+ * fois, figé dès qu'un exercice est clos) plus toutes les écritures antérieures ; de même le solde suivi d'un
+ * rattachement.
  * {@link asso.gestion.accounting.AccountingService#overview} rend tout l'écran d'un exercice, et chaque écriture le
  * renvoie.
  *
@@ -35,8 +58,8 @@
  * serveur, la comptabilité ne s'ouvre pas au bureau et rien ne s'y écrit. Les sommes se font donc en Java, après
  * déchiffrement. Les libellés inscrits dans l'Historique ne portent ni montant ni texte d'une écriture, et l'Historique
  * masque ces colonnes. Rien ne part par e-mail ni par notification. La sauvegarde (administrateurs) contient ces
- * valeurs en clair, comme les mots de passe de l'Administratif. Le nom d'une comptabilité, d'un compte ou d'une nature
- * n'est pas confidentiel.
+ * valeurs en clair, comme les mots de passe de l'Administratif. Le nom d'une comptabilité, d'un compte, d'une nature,
+ * d'un rattachement ou d'un mode de paiement n'est pas confidentiel.
  *
  * <p><b>Justificatifs.</b> Photos et PDF reconnus par leur contenu, derrière
  * {@link asso.gestion.accounting.ReceiptStore} : dans SharePoint, sous « Comptabilite » du dossier réservé aux
@@ -47,6 +70,11 @@
  *
  * <p><b>« Annuler ».</b> L'annulation par l'auteur remet des lignes dans leur état d'avant : elle est soumise aux
  * mêmes limites que la saisie par {@link asso.gestion.accounting.AccountingUndoRule}, appréciées dans la comptabilité
- * de la ligne. L'Historique des administrateurs, lui, garde la main.
+ * de la ligne. L'Historique des administrateurs, lui, garde la main — c'est par lui que se défait la réunion d'une
+ * comptabilité à part.
+ *
+ * <p><b>Retour à la version précédente.</b> Les tables et colonnes ajoutées depuis (V49 : rattachements, modes de
+ * paiement, {@code scope_id}, {@code pending}) sont ignorées par une version plus ancienne, qui compterait donc une
+ * dépense en attente : voir le README, « Revenir à la version précédente ».
  */
 package asso.gestion.accounting;

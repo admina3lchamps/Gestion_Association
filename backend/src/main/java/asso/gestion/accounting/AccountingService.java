@@ -45,7 +45,14 @@ public class AccountingService {
 
     public static final List<String> ACCOUNT_KINDS = List.of("BANK", "SAVINGS", "SHARES", "CASH", "CHEQUES");
     public static final List<String> ENTRY_KINDS = List.of("INCOME", "EXPENSE", "TRANSFER");
+    /** Modes de paiement d'origine (codes, puis noms dans le même ordre) ; « Autre » se range après les modes ajoutés */
     public static final List<String> PAYMENT_MODES = List.of("CHEQUE", "ESPECES", "VIREMENT", "CARTE", "PRELEVEMENT", "AUTRE");
+    public static final List<String> PAYMENT_MODE_NAMES = List.of("Chèque", "Espèces", "Virement", "Carte", "Prélèvement", "Autre");
+    /** Code d'un mode de paiement ajouté par le trésorier : « M » suivi de son identifiant (la colonne a 12 caractères) */
+    private static final Pattern ADDED_MODE = Pattern.compile("M[1-9][0-9]{0,9}");
+    /** États d'une dépense pas encore définitive (« en attente », « en cours ») : elle n'est alors comptée nulle part */
+    public static final List<String> PENDING_STATES = List.of("ATTENTE", "EN_COURS");
+    private static final String PENDING_POINTED = "Une dépense en attente ou en cours ne se pointe pas";
     static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999.99");
     static final int MAX_NAME = 80;
     static final int MAX_EXERCISE_LABEL = 40;
@@ -63,6 +70,9 @@ public class AccountingService {
     static final int MAX_BOOKS = 20;
     /** Nom de la comptabilité principale : celle qui existe sans ligne dans {@code accounting_books}. */
     public static final String MAIN_BOOK = "Principale";
+    /** Rattachements d'origine : leurs noms ne se donnent pas à un rattachement ajouté */
+    public static final String GYM_SCOPE = "Section Gym";
+    public static final String GENERAL_SCOPE = "Fonctionnement général";
     /** Lignes d'une comptabilité (comptes, natures, exercices) : la principale n'a pas de valeur, et vaut 0 ici. */
     private static final String IN_BOOK = "COALESCE(book_id, 0) = ?";
     /** Écritures d'une comptabilité : celles de ses comptes. */
@@ -104,17 +114,34 @@ public class AccountingService {
 
     public record CategoryDto(Long id, String name, int displayOrder, int entryCount) {}
 
+    /**
+     * Rattachement ajouté par le trésorier, ou « Section Gym » ({@code gym} ; {@code id} absent tant que ses réglages
+     * n'ont pas de ligne).
+     *
+     * @param entryCount     écritures qui le portent, tous exercices confondus (un rattachement porté ne se supprime pas)
+     * @param tracked        son solde est suivi : solde de départ + recettes − dépenses rattachées, une part de l'argent
+     *                       des comptes, jamais ajoutée à leur total
+     * @param openingBalance solde de départ du solde suivi (avant la première écriture)
+     * @param opening        solde au début de l'exercice affiché ; {@code balance} : à sa fin (ou à ce jour) ; absents
+     *                       quand le solde n'est pas suivi
+     * @param income         recettes de l'exercice affiché ; {@code expense} : ses dépenses
+     */
+    public record ScopeDto(Long id, String name, int displayOrder, boolean gym, int entryCount, boolean tracked,
+                           BigDecimal openingBalance, BigDecimal opening, BigDecimal income, BigDecimal expense, BigDecimal balance) {}
+
     public record AttachmentDto(Long id, String name, String contentType, long size) {}
 
     /**
      * @param depositId   chèque reçu : la remise (mouvement vers la banque) dont il fait partie
      * @param chequeCount remise de chèques : nombre de chèques qu'elle porte, tous exercices confondus (son montant et
      *                    ses comptes ne se modifient pas) ; 0 pour toute autre écriture
+     * @param scopeId     rattachement ajouté ; sans lui, sans événement et sans {@code gym} : fonctionnement général
+     * @param pending     dépense pas encore définitive, comptée nulle part : ATTENTE ou EN_COURS ; absent : définitive
      */
     public record EntryDto(Long id, LocalDate date, String kind, Long accountId, Long toAccountId, Long categoryId, Long eventId,
                            boolean gym, String paymentMode, BigDecimal amount, String label, String party, String reference,
                            boolean reconciled, Long depositId, List<AttachmentDto> attachments, LocalDateTime updatedAt,
-                           String updatedBy, int chequeCount) {}
+                           String updatedBy, int chequeCount, Long scopeId, String pending) {}
 
     public record Totals(BigDecimal income, BigDecimal expense) {}
 
@@ -132,6 +159,14 @@ public class AccountingService {
      * la comptabilité de la Gym — à défaut, dans la principale.
      */
     public record Reminders(BigDecimal adherentFees, BigDecimal gymPayments) {}
+
+    /**
+     * Mode de paiement : un des six modes d'origine, ou un mode ajouté par le trésorier ({@code custom}, code « M » suivi
+     * de son identifiant), commun à toutes les comptabilités.
+     *
+     * @param entryCount écritures qui le portent, toutes comptabilités confondues (un mode porté ne se supprime pas)
+     */
+    public record PaymentModeDto(String code, String name, boolean custom, int entryCount) {}
 
     /** Événement proposé dans la fenêtre d'une écriture, ou cité par une écriture affichée. */
     public record EventRef(Long id, String name, LocalDate date, String season) {}
@@ -158,12 +193,16 @@ public class AccountingService {
      * @param bookId    comptabilité affichée ; null : la principale. {@code books} : les comptabilités à part
      * @param gymSection une écriture peut être rattachée ici à la « Section Gym » : dans la principale, tant qu'aucune
      *                  comptabilité n'est celle de la Gym
+     * @param scopes    rattachements ajoutés de cette comptabilité, dans l'ordre choisi
+     * @param gymScope  la « Section Gym » (recettes, dépenses, solde suivi) : dans la principale seulement, sinon null
+     * @param paymentModes modes de paiement proposés : ceux d'origine, les modes ajoutés, « Autre » en dernier
      */
     public record Overview(List<ExerciseDto> exercises, ExerciseDto exercise, boolean editable, boolean canOpen,
                            LocalDate nextStart, String nextLabel, int waiting, boolean receipts, List<AccountDto> accounts,
                            List<CategoryDto> categories, List<EntryDto> entries, List<EntryDto> chequesToDeposit,
                            List<EntryDto> chequesIssued, Summary summary, Reminders reminders, List<EventRef> events,
-                           Long bookId, List<BookDto> books, boolean gymSection) {}
+                           Long bookId, List<BookDto> books, boolean gymSection, List<ScopeDto> scopes, ScopeDto gymScope,
+                           List<PaymentModeDto> paymentModes) {}
 
     public record AccountPayload(String name, String kind, BigDecimal openingBalance) {}
 
@@ -181,25 +220,32 @@ public class AccountingService {
     /** @param date date de l'assemblée générale : premier jour de l'exercice suivant */
     public record ClosePayload(LocalDate date) {}
 
-    /** @param categoryId nature ; {@code gym} et {@code eventId} : l'un ou l'autre, ou aucun (fonctionnement général) */
+    /**
+     * @param categoryId nature ; {@code gym}, {@code eventId} et {@code scopeId} (rattachement ajouté) : un seul des
+     *                   trois, ou aucun (fonctionnement général)
+     * @param pending    dépense pas encore définitive : ATTENTE ou EN_COURS ; absent ou vide : définitive
+     */
     public record EntryPayload(String kind, LocalDate date, Long accountId, Long toAccountId, Long categoryId, Long eventId,
                                Boolean gym, String paymentMode, BigDecimal amount, String label, String party, String reference,
-                               Boolean reconciled) {}
+                               Boolean reconciled, Long scopeId, String pending) {}
 
     public record ReconciledPayload(Boolean reconciled) {}
 
     /** Remise à la banque des chèques cochés : un mouvement du total, du compte des chèques vers {@code toAccountId}. */
     public record DepositPayload(LocalDate date, Long toAccountId, List<Long> chequeIds, String reference) {}
 
-    private record Account(long id, String name, String kind, int order, BigDecimal opening) {}
+    record Account(long id, String name, String kind, int order, BigDecimal opening) {}
 
-    private record Category(long id, String name, int order) {}
+    record Category(long id, String name, int order) {}
+
+    /** Rattachement en base : ajouté par le trésorier, ou ligne des réglages de la « Section Gym » ({@code gym}). */
+    record Scope(long id, String name, int order, boolean gym, boolean tracked, BigDecimal opening) {}
 
     /**
      * Comptabilité où l'on travaille : la principale (identifiant 0, sans ligne en base) ou une comptabilité à part.
      * Chacune a ses comptes, ses natures et ses exercices ; une écriture appartient à celle de son compte.
      */
-    private record Book(long id, String name, boolean gym) {
+    record Book(long id, String name, boolean gym) {
         static final Book MAIN = new Book(0, MAIN_BOOK, false);
 
         /** Valeur de la colonne {@code book_id} : absente pour la principale. */
@@ -233,13 +279,14 @@ public class AccountingService {
      * Écriture lue en base : montant déchiffré (les soldes de tous les exercices en ont besoin), textes encore chiffrés —
      * déchiffrés seulement pour les écritures affichées.
      */
-    private record Entry(long id, LocalDate date, String kind, long accountId, Long toAccountId, Long natureId, Long eventId,
+    record Entry(long id, LocalDate date, String kind, long accountId, Long toAccountId, Long natureId, Long eventId,
                          boolean gym, String mode, BigDecimal amount, String labelEnc, String partyEnc, String referenceEnc,
-                         boolean reconciled, Long depositId, LocalDateTime updatedAt, String updatedBy) {}
+                         boolean reconciled, Long depositId, LocalDateTime updatedAt, String updatedBy, Long scopeId, String pending) {}
 
     /** Écriture reçue, vérifiée et nettoyée ; {@code reconciled} absent : inchangé (faux à la création). */
     private record Clean(String kind, LocalDate date, long accountId, Long toAccountId, Long natureId, Long eventId, boolean gym,
-                         String mode, BigDecimal amount, String label, String party, String reference, Boolean reconciled) {}
+                         String mode, BigDecimal amount, String label, String party, String reference, Boolean reconciled,
+                         Long scopeId, String pending) {}
 
     private final JdbcTemplate jdbc;
     private final ChangeLogService changeLog;
@@ -366,7 +413,7 @@ public class AccountingService {
         return clash(books(), id, name, gym);
     }
 
-    /** Seulement une comptabilité sans aucune écriture : ses comptes, ses natures et ses exercices partent avec elle. */
+    /** Seulement une comptabilité sans aucune écriture : ses comptes, ses natures, ses rattachements et ses exercices partent avec elle. */
     public void deleteBook(long id) {
         Book existing = book(id);
         changeLog.record("Comptabilité : suppression de la comptabilité « " + existing.name() + " »", () -> {
@@ -374,6 +421,7 @@ public class AccountingService {
                 throw new IllegalArgumentException("Cette comptabilité a des écritures : elle ne peut pas être supprimée");
             }
             jdbc.update("DELETE FROM accounting_exercises WHERE book_id = ?", id);
+            jdbc.update("DELETE FROM accounting_scopes WHERE book_id = ?", id);
             jdbc.update("DELETE FROM accounting_categories WHERE book_id = ?", id);
             jdbc.update("DELETE FROM accounting_accounts WHERE book_id = ?", id);
             jdbc.update("DELETE FROM accounting_books WHERE id = ?", id);
@@ -388,13 +436,13 @@ public class AccountingService {
         return name;
     }
 
-    private List<Book> books() {
+    List<Book> books() {
         return jdbc.query("SELECT id, name, gym FROM accounting_books ORDER BY id",
                 (rs, i) -> new Book(rs.getLong("id"), rs.getString("name"), rs.getBoolean("gym")));
     }
 
     /** @param bookId absent : la principale ; sinon une comptabilité à part, qui doit exister (404) */
-    private Book book(Long bookId) {
+    Book book(Long bookId) {
         if (bookId == null) {
             return Book.MAIN;
         }
@@ -430,6 +478,10 @@ public class AccountingService {
         Map<Long, Integer> chequesOf = new HashMap<>();   // remise → nombre de ses chèques
         Map<Long, BigDecimal[]> byCategory = new LinkedHashMap<>();
         Map<Long, BigDecimal[]> byEvent = new LinkedHashMap<>();
+        Map<Long, BigDecimal[]> byScope = new HashMap<>();
+        // Soldes suivis : ce que chaque rattachement a reçu moins ce qu'il a dépensé avant l'exercice (0 : la « Section Gym »)
+        Map<Long, BigDecimal> scopeBefore = new HashMap<>();
+        Map<Long, Integer> scopeUse = new HashMap<>();
         BigDecimal[] total = zeros(2);
         BigDecimal[] general = zeros(2);
         BigDecimal[] gym = zeros(2);
@@ -448,19 +500,34 @@ public class AccountingService {
             if (e.depositId() != null) {
                 chequesOf.merge(e.depositId(), 1, Integer::sum);
             }
+            // Rattachement qui suit son solde : la « Section Gym » (0) ou un rattachement ajouté ; null : ni l'un ni l'autre
+            Long share = TRANSFER.equals(e.kind()) ? null : e.gym() ? Long.valueOf(0) : e.scopeId();
+            if (share != null) {
+                scopeUse.merge(share, 1, Integer::sum);
+            }
             if (last != null && last.closed() && last.end() != null && !e.date().isBefore(last.end())) {
                 waiting++;
             }
-            if (shown != null && e.date().isBefore(shown.start())) {
+            // Dépense en attente ou en cours : dans le Journal, mais dans aucune somme tant qu'elle n'est pas définitive
+            boolean counted = e.pending() == null;
+            boolean before = shown != null && e.date().isBefore(shown.start());
+            boolean during = shown != null && !before && shown.holds(e.date());
+            if (during) {
+                inside.add(e);
+            }
+            if (counted && before) {
                 // Avant l'exercice : tout entre, avec son signe, dans le solde de début
                 if (TRANSFER.equals(e.kind())) {
                     add(sums, e.accountId(), 0, e.amount().negate());
                     add(sums, e.toAccountId(), 0, e.amount());
                 } else {
-                    add(sums, e.accountId(), 0, INCOME.equals(e.kind()) ? e.amount() : e.amount().negate());
+                    BigDecimal signed = INCOME.equals(e.kind()) ? e.amount() : e.amount().negate();
+                    add(sums, e.accountId(), 0, signed);
+                    if (share != null) {
+                        scopeBefore.merge(share, signed, BigDecimal::add);
+                    }
                 }
-            } else if (shown != null && shown.holds(e.date())) {
-                inside.add(e);
+            } else if (counted && during) {
                 if (TRANSFER.equals(e.kind())) {
                     add(sums, e.accountId(), 3, e.amount().negate());
                     add(sums, e.toAccountId(), 3, e.amount());
@@ -468,7 +535,8 @@ public class AccountingService {
                     int side = INCOME.equals(e.kind()) ? 0 : 1;
                     add(sums, e.accountId(), side + 1, e.amount());
                     total[side] = total[side].add(e.amount());
-                    BigDecimal[] part = e.gym() ? gym : e.eventId() == null ? general : byEvent.computeIfAbsent(e.eventId(), k -> zeros(2));
+                    BigDecimal[] part = e.gym() ? gym : e.scopeId() != null ? byScope.computeIfAbsent(e.scopeId(), k -> zeros(2))
+                            : e.eventId() == null ? general : byEvent.computeIfAbsent(e.eventId(), k -> zeros(2));
                     part[side] = part[side].add(e.amount());
                     BigDecimal[] nature = byCategory.computeIfAbsent(e.natureId(), k -> zeros(2));
                     nature[side] = nature[side].add(e.amount());
@@ -478,7 +546,7 @@ public class AccountingService {
             if (shown == null || shown.end() == null || e.date().isBefore(shown.end())) {
                 if (INCOME.equals(e.kind()) && e.depositId() == null && chequeAccounts.contains(e.accountId())) {
                     toDeposit.add(e);
-                } else if (EXPENSE.equals(e.kind()) && "CHEQUE".equals(e.mode()) && !e.reconciled()) {
+                } else if (counted && EXPENSE.equals(e.kind()) && "CHEQUE".equals(e.mode()) && !e.reconciled()) {
                     issued.add(e);
                 }
             }
@@ -500,12 +568,49 @@ public class AccountingService {
         boolean canOpen = last == null || last.closed();
         LocalDate nextStart = last != null && last.closed() ? last.end() : null;
         boolean gymSection = gymSection(book);
+        List<Scope> scopes = scopes(book);
+        List<ScopeDto> scopeDtos = scopes.stream().filter(x -> !x.gym())
+                .map(x -> scopeDto(x.id(), x, scopeUse.getOrDefault(x.id(), 0), scopeBefore.get(x.id()), byScope.getOrDefault(x.id(), zeros(2)))).toList();
+        // « Section Gym » : dans la principale seulement ; ses réglages (solde suivi) ont une ligne dès qu'on les a touchés
+        Scope gymRow = scopes.stream().filter(Scope::gym).findFirst().orElse(new Scope(0, GYM_SCOPE, 0, true, false, BigDecimal.ZERO.setScale(2)));
+        ScopeDto gymScope = book.id() != 0 ? null
+                : scopeDto(gymRow.id() == 0 ? null : gymRow.id(), gymRow, scopeUse.getOrDefault(0L, 0), scopeBefore.get(0L), gym);
         return new Overview(exercises.reversed().stream().map(Exercise::dto).toList(), shown == null ? null : shown.dto(),
                 shown != null && !shown.closed(), canOpen, nextStart,
                 canOpen ? suggestedLabel(nextStart == null ? today() : nextStart) : null, canOpen ? waiting : 0, receipts.enabled(),
                 accountDtos, categoryDtos, dtos(inside, with), dtos(toDeposit, with), dtos(issued, with),
                 summary, reminders(book, shown, gymSection), events(shown, List.of(inside, toDeposit, issued)), book.column(), bookDtos(),
-                gymSection);
+                gymSection, scopeDtos, gymScope, paymentModes());
+    }
+
+    /** Modes de paiement proposés, avec le nombre d'écritures qui portent chacun (toutes comptabilités confondues). */
+    private List<PaymentModeDto> paymentModes() {
+        Map<String, Integer> use = new HashMap<>();
+        jdbc.query("SELECT payment_mode, COUNT(*) AS carried FROM accounting_entries WHERE payment_mode IS NOT NULL GROUP BY payment_mode",
+                rs -> {
+                    use.put(rs.getString("payment_mode"), rs.getInt("carried"));
+                });
+        List<PaymentModeDto> modes = new ArrayList<>();
+        int last = PAYMENT_MODES.size() - 1;
+        for (int i = 0; i < last; i++) {
+            modes.add(new PaymentModeDto(PAYMENT_MODES.get(i), PAYMENT_MODE_NAMES.get(i), false, use.getOrDefault(PAYMENT_MODES.get(i), 0)));
+        }
+        jdbc.query("SELECT id, name FROM accounting_payment_modes ORDER BY id", rs -> {
+            String code = "M" + rs.getLong("id");
+            modes.add(new PaymentModeDto(code, rs.getString("name"), true, use.getOrDefault(code, 0)));
+        });
+        modes.add(new PaymentModeDto(PAYMENT_MODES.get(last), PAYMENT_MODE_NAMES.get(last), false, use.getOrDefault(PAYMENT_MODES.get(last), 0)));
+        return modes;
+    }
+
+    /**
+     * @param before recettes moins dépenses rattachées avant l'exercice affiché (null : aucune)
+     * @param inside recettes et dépenses rattachées pendant l'exercice
+     */
+    private static ScopeDto scopeDto(Long id, Scope scope, int use, BigDecimal before, BigDecimal[] inside) {
+        BigDecimal opening = !scope.tracked() ? null : before == null ? scope.opening() : scope.opening().add(before);
+        return new ScopeDto(id, scope.gym() ? GYM_SCOPE : scope.name(), scope.order(), scope.gym(), use, scope.tracked(), scope.opening(), opening,
+                inside[0], inside[1], opening == null ? null : opening.add(inside[0]).subtract(inside[1]));
     }
 
     /** Nom proposé pour un exercice qui commence à cette date : « 2026–2027 ». */
@@ -539,7 +644,7 @@ public class AccountingService {
      * La « Section Gym » (rattachement d'une écriture) existe dans la principale tant qu'aucune comptabilité n'est celle
      * de la Gym. Les écritures qui y sont déjà rattachées le restent dans tous les cas : rien n'est reclassé.
      */
-    private boolean gymSection(Book book) {
+    boolean gymSection(Book book) {
         return book.id() == 0 && !exists("SELECT COUNT(*) FROM accounting_books WHERE gym = TRUE");
     }
 
@@ -627,7 +732,7 @@ public class AccountingService {
      *
      * @param message refus, où « %s » reçoit le nom de l'exercice clos
      */
-    private void requireOpeningsFree(Book book, String message) {
+    void requireOpeningsFree(Book book, String message) {
         exercises(book).stream().filter(Exercise::closed).findFirst().ifPresent(x -> {
             throw new AccountingClosedException(String.format(message, x.label()));
         });
@@ -800,6 +905,15 @@ public class AccountingService {
                     throw new IllegalArgumentException("Un exercice ne se clôt pas à une date future");
                 }
             }
+            // Une dépense pas encore définitive n'est comptée nulle part : elle ne peut pas rester dans un exercice clos
+            Integer pending = jdbc.queryForObject("SELECT COUNT(*) FROM accounting_entries WHERE pending IS NOT NULL AND entry_date >= ? "
+                    + "AND entry_date < ? AND " + ENTRIES_IN_BOOK, Integer.class, Date.valueOf(current.start()), Date.valueOf(end), book.id());
+            if (pending != null && pending > 0) {
+                throw new IllegalArgumentException(pending == 1
+                        ? "Cet exercice contient 1 dépense en attente ou en cours : rendez-la définitive, supprimez-la ou changez sa date"
+                        : "Cet exercice contient " + pending + " dépenses en attente ou en cours : rendez-les définitives, supprimez-les ou "
+                        + "changez leur date");
+            }
             jdbc.update("UPDATE accounting_exercises SET end_date = ?, closed = TRUE, updated_at = ?, updated_by = ? WHERE id = ?",
                     Date.valueOf(end), now(), actor(), id);
         });
@@ -890,6 +1004,21 @@ public class AccountingService {
 
     boolean eventExists(long eventId) {
         return exists("SELECT COUNT(*) FROM association_events WHERE id = ?", eventId);
+    }
+
+    boolean scopeExists(long scopeId) {
+        return exists("SELECT COUNT(*) FROM accounting_scopes WHERE id = ?", scopeId);
+    }
+
+    /** Ce code est celui d'un mode de paiement d'origine, ou d'un mode ajouté qui existe encore. */
+    boolean modeExists(String code) {
+        return PAYMENT_MODES.contains(code) || (code != null && ADDED_MODE.matcher(code).matches()
+                && exists("SELECT COUNT(*) FROM accounting_payment_modes WHERE id = ?", Long.parseLong(code.substring(1))));
+    }
+
+    /** Une écriture au moins, de n'importe quelle comptabilité, porte ce mode de paiement ajouté. */
+    boolean modeUsed(long modeId) {
+        return exists("SELECT COUNT(*) FROM accounting_entries WHERE payment_mode = ?", "M" + modeId);
     }
 
     /** Comptabilité d'un compte ; null : la principale, ou compte inconnu (voir {@link #accountExists}). */
@@ -1004,10 +1133,14 @@ public class AccountingService {
                     throw new IllegalArgumentException("Une remise ne peut pas précéder la réception d'un de ses chèques");
                 }
             }
+            boolean reconciled = c.reconciled() == null ? current.reconciled() : c.reconciled();
+            if (c.pending() != null && reconciled) {
+                throw new IllegalArgumentException(PENDING_POINTED);
+            }
             jdbc.update("UPDATE accounting_entries SET entry_date = ?, kind = ?, account_id = ?, to_account_id = ?, nature_id = ?, event_id = ?, "
-                    + "gym = ?, payment_mode = ?, reconciled = ?, updated_at = ?, updated_by = ? WHERE id = ?", Date.valueOf(c.date()), c.kind(),
-                    c.accountId(), c.toAccountId(), c.natureId(), c.eventId(), c.gym(), c.mode(),
-                    c.reconciled() == null ? current.reconciled() : c.reconciled(), now(), actor(), id);
+                    + "gym = ?, scope_id = ?, payment_mode = ?, pending = ?, reconciled = ?, updated_at = ?, updated_by = ? WHERE id = ?",
+                    Date.valueOf(c.date()), c.kind(), c.accountId(), c.toAccountId(), c.natureId(), c.eventId(), c.gym(), c.scopeId(), c.mode(),
+                    c.pending(), reconciled, now(), actor(), id);
             // Seules les valeurs qui changent sont rechiffrées : un chiffrement donne chaque fois une autre valeur, que
             // l'Historique prendrait pour une modification
             if (c.amount().compareTo(current.amount()) != 0) {
@@ -1030,15 +1163,19 @@ public class AccountingService {
         jdbc.update("UPDATE accounting_entries SET " + column + " = ? WHERE id = ?", cipher.encryptRequired(clear), entryId);
     }
 
-    /** Pointage (la ligne figure sur le relevé) : permis même dans un exercice clos. */
+    /** Pointage (la ligne figure sur le relevé) : permis même dans un exercice clos ; jamais pour une dépense en attente. */
     public void setReconciled(Long bookId, long id, Boolean reconciled) {
         Book book = book(bookId);
         entry(book, id);
         if (reconciled == null) {
             throw new IllegalArgumentException("Pointage incorrect");
         }
-        changeLog.record(book.prefix() + (reconciled ? "écriture pointée" : "pointage retiré"),
-                () -> jdbc.update("UPDATE accounting_entries SET reconciled = ? WHERE id = ?", reconciled, id));
+        changeLog.record(book.prefix() + (reconciled ? "écriture pointée" : "pointage retiré"), () -> {
+            if (reconciled && entry(book, id).pending() != null) {
+                throw new IllegalArgumentException(PENDING_POINTED);
+            }
+            jdbc.update("UPDATE accounting_entries SET reconciled = ? WHERE id = ?", reconciled, id);
+        });
     }
 
     /** Supprime une écriture d'un exercice ouvert. Un chèque remis ne se supprime pas ; supprimer une remise libère ses chèques. */
@@ -1109,7 +1246,8 @@ public class AccountingService {
                 total = total.add(cheque.amount());
             }
             long deposit = insertEntry(new Clean(TRANSFER, payload.date(), cheques.get(0).accountId(), to.id(), null, null, false, "CHEQUE",
-                    total, cheques.size() == 1 ? "Remise de 1 chèque" : "Remise de " + cheques.size() + " chèques", null, reference, null));
+                    total, cheques.size() == 1 ? "Remise de 1 chèque" : "Remise de " + cheques.size() + " chèques", null, reference, null,
+                    null, null));
             for (Entry cheque : cheques) {
                 jdbc.update("UPDATE accounting_entries SET deposit_id = ? WHERE id = ?", deposit, cheque.id());
             }
@@ -1144,7 +1282,7 @@ public class AccountingService {
             throw new IllegalArgumentException("Montant incorrect : plus de zéro, deux décimales au plus, " + MAX_AMOUNT.toPlainString() + " au plus");
         }
         String mode = p.paymentMode() == null || p.paymentMode().isBlank() ? null : p.paymentMode();
-        if (mode != null && !PAYMENT_MODES.contains(mode)) {
+        if (mode != null && !PAYMENT_MODES.contains(mode) && !ADDED_MODE.matcher(mode).matches()) {
             throw new IllegalArgumentException("Mode de paiement inconnu");
         }
         boolean transfer = TRANSFER.equals(p.kind());
@@ -1154,15 +1292,30 @@ public class AccountingService {
         // Un mouvement entre comptes n'est ni une recette ni une dépense : ni nature, ni rattachement
         boolean gym = !transfer && Boolean.TRUE.equals(p.gym());
         Long event = transfer ? null : p.eventId();
+        Long scope = transfer ? null : p.scopeId();
         if (gym && event != null) {
             throw new IllegalArgumentException("Une écriture concerne la Gym ou un événement, pas les deux");
         }
+        if (scope != null && (gym || event != null)) {
+            throw new IllegalArgumentException("Une écriture a un seul rattachement : la Gym, un événement ou un rattachement ajouté");
+        }
+        // Pas encore définitive : seulement une dépense, qui ne figure alors sur aucun relevé
+        String pending = p.pending() == null || p.pending().isBlank() ? null : p.pending();
+        if (pending != null && !PENDING_STATES.contains(pending)) {
+            throw new IllegalArgumentException("État inconnu");
+        }
+        if (pending != null && !EXPENSE.equals(p.kind())) {
+            throw new IllegalArgumentException("Seule une dépense peut être en attente ou en cours");
+        }
+        if (pending != null && Boolean.TRUE.equals(p.reconciled())) {
+            throw new IllegalArgumentException(PENDING_POINTED);
+        }
         return new Clean(p.kind(), p.date(), p.accountId(), transfer ? p.toAccountId() : null, transfer ? null : p.categoryId(), event, gym,
                 mode, amount.setScale(2), text(p.label(), MAX_LABEL, "Le libellé", true), text(p.party(), MAX_PARTY, "Le tiers", false),
-                text(p.reference(), MAX_REFERENCE, "La référence", false), p.reconciled());
+                text(p.reference(), MAX_REFERENCE, "La référence", false), p.reconciled(), scope, pending);
     }
 
-    /** Comptes et nature d'une écriture : ceux de sa comptabilité, jamais ceux d'une autre. */
+    /** Comptes, nature et rattachement ajouté d'une écriture : ceux de sa comptabilité, jamais ceux d'une autre ; mode de paiement : connu. */
     private void requireReferences(Book book, Clean c) {
         Set<Long> accounts = new HashSet<>(jdbc.queryForList("SELECT id FROM accounting_accounts WHERE " + IN_BOOK, Long.class, book.id()));
         if (!accounts.contains(c.accountId()) || (c.toAccountId() != null && !accounts.contains(c.toAccountId()))) {
@@ -1174,21 +1327,30 @@ public class AccountingService {
         if (c.eventId() != null && !exists("SELECT COUNT(*) FROM association_events WHERE id = ?", c.eventId())) {
             throw new IllegalArgumentException("Événement inconnu");
         }
+        if (c.mode() != null && !modeExists(c.mode())) {
+            throw new IllegalArgumentException("Mode de paiement inconnu");
+        }
+        // La ligne des réglages de la « Section Gym » ne se choisit pas : ses écritures portent la marque « gym »
+        if (c.scopeId() != null
+                && !exists("SELECT COUNT(*) FROM accounting_scopes WHERE id = ? AND gym = FALSE AND " + IN_BOOK, c.scopeId(), book.id())) {
+            throw new IllegalArgumentException("Rattachement inconnu dans cette comptabilité");
+        }
     }
 
     private long insertEntry(Clean c) {
         Timestamp now = now();
         String actor = actor();
-        return insert("INSERT INTO accounting_entries (entry_date, kind, account_id, to_account_id, nature_id, event_id, gym, payment_mode, "
-                + "amount_enc, label_enc, party_enc, reference_enc, reconciled, created_at, created_by, updated_at, updated_by) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", Date.valueOf(c.date()), c.kind(), c.accountId(), c.toAccountId(),
-                c.natureId(), c.eventId(), c.gym(), c.mode(), cipher.encryptRequired(c.amount().toPlainString()), cipher.encryptRequired(c.label()),
-                cipher.encryptRequired(c.party()), cipher.encryptRequired(c.reference()), Boolean.TRUE.equals(c.reconciled()), now, actor, now, actor);
+        return insert("INSERT INTO accounting_entries (entry_date, kind, account_id, to_account_id, nature_id, event_id, gym, scope_id, payment_mode, "
+                + "pending, amount_enc, label_enc, party_enc, reference_enc, reconciled, created_at, created_by, updated_at, updated_by) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", Date.valueOf(c.date()), c.kind(), c.accountId(), c.toAccountId(),
+                c.natureId(), c.eventId(), c.gym(), c.scopeId(), c.mode(), c.pending(), cipher.encryptRequired(c.amount().toPlainString()),
+                cipher.encryptRequired(c.label()), cipher.encryptRequired(c.party()), cipher.encryptRequired(c.reference()),
+                Boolean.TRUE.equals(c.reconciled()), now, actor, now, actor);
     }
 
     // ===== Lectures en base =====
 
-    private List<Account> accounts(Book book) {
+    List<Account> accounts(Book book) {
         return jdbc.query("SELECT id, name, kind, opening_enc, display_order FROM accounting_accounts WHERE " + IN_BOOK
                         + " ORDER BY display_order, id",
                 (rs, i) -> new Account(rs.getLong("id"), rs.getString("name"), rs.getString("kind"), rs.getInt("display_order"),
@@ -1201,7 +1363,7 @@ public class AccountingService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Compte introuvable"));
     }
 
-    private List<Category> categories(Book book) {
+    List<Category> categories(Book book) {
         return jdbc.query("SELECT id, name, display_order FROM accounting_categories WHERE " + IN_BOOK + " ORDER BY display_order, id",
                 (rs, i) -> new Category(rs.getLong("id"), rs.getString("name"), rs.getInt("display_order")), book.id());
     }
@@ -1209,6 +1371,14 @@ public class AccountingService {
     private Category category(Book book, long id) {
         return categories(book).stream().filter(c -> c.id() == id).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nature introuvable"));
+    }
+
+    /** Rattachements d'une comptabilité, dans l'ordre choisi ; dans la principale, la ligne de la « Section Gym » en fait partie. */
+    List<Scope> scopes(Book book) {
+        return jdbc.query("SELECT id, name, display_order, gym, tracked, opening_enc FROM accounting_scopes WHERE " + IN_BOOK
+                        + " ORDER BY display_order, id",
+                (rs, i) -> new Scope(rs.getLong("id"), rs.getString("name"), rs.getInt("display_order"), rs.getBoolean("gym"),
+                        rs.getBoolean("tracked"), money(rs.getString("opening_enc"))), book.id());
     }
 
     private List<Exercise> exercises(Book book) {
@@ -1236,10 +1406,10 @@ public class AccountingService {
     }
 
     private static final String ENTRY_COLUMNS = "id, entry_date, kind, account_id, to_account_id, nature_id, event_id, gym, payment_mode, "
-            + "amount_enc, label_enc, party_enc, reference_enc, reconciled, deposit_id, updated_at, updated_by";
+            + "amount_enc, label_enc, party_enc, reference_enc, reconciled, deposit_id, updated_at, updated_by, scope_id, pending";
 
     /** Toutes les écritures d'une comptabilité, de la plus récente à la plus ancienne. */
-    private List<Entry> entries(Book book) {
+    List<Entry> entries(Book book) {
         return jdbc.query("SELECT " + ENTRY_COLUMNS + " FROM accounting_entries WHERE " + ENTRIES_IN_BOOK
                 + " ORDER BY entry_date DESC, id DESC", this::entryOf, book.id());
     }
@@ -1257,7 +1427,7 @@ public class AccountingService {
                 rs.getBoolean("gym"), rs.getString("payment_mode"), money(rs.getString("amount_enc")),
                 rs.getString("label_enc"), rs.getString("party_enc"), rs.getString("reference_enc"),
                 rs.getBoolean("reconciled"), rs.getObject("deposit_id", Long.class),
-                time(rs.getTimestamp("updated_at")), rs.getString("updated_by"));
+                time(rs.getTimestamp("updated_at")), rs.getString("updated_by"), rs.getObject("scope_id", Long.class), rs.getString("pending"));
     }
 
     /** Justificatifs de chaque écriture. */
@@ -1278,18 +1448,18 @@ public class AccountingService {
         return entries.stream().map(e -> new EntryDto(e.id(), e.date(), e.kind(), e.accountId(), e.toAccountId(), e.natureId(),
                 e.eventId(), e.gym(), e.mode(), e.amount(), clear(e.labelEnc()), clear(e.partyEnc()), clear(e.referenceEnc()),
                 e.reconciled(), e.depositId(), with.attachments().getOrDefault(e.id(), List.of()), e.updatedAt(), e.updatedBy(),
-                with.cheques().getOrDefault(e.id(), 0))).toList();
+                with.cheques().getOrDefault(e.id(), 0), e.scopeId(), e.pending())).toList();
     }
 
     // ===== Outils =====
 
-    private boolean exists(String countQuery, Object... values) {
+    boolean exists(String countQuery, Object... values) {
         Integer n = jdbc.queryForObject(countQuery, Integer.class, values);
         return n != null && n > 0;
     }
 
     /** Insère une ligne et rend son identifiant. */
-    private long insert(String sql, Object... args) {
+    long insert(String sql, Object... args) {
         GeneratedKeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement(sql, new String[]{"id"});
@@ -1300,13 +1470,13 @@ public class AccountingService {
     }
 
     /** Rang suivant dans une comptabilité (table : constante de cette classe). */
-    private int nextOrder(String table, Book book) {
+    int nextOrder(String table, Book book) {
         Integer max = jdbc.queryForObject("SELECT MAX(display_order) FROM " + table + " WHERE " + IN_BOOK, Integer.class, book.id());
         return (max == null ? 0 : max) + 1;
     }
 
     /** Les identifiants cités d'abord, dans l'ordre donné ; les autres suivent dans leur ordre ; un inconnu est ignoré. */
-    private static List<Long> order(List<Long> ids, List<Long> current, String error) {
+    static List<Long> order(List<Long> ids, List<Long> current, String error) {
         if (ids == null || ids.isEmpty() || ids.size() > MAX_ORDERED || ids.contains(null) || new HashSet<>(ids).size() != ids.size()) {
             throw new IllegalArgumentException(error);
         }
@@ -1316,13 +1486,13 @@ public class AccountingService {
     }
 
     /** Rangs 1, 2, 3… : seules les lignes réellement déplacées sont écrites. */
-    private void renumber(String table, List<Long> ids) {
+    void renumber(String table, List<Long> ids) {
         for (int i = 0; i < ids.size(); i++) {
             jdbc.update("UPDATE " + table + " SET display_order = ? WHERE id = ? AND display_order <> ?", i + 1, ids.get(i), i + 1);
         }
     }
 
-    private static String name(String raw, String missing) {
+    static String name(String raw, String missing) {
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException(missing);
         }
@@ -1367,7 +1537,7 @@ public class AccountingService {
     }
 
     /** Nom déjà porté, sans tenir compte de la casse, par un autre que {@code except}. */
-    private static void requireFree(List<String> names, String name, String except, String error) {
+    static void requireFree(List<String> names, String name, String except, String error) {
         if (names.stream().anyMatch(n -> !n.equals(except) && n.equalsIgnoreCase(name))) {
             throw new IllegalArgumentException(error);
         }
@@ -1384,7 +1554,7 @@ public class AccountingService {
     }
 
     /** Solde de départ : deux décimales au plus, négatif permis (découvert). */
-    private static BigDecimal balance(BigDecimal raw, BigDecimal fallback) {
+    static BigDecimal balance(BigDecimal raw, BigDecimal fallback) {
         if (raw == null) {
             return fallback;
         }
@@ -1395,7 +1565,7 @@ public class AccountingService {
     }
 
     /** Montant déchiffré ; valeur absente : zéro. */
-    private BigDecimal money(String stored) {
+    BigDecimal money(String stored) {
         String clear = clear(stored);
         try {
             return clear == null || clear.isBlank() ? BigDecimal.ZERO.setScale(2) : new BigDecimal(clear).setScale(2);
@@ -1440,11 +1610,11 @@ public class AccountingService {
         return LocalDate.now(PARIS);
     }
 
-    private static Timestamp now() {
+    static Timestamp now() {
         return Timestamp.valueOf(LocalDateTime.now(PARIS).withNano(0));
     }
 
-    private String actor() {
+    String actor() {
         return currentUser.current().displayName();
     }
 

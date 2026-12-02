@@ -26,11 +26,13 @@ import java.util.function.Function;
  *       règle commune de l'Historique sur ce qui a reçu des lignes depuis) ; son nom et sa case « Gym » ne reviennent
  *       pas si une autre les a pris depuis ;</li>
  *   <li>rien de ce qui concerne une comptabilité qui n'existe plus (vidée puis supprimée), ni une écriture dont le
- *       compte, la nature ou l'événement a été supprimé depuis : la ligne ne pourrait pas revenir (clé étrangère), et
- *       « Annuler » doit alors proposer l'action d'avant ;</li>
+ *       compte, la nature, le rattachement ajouté ou l'événement a été supprimé depuis : la ligne ne pourrait pas
+ *       revenir (clé étrangère), et « Annuler » doit alors proposer l'action d'avant ;</li>
  *   <li>écriture ou justificatif : seulement si un exercice ouvert couvre sa date (avant et après l'action) ; le
  *       pointage et le lien d'un chèque avec sa remise se défont toujours ;</li>
- *   <li>compte : pas son solde de départ dès qu'un exercice est clos ;</li>
+ *   <li>compte, rattachement : pas leur solde de départ dès qu'un exercice est clos ;</li>
+ *   <li>mode de paiement ajouté : pas son ajout dès qu'une écriture le porte (il resterait un code sans nom), ni une
+ *       écriture dont le mode a été supprimé depuis ;</li>
  *   <li>exercice : son nom ; son ouverture tant qu'il est le dernier, ouvert et sans écriture ; sa clôture tant
  *       qu'aucun exercice ne le suit (rouvrir derrière un autre : administrateurs). Ni sa date de début, ni sa
  *       suppression : cela se refait dans l'écran, où les règles sont vérifiées.</li>
@@ -45,7 +47,8 @@ class AccountingUndoRule implements OwnUndoRule {
     private static final String BOOK_DELETED = "Une comptabilité supprimée ne se rétablit pas par « Annuler » : créez-la de nouveau, "
             + "ou demandez à un administrateur de la rétablir par l'Historique.";
     private static final String GONE = "Cette action de la comptabilité ne se défait plus ici : ce qu'elle concerne — compte, nature, "
-            + "événement ou comptabilité — n'existe plus.";
+            + "rattachement, mode de paiement, événement ou comptabilité — n'existe plus.";
+    private static final String MODE_USED = "L'ajout de ce mode de paiement ne se défait plus ici : des écritures le portent.";
     /** Ce qui se modifie encore dans un exercice clos */
     private static final Set<String> FREE_COLUMNS = Set.of("reconciled", "deposit_id");
 
@@ -80,10 +83,11 @@ class AccountingUndoRule implements OwnUndoRule {
             String reason = switch (row.table()) {
                 case "accounting_entries" -> entry(row, exercises);
                 case "accounting_attachments" -> attachment(row, exercises);
-                case "accounting_accounts" -> bookGone.apply(row) ? GONE : account(row, exercises.apply(bookOf(row)));
+                case "accounting_accounts", "accounting_scopes" -> bookGone.apply(row) ? GONE : opening(row, exercises.apply(bookOf(row)));
                 case "accounting_categories" -> bookGone.apply(row) ? GONE : null;
                 case "accounting_exercises" -> bookGone.apply(row) ? GONE : exercise(row, bookOf(row), exercises.apply(bookOf(row)));
                 case "accounting_books" -> book(row);
+                case "accounting_payment_modes" -> row.before() == null && accounting.modeUsed(row.id()) ? MODE_USED : null;
                 default -> null;
             };
             if (reason != null) {
@@ -106,7 +110,7 @@ class AccountingUndoRule implements OwnUndoRule {
         return clash == null ? null : clash + " : cette action ne se défait plus ici.";
     }
 
-    /** Comptabilité d'un compte, d'une nature ou d'un exercice, lue sur la ligne ; null : la principale. */
+    /** Comptabilité d'un compte, d'une nature, d'un rattachement ou d'un exercice, lue sur la ligne ; null : la principale. */
     private static Long bookOf(Row row) {
         Map<String, Object> state = row.after() != null ? row.after() : row.before();
         return state != null && state.get("book_id") instanceof Number book ? book.longValue() : null;
@@ -120,15 +124,17 @@ class AccountingUndoRule implements OwnUndoRule {
             if (state == null) {
                 continue;
             }
-            // Compte supprimé depuis (avec sa comptabilité, vidée pour cela), nature ou événement supprimé par un autre :
-            // l'écriture ne pourrait pas revenir à cet état
+            // Compte supprimé depuis (avec sa comptabilité, vidée pour cela), nature, rattachement ou événement supprimé
+            // par un autre : l'écriture ne pourrait pas revenir à cet état
             for (String column : List.of("account_id", "to_account_id")) {
                 if (state.get(column) instanceof Number account && !accounting.accountExists(account.longValue())) {
                     return GONE;
                 }
             }
             if (state.get("nature_id") instanceof Number nature && !accounting.categoryExists(nature.longValue())
-                    || state.get("event_id") instanceof Number event && !accounting.eventExists(event.longValue())) {
+                    || state.get("event_id") instanceof Number event && !accounting.eventExists(event.longValue())
+                    || state.get("scope_id") instanceof Number scope && !accounting.scopeExists(scope.longValue())
+                    || state.get("payment_mode") instanceof String mode && !accounting.modeExists(mode)) {
                 return GONE;
             }
             // Une écriture appartient à la comptabilité de son compte
@@ -149,7 +155,11 @@ class AccountingUndoRule implements OwnUndoRule {
         return date != null && AccountingService.writable(exercises.apply(accounting.bookOfEntry(entry.longValue())), date) ? null : CLOSED;
     }
 
-    private String account(Row row, List<Exercise> exercises) {
+    /**
+     * Solde de départ d'un compte ou d'un rattachement : il entre dans les soldes de tous les exercices de sa
+     * comptabilité, et ne revient donc plus à sa valeur d'avant dès que l'un d'eux est clos.
+     */
+    private String opening(Row row, List<Exercise> exercises) {
         if (exercises.stream().noneMatch(Exercise::closed)) {
             return null;
         }

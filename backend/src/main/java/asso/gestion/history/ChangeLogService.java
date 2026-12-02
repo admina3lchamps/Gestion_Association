@@ -69,15 +69,15 @@ public class ChangeLogService {
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
             "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
-            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries",
-            "accounting_attachments");
+            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
+            "accounting_exercises", "accounting_entries", "accounting_attachments");
 
     /** Tables dont la modification est réservée au groupe bureau. */
     static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
             "admin_categories", "admin_accounts", "user_messages", "cr_links",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
-            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_exercises", "accounting_entries",
-            "accounting_attachments");
+            "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
+            "accounting_exercises", "accounting_entries", "accounting_attachments");
     /**
      * Tables dont les lignes citent un événement sans appartenir à sa saison : la comptabilité a ses propres exercices
      * (règle d'annulation : {@code accounting.AccountingUndoRule}).
@@ -152,6 +152,8 @@ public class ChangeLogService {
             Map.entry("accounting_books", "Comptabilité à part"),
             Map.entry("accounting_accounts", "Compte comptable"),
             Map.entry("accounting_categories", "Nature comptable"),
+            Map.entry("accounting_scopes", "Rattachement comptable"),
+            Map.entry("accounting_payment_modes", "Mode de paiement"),
             Map.entry("accounting_exercises", "Exercice comptable"),
             Map.entry("accounting_entries", "Écriture comptable"),
             Map.entry("accounting_attachments", "Justificatif"));
@@ -249,6 +251,9 @@ public class ChangeLogService {
             Map.entry("account_id", "compte"),
             Map.entry("to_account_id", "vers le compte"),
             Map.entry("nature_id", "nature"),
+            Map.entry("scope_id", "rattachement"),
+            Map.entry("tracked", "solde suivi"),
+            Map.entry("pending", "état"),
             Map.entry("book_id", "comptabilité"),
             Map.entry("gym", "Gym"),
             Map.entry("payment_mode", "mode de paiement"),
@@ -927,6 +932,11 @@ public class ChangeLogService {
         names.put("account_id", accounts);
         names.put("to_account_id", accounts);
         names.put("nature_id", natures);
+        Map<Long, String> scopes = new HashMap<>();
+        jdbc.query("SELECT id, name FROM accounting_scopes", rs -> {
+            scopes.put(rs.getLong("id"), rs.getString("name"));
+        });
+        names.put("scope_id", scopes);
         names.put("book_id", books);
         return names;
     }

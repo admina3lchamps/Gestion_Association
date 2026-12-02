@@ -135,7 +135,8 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   affiché : un administrateur en « Vue : Bureau » est refusé comme le bureau) ; rouvrir un exercice clos :
   administrateurs. Prouver le refus d'un simple membre — et celui du bureau quand elle lui est fermée — sur la
   lecture, une écriture, un justificatif, l'export et « Annuler » (`/api/my-changes`), et que rien n'a changé.
-- **Jamais en clair en base** : montant, libellé, tiers, référence, solde de départ (`*_enc`, `encryptRequired`) ;
+- **Jamais en clair en base** : montant, libellé, tiers, référence, solde de départ d'un compte ou d'un rattachement
+  (`*_enc`, `encryptRequired`) ;
   sans clé, ni ouverture au bureau ni écriture. Rien dans l'Historique (libellés neutres, colonnes masquées), les
   notifications, les e-mails ni les journaux. **Exception voulue**, comme les mots de passe : le fichier de
   sauvegarde les porte en clair — fichier et dossier `Sauvegardes_Application` réservés aux administrateurs.
@@ -149,11 +150,17 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   autre (compte, nature, écriture, exercice, justificatif à ajouter ou à retirer : 404 ; écriture ou remise entre deux
   comptabilités : 400), « Annuler » compris ; seule la lecture d'un justificatif par son identifiant ne dit pas sa
   comptabilité. Toute nouvelle route de `/api/accounting` prend `bookId` et s'ajoute à
-  `AccountingBooksTests.nothingCrossesBooks`. Le nom d'une comptabilité n'est pas confidentiel : il est en clair en
-  base, dans l'Historique et dans le nom du dossier des justificatifs.
+  `AccountingBooksTests.nothingCrossesBooks` (les rattachements ajoutés y sont). Deux exceptions voulues : les modes
+  de paiement ajoutés, communs à toutes les comptabilités ; la **réunion** (`/books/{id}/merge`), seule opération qui
+  déplace des écritures — toujours vers la principale, sur ses comptes et ses rattachements, jamais ceux d'une autre
+  comptabilité à part (`AccountingMergeTests.aMergeIsRefusedRatherThanGuessed`). Le nom d'une comptabilité, d'un
+  rattachement ou d'un mode de paiement n'est pas confidentiel : il est en clair en base et dans l'Historique (celui
+  d'une comptabilité aussi dans le nom du dossier des justificatifs).
 - **Exercice clos** : ses écritures ne changent plus, par aucune route — saisie, justificatif, annulation par
-  l'auteur (`AccountingUndoRule`) ; seuls le pointage et le lien d'un chèque avec sa remise restent ouverts. Les
-  contrôles d'état sont faits sous le verrou de l'Historique (`changeLog.record`), pas avant.
+  l'auteur (`AccountingUndoRule`), réunion d'une comptabilité à part (refusée tant que celle-ci a un exercice clos,
+  ou qu'une de ses écritures tomberait hors d'un exercice ouvert de la principale) ; seuls le pointage et le lien
+  d'un chèque avec sa remise restent ouverts. Les contrôles d'état sont faits sous le verrou de l'Historique
+  (`changeLog.record`), pas avant.
 - **Navigateur** : rien de la comptabilité ne reste en mémoire une fois l'écran quitté ou le compte changé
   (`AccountingService.leave`, `visit`) ; une image de justificatif n'existe que par une adresse `blob:` libérée à la
   fermeture.
