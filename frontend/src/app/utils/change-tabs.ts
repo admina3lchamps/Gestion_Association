@@ -29,7 +29,10 @@ export function tabOfChangeLabel(label: string): string {
   if (l.startsWith('adhérents')) return 'Adhérents';
   if (/^(ajout|modification|suppression) de la tâche/.test(l)) return 'Planning';
   if (/^(création|modification|suppression) de l['’]événement/.test(l)) return 'Événements';
-  if (/^(ajout|modification|retrait) du membre/.test(l) || l.startsWith('présence')) return 'Présences';
+  // Membres : ajout, renommage et retrait d'un participant (bureau) ; désactivation, réactivation, remplacement,
+  // suppression et transfert de la charge d'un membre (administrateurs : MemberAdminService)
+  if (/^(ajout|modification|retrait|désactivation|réactivation|remplacement|suppression) du membre/.test(l)
+    || l.startsWith('transfert de la charge') || l.startsWith('présence')) return 'Présences';
   if (/^(ajout|modification|suppression) du contact/.test(l)) return 'Administratif';
   if (/de l['’]entrée administrative/.test(l)) return 'Administratif';
   if (/^(ajout|modification|suppression) du compte administratif/.test(l)) return 'Administratif';

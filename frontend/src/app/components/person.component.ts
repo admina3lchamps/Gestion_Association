@@ -16,7 +16,8 @@ export function hueOf(name: string): number {
 
 /**
  * Personne : pastille ronde et nom ; « Non attribué » en rouge si personne n'est désigné. La pastille porte l'image
- * de profil choisie par la personne (visible de tous, `AvatarsService`), à défaut ses initiales colorées.
+ * de profil choisie par la personne (visible de tous, `AvatarsService`), à défaut ses initiales colorées. Un
+ * responsable qui est un membre désactivé garde son nom, suivi de « (désactivé) » (`inactive`).
  */
 @Component({
   selector: 'app-person',
@@ -24,12 +25,12 @@ export function hueOf(name: string): number {
   imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <span class="person" [class.unassigned]="unassigned" [class.person-inline]="inline">
+    <span class="person" [class.unassigned]="unassigned" [class.person-inline]="inline" [class.inactive]="off">
       <span class="avatar sm" [class.none]="unassigned" [style.--h]="hue" aria-hidden="true">
         <img *ngIf="image as src; else initialsTpl" [src]="src" alt="" loading="lazy" (error)="failed = src" />
         <ng-template #initialsTpl>{{ unassigned ? '?' : initials }}</ng-template></span>
-      <span class="person-name" *ngIf="!compact">{{ unassigned ? 'Non attribué' : name }}</span>
-      <span class="visually-hidden" *ngIf="compact">{{ unassigned ? 'Non attribué' : name }}</span>
+      <span class="person-name" *ngIf="!compact">{{ unassigned ? 'Non attribué' : name }}<span class="person-off" *ngIf="off"> (désactivé)</span></span>
+      <span class="visually-hidden" *ngIf="compact">{{ unassigned ? 'Non attribué' : name }}{{ off ? ' (désactivé)' : '' }}</span>
     </span>`
 })
 export class PersonComponent {
@@ -38,6 +39,11 @@ export class PersonComponent {
   @Input() compact = false;
   /** Dans une phrase ou une ligne de détail : la taille du texte est celle du texte qui l'entoure */
   @Input() inline = false;
+  /**
+   * Responsable qui est un membre désactivé (`state.isInactiveMember(nom)`) : « (désactivé) » suit son nom ; pastille
+   * seule : elle est grisée, et la mention est lue.
+   */
+  @Input() inactive = false;
   /** Adresse d'une image qui n'a pas pu être chargée : les initiales reviennent */
   protected failed: string | null = null;
   private readonly avatars = inject(AvatarsService);
@@ -50,6 +56,11 @@ export class PersonComponent {
 
   get unassigned(): boolean {
     return UNASSIGNED.includes((this.name ?? '').trim().toLowerCase());
+  }
+
+  /** Membre désactivé à signaler (jamais « Non attribué »). */
+  get off(): boolean {
+    return this.inactive && !this.unassigned;
   }
 
   get initials(): string {

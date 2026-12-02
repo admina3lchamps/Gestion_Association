@@ -76,7 +76,7 @@
       </div>
     </div>
     <div class="admin-entry-side" *ngIf="!appearance.isMobile && (a.administrator || a.updatedAt || a.comments?.length)">
-      <span class="admin-entry-admin" *ngIf="a.administrator" title="Administrateur"><app-person [name]="a.administrator" [inline]="true"></app-person></span>
+      <span class="admin-entry-admin" *ngIf="a.administrator" title="Administrateur"><app-person [name]="a.administrator" [inline]="true" [inactive]="state.isInactiveMember(a.administrator)"></app-person></span>
       <small *ngIf="a.updatedAt">Mis à jour le {{ a.updatedAt | date:'dd/MM/yyyy' }}</small>
       <small class="row-comments" *ngIf="a.comments?.length" [attr.title]="state.commentTip(a.comments)"><app-icon class="sm" name="comment"></app-icon>{{ a.comments?.length }}</small>
     </div>

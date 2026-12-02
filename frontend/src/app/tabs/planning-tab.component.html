@@ -18,6 +18,7 @@
       <span class="ev-rel">{{ relEvent(tasks.dayJDate(group)) }}</span></button>
     <span class="ev-resp" (click)="$event.stopPropagation()" title="Responsable global">
       <app-menu-select kind="person" ariaLabel="Responsable global" [options]="globalOptions" [value]="group.event.globalResponsible"
+                       [inactive]="state.isInactiveMember(group.event.globalResponsible)"
                        [compact]="appearance.isMobile" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', group.event.id)"
                        (picked)="group.event.globalResponsible = $event; events.onEventChange(group.event)"></app-menu-select></span>
     <span class="ev-progress" [attr.aria-label]="done(group) + ' tâches faites sur ' + group.tasks.length">
@@ -58,7 +59,7 @@
           <span class="row-status"><app-status [task]="task"></app-status></span>
           <span class="row-person">
             <app-menu-select kind="person" ariaLabel="Responsable" [options]="responsibleOptions" [value]="task.responsible"
-                             [disabled]="!tasks.canEdit(task)" (picked)="task.responsible = $event; tasks.onTaskChange(task)"></app-menu-select></span>
+                             [inactive]="state.isInactiveMember(task.responsible)" [disabled]="!tasks.canEdit(task)" (picked)="task.responsible = $event; tasks.onTaskChange(task)"></app-menu-select></span>
         </div>
       </ng-container>
     </ng-container>

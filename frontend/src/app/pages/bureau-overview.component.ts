@@ -44,6 +44,10 @@ import { relativeDayLabel, todayIso } from '../utils/dates';
         <div class="todo-item" *ngIf="tasks.unassignedCount > 0"><span class="ti tone-danger"><app-icon class="sm" name="user"></app-icon></span>
           <div class="tx"><b>{{ tasks.unassignedCount }} tâche(s) sans responsable</b><small>à attribuer dans {{ nav.pathLabel('planning', 'list') }}</small></div>
           <button type="button" class="btn" (click)="showUnassigned()">Attribuer</button></div>
+        <div class="todo-item" *ngIf="tasks.inactiveCount > 0"><span class="ti tone-warning"><app-icon class="sm" name="user"></app-icon></span>
+          <div class="tx"><b>{{ tasks.inactiveCount }} tâche(s) confiée(s) à un membre désactivé</b>
+            <small>à réattribuer dans {{ nav.pathLabel('planning', 'list') }} ; un administrateur peut tout transférer d'un geste ({{ nav.pathLabel('admin', 'accounts') }})</small></div>
+          <button type="button" class="btn" (click)="showInactive()">Voir</button></div>
         <div class="todo-item" *ngIf="tasks.lateCount > 0"><span class="ti tone-danger"><app-icon class="sm" name="alert"></app-icon></span>
           <div class="tx"><b>{{ tasks.lateCount }} tâche(s) en retard</b><small>tous responsables</small></div>
           <button type="button" class="btn" (click)="showLate()">Voir</button></div>
@@ -53,7 +57,7 @@ import { relativeDayLabel, todayIso } from '../utils/dates';
         <div class="todo-item" *ngIf="noLead.length > 0"><span class="ti tone-danger"><app-icon class="sm" name="alert"></app-icon></span>
           <div class="tx"><b>{{ noLead.length }} événement(s) sans responsable global</b><small>{{ noLeadNames }}</small></div>
           <button type="button" class="btn" (click)="events.showWithoutLead()">Attribuer</button></div>
-        <p class="muted" *ngIf="unpaid.length === 0 && tasks.unassignedCount === 0 && tasks.lateCount === 0 && !nextEvent && noLead.length === 0">Rien à traiter pour le moment.</p>
+        <p class="muted" *ngIf="unpaid.length === 0 && tasks.unassignedCount === 0 && tasks.inactiveCount === 0 && tasks.lateCount === 0 && !nextEvent && noLead.length === 0">Rien à traiter pour le moment.</p>
       </div></section>
       <div class="stack">
         <section class="card"><div class="card-head"><h3>Équipe du bureau</h3>
@@ -152,6 +156,13 @@ export class BureauOverviewComponent {
   showLate(): void {
     this.tasks.clearQuickFilters();
     this.tasks.onlyLate = true;
+    this.nav.goFiltered('planning', 'list');
+  }
+
+  /** Tâches à faire encore confiées à un membre désactivé : la Liste, réduite à elles. */
+  showInactive(): void {
+    this.tasks.clearQuickFilters();
+    this.tasks.onlyInactive = true;
     this.nav.goFiltered('planning', 'list');
   }
 }

@@ -108,6 +108,8 @@
           <div class="form-row">
             <label>Responsable</label>
             <select [(ngModel)]="panel.draft.responsible" [disabled]="!detail.detailEditable">
+              <!-- Responsable qui n'est plus proposé (membre désactivé) : son nom reste montré, marqué -->
+              <option *ngIf="panel.draft.responsible && !state.responsibleOptions.includes(panel.draft.responsible)" [value]="panel.draft.responsible">{{ state.personLabel(panel.draft.responsible) }}</option>
               <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
             </select>
           </div>
@@ -143,6 +145,7 @@
         <div class="form-row">
           <label>Responsable global</label>
           <select [(ngModel)]="panel.draft.globalResponsible" [disabled]="!detail.detailEditable">
+            <option *ngIf="panel.draft.globalResponsible && !state.globalResponsibleOptions.includes(panel.draft.globalResponsible)" [value]="panel.draft.globalResponsible">{{ state.personLabel(panel.draft.globalResponsible) }}</option>
             <option *ngFor="let r of state.globalResponsibleOptions" [value]="r">{{ r }}</option>
           </select>
         </div>
@@ -220,7 +223,7 @@
           <div class="form-row">
             <label>Responsable</label>
             <select [(ngModel)]="panel.draft.responsible" [disabled]="!detail.detailEditable">
-              <option *ngIf="panel.draft.responsible && !state.responsibleOptions.includes(panel.draft.responsible)" [value]="panel.draft.responsible">{{ panel.draft.responsible }}</option>
+              <option *ngIf="panel.draft.responsible && !state.responsibleOptions.includes(panel.draft.responsible)" [value]="panel.draft.responsible">{{ state.personLabel(panel.draft.responsible) }}</option>
               <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
             </select>
           </div>
@@ -257,7 +260,13 @@
             <button class="btn btn-primary" (click)="detail.renameMember(m)" [disabled]="!detail.memberNameDraft.trim() || detail.memberNameDraft.trim() === m.name">Renommer</button>
           </span>
         </div>
-        <p class="detail-sub">{{ m.category === 'MEMBRE' ? 'Membre de l\'association' : 'Participant supplémentaire' }}</p>
+        <p class="detail-sub">{{ m.category !== 'MEMBRE' ? 'Participant supplémentaire' : m.inactive ? 'Membre de l\'association — désactivé' : 'Membre de l\'association' }}</p>
+        <!-- Un membre ne se retire plus d'ici : dire au bureau où il se désactive, sans perdre ce dont il a la charge -->
+        <p class="hint member-leaving" *ngIf="m.category === 'MEMBRE' && !m.inactive && state.canEditSeasonBureau">S'il quitte l'association ou change de
+          rôle, un administrateur le désactive dans {{ nav.pathLabel('admin', 'accounts') }} : il garde ce dont il a la charge, le temps de la
+          transférer.</p>
+        <p class="hint member-leaving" *ngIf="m.inactive">Ses présences passées restent lisibles ; elles ne se modifient plus et ne comptent plus dans
+          les totaux.</p>
         <div class="member-att-list">
           <div class="member-att-row" *ngFor="let ev of state.dashboard?.memberMatrix?.events; trackBy: state.trackById">
             <span class="member-att-ev">{{ ev.name }} <span class="sub-date">{{ ev.dateJ | date:'dd/MM/yy' }}</span></span>

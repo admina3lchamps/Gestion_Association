@@ -141,6 +141,12 @@ sur le serveur réel le code **et** l'absence d'effet.
 - Flèche « Annuler » (`.undo-btn`) cliquée aussitôt après un enregistrement : la confirmation (`window.confirm`)
   n'arrive qu'après la relecture de la dernière action — attendre le dialogue (événement `dialog` de la page) avant
   de contrôler son texte, plutôt que de le lire juste après le clic.
+- Firefox, plusieurs comptes : `page.waitForFunction` n'aboutit pas dans un onglet d'arrière-plan (la condition y est
+  réévaluée à chaque image, et un onglet caché n'en dessine pas) — une condition déjà vraie y « dépasse le délai ».
+  `page.bringToFront()` avant toute suite d'actions sur une page, y compris avant de la recharger.
+- Planning › Liste : un filtre rapide posé **dans l'écran** ne déplie pas les activités repliées à l'arrivée (seul un
+  lien qui pose le filtre avant d'arriver les laisse dépliées) ; un scénario déplie l'activité visée
+  (`.ev-card[data-event-id] .ev-toggle`) avant d'y chercher une ligne.
 - Mesurer l'ouverture de l'application (compression, fichiers gardés par l'appareil) : sous Chrome, session du
   protocole (`page.createCDPSession()`), `Network.emulateNetworkConditions` (4G lente : 150 ms, 1,6 Mbit/s) et
   `Emulation.setCPUThrottlingRate` (4), puis le temps jusqu'à `.home-greeting` **à froid** (`Network.clearBrowserCache`

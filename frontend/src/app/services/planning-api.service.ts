@@ -28,6 +28,7 @@ import {
   UserProfile,
   ViewAsUser,
   MemberLinks,
+  AdminMembers,
   OwnerOption,
   UserMessage,
   EditLock,
@@ -318,6 +319,35 @@ export class PlanningApiService {
     return this.http.delete<MemberLinks>(`${this.baseUrl}/member-links/${encodeURIComponent(username)}/account`);
   }
 
+  /**
+   * GET /api/admin/members — membres de la saison en cours : état, compte relié, ce dont chacun a la charge. Qui :
+   * administrateurs. Les quatre écritures ci-dessous rendent la même liste, à jour ; chacune est une action de
+   * l'Historique.
+   */
+  getAdminMembers(): Observable<AdminMembers> {
+    return this.http.get<AdminMembers>(`${this.baseUrl}/admin/members`);
+  }
+
+  /** PUT /api/admin/members/{id}/inactive — désactive ou réactive le membre (il garde ce dont il a la charge). */
+  setMemberInactive(id: number, inactive: boolean): Observable<AdminMembers> {
+    return this.http.put<AdminMembers>(`${this.baseUrl}/admin/members/${id}/inactive`, { inactive });
+  }
+
+  /** POST /api/admin/members/{id}/transfer — passe tout ce dont il a la charge à un autre membre actif : tout, ou rien. */
+  transferMemberCharge(id: number, toMemberId: number): Observable<AdminMembers> {
+    return this.http.post<AdminMembers>(`${this.baseUrl}/admin/members/${id}/transfer`, { toMemberId });
+  }
+
+  /** POST /api/admin/members/{id}/replace — nouvel arrivant créé à sa place, qui reçoit sa charge ; l'ancien est désactivé. */
+  replaceMember(id: number, name: string): Observable<AdminMembers> {
+    return this.http.post<AdminMembers>(`${this.baseUrl}/admin/members/${id}/replace`, { name });
+  }
+
+  /** DELETE /api/admin/members/{id} — supprime un membre ajouté par erreur (ni charge, ni présence notée). */
+  deleteAdminMember(id: number): Observable<AdminMembers> {
+    return this.http.delete<AdminMembers>(`${this.baseUrl}/admin/members/${id}`);
+  }
+
   /** DELETE /api/member-links/{username} — retire le lien avec un membre. Qui : administrateurs. */
   removeMemberLink(username: string): Observable<MemberLinks> {
     return this.http.delete<MemberLinks>(`${this.baseUrl}/member-links/${encodeURIComponent(username)}`);
@@ -401,7 +431,7 @@ export class PlanningApiService {
     return this.http.post<MemberRow>(`${this.baseUrl}/members`, member, { params: { seasonId } });
   }
 
-  /** PUT /api/members/{id} — renomme le membre. Qui : bureau. */
+  /** PUT /api/members/{id} — renomme le membre ou le participant. Qui : bureau. */
   updateMember(id: number, member: Partial<MemberRow>): Observable<MemberRow> {
     return this.http.put<MemberRow>(`${this.baseUrl}/members/${id}`, member);
   }

@@ -36,10 +36,11 @@ export function personOptions(names: string[]): MenuOption[] {
   template: `
     <button type="button" class="ms-btn" [ngClass]="kind === 'status' ? 'status ' + tone : 'pick-btn'" [class.pick-compact]="compact"
             [disabled]="disabled" (click)="toggle($event)"
-            aria-haspopup="listbox" [attr.aria-expanded]="open" [attr.title]="compact ? ariaLabel + ' : ' + (value || 'non attribué') : ariaLabel">
+            aria-haspopup="listbox" [attr.aria-expanded]="open"
+            [attr.title]="compact ? ariaLabel + ' : ' + (value || 'non attribué') + (inactive ? ' (désactivé)' : '') : ariaLabel">
       <span class="visually-hidden">{{ ariaLabel }} : </span>
       <ng-container *ngIf="kind === 'status'"><span class="status-dot" aria-hidden="true"></span>{{ label || value }}</ng-container>
-      <ng-container *ngIf="kind === 'person'"><app-person [name]="value" [compact]="compact"></app-person></ng-container>
+      <ng-container *ngIf="kind === 'person'"><app-person [name]="value" [compact]="compact" [inactive]="inactive"></app-person></ng-container>
       <app-icon class="sm pick-caret" name="chev-down" *ngIf="kind !== 'status' && !disabled && !compact"></app-icon>
     </button>
     <div class="popover pick-menu" *ngIf="open" role="listbox" [attr.aria-label]="ariaLabel" [style.top.px]="top" [style.left.px]="left"
@@ -65,6 +66,8 @@ export class MenuSelectComponent {
   @Input() ariaLabel = '';
   /** Personne réduite à sa pastille (le nom reste lu, et dans l'infobulle) : en-tête d'activité sur smartphone */
   @Input() compact = false;
+  /** La personne affichée est un membre désactivé : son nom est suivi de « (désactivé) » ; le menu ne la propose plus */
+  @Input() inactive = false;
   @Output() readonly picked = new EventEmitter<string>();
 
   private static current?: MenuSelectComponent;

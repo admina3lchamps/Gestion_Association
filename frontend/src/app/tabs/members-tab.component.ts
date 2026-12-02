@@ -9,7 +9,8 @@ import { DashboardResponse } from '../models/planning.models';
 /**
  * Onglet Présences : tableau des présences des membres et bénévoles aux événements, totaux colorés selon les seuils.
  * Posé sur <section class="panel" app-members-tab>. Listes : AppStateService (regularMembers, volunteerMembers,
- * presenceLevels) ; présences et retrait : MembersService (PUT /api/attendances, DELETE /api/members/{id}).
+ * inactiveMembers, presenceLevels) ; présences et retrait d'un participant : MembersService (PUT /api/attendances,
+ * DELETE /api/members/{id}). Un membre désactivé (Administration › Comptes) est en bas, grisé, en lecture seule.
  */
 import { DismissibleHintComponent } from '../components/dismissible-hint.component';
 import { PersonComponent } from '../components/person.component';

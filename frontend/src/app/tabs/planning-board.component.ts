@@ -42,7 +42,7 @@ interface Column {
             <span class="due" [class.late]="tasks.isLate(t)"><app-icon class="sm" name="clock"></app-icon>{{ t.taskDate | date:'d MMM' }}
               <ng-container *ngIf="t.status !== 'Fait'"> · {{ rel(t.taskDate) }}</ng-container></span>
             <span (click)="$event.stopPropagation()"><app-status [task]="t"></app-status></span>
-            <app-person [name]="t.responsible" [compact]="true"></app-person>
+            <app-person [name]="t.responsible" [compact]="true" [inactive]="state.isInactiveMember(t.responsible)"></app-person>
           </div>
         </article>
         <button type="button" class="btn more" *ngIf="col.cards.length > (limit[col.status] || 30)" (click)="limit[col.status] = (limit[col.status] || 30) + 30">

@@ -63,10 +63,14 @@ export class TasksService {
     this.eventFilterOptions = data.events
       .filter((e) => e.id !== undefined)
       .map((e) => ({ value: e.id as number, label: e.name }));
-    this.responsibleFilterOptions = this.state.responsibleOptions.map((r) => ({ value: r, label: r }));
+    // Filtre « Responsable » : les choix des listes, puis les membres désactivés qui portent encore une tâche — ils ne
+    // se désignent plus, mais leurs tâches doivent se retrouver
+    const held = [...new Set(data.tasks.map((t) => t.responsible).filter((r) => this.state.isInactiveMember(r)))];
+    this.responsibleFilterOptions = [...this.state.responsibleOptions.map((r) => ({ value: r, label: r })),
+      ...held.map((r) => ({ value: r, label: this.state.personLabel(r) }))];
     // Retire des filtres les valeurs qui n'existent plus (autre saison, membre supprimé…)
     this.filterEventIds = this.filterEventIds.filter((id) => data.events.some((e) => e.id === id));
-    this.filterResponsibles = this.filterResponsibles.filter((r) => this.state.responsibleOptions.includes(r));
+    this.filterResponsibles = this.filterResponsibles.filter((r) => this.responsibleFilterOptions.some((o) => o.value === r));
     if (!data.events.some((e) => e.id === this.newTask.eventId)) {
       this.newTask.eventId = data.events.length > 0 ? data.events[0].id : undefined;
     }
@@ -113,9 +117,10 @@ export class TasksService {
   responsibleFilterOptions: MultiSelectOption<string>[] = [];
   /** Recherche libre (description, activité, responsable) */
   searchQuery: string = '';
-  /** Filtres rapides du Planning : tâches en retard, tâches sans responsable */
+  /** Filtres rapides du Planning : tâches en retard, tâches sans responsable, tâches confiées à un membre désactivé */
   onlyLate = false;
   onlyUnassigned = false;
+  onlyInactive = false;
 
   /** Tâche non terminée dont la date est passée. */
   isLate(t: PlanningTask): boolean {
@@ -129,7 +134,7 @@ export class TasksService {
 
   /** Nombre de filtres rapides actifs (bouton « Effacer »). */
   get quickFilterCount(): number {
-    return [this.myTasks.onlyMine, this.onlyLate, this.onlyUnassigned, this.showDoneEvents, this.searchQuery.trim() !== '',
+    return [this.myTasks.onlyMine, this.onlyLate, this.onlyUnassigned, this.onlyInactive, this.showDoneEvents, this.searchQuery.trim() !== '',
       this.filterEventIds.length > 0, this.filterResponsibles.length > 0, this.filterStatuses.length > 0].filter(Boolean).length;
   }
 
@@ -148,6 +153,11 @@ export class TasksService {
   get unassignedCount(): number {
     return this.state.dashboard?.tasks.filter((t) => t.status !== 'Fait' && this.state.isUnassigned(t.responsible)).length ?? 0;
   }
+
+  /** Tâches à faire encore confiées à un membre désactivé : à réattribuer, ou à transférer (administrateurs). */
+  get inactiveCount(): number {
+    return this.state.dashboard?.tasks.filter((t) => t.status !== 'Fait' && this.state.isInactiveMember(t.responsible)).length ?? 0;
+  }
   /** Smartphone : filtres repliés sous le bouton « 🔍 Filtres » */
   filtersOpen = false;
 
@@ -155,7 +165,7 @@ export class TasksService {
   get activeFilterCount(): number {
     return [this.filterEventIds.length > 0, this.filterResponsibles.length > 0,
       (this.state.activeTab === 'upcoming' ? this.upcomingFilterStatuses : this.filterStatuses).length > 0,
-      this.searchQuery.trim() !== '', this.onlyLate, this.onlyUnassigned].filter(Boolean).length;
+      this.searchQuery.trim() !== '', this.onlyLate, this.onlyUnassigned, this.onlyInactive].filter(Boolean).length;
   }
 
   /** Au moins un filtre actif (bouton « ✕ Effacer les filtres »). */
@@ -172,6 +182,7 @@ export class TasksService {
     this.searchQuery = '';
     this.onlyLate = false;
     this.onlyUnassigned = false;
+    this.onlyInactive = false;
   }
 
   /** Statuts filtrés applicables à l'onglet « À venir » (sans « Fait »), tableau stable pour le composant de filtre. */
@@ -186,7 +197,7 @@ export class TasksService {
   /** Clé des filtres actifs : un changement de filtre invalide les caches du Planning et d'« À venir ». */
   private get filterKey(): string {
     return [this.filterEventIds.join(','), this.filterResponsibles.join(','), this.filterStatuses.join(','), this.searchQuery,
-      this.showDoneEvents, this.myTasks.onlyMine, this.myTasks.myMemberName, this.onlyLate, this.onlyUnassigned].join('|');
+      this.showDoneEvents, this.myTasks.onlyMine, this.myTasks.myMemberName, this.onlyLate, this.onlyUnassigned, this.onlyInactive].join('|');
   }
 
   /** Filtres responsable, statut, « Mes tâches » et recherche (description, activité, responsable). */
@@ -194,6 +205,7 @@ export class TasksService {
     if (this.myTasks.onlyMine && this.myTasks.myMemberName && !this.myTasks.isMine(t.responsible)) return false;
     if (this.onlyLate && !this.isLate(t)) return false;
     if (this.onlyUnassigned && (t.status === 'Fait' || !this.state.isUnassigned(t.responsible))) return false;
+    if (this.onlyInactive && (t.status === 'Fait' || !this.state.isInactiveMember(t.responsible))) return false;
     if (this.filterResponsibles.length > 0 && !this.filterResponsibles.includes(t.responsible)) return false;
     if (statuses.length > 0 && !statuses.includes(t.status)) return false;
     const q = this.searchQuery.trim().toLowerCase();
@@ -273,7 +285,7 @@ export class TasksService {
   /** Un filtre porte sur les tâches elles-mêmes (responsable, statut, recherche, en retard, non attribuées, « Mes tâches »). */
   private get taskFiltered(): boolean {
     return this.filterResponsibles.length > 0 || this.filterStatuses.length > 0 || !!this.searchQuery.trim()
-      || this.onlyLate || this.onlyUnassigned
+      || this.onlyLate || this.onlyUnassigned || this.onlyInactive
       || (this.myTasks.onlyMine && !!this.myTasks.myMemberName);
   }
 
@@ -457,7 +469,7 @@ export class TasksService {
    */
   collapseAllOnOpen(): void {
     const events = this.state.dashboard?.events;
-    const collapsed = !(this.onlyLate || this.onlyUnassigned || this.myTasks.onlyMine || this.filterStatuses.length > 0
+    const collapsed = !(this.onlyLate || this.onlyUnassigned || this.onlyInactive || this.myTasks.onlyMine || this.filterStatuses.length > 0
       || this.filterResponsibles.length > 0 || !!this.searchQuery.trim());
     if (!events) {
       this.collapseOnNextApply = collapsed;

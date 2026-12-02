@@ -30,6 +30,11 @@ import { AppearanceService } from '../services/appearance.service';
             En retard <span class="n">{{ tasks.lateCount }}</span></button>
           <button type="button" class="chip" [class.on]="tasks.onlyUnassigned" [attr.aria-pressed]="tasks.onlyUnassigned" (click)="tasks.onlyUnassigned = !tasks.onlyUnassigned">
             Non attribuées <span class="n">{{ tasks.unassignedCount }}</span></button>
+          <!-- Seulement s'il y en a (ou si le filtre est posé) : tâches à faire encore confiées à un membre désactivé -->
+          <button type="button" class="chip" *ngIf="tasks.inactiveCount > 0 || tasks.onlyInactive" [class.on]="tasks.onlyInactive"
+                  [attr.aria-pressed]="tasks.onlyInactive" (click)="tasks.onlyInactive = !tasks.onlyInactive"
+                  title="Tâches à faire encore confiées à un membre désactivé">
+            Membre désactivé <span class="n">{{ tasks.inactiveCount }}</span></button>
           <label class="toggle-gantt only-mine" app-only-mine></label>
           <!-- Événement terminé choisi dans le filtre « Événement » : affiché d'office, puce cochée et inactive -->
           <button type="button" class="chip" [class.on]="tasks.doneEventsShown" [class.locked]="tasks.doneEventPicked"

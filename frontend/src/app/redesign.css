@@ -2458,3 +2458,59 @@ span.acc-scope-name { padding: 0.3rem 0; }
   .app-shell .acc-bulk-actions .btn { flex: 1 1 auto; min-height: 44px; justify-content: center; padding: 0 6px; font-size: 0.82rem; }
   .acc-bulk-card .form-row select { min-height: 44px; }
 }
+
+/* ===================== Membres : membre désactivé (responsable, Présences) ; Administration › Comptes, « Membres » ===================== */
+
+/* Responsable qui est un membre désactivé : son nom reste, suivi de « (désactivé) » ; pastille grisée (pas d'opacité :
+   les initiales garderaient moins de contraste sur leur fond) */
+.person.inactive .avatar { filter: grayscale(1); }
+.person-off { color: var(--muted); font-weight: 400; white-space: nowrap; }
+
+/* Présences : membres désactivés, tout en bas, grisés ; leurs présences passées se lisent, sans liste à régler */
+.data-table.attendance-table tbody tr.att-inactive td { color: var(--muted); }
+.data-table.attendance-table tbody tr.att-inactive td:first-child { border-left-color: var(--border); }
+.att-inactive .person-name { color: var(--muted); }
+.att-inactive .avatar { filter: grayscale(1); }
+.att-read { display: inline-block; min-width: 4.4rem; padding: 0.2rem 0.4rem; border: 1px dashed var(--border-strong); border-radius: 5px; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
+.att-read.att-none { border-color: transparent; }
+
+/* Fiche d'un membre : où il se désactive (bureau), ce que vaut un membre désactivé */
+.hint.member-leaving { margin: 0 0 0.8rem; }
+
+/* Administration › Comptes : une carte par membre — nom, état, compte relié, ce dont il a la charge ; actions à droite,
+   dessous quand la place manque */
+.members-admin .card-head { align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.ma-season { font-size: 0.82rem; color: var(--muted); }
+.members-admin .hint.ma-intro { margin: 0 18px 12px; }
+.members-admin .ma-failed { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ma-list { display: flex; flex-direction: column; gap: 8px; padding: 0 18px 16px; }
+.ma-row {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface);
+}
+.ma-row.off { background: var(--surface-2); }
+.ma-row.off .avatar { filter: grayscale(1); }
+.ma-who { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; flex: 1 1 18rem; min-width: 0; }
+.ma-name { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.ma-off { flex: none; padding: 1px 8px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 0.75rem; font-weight: 600; color: var(--muted); background: var(--surface); }
+.ma-accounts, .ma-charge { flex: 1 1 100%; min-width: 0; font-size: 0.84rem; overflow-wrap: anywhere; }
+.ma-accounts { color: var(--muted); }
+.ma-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.app-shell .ma-actions .ma-delete { border-color: var(--danger); color: var(--danger); }
+.members-admin .hint.ma-empty { margin: 0; }
+
+/* Fenêtres « Transférer » et « Remplacer » */
+.modal-card.ma-card { max-width: 32rem; }
+.ma-card .hint.ma-note { margin-bottom: 0.9rem; }
+.ma-card .form-row select, .ma-card .form-row input { width: 100%; box-sizing: border-box; }
+.ma-card .ma-refusal { margin: 0.2rem 0 0.8rem; }
+
+@media (max-width: 768px) {
+  .members-admin .hint.ma-intro { margin-inline: 14px; }
+  .ma-list { padding-inline: 14px; }
+  /* Actions sur leur ligne, à hauteur de doigt, à parts égales ; les trois tiennent sur une ligne à 360 px (marges et
+     texte des boutons un peu réduits) — texte agrandi : la dernière passe dessous */
+  .ma-actions { flex: 1 1 100%; }
+  .app-shell .ma-actions .btn { flex: 1 1 auto; min-height: 44px; justify-content: center; padding: 0 6px; font-size: 0.82rem; }
+  .ma-card .form-row select, .ma-card .form-row input { min-height: 44px; }
+}

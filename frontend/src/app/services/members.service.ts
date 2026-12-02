@@ -8,7 +8,9 @@ import { MemberRow } from '../models/planning.models';
  * Onglet Présences : membres et bénévoles de la saison (injecté sous le nom `members`). Les listes elles-mêmes
  * (regularMembers, volunteerMembers, presenceLevels) sont calculées par AppStateService avec les données de la saison.
  *  - fenêtre « Nouveau membre ou bénévole » (AddMemberDialogComponent, POST /api/members) ;
- *  - retrait d'un membre (DELETE /api/members/{id}) et présences (PUT /api/attendances).
+ *  - retrait d'un participant supplémentaire (DELETE /api/members/{id} ; un membre ne se retire plus ici : les
+ *    administrateurs le désactivent, transfèrent ce dont il a la charge ou le suppriment, `shell/members-admin`) et
+ *    présences (PUT /api/attendances).
  */
 @Injectable({ providedIn: 'root' })
 export class MembersService {
@@ -45,14 +47,14 @@ export class MembersService {
     });
   }
 
-  /** Bouton « Retirer » du tableau des présences : confirmation, comme dans la fiche. */
+  /** Bouton « Retirer » d'un participant supplémentaire, dans le tableau des présences : confirmation, comme dans la fiche. */
   confirmRemoveMember(member: MemberRow): void {
     if (window.confirm(`Retirer « ${member.name} » et ses présences ?`)) {
       this.removeMember(member);
     }
   }
 
-  /** DELETE /api/members/{id} (bureau ; confirmation demandée par l'appelant). */
+  /** DELETE /api/members/{id} (bureau, participant supplémentaire seulement ; confirmation demandée par l'appelant). */
   removeMember(member: MemberRow): void {
     if (!member.id) return;
     this.api.deleteMember(member.id).subscribe({

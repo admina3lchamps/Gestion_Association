@@ -17,6 +17,7 @@ import { androidNotificationBridge } from '../utils/android';
 import { downloadBlob } from '../utils/csv';
 import { localPrefs } from '../utils/storage';
 import { OrganizationIdentityComponent } from './organization-identity.component';
+import { MembersAdminComponent } from './members-admin.component';
 
 /**
  * Cartes de réglages intégrées aux pages Administration et Paramètres.
@@ -24,7 +25,7 @@ import { OrganizationIdentityComponent } from './organization-identity.component
 @Component({
   selector: '[app-settings-menu]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent],
+  imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent, MembersAdminComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './settings-menu.component.html'
 })

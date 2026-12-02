@@ -440,6 +440,24 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   l'écran. **Teinte** : la variable `--h` (`hueOf(nom)`) se pose sur la pastille ELLE-MÊME (`.avatar`), jamais sur
   un parent : `.avatar` en déduit la clarté de son fond (`--avatar-l` : 40 %, 30 % pour les teintes claires de 34 à
   196), ce qui garde aux initiales blanches un contraste de 4,5:1 pour toute teinte (vérifié sur les 360).
+- **Membre désactivé** (`MemberRow.inactive` ; `state.inactiveMembers`, `state.isInactiveMember(nom)`,
+  `state.personLabel(nom)`) : il n'est plus dans `state.responsibleOptions` / `globalResponsibleOptions` ni dans
+  `state.regularMembers` (qui fait l'effectif des seuils). Là où il est encore responsable, son nom reste, suivi de
+  « (désactivé) », **à l'écran seulement** : `<app-person … [inactive]="state.isInactiveMember(nom)">` et
+  `<app-menu-select … [inactive]="…">` ; dans une liste native, le choix porté qui n'est plus proposé reste montré
+  par une option de secours (`*ngIf="valeur && !options.includes(valeur)"`, libellé `state.personLabel(valeur)`).
+  Tout nouvel affichage d'un responsable fait de même. Présences : `tr.att-inactive` en bas, cellules `.att-read`
+  (lecture), sans liste ni bouton ; un membre n'a plus de « Retirer » (le participant, si). Planning : filtre rapide
+  `tasks.onlyInactive` (puce « Membre désactivé », affichée seulement s'il y en a), `tasks.inactiveCount` ; le filtre
+  « Responsable » garde les membres désactivés qui portent encore une tâche. Un nouveau filtre rapide s'ajoute à
+  `clearFilters`, `filterKey`, `taskFiltered`, `collapseAllOnOpen` et aux compteurs de filtres actifs.
+- **Administration › Comptes, « Membres »** (`shell/members-admin.component.*`, chargé à la demande par
+  `settings-menu`, `showSection('accounts')`) : la liste vient de `GET /api/admin/members` et **chaque écriture la
+  rend à jour** ; les textes de chaque ligne sont composés une fois (`lineOf`), les lignes ne sont pas recréées.
+  Après une écriture : `state.loadDashboard()` (présences, listes de responsables et tâches en dépendent) ; après
+  une annulation par la flèche (`undo.undone`) : la liste se relit. Fenêtres « Transférer » et « Remplacer »
+  (`.modal-card.ma-card`) : elles disent ce qui va se passer et combien ; un refus du serveur (400, 409) y est dit
+  (`.ma-refusal`), la fenêtre reste ouverte avec ses choix, et la liste est relue.
 - **Bouton « Annuler »** (`services/undo.service.ts`, `undo`) : dans `.crumbs`, affiché seulement quand la personne
   a une action à annuler (`undo.available`), à droite du nom de l'écran, sur ordinateur comme sur smartphone (le
   logo garde sa place : il ramène à l'Accueil ; zone tactile de 44 px par `::after`, étendue vers le nom, jamais

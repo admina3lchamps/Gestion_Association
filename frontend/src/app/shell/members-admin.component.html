@@ -1,0 +1,63 @@
+<!-- Administration › Comptes : membres de la saison en cours — désactiver, transférer ce dont ils ont la charge, remplacer, supprimer -->
+<div class="card-head"><h3>Membres</h3><span class="ma-season" *ngIf="seasonLabel">Saison {{ seasonLabel }}</span></div>
+<p class="hint ma-intro">Quand quelqu'un quitte l'association ou change de rôle : <b>désactivez</b>-le — il garde ce dont il a la charge,
+  mais n'est plus proposé comme responsable et ne compte plus dans les présences —, puis <b>transférez</b> sa charge à qui la reprend, ou
+  <b>remplacez</b>-le par un nouvel arrivant. Chaque action s'annule par la flèche « Annuler », en haut de l'écran, ou dans
+  {{ nav.pathLabel('admin', 'history') }}.</p>
+<p class="photo-more" *ngIf="!loaded && !loadFailed">Chargement…</p>
+<p class="photo-more ma-failed" role="alert" *ngIf="!loaded && loadFailed">La liste des membres n'a pas pu être lue.
+  <button type="button" class="btn btn-outline btn-sm" (click)="load()">Réessayer</button></p>
+
+<div class="ma-list" *ngIf="loaded">
+  <div class="ma-row" *ngFor="let l of lines; trackBy: trackLine" [class.off]="l.member.inactive">
+    <div class="ma-who">
+      <span class="ma-name"><app-person [name]="l.member.name" [inline]="true"></app-person></span>
+      <span class="ma-off" *ngIf="l.member.inactive">Désactivé</span>
+      <span class="ma-accounts">{{ l.accounts }}</span>
+      <span class="ma-charge">{{ l.charge }}</span>
+    </div>
+    <div class="ma-actions">
+      <button type="button" class="btn btn-outline btn-sm ma-toggle" [disabled]="saving" (click)="toggle(l)">{{ l.member.inactive ? 'Réactiver' : 'Désactiver' }}</button>
+      <button type="button" class="btn btn-outline btn-sm ma-transfer" *ngIf="l.held" [disabled]="saving" (click)="openTransfer(l)">Transférer…</button>
+      <button type="button" class="btn btn-outline btn-sm ma-replace" [disabled]="saving" (click)="openReplace(l)">Remplacer…</button>
+      <button type="button" class="btn btn-outline btn-sm ma-delete" *ngIf="l.deletable" [disabled]="saving" (click)="remove(l)">Supprimer</button>
+    </div>
+  </div>
+  <p class="hint ma-empty" *ngIf="lines.length === 0">Aucun membre dans la saison en cours : les membres s'ajoutent dans
+    {{ nav.pathLabel('people', 'presences') }}.</p>
+</div>
+
+<!-- Fenêtres « Transférer » et « Remplacer » : elles disent ce qui va se passer, et combien ; le refus du serveur y est dit -->
+<div class="modal-backdrop" *ngIf="dialog as d" (click)="dismissDialog()">
+  <div class="modal-card ma-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="dialogTitle">
+    <button type="button" class="modal-close" (click)="closeDialog()" title="Fermer" aria-label="Fermer">✕</button>
+    <h3><app-icon class="win-icon" name="users"></app-icon> {{ dialogTitle }}</h3>
+    <ng-container *ngIf="d.kind === 'transfer'">
+      <p class="hint ma-note">Tout ce dont « {{ d.line.member.name }} » a la charge passe à la personne choisie : <b>{{ d.line.held }}</b> —
+        tâches déjà faites comprises. Ses présences restent les siennes, et cette action ne le désactive pas.</p>
+      <div class="form-row">
+        <label for="ma-transfer-to">Transférer à</label>
+        <select id="ma-transfer-to" [(ngModel)]="transferTo" (ngModelChange)="refusal = ''">
+          <option value="">— Choisir un membre —</option>
+          <option *ngFor="let t of takers; trackBy: trackMember" [value]="t.id">{{ t.name }}</option>
+        </select>
+      </div>
+    </ng-container>
+    <ng-container *ngIf="d.kind === 'replace'">
+      <p class="hint ma-note">Le nouvel arrivant prend la place de « {{ d.line.member.name }} » dans la liste des membres
+        <ng-container *ngIf="d.line.held"> et reçoit tout ce dont il a la charge : <b>{{ d.line.held }}</b></ng-container>.
+        « {{ d.line.member.name }} » {{ d.line.member.inactive ? 'reste désactivé' : 'est désactivé' }} ; ses présences passées restent les
+        siennes. Le compte Microsoft 365 du nouvel arrivant se relie ensuite dans « Comptes et membres », ci-dessus.</p>
+      <div class="form-row">
+        <label for="ma-replace-name">Nom du nouvel arrivant</label>
+        <input id="ma-replace-name" type="text" maxlength="255" autocomplete="off" [(ngModel)]="newcomer" (ngModelChange)="refusal = ''"
+               (keydown.enter)="confirmDialog()" />
+      </div>
+    </ng-container>
+    <p class="gym-error ma-refusal" role="alert" *ngIf="refusal">{{ refusal }}</p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" [disabled]="saving" (click)="closeDialog()">Annuler</button>
+      <button type="button" class="btn btn-primary ma-confirm" [disabled]="saving || !dialogReady" (click)="confirmDialog()">{{ d.kind === 'transfer' ? 'Transférer' : 'Remplacer' }}</button>
+    </div>
+  </div>
+</div>

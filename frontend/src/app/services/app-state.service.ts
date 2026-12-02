@@ -690,11 +690,14 @@ export class AppStateService {
    */
   applyDashboard(data: DashboardResponse): void {
     this.dashboard = data;
-    // Listes « Responsable » : uniquement les membres de l'association (pas les bénévoles)
-    const memberNames = data.memberMatrix.rows.filter((r) => r.category === 'MEMBRE').map((r) => r.name);
+    // Listes « Responsable » : uniquement les membres actifs de l'association (ni les bénévoles, ni un membre désactivé)
+    const members = data.memberMatrix.rows.filter((r) => r.category === 'MEMBRE');
+    const memberNames = members.filter((r) => !r.inactive).map((r) => r.name);
     this.responsibleOptionsCache = ['À définir', 'All', ...memberNames];
     this.globalResponsibleOptionsCache = ['À définir', ...memberNames];
-    this.regularMembersCache = data.memberMatrix.rows.filter((r) => r.category === 'MEMBRE');
+    this.regularMembersCache = members.filter((r) => !r.inactive);
+    this.inactiveMembersCache = members.filter((r) => r.inactive);
+    this.inactiveKeys = new Set(this.inactiveMembersCache.map((r) => memberKey(r.name)));
     this.volunteerMembersCache = data.memberMatrix.rows.filter((r) => r.category !== 'MEMBRE');
     this.computePresenceLevels();
     this.loading = false;
@@ -702,12 +705,12 @@ export class AppStateService {
     this.dashboardApplied.next(data);
   }
 
-  /** Responsable d'une tâche : « À définir », « All » et les membres (pas les bénévoles). */
+  /** Responsable d'une tâche : « À définir », « All » et les membres actifs (ni les bénévoles, ni un membre désactivé). */
   get responsibleOptions(): string[] {
     return this.responsibleOptionsCache;
   }
 
-  /** Responsable global d'une activité : « À définir » et les membres. */
+  /** Responsable global d'une activité : « À définir » et les membres actifs. */
   get globalResponsibleOptions(): string[] {
     return this.globalResponsibleOptionsCache;
   }
@@ -758,17 +761,38 @@ export class AppStateService {
 
   // ===== Présences : membres, bénévoles et seuils de couleur =====
 
-  /** Membres et bénévoles de la saison (calculés dans applyDashboard) */
+  /** Membres actifs, membres désactivés et bénévoles de la saison (calculés dans applyDashboard) */
   private regularMembersCache: MemberRow[] = [];
+  private inactiveMembersCache: MemberRow[] = [];
   private volunteerMembersCache: MemberRow[] = [];
+  /** Noms des membres désactivés de la saison affichée, tels qu'ils se comparent (sans la casse ni les espaces de bord) */
+  private inactiveKeys = new Set<string>();
   /** Seuils de présence (% du nombre de membres), modifiables par les administrateurs */
   thresholds = { membersWarnPct: 75, membersAlertPct: 50, fdfWarnPct: 85, fdfAlertPct: 75 };
   /** Niveau de couleur de « Total Membres présents » par événement : '' | 'warn' | 'alert' */
   presenceLevels: { [eventId: number]: '' | 'warn' | 'alert' } = {};
 
-  /** Membres de l'association (lignes du haut du tableau des présences). */
+  /** Membres actifs de l'association (lignes du haut du tableau des présences) : eux seuls font l'effectif des seuils. */
   get regularMembers(): MemberRow[] {
     return this.regularMembersCache;
+  }
+
+  /** Membres désactivés (tout en bas du tableau des présences : lisibles, plus modifiables, plus comptés). */
+  get inactiveMembers(): MemberRow[] {
+    return this.inactiveMembersCache;
+  }
+
+  /**
+   * Ce nom est celui d'un membre désactivé de la saison affichée : là où il est encore responsable, son nom reste,
+   * suivi de « (désactivé) » — à l'écran seulement.
+   */
+  isInactiveMember(name?: string | null): boolean {
+    return this.inactiveKeys.size > 0 && this.inactiveKeys.has(memberKey(name));
+  }
+
+  /** Nom d'un responsable dans une liste native : « Alix (désactivé) » pour un membre désactivé. */
+  personLabel(name?: string | null): string {
+    return this.isInactiveMember(name) ? `${name} (désactivé)` : name ?? '';
   }
 
   /** Bénévoles (participants supplémentaires, en bas du tableau des présences). */
@@ -927,4 +951,9 @@ export class AppStateService {
       }
     }, durationMs);
   }
+}
+
+/** Nom d'un membre tel qu'il se compare (le serveur fait de même, `MemberNames.key`) : sans la casse ni les espaces de bord. */
+function memberKey(name?: string | null): string {
+  return (name ?? '').trim().toLowerCase();
 }

@@ -84,8 +84,38 @@ export interface MemberRow {
   id?: number;
   name: string;
   category: 'MEMBRE' | 'BENEVOLE';
+  /**
+   * Membre désactivé par un administrateur (parti, ou qui a changé de rôle) : il garde ce dont il a la charge, mais
+   * n'est plus proposé comme responsable, ne compte plus dans les présences, et celles-ci ne se modifient plus.
+   */
+  inactive?: boolean;
   /** Présence par activité : « Présent », « Absent », « Peut-être » (absent de l'objet : non renseigné) */
   attendances: { [eventId: string]: string };
+}
+
+/** Administration › Comptes, « Membres » : un membre de la saison en cours, son compte et ce dont il a la charge. */
+export interface AdminMember {
+  id: number;
+  name: string;
+  inactive: boolean;
+  /** Noms affichés des comptes reliés à ce membre (lien enregistré, sinon deviné à son nom) */
+  accounts: string[];
+  /** Tâches de la saison dont il est responsable, faites ou non ; `openTasks` : celles qui restent à faire */
+  tasks: number;
+  openTasks: number;
+  /** Événements de la saison dont il est responsable global */
+  events: number;
+  /** « À faire » non faits dont il est responsable */
+  todos: number;
+  /** Présences notées (présent, absent, peut-être) */
+  attendances: number;
+}
+
+/** Administration › Comptes, « Membres » : les membres de la saison en cours, actifs d'abord. */
+export interface AdminMembers {
+  seasonId: number;
+  seasonLabel: string;
+  members: AdminMember[];
 }
 
 /** Onglet Présences : activités suivies (colonnes) et membres (lignes), avec les totaux par activité. */

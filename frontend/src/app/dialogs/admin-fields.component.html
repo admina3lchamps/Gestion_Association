@@ -49,7 +49,7 @@
     <label>Administrateur (référent)</label>
     <select [(ngModel)]="entry.administrator" [disabled]="!editable">
       <option value="">—</option>
-      <option *ngIf="entry.administrator && !state.globalResponsibleOptions.includes(entry.administrator)" [value]="entry.administrator">{{ entry.administrator }}</option>
+      <option *ngIf="entry.administrator && !state.globalResponsibleOptions.includes(entry.administrator)" [value]="entry.administrator">{{ state.personLabel(entry.administrator) }}</option>
       <option *ngFor="let r of state.globalResponsibleOptions" [value]="r">{{ r }}</option>
     </select>
   </div>

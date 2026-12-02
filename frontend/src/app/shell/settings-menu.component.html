@@ -165,6 +165,18 @@
   </div>
 </section>
 
+<!-- Administration › Comptes, « Membres » : désactiver un membre, transférer ce dont il a la charge, le remplacer, le supprimer
+     (shell/members-admin). Chargé à la demande : seuls les administrateurs l'ouvrent -->
+@if (showSection('accounts')) {
+  @defer (on immediate) {
+    <section app-members-admin></section>
+  } @placeholder {
+    <section class="card set-card"><p class="photo-more">Chargement…</p></section>
+  } @error {
+    <section class="card set-card"><p class="photo-more" role="alert">La liste des membres n'a pas pu être chargée : rechargez la page.</p></section>
+  }
+}
+
 <!-- Administration › Accès et affichage -->
 <section class="card set-card" *ngIf="showSection('security')">
   <div class="card-head"><h3>Accès</h3></div>

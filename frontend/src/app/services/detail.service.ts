@@ -135,12 +135,12 @@ export class DetailService {
     });
   }
 
-  /** Fiche d'un membre (présences et nom). */
+  /** Fiche d'un membre (présences et nom) ; membre désactivé : en consultation, sans verrou d'édition. */
   openMemberDetail(m: MemberRow): void {
     this.memberNameDraft = m.name;
     if (m.id !== undefined) {
       const memberId = m.id;
-      this.openLockedDetail('member', memberId, this.state.canEditSeason, () => ({ kind: 'member', memberId }));
+      this.openLockedDetail('member', memberId, this.state.canEditSeason && !m.inactive, () => ({ kind: 'member', memberId }));
     }
   }
 
@@ -298,7 +298,7 @@ export class DetailService {
       case 'event': return this.state.activeTab === 'events' ? this.events.visibleEvents : this.state.dashboard?.events ?? [];
       case 'admin': return this.admin.sortedAdminAccounts;
       case 'todo': return this.todos.visibleTodos;
-      case 'member': return [...this.state.regularMembers, ...this.state.volunteerMembers];
+      case 'member': return [...this.state.regularMembers, ...this.state.volunteerMembers, ...this.state.inactiveMembers];
       case 'change': return this.changeHistory.filteredChanges;
       default: return [];
     }
@@ -429,9 +429,9 @@ export class DetailService {
     }
   }
 
-  /** Présences modifiables dans la fiche d'un membre. */
+  /** Présences modifiables dans la fiche d'un membre ; celles d'un membre désactivé ne se modifient plus. */
   get detailAttendanceEditable(): boolean {
-    return this.state.canEditSeason && !this.detailLockedBy;
+    return this.state.canEditSeason && !this.detailLockedBy && !this.detailMember?.inactive;
   }
 
   /** Bouton « Supprimer » de la fiche : selon le type de ligne et les droits. */
@@ -441,8 +441,9 @@ export class DetailService {
     }
     switch (this.panel?.kind) {
       case 'task': return this.state.canEditSeason;
-      case 'event':
-      case 'member': return this.state.canEditSeasonBureau;
+      case 'event': return this.state.canEditSeasonBureau;
+      // Seul un participant supplémentaire se retire d'ici ; un membre : administrateurs (Administration › Comptes)
+      case 'member': return this.state.canEditSeasonBureau && this.detailMember?.category !== 'MEMBRE';
       // Suppression réservée au bureau et aux administrateurs (pas au propriétaire)
       case 'admin': return this.state.isBureau && !this.state.readOnlyView && !this.state.readOnlyBlocked;
       case 'todo': return this.state.isBureau && this.state.canEditTodos && !!this.panel.draft.id;

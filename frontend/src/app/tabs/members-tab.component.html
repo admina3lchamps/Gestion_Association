@@ -1,6 +1,6 @@
 <div class="panel-header">
   <div>
-    <app-dismissible-hint key="presences" *ngIf="!state.isBureau">Vous pouvez renseigner les présences ; l'ajout et le retrait de membres sont réservés au bureau.</app-dismissible-hint>
+    <app-dismissible-hint key="presences" *ngIf="!state.isBureau">Vous pouvez renseigner les présences ; l'ajout de membres et de participants est réservé au bureau.</app-dismissible-hint>
   </div>
 
   <button class="btn btn-primary" *ngIf="state.canEditSeasonBureau" (click)="members.openAddMemberModal()">+ Ajouter</button>
@@ -19,8 +19,9 @@
       </tr>
     </thead>
     <tbody>
-      <!-- Membres de l'association -->
-      <tr *ngFor="let m of state.regularMembers; trackBy: state.trackById" [class.locked-row]="state.lockedBy('member', m.id)">
+      <!-- Membres actifs de l'association. Un membre ne se retire plus ici (ses tâches repasseraient à « À définir ») :
+           un administrateur le désactive, transfère ce dont il a la charge ou le supprime (Administration › Comptes) -->
+      <tr class="att-row" *ngFor="let m of state.regularMembers; trackBy: state.trackById" [class.locked-row]="state.lockedBy('member', m.id)">
         <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><strong><app-person [name]="m.name" [inline]="true"></app-person></strong><span class="m-chevron">›</span>
           <span class="lock-badge" *ngIf="state.lockedBy('member', m.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span></td>
         <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center">
@@ -40,9 +41,7 @@
             <option value="Peut-être">Peut-être</option>
           </select>
         </td>
-        <td class="center">
-          <button class="btn-danger-sm" *ngIf="state.canEditSeasonBureau && !state.lockedBy('member', m.id)" (click)="members.confirmRemoveMember(m)">Retirer</button>
-        </td>
+        <td class="center"></td>
       </tr>
 
       <!-- Ligne Total Membres -->
@@ -72,7 +71,7 @@
           <span class="divider-sticky">Participants supplémentaires</span>
         </td>
       </tr>
-      <tr *ngFor="let m of state.volunteerMembers; trackBy: state.trackById" [class.locked-row]="state.lockedBy('member', m.id)">
+      <tr class="att-row att-volunteer" *ngFor="let m of state.volunteerMembers; trackBy: state.trackById" [class.locked-row]="state.lockedBy('member', m.id)">
         <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><app-person [name]="m.name" [inline]="true"></app-person><span class="m-chevron">›</span>
           <span class="lock-badge" *ngIf="state.lockedBy('member', m.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span></td>
         <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center">
@@ -95,6 +94,21 @@
         <td class="center">
           <button class="btn-danger-sm" *ngIf="state.canEditSeasonBureau && !state.lockedBy('member', m.id)" (click)="members.confirmRemoveMember(m)">Retirer</button>
         </td>
+      </tr>
+
+      <!-- Membres désactivés : tout en bas, grisés ; leurs présences passées se lisent, ne se modifient plus et ne
+           comptent plus dans les totaux ni dans l'effectif des seuils -->
+      <tr class="section-divider-row att-inactive-divider" *ngIf="state.inactiveMembers.length > 0">
+        <td [attr.colspan]="dashboard.memberMatrix.events.length + 2">
+          <span class="divider-sticky">Membres désactivés</span>
+        </td>
+      </tr>
+      <tr class="att-row att-inactive" *ngFor="let m of state.inactiveMembers; trackBy: state.trackById">
+        <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><app-person [name]="m.name" [inline]="true"></app-person><span class="m-chevron">›</span></td>
+        <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center">
+          <span class="att-read" [class.att-none]="!m.attendances[ev.id]">{{ m.attendances[ev.id] || '—' }}</span>
+        </td>
+        <td class="center"></td>
       </tr>
     </tbody>
   </table>

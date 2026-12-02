@@ -2,6 +2,7 @@ import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { NavService } from '../services/nav.service';
 import { AppStateService } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
 import { TasksService } from '../services/tasks.service';
@@ -40,6 +41,7 @@ export class DetailDialogComponent {
   protected readonly todos = inject(TodosService);
   protected readonly changeHistory = inject(ChangeHistoryService);
   protected readonly detail = inject(DetailService);
+  protected readonly nav = inject(NavService);
 
   /** Fiche ouverte (la fenêtre n'existe que si une fiche est ouverte) */
   protected get panel(): DetailPanel {
