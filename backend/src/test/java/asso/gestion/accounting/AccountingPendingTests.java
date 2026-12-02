@@ -111,8 +111,20 @@ class AccountingPendingTests extends AccountingTestSupport {
             assertEquals(30.00, stamps.getCell(11).getNumericCellValue(), 0.001);
             assertTrue(stamps.getCell(15) == null || stamps.getCell(15).getStringCellValue().isEmpty(), "une dépense définitive n'a pas d'état");
             Sheet summary = workbook.getSheet("Bilan");
-            Row memo = rowAfter(summary, "Recettes et dépenses", "Pour mémoire : 2 dépenses en attente ou en cours, non comptées");
+            // Sous leur propre en-tête, hors du bloc « Recettes et dépenses » : leur total n'est pas dans la colonne « Recettes »
+            Row memo = rowAfter(summary, "Pour mémoire : dépenses non comptées", "2 dépenses en attente ou en cours");
             assertEquals(65.00, memo.getCell(1).getNumericCellValue(), 0.001);
+            Row memoHead = summary.getRow(memo.getRowNum() - 1);
+            assertEquals("Pour mémoire : dépenses non comptées", memoHead.getCell(0).getStringCellValue());
+            assertEquals("Montant", memoHead.getCell(1).getStringCellValue());
+            // Le bloc s'additionne par colonne : les recettes de ses lignes font celles de l'exercice
+            Row total = rowAfter(summary, "Recettes et dépenses", "Résultat de l'exercice");
+            double income = 0;
+            for (int i = total.getRowNum() + 1; summary.getRow(i) != null && summary.getRow(i).getCell(0) != null
+                    && !summary.getRow(i).getCell(0).toString().isEmpty(); i++) {
+                income += summary.getRow(i).getCell(1).getNumericCellValue();
+            }
+            assertEquals(total.getCell(1).getNumericCellValue(), income, 0.001, "somme de la colonne « Recettes » du bloc");
         }
 
         // Clôture refusée tant que l'exercice en contient

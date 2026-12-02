@@ -234,6 +234,57 @@ class AccountingSafetyTests extends AccountingTestSupport {
         assertEquals(day(100), again.get("endDate").asText());
     }
 
+    /**
+     * Défaire une réouverture, c'est reclôturer l'exercice : comme une clôture, cela ne se fait ni avec une dépense en
+     * attente ou en cours dedans (elle n'est comptée nulle part : un exercice clos n'en contient jamais), ni derrière un
+     * exercice précédent resté ouvert.
+     */
+    @Test
+    void undoingAReopeningClosesTheExerciseUnderTheRulesOfAClosure() throws Exception {
+        enable();
+        long courant = accountId(overview(), "Compte courant");
+        long first = openExercise(day(400));
+        add(entry("EXPENSE", day(300), courant, "20.00", "Timbres"));
+        closeExercise(first, day(100));
+
+        // Un administrateur rouvre l'exercice ; un membre du bureau y saisit une dépense en attente
+        ok(send(post(URL + "/exercises/" + first + "/reopen"), admin(), null));
+        long reopening = lastChangeId();
+        long waiting = add(entry("EXPENSE", day(200), courant, "150.00", "Réparation du four", "pending", "ATTENTE"));
+        // La réouverture ne se défait plus : l'exercice se retrouverait clos avec cette dépense dedans
+        undoAsAdmin(reopening).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(containsString("en attente ou en cours")));
+        assertFalse(overview(first).get("exercise").get("closed").asBoolean());
+        // Une dépense en attente datée du jour de la clôture ou après n'y change rien : elle attend l'exercice suivant
+        send(put(URL + "/entries/" + waiting), bureau(), entry("EXPENSE", day(100), courant, "150.00", "Réparation du four", "pending", "ATTENTE"))
+                .andExpect(status().isOk());
+        undoAsAdmin(reopening).andExpect(status().isOk());
+        JsonNode again = overview(first).get("exercise");
+        assertTrue(again.get("closed").asBoolean());
+        assertEquals(day(100), again.get("endDate").asText());
+
+        // Deux exercices clos, rouverts l'un après l'autre (le dernier d'abord) : la réouverture du second ne se défait
+        // pas tant que le premier est ouvert — un exercice ne se clôt pas derrière un exercice resté ouvert
+        long second = openExercise(null);
+        send(delete(URL + "/entries/" + waiting), bureau(), null).andExpect(status().isOk());
+        closeExercise(second, day(50));
+        ok(send(post(URL + "/exercises/" + second + "/reopen"), admin(), null));
+        long secondReopened = lastChangeId();
+        ok(send(post(URL + "/exercises/" + first + "/reopen"), admin(), null));
+        long firstReopened = lastChangeId();
+        undoAsAdmin(secondReopened).andExpect(status().isConflict()).andExpect(jsonPath("$.message").value(containsString("exercice précédent")));
+        assertFalse(overview(second).get("exercise").get("closed").asBoolean());
+        // Dans l'ordre — la dernière réouverture d'abord — elles se défont toutes les deux
+        undoAsAdmin(firstReopened).andExpect(status().isOk());
+        undoAsAdmin(secondReopened).andExpect(status().isOk());
+        assertTrue(overview(first).get("exercise").get("closed").asBoolean());
+        assertTrue(overview(second).get("exercise").get("closed").asBoolean());
+        assertEquals(day(50), overview(second).get("exercise").get("endDate").asText());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions undoAsAdmin(long changeId) throws Exception {
+        return mvc.perform(post("/api/my-changes/" + changeId + "/undo").with(admin()).with(csrf()));
+    }
+
     private JsonNode importFile(JsonNode file, int expectedStatus) throws Exception {
         String body = mvc.perform(post("/api/backup/import").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(file.toString())).andExpect(status().is(expectedStatus)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);

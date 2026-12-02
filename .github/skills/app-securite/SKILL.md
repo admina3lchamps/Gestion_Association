@@ -164,6 +164,13 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   ou qu'une de ses écritures tomberait hors d'un exercice ouvert de la principale) ; seuls le pointage et le lien
   d'un chèque avec sa remise restent ouverts. Les contrôles d'état sont faits sous le verrou de l'Historique
   (`changeLog.record`), pas avant.
+- **Plusieurs écritures à la fois** (`PUT /entries/bulk`, `POST /entries/bulk-delete`) : mêmes droits et même
+  cloisonnement que l'écriture à l'unité — une écriture d'une autre comptabilité est introuvable (404), un exercice
+  clos n'accepte que le pointage (409 sinon) —, vérifiés **pour chaque écriture** sous le verrou, et **tout ou
+  rien** : un lot ne doit jamais être appliqué à moitié, ni à une écriture que l'écran ne montrait pas (la sélection
+  se vide quand un filtre change). 200 au plus. Prouver le refus d'un simple membre et du bureau quand elle lui est
+  fermée, comme pour toute route. Le classeur complet (`POST /export?all=true`) porte **toutes** les comptabilités
+  en clair : mêmes droits que la lecture, demandé par POST, jamais déposé ailleurs que sur l'appareil.
 - **Navigateur** : rien de la comptabilité ne reste en mémoire une fois l'écran quitté ou le compte changé
   (`AccountingService.leave`, `visit`) ; une image de justificatif n'existe que par une adresse `blob:` libérée à la
   fermeture.

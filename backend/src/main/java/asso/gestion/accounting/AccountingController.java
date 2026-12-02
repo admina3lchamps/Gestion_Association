@@ -2,6 +2,8 @@ package asso.gestion.accounting;
 
 import asso.gestion.accounting.AccountingService.AccountPayload;
 import asso.gestion.accounting.AccountingService.BookPayload;
+import asso.gestion.accounting.AccountingService.BulkDeletePayload;
+import asso.gestion.accounting.AccountingService.BulkPayload;
 import asso.gestion.accounting.AccountingService.ClosePayload;
 import asso.gestion.accounting.AccountingService.DepositPayload;
 import asso.gestion.accounting.AccountingService.EntryPayload;
@@ -300,6 +302,25 @@ public class AccountingController {
         return accounting.overview(bookId, exerciseId);
     }
 
+    /**
+     * Plusieurs écritures d'un geste : ce qui les classe (rattachement, nature, mode de paiement, compte, état,
+     * pointage). Tout ou rien ; le refus nomme l'écriture en cause.
+     */
+    @PutMapping("/entries/bulk")
+    public Overview updateEntries(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId,
+                                  @RequestBody(required = false) BulkPayload payload) {
+        accounting.updateEntries(bookId, payload);
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    /** Suppression de plusieurs écritures, toutes ou aucune. Par POST : la liste est dans le corps de la demande. */
+    @PostMapping("/entries/bulk-delete")
+    public Overview deleteEntries(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId,
+                                  @RequestBody(required = false) BulkDeletePayload payload) {
+        accounting.deleteEntries(bookId, payload == null ? null : payload.ids());
+        return accounting.overview(bookId, exerciseId);
+    }
+
     @PutMapping("/entries/{id}")
     public Overview updateEntry(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId,
                                 @PathVariable long id, @RequestBody EntryPayload payload) {
@@ -356,10 +377,15 @@ public class AccountingController {
         return accounting.overview(bookId, exerciseId);
     }
 
-    /** Classeur Excel de l'exercice (Bilan, Journal). Par POST : un lien ouvert par mégarde ne télécharge rien. */
+    /**
+     * Classeur Excel de l'exercice (Bilan, Journal) ; avec {@code all=true}, le classeur complet : toutes les
+     * comptabilités et tous leurs exercices. Par POST : un lien ouvert par mégarde ne télécharge rien. Le même chemin
+     * pour les deux : c'est lui que la lecture seule laisse passer (il ne modifie rien).
+     */
     @PostMapping("/export")
-    public ResponseEntity<byte[]> export(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId) {
-        AccountingExportService.Export export = exports.export(bookId, exerciseId);
+    public ResponseEntity<byte[]> export(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId,
+                                         @RequestParam(defaultValue = "false") boolean all) {
+        AccountingExportService.Export export = all ? exports.exportAll() : exports.export(bookId, exerciseId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + export.name() + "\"")
                 .contentType(MediaType.parseMediaType(AccountingExportService.CONTENT_TYPE))

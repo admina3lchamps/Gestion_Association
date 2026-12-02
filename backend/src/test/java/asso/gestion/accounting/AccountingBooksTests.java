@@ -215,6 +215,14 @@ class AccountingBooksTests extends AccountingTestSupport {
         send(in(put(URL + "/entries/" + mainEntry + "/reconciled"), gym), bureau(), Map.of("reconciled", true)).andExpect(status().isNotFound());
         send(in(delete(URL + "/entries/" + mainEntry), gym), bureau(), null).andExpect(status().isNotFound());
         send(delete(URL + "/entries/" + gymCheque), bureau(), null).andExpect(status().isNotFound());
+        // De même à plusieurs : une modification ou une suppression en lot ne touche que sa comptabilité
+        send(in(put(URL + "/entries/bulk"), gym), bureau(), Map.of("ids", List.of(gymCheque, mainEntry), "reconciled", true)).andExpect(status().isNotFound());
+        send(put(URL + "/entries/bulk"), bureau(), Map.of("ids", List.of(mainEntry, gymCheque), "reconciled", true)).andExpect(status().isNotFound());
+        send(in(post(URL + "/entries/bulk-delete"), gym), bureau(), Map.of("ids", List.of(mainEntry))).andExpect(status().isNotFound());
+        send(post(URL + "/entries/bulk-delete"), bureau(), Map.of("ids", List.of(mainEntry, gymCheque))).andExpect(status().isNotFound());
+        send(put(URL + "/entries/bulk"), bureau(), Map.of("ids", List.of(mainEntry), "accountId", gymCourant)).andExpect(status().isBadRequest());
+        send(put(URL + "/entries/bulk"), bureau(), Map.of("ids", List.of(mainEntry), "categoryId", gymDons)).andExpect(status().isBadRequest());
+        send(put(URL + "/entries/bulk"), bureau(), Map.of("ids", List.of(mainEntry), "scope", "scope:" + gymStage)).andExpect(status().isBadRequest());
         send(in(post(URL + "/exercises/" + mainExercise + "/close"), gym), bureau(), Map.of("date", day(100))).andExpect(status().isNotFound());
         send(put(URL + "/exercises/" + gymExercise), bureau(), Map.of("label", "Autre")).andExpect(status().isNotFound());
         send(in(delete(URL + "/exercises/" + mainExercise), gym), bureau(), null).andExpect(status().isNotFound());

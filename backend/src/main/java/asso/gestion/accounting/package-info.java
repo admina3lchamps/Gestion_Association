@@ -1,7 +1,7 @@
 /**
  * Comptabilité du bureau (Espace bureau › Comptabilité) : comptes de l'association, recettes, dépenses et mouvements
  * entre comptes, rattachements et soldes suivis, chèques et remises à la banque, justificatifs, section Gym, bilan
- * d'un exercice et son export Excel.
+ * d'un exercice, son classeur Excel et celui de toutes les comptabilités.
  *
  * <p><b>Qui.</b> Bureau seulement, lecture comprise (règle {@code /api/accounting/**} de SecurityConfig), et seulement
  * une fois qu'un administrateur la lui a ouverte en <b>affichant son onglet</b> dans « Menus et onglets », sur
@@ -42,6 +42,17 @@
  * émis — tant qu'elle n'est pas définitive ; elle ne se pointe pas, et un exercice ne se clôt pas tant qu'il en
  * contient.
  *
+ * <p><b>Plusieurs écritures à la fois.</b> Le Journal modifie ({@code PUT /entries/bulk} : rattachement, nature, mode
+ * de paiement, compte, état, pointage — jamais la date, le montant ni les textes) ou supprime
+ * ({@code POST /entries/bulk-delete}) jusqu'à 200 écritures de la comptabilité visée, <b>toutes ou aucune</b> : chacune
+ * passe les contrôles de la saisie d'une écriture, sous le verrou de l'Historique, et le premier refus dit laquelle et
+ * pourquoi sans que rien soit changé. Une seule action de l'Historique, que son auteur défait d'un coup.
+ *
+ * <p><b>Classeurs.</b> {@link asso.gestion.accounting.AccountingExportService} : celui d'un exercice (le bilan que le
+ * trésorier présente à l'assemblée générale) et celui de <b>toutes les comptabilités et de tous leurs exercices</b>
+ * ({@code POST /export?all=true}), copie complète lisible sans l'application. Mêmes chiffres qu'à l'écran, même
+ * présentation ({@link asso.gestion.accounting.WorkbookLook}) ; rien n'est déposé ailleurs que sur l'appareil.
+ *
  * <p><b>Exercices.</b> Une comptabilité ne suit pas les saisons de l'application : elle a ses exercices
  * ({@code accounting_exercises}), d'une assemblée générale à l'autre, que le bureau ouvre et clôt à la main. Une
  * écriture appartient à l'exercice dont les dates encadrent la sienne ({@code start_date <= date < end_date}) ;
@@ -73,7 +84,8 @@
  *
  * <p><b>« Annuler ».</b> L'annulation par l'auteur remet des lignes dans leur état d'avant : elle est soumise aux
  * mêmes limites que la saisie par {@link asso.gestion.accounting.AccountingUndoRule}, appréciées dans la comptabilité
- * de la ligne. L'Historique des administrateurs, lui, garde la main — c'est par lui que se défait la réunion d'une
+ * de la ligne — défaire une réouverture, c'est reclôturer : aux conditions d'une clôture (aucune dépense en attente
+ * dans l'exercice, aucun exercice précédent resté ouvert). L'Historique des administrateurs, lui, garde la main — c'est par lui que se défait la réunion d'une
  * comptabilité à part.
  *
  * <p><b>Retour à la version précédente.</b> Les tables et colonnes ajoutées depuis (V49 : rattachements, modes de

@@ -53,8 +53,7 @@ public class AccountingMergeService {
     private static final String NEW = "new";
     private static final String SCOPE = "scope:";
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final Map<String, String> KINDS = Map.of("BANK", "Compte bancaire", "SAVINGS", "Épargne", "SHARES", "Parts sociales",
-            "CASH", "Caisse (espèces)", "CHEQUES", "Chèques à déposer");
+    private static final Map<String, String> KINDS = AccountingService.ACCOUNT_KIND_NAMES;
     private static final String CHANGED = "La comptabilité principale a changé pendant la réunion : recommencez";
 
     /**

@@ -31,8 +31,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.Pattern;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Comptabilité du bureau : comptes, natures, exercices, écritures, remises de chèques et lecture d'ensemble d'un
@@ -70,6 +71,11 @@ public class AccountingService {
     static final int MAX_BOOKS = 20;
     /** Nom de la comptabilité principale : celle qui existe sans ligne dans {@code accounting_books}. */
     public static final String MAIN_BOOK = "Principale";
+    /** Écritures datées après la clôture du dernier exercice : elles attendent l'ouverture du suivant */
+    static final String WAITING_PERIOD = "en attente d'exercice";
+    /** Types de compte, tels que l'écran les nomme */
+    static final Map<String, String> ACCOUNT_KIND_NAMES = Map.of("BANK", "Compte bancaire", "SAVINGS", "Épargne", "SHARES", "Parts sociales",
+            "CASH", "Caisse (espèces)", "CHEQUES", "Chèques à déposer");
     /** Rattachements d'origine : leurs noms ne se donnent pas à un rattachement ajouté */
     public static final String GYM_SCOPE = "Section Gym";
     public static final String GENERAL_SCOPE = "Fonctionnement général";
@@ -79,6 +85,14 @@ public class AccountingService {
     private static final String ENTRIES_IN_BOOK = "account_id IN (SELECT id FROM accounting_accounts WHERE " + IN_BOOK + ")";
     /** Chèques d'une même remise, au plus. */
     static final int MAX_DEPOSIT = 200;
+    /**
+     * Écritures modifiées ou supprimées d'un geste, au plus. C'est aussi le nombre de lignes que son auteur peut encore
+     * annuler d'un coup par « Annuler » (au-delà — suppression d'écritures qui portent des justificatifs, remise et ses
+     * chèques — l'annulation revient aux administrateurs, par l'Historique).
+     */
+    static final int MAX_BULK = 200;
+    /** Rattachement désigné par sa clé, comme à l'écran : « scope:12 » (rattachement ajouté), « event:34 » (événement) */
+    private static final Pattern SCOPE_KEY = Pattern.compile("(scope|event):([1-9][0-9]{0,17})");
     private static final int MAX_ORDERED = 500;
     private static final String CHEQUES = "CHEQUES";
     private static final String INCOME = "INCOME";
@@ -230,6 +244,23 @@ public class AccountingService {
                                Boolean reconciled, Long scopeId, String pending) {}
 
     public record ReconciledPayload(Boolean reconciled) {}
+
+    /**
+     * Ce qui classe une écriture, à changer pour plusieurs à la fois ; un champ absent ne change pas.
+     *
+     * @param ids         écritures choisies, de la comptabilité visée ({@value #MAX_BULK} au plus)
+     * @param scope       rattachement : « general », « gym », « scope:&lt;id&gt; » (rattachement ajouté) ou « event:&lt;id&gt; »
+     * @param categoryId  nature ; 0 : sans nature
+     * @param paymentMode mode de paiement ; vide : aucun
+     * @param accountId   compte
+     * @param pending     état d'une dépense : ATTENTE ou EN_COURS ; vide : définitive
+     * @param reconciled  pointage
+     */
+    public record BulkPayload(List<Long> ids, String scope, Long categoryId, String paymentMode, Long accountId, String pending,
+                              Boolean reconciled) {}
+
+    /** @param ids écritures à supprimer, de la comptabilité visée ({@value #MAX_BULK} au plus) */
+    public record BulkDeletePayload(List<Long> ids) {}
 
     /** Remise à la banque des chèques cochés : un mouvement du total, du compte des chèques vers {@code toAccountId}. */
     public record DepositPayload(LocalDate date, Long toAccountId, List<Long> chequeIds, String reference) {}
@@ -467,7 +498,48 @@ public class AccountingService {
     public Overview overview(Long bookId, Long exerciseId) {
         Book book = book(bookId);
         List<Exercise> exercises = exercises(book);
-        Exercise shown = exerciseId == null ? current(exercises) : find(exercises, exerciseId);
+        return overview(book, exercises, exerciseId == null ? current(exercises) : find(exercises, exerciseId));
+    }
+
+    /**
+     * Ce qui attend l'ouverture d'un exercice, lu comme une période : les écritures datées du jour de la clôture du
+     * dernier exercice ou après, avec les mêmes sommes que pour un exercice (soldes de début : ceux de la clôture).
+     * Pour le classeur complet, qui donne ainsi la trésorerie « à ce jour ». Null quand rien n'attend.
+     */
+    Overview waiting(Long bookId) {
+        Book book = book(bookId);
+        List<Exercise> exercises = exercises(book);
+        Exercise last = exercises.isEmpty() ? null : exercises.get(exercises.size() - 1);
+        if (last == null || !last.closed() || last.end() == null) {
+            return null;
+        }
+        Overview after = overview(book, exercises, new Exercise(0, WAITING_PERIOD, last.end(), null, false, null, null));
+        return after.entries().isEmpty() ? null : after;
+    }
+
+    /**
+     * Toutes les écritures d'une comptabilité, de la plus ancienne à la plus récente, telles que l'écran les montre
+     * (textes déchiffrés, justificatifs, chèques d'une remise) — pour le classeur complet, qui n'en laisse aucune de
+     * côté : pas même celle qu'aucun exercice ne couvre.
+     */
+    List<EntryDto> allEntries(Book book) {
+        List<Entry> entries = entries(book).reversed();
+        Map<Long, Integer> chequesOf = new HashMap<>();
+        entries.stream().filter(e -> e.depositId() != null).forEach(e -> chequesOf.merge(e.depositId(), 1, Integer::sum));
+        return dtos(entries, new Shown(attachments(), chequesOf));
+    }
+
+    /** Nom de chaque événement du planning, toutes saisons confondues : pour nommer le rattachement de n'importe quelle écriture. */
+    Map<Long, String> eventNames() {
+        Map<Long, String> names = new HashMap<>();
+        jdbc.query("SELECT id, name FROM association_events", rs -> {
+            names.put(rs.getLong("id"), rs.getString("name"));
+        });
+        return names;
+    }
+
+    /** @param shown période dont les écritures sont montrées et sommées : un exercice de la liste, ou null (aucun exercice) */
+    private Overview overview(Book book, List<Exercise> exercises, Exercise shown) {
         Exercise last = exercises.isEmpty() ? null : exercises.get(exercises.size() - 1);
         List<Account> accounts = accounts(book);
         Set<Long> chequeAccounts = new HashSet<>();
@@ -907,9 +979,8 @@ public class AccountingService {
                 }
             }
             // Une dépense pas encore définitive n'est comptée nulle part : elle ne peut pas rester dans un exercice clos
-            Integer pending = jdbc.queryForObject("SELECT COUNT(*) FROM accounting_entries WHERE pending IS NOT NULL AND entry_date >= ? "
-                    + "AND entry_date < ? AND " + ENTRIES_IN_BOOK, Integer.class, Date.valueOf(current.start()), Date.valueOf(end), book.id());
-            if (pending != null && pending > 0) {
+            int pending = pendingBetween(book.column(), current.start(), end);
+            if (pending > 0) {
                 throw new IllegalArgumentException(pending == 1
                         ? "Cet exercice contient 1 dépense en attente ou en cours : rendez-la définitive, supprimez-la ou changez sa date"
                         : "Cet exercice contient " + pending + " dépenses en attente ou en cours : rendez-les définitives, supprimez-les ou "
@@ -1055,6 +1126,16 @@ public class AccountingService {
                 Date.valueOf(start), bookId == null ? 0L : bookId);
     }
 
+    /**
+     * Dépenses en attente ou en cours de cette comptabilité (absente : la principale) datées de cette période, fin
+     * exclue : celles qu'un exercice clos ne peut pas garder.
+     */
+    int pendingBetween(Long bookId, LocalDate start, LocalDate end) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM accounting_entries WHERE pending IS NOT NULL AND entry_date >= ? "
+                + "AND entry_date < ? AND " + ENTRIES_IN_BOOK, Integer.class, Date.valueOf(start), Date.valueOf(end), bookId == null ? 0L : bookId);
+        return n == null ? 0 : n;
+    }
+
     /** Deux soldes de départ tels qu'ils sont en base (chiffrés, ou absents : zéro) portent le même montant. */
     boolean sameOpening(String stored, String other) {
         return money(stored).compareTo(money(other)) == 0;
@@ -1194,6 +1275,222 @@ public class AccountingService {
             jdbc.update("UPDATE accounting_entries SET deposit_id = NULL WHERE deposit_id = ?", id);
             jdbc.update("DELETE FROM accounting_entries WHERE id = ?", id);
         });
+    }
+
+    // ===== Plusieurs écritures d'un geste =====
+
+    /** Rattachement demandé pour un lot : la Gym, un événement, un rattachement ajouté — ou aucun (fonctionnement général). */
+    private record Rescope(boolean gym, Long eventId, Long scopeId) {}
+
+    /**
+     * Change, pour plusieurs écritures à la fois, ce qui les classe : rattachement, nature, mode de paiement, compte,
+     * état, pointage. Date, montant, libellé, tiers et référence restent propres à chacune. <b>Tout ou rien</b> : les
+     * contrôles sont ceux de la modification d'une écriture, refaits pour chacune sous le verrou de l'Historique, et le
+     * refus nomme celle qui l'a causé. Une seule action de l'Historique ; seules les écritures dont une valeur change
+     * sont réécrites.
+     * <ul>
+     *   <li>un mouvement entre comptes n'accepte en lot que le pointage ;</li>
+     *   <li>hors d'un exercice ouvert, seul le pointage se modifie ;</li>
+     *   <li>un chèque remis à la banque garde son compte ; seule une dépense peut être en attente ou en cours, et elle
+     *       ne se pointe pas.</li>
+     * </ul>
+     */
+    public void updateEntries(Long bookId, BulkPayload payload) {
+        Book book = book(bookId);
+        List<Long> ids = bulkIds(payload == null ? null : payload.ids());
+        Rescope scope = payload.scope() == null ? null : rescope(payload.scope());
+        boolean natureGiven = payload.categoryId() != null;
+        if (natureGiven && payload.categoryId() < 0) {
+            throw new IllegalArgumentException("Nature inconnue dans cette comptabilité");
+        }
+        Long nature = natureGiven && payload.categoryId() != 0 ? payload.categoryId() : null;
+        boolean modeGiven = payload.paymentMode() != null;
+        String mode = modeGiven && !payload.paymentMode().isBlank() ? payload.paymentMode() : null;
+        if (mode != null && !PAYMENT_MODES.contains(mode) && !ADDED_MODE.matcher(mode).matches()) {
+            throw new IllegalArgumentException("Mode de paiement inconnu");
+        }
+        boolean pendingGiven = payload.pending() != null;
+        String pending = pendingGiven && !payload.pending().isBlank() ? payload.pending() : null;
+        if (pending != null && !PENDING_STATES.contains(pending)) {
+            throw new IllegalArgumentException("État inconnu");
+        }
+        Boolean point = payload.reconciled();
+        if (pending != null && Boolean.TRUE.equals(point)) {
+            throw new IllegalArgumentException(PENDING_POINTED);
+        }
+        Long account = payload.accountId();
+        boolean classifies = scope != null || natureGiven || modeGiven || account != null || pendingGiven;
+        if (!classifies && point == null) {
+            throw new IllegalArgumentException("Aucun changement demandé");
+        }
+        changeLog.record(book.prefix() + (ids.size() == 1 ? "modification d'une écriture" : "modification de " + ids.size() + " écritures"), () -> {
+            // Ce que le lot cite : de cette comptabilité, et existant — vérifié une fois, sous le verrou
+            if (account != null && !exists("SELECT COUNT(*) FROM accounting_accounts WHERE id = ? AND " + IN_BOOK, account, book.id())) {
+                throw new IllegalArgumentException("Compte inconnu dans cette comptabilité");
+            }
+            if (nature != null && !exists("SELECT COUNT(*) FROM accounting_categories WHERE id = ? AND " + IN_BOOK, nature, book.id())) {
+                throw new IllegalArgumentException("Nature inconnue dans cette comptabilité");
+            }
+            if (scope != null && scope.eventId() != null && !eventExists(scope.eventId())) {
+                throw new IllegalArgumentException("Événement inconnu");
+            }
+            if (scope != null && scope.scopeId() != null
+                    && !exists("SELECT COUNT(*) FROM accounting_scopes WHERE id = ? AND gym = FALSE AND " + IN_BOOK, scope.scopeId(), book.id())) {
+                throw new IllegalArgumentException("Rattachement inconnu dans cette comptabilité");
+            }
+            if (mode != null && !modeExists(mode)) {
+                throw new IllegalArgumentException("Mode de paiement inconnu");
+            }
+            Map<Long, Entry> known = known(book);
+            List<Exercise> exercises = exercises(book);
+            boolean gymSection = gymSection(book);
+            Timestamp now = now();
+            String actor = actor();
+            for (Long id : ids) {
+                Entry current = chosen(known, id);
+                try {
+                    if (classifies) {
+                        if (TRANSFER.equals(current.kind())) {
+                            throw new IllegalArgumentException("Un mouvement entre comptes ne se modifie pas en lot, sauf son pointage");
+                        }
+                        requireOpen(exercises, current.date());
+                    }
+                    boolean gym = scope == null ? current.gym() : scope.gym();
+                    // Une écriture déjà rattachée à la « Section Gym » le reste tant qu'on ne l'en détache pas
+                    if (gym && !current.gym() && !gymSection) {
+                        throw new IllegalArgumentException(NO_GYM_SECTION);
+                    }
+                    Long eventId = scope == null ? current.eventId() : scope.eventId();
+                    Long scopeId = scope == null ? current.scopeId() : scope.scopeId();
+                    Long natureId = natureGiven ? nature : current.natureId();
+                    String newMode = modeGiven ? mode : current.mode();
+                    long accountId = account == null ? current.accountId() : account;
+                    if (accountId != current.accountId() && current.depositId() != null) {
+                        throw new IllegalArgumentException("Ce chèque a été remis à la banque : son compte ne se modifie plus");
+                    }
+                    if (pending != null && !EXPENSE.equals(current.kind())) {
+                        throw new IllegalArgumentException("Seule une dépense peut être en attente ou en cours");
+                    }
+                    // « Définitive » demandée pour une recette : elle l'est déjà
+                    String newPending = pendingGiven ? pending : current.pending();
+                    boolean reconciled = point == null ? current.reconciled() : point;
+                    if (newPending != null && reconciled) {
+                        throw new IllegalArgumentException(Boolean.TRUE.equals(point) ? PENDING_POINTED
+                                : "Cette dépense est pointée : retirez son pointage pour la mettre en attente ou en cours");
+                    }
+                    boolean changed = gym != current.gym() || !Objects.equals(eventId, current.eventId()) || !Objects.equals(scopeId, current.scopeId())
+                            || !Objects.equals(natureId, current.natureId()) || !Objects.equals(newMode, current.mode())
+                            || accountId != current.accountId() || !Objects.equals(newPending, current.pending());
+                    if (changed) {
+                        jdbc.update("UPDATE accounting_entries SET account_id = ?, nature_id = ?, event_id = ?, gym = ?, scope_id = ?, payment_mode = ?, "
+                                + "pending = ?, reconciled = ?, updated_at = ?, updated_by = ? WHERE id = ?", accountId, natureId, eventId, gym, scopeId,
+                                newMode, newPending, reconciled, now, actor, id);
+                    } else if (reconciled != current.reconciled()) {
+                        // Pointage seul : comme pour une écriture, il ne touche à rien d'autre (il se défait même dans un exercice clos)
+                        jdbc.update("UPDATE accounting_entries SET reconciled = ? WHERE id = ?", reconciled, id);
+                    }
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException(refusal(current, e.getMessage(), "modifié"));
+                } catch (AccountingClosedException e) {
+                    throw new AccountingClosedException(refusal(current, e.getMessage(), "modifié"));
+                }
+            }
+        });
+    }
+
+    /**
+     * Supprime plusieurs écritures d'exercices ouverts, <b>toutes ou aucune</b>, en une action de l'Historique. Une
+     * remise libère ses chèques, comme à l'unité ; un chèque remis ne part qu'avec sa remise (elle est alors supprimée
+     * d'abord). Les justificatifs partent avec leur écriture (les fichiers restent dans leur dossier).
+     */
+    public void deleteEntries(Long bookId, List<Long> requested) {
+        Book book = book(bookId);
+        List<Long> ids = bulkIds(requested);
+        changeLog.record(book.prefix() + (ids.size() == 1 ? "suppression d'une écriture" : "suppression de " + ids.size() + " écritures"), () -> {
+            Map<Long, Entry> known = known(book);
+            List<Exercise> exercises = exercises(book);
+            Set<Long> chosen = new HashSet<>(ids);
+            for (Long id : ids) {
+                Entry current = chosen(known, id);
+                try {
+                    requireOpen(exercises, current.date());
+                    if (current.depositId() != null && !chosen.contains(current.depositId())) {
+                        throw new IllegalArgumentException("Ce chèque a été remis à la banque : cochez aussi sa remise, ou supprimez-la d'abord");
+                    }
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException(refusal(current, e.getMessage(), "supprimé"));
+                } catch (AccountingClosedException e) {
+                    throw new AccountingClosedException(refusal(current, e.getMessage(), "supprimé"));
+                }
+            }
+            // Les chèques d'une remise supprimée redeviennent « à déposer », même ceux d'un exercice clos (seul leur lien change)
+            for (Long id : ids) {
+                jdbc.update("UPDATE accounting_entries SET deposit_id = NULL WHERE deposit_id = ?", id);
+            }
+            for (Long id : ids) {
+                jdbc.update("DELETE FROM accounting_entries WHERE id = ?", id);
+            }
+        });
+    }
+
+    /** Écritures d'un lot : au moins une, {@value #MAX_BULK} au plus, chacune citée une fois. */
+    private static List<Long> bulkIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            throw new IllegalArgumentException("Aucune écriture choisie");
+        }
+        if (ids.size() > MAX_BULK) {
+            throw new IllegalArgumentException("Trop d'écritures à la fois (" + MAX_BULK + " au plus)");
+        }
+        if (ids.contains(null) || new HashSet<>(ids).size() != ids.size()) {
+            throw new IllegalArgumentException("Liste d'écritures incorrecte");
+        }
+        return List.copyOf(ids);
+    }
+
+    private static Rescope rescope(String key) {
+        if ("general".equals(key)) {
+            return new Rescope(false, null, null);
+        }
+        if ("gym".equals(key)) {
+            return new Rescope(true, null, null);
+        }
+        Matcher parts = SCOPE_KEY.matcher(key);
+        if (!parts.matches()) {
+            throw new IllegalArgumentException("Rattachement inconnu");
+        }
+        long id = Long.parseLong(parts.group(2));
+        return "scope".equals(parts.group(1)) ? new Rescope(false, null, id) : new Rescope(false, id, null);
+    }
+
+    /** Écritures de cette comptabilité, par identifiant : lues une fois pour tout un lot. */
+    private Map<Long, Entry> known(Book book) {
+        Map<Long, Entry> known = new HashMap<>();
+        entries(book).forEach(e -> known.put(e.id(), e));
+        return known;
+    }
+
+    /** Écriture d'un lot ; celle d'une autre comptabilité est introuvable, comme à l'unité. */
+    private static Entry chosen(Map<Long, Entry> known, Long id) {
+        Entry entry = known.get(id);
+        if (entry == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Écriture introuvable");
+        }
+        return entry;
+    }
+
+    /**
+     * Refus d'un lot : il nomme l'écriture en cause — par sa date et son libellé, dit à qui tient la comptabilité, dans
+     * la seule réponse à sa demande (jamais dans l'Historique ni dans un journal) — et dit que rien n'a été fait.
+     *
+     * @param done « modifié » ou « supprimé »
+     */
+    private String refusal(Entry entry, String reason, String done) {
+        String label = clear(entry.labelEnc());
+        String shown = label == null ? "" : label.codePointCount(0, label.length()) <= 60 ? label
+                : label.substring(0, label.offsetByCodePoints(0, 60)) + "…";
+        String why = reason == null || reason.isEmpty() ? "" : Character.toLowerCase(reason.charAt(0)) + reason.substring(1);
+        return "Écriture du " + DAY.format(entry.date()) + " « " + shown + " » : " + (why.endsWith(".") ? why.substring(0, why.length() - 1) : why)
+                + ". Rien n'a été " + done + ".";
     }
 
     /**

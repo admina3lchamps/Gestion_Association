@@ -283,7 +283,8 @@ le cite pas, il vient donc après les onglets cités de son menu, sans rien dép
 Vue d'ensemble dans `accounting/package-info.java`. `AccountingService` (comptes, natures, exercices, écritures,
 remises de chèques, et **toute la lecture**), `AccountingScopeService` (rattachements ajoutés, soldes suivis),
 `AccountingModeService` (modes de paiement ajoutés), `AccountingMergeService` (réunion d'une comptabilité à part avec
-la principale), `AccountingReceiptService` (justificatifs), `AccountingExportService` (classeur Excel),
+la principale), `AccountingReceiptService` (justificatifs), `AccountingExportService` (classeurs Excel : un exercice,
+ou toutes les comptabilités ; présentation commune dans `WorkbookLook`),
 `AccountingController` : **toute route rend l'écran entier d'un exercice d'une comptabilité** (`Overview` ;
 `?bookId=`, à défaut la principale ; `?exerciseId=`, à défaut l'exercice ouvert le plus récent) — un champ de plus
 pour l'écran s'ajoute à ses records et à `models/planning.models.ts`, pas à une nouvelle route (seule exception :
@@ -359,7 +360,29 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   comptes (avant et pendant l'exercice), `summary`, natures, rattachements, soldes suivis, `chequesIssued` —, tout en
   comptant dans les `entryCount`. Toute nouvelle somme de la comptabilité l'écarte de même (`counted`, dans
   `overview` ; test `AccountingPendingTests`). `closeExercise` est refusé (400, qui dit combien) tant que l'exercice
-  en contient.
+  en contient — et défaire une réouverture par « Annuler », qui reclôt l'exercice, l'est de même (`pendingBetween`).
+  Dans le classeur d'un exercice, elles sont rappelées sous leur propre en-tête (« Pour mémoire : dépenses non
+  comptées », colonne « Montant »), jamais dans une colonne du bloc « Recettes et dépenses » : une feuille
+  s'additionne par colonne.
+- **Plusieurs écritures à la fois** (`PUT /entries/bulk` → `updateEntries`, corps `BulkPayload{ids, scope,
+  categoryId, paymentMode, accountId, pending, reconciled}` ; `POST /entries/bulk-delete` → `deleteEntries`, corps
+  `{ids}`) : champ absent = pas de changement ; `scope` : `general`, `gym`, `scope:<id>`, `event:<id>` ; `categoryId`
+  0 : sans nature ; `paymentMode` et `pending` vides : aucun, définitive. `MAX_BULK` = 200 écritures, chacune citée
+  une fois, **toutes ou aucune** : chaque écriture repasse les contrôles de `updateEntry` / `deleteEntry` sous
+  `changeLog.record` (exercice ouvert — sauf pointage seul —, mouvement entre comptes : pointage seulement, chèque
+  remis : compte figé et suppression avec sa remise seulement, « en attente » : dépense non pointée, règle de la
+  Gym), et le premier refus arrête tout avec « Écriture du JJ/MM/AAAA « libellé » : raison. Rien n'a été modifié. »
+  (400 ; 409 pour un exercice clos ; **404 sans message** pour une écriture absente ou d'une autre comptabilité).
+  Une seule action de l'Historique (« modification de N écritures », « suppression de N écritures »). Un champ
+  modifiable en lot de plus : l'ajouter à `BulkPayload`, à la fenêtre de l'écran, et prouver le tout ou rien
+  (`AccountingBulkTests`).
+- **Classeurs** (`POST /export` : un exercice ; `POST /export?all=true` : toutes les comptabilités et tous leurs
+  exercices, `comptabilite-complete-AAAA-MM-JJ.xlsx` — feuilles Synthèse, Journal, Comptes, Rattachements, Natures,
+  En attente) : mêmes droits (lecture seule comprise : rien n'est modifié), chiffres de `overview` sans recalcul ;
+  le Journal du classeur complet part de **toutes** les écritures enregistrées (aucune n'y manque, pas même hors
+  exercice). Tout texte saisi passe par `text(…)` (jamais une formule) ; la seule formule est la ligne de totaux du
+  Journal (`SUBTOTAL`, qui suit les filtres). Styles dans `WorkbookLook` (explicites : mêmes dans Excel et
+  LibreOffice). Tests : `AccountingFullExportTests`.
 - **Réunir une comptabilité à part avec la principale** (`AccountingMergeService` ; `GET /books/{id}/merge` : aperçu
   `MergePlan`, rien n'est modifié ; `POST` : la réunion) : seule opération qui fait passer des écritures d'une
   comptabilité à une autre, toujours vers la principale — sur ses comptes **du même type** (jamais ceux d'une autre
@@ -391,8 +414,10 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   `OWN_CALENDAR_TABLES` (elles citent un événement sans suivre sa saison).
 - **Annulation par l'auteur** : `history/OwnUndoRule`, réalisée par `accounting/AccountingUndoRule` et appelée par
   `ChangeLogService.ownUndoRefusal` — écriture ou justificatif : seulement si un exercice ouvert couvre sa date, avant
-  comme après ; pointage et lien de remise : toujours ; solde de départ : pas dès qu'un exercice est clos ; exercice :
-  jamais sa date de début ni sa suppression — le tout apprécié avec les exercices de la comptabilité de la ligne ;
+  comme après ; pointage et lien de remise : toujours ; un justificatif parti avec son écriture (même action : une
+  suppression en lot) revient avec elle ; solde de départ : pas dès qu'un exercice est clos ; exercice :
+  jamais sa date de début ni sa suppression, et sa réouverture seulement aux conditions d'une clôture (aucune dépense
+  en attente dedans, aucun exercice précédent ouvert) — le tout apprécié avec les exercices de la comptabilité de la ligne ;
   comptabilité à part : sa création tant qu'elle est vide, jamais sa suppression (ni sa réunion), son nom ou sa case
   « Gym » sauf si une autre les a pris entre-temps ; rattachement : son solde de départ comme celui d'un compte ; mode
   de paiement : pas son ajout dès qu'une écriture le porte ; **rien de ce qui concerne une comptabilité qui n'existe
@@ -427,6 +452,7 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   `AccountingReceiptTests`, `AccountingSafetyTests` (Historique masqué, annulation, sauvegarde),
   `AccountingBooksTests` (cloisonnement, règle de la Gym, justificatifs, classeur, annulation, sauvegarde),
   `AccountingScopesTests` (rattachements, solde suivi), `AccountingModesTests`, `AccountingPendingTests`,
+  `AccountingBulkTests` (modification et suppression en lot), `AccountingFullExportTests` (classeur complet),
   `AccountingMergeTests` (réunion, refus, annulation par un administrateur), `AccountingNoKeyTests`,
   `SharePointReceiptStoreTests` (Graph simulé).
 

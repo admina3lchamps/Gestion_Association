@@ -29,13 +29,15 @@ import java.util.function.Function;
  *       compte, la nature, le rattachement ajouté ou l'événement a été supprimé depuis : la ligne ne pourrait pas
  *       revenir (clé étrangère), et « Annuler » doit alors proposer l'action d'avant ;</li>
  *   <li>écriture ou justificatif : seulement si un exercice ouvert couvre sa date (avant et après l'action) ; le
- *       pointage et le lien d'un chèque avec sa remise se défont toujours ;</li>
+ *       pointage et le lien d'un chèque avec sa remise se défont toujours ; un justificatif parti avec son écriture
+ *       (supprimée par la même action) revient avec elle ;</li>
  *   <li>compte, rattachement : pas leur solde de départ dès qu'un exercice est clos ;</li>
  *   <li>mode de paiement ajouté : pas son ajout dès qu'une écriture le porte (il resterait un code sans nom), ni une
  *       écriture dont le mode a été supprimé depuis ;</li>
  *   <li>exercice : son nom ; son ouverture tant qu'il est le dernier, ouvert et sans écriture ; sa clôture tant
- *       qu'aucun exercice ne le suit (rouvrir derrière un autre : administrateurs). Ni sa date de début, ni sa
- *       suppression : cela se refait dans l'écran, où les règles sont vérifiées.</li>
+ *       qu'aucun exercice ne le suit (rouvrir derrière un autre : administrateurs) ; sa réouverture aux conditions
+ *       d'une clôture — aucune dépense en attente ou en cours dedans, aucun exercice précédent resté ouvert. Ni sa
+ *       date de début, ni sa suppression : cela se refait dans l'écran, où les règles sont vérifiées.</li>
  * </ul>
  * L'Historique des administrateurs n'y est pas soumis.
  */
@@ -49,6 +51,11 @@ class AccountingUndoRule implements OwnUndoRule {
     private static final String GONE = "Cette action de la comptabilité ne se défait plus ici : ce qu'elle concerne — compte, nature, "
             + "rattachement, mode de paiement, événement ou comptabilité — n'existe plus.";
     private static final String MODE_USED = "L'ajout de ce mode de paiement ne se défait plus ici : des écritures le portent.";
+    private static final String PENDING_INSIDE = "La réouverture de cet exercice ne se défait plus ici : il contient une dépense en attente "
+            + "ou en cours, qu'un exercice clos ne peut pas garder. Rendez-la définitive, supprimez-la ou changez sa date, puis clôturez "
+            + "l'exercice dans l'écran.";
+    private static final String EARLIER_OPEN = "La réouverture de cet exercice ne se défait plus ici : un exercice précédent est ouvert. "
+            + "Clôturez-le d'abord.";
     /** Ce qui se modifie encore dans un exercice clos */
     private static final Set<String> FREE_COLUMNS = Set.of("reconciled", "deposit_id");
 
@@ -79,10 +86,13 @@ class AccountingUndoRule implements OwnUndoRule {
             Long book = bookOf(row);
             return book != null && !known.computeIfAbsent(book, accounting::bookExists);
         };
+        // Écritures que cette action a supprimées : leurs justificatifs sont partis avec elles
+        Set<Long> deleted = new HashSet<>();
+        rows.stream().filter(row -> row.table().equals("accounting_entries") && row.after() == null).forEach(row -> deleted.add(row.id()));
         for (Row row : rows) {
             String reason = switch (row.table()) {
                 case "accounting_entries" -> entry(row, exercises);
-                case "accounting_attachments" -> attachment(row, exercises);
+                case "accounting_attachments" -> attachment(row, exercises, deleted);
                 case "accounting_accounts", "accounting_scopes" -> bookGone.apply(row) ? GONE : opening(row, exercises.apply(bookOf(row)));
                 case "accounting_categories" -> bookGone.apply(row) ? GONE : null;
                 case "accounting_exercises" -> bookGone.apply(row) ? GONE : exercise(row, bookOf(row), exercises.apply(bookOf(row)));
@@ -146,10 +156,17 @@ class AccountingUndoRule implements OwnUndoRule {
         return null;
     }
 
-    private String attachment(Row row, Function<Long, List<Exercise>> exercises) {
+    /**
+     * @param deleted écritures supprimées par l'action jugée : le justificatif parti avec l'une d'elles revient avec
+     *                elle — c'est la ligne de l'écriture qui dit si son exercice le permet encore
+     */
+    private String attachment(Row row, Function<Long, List<Exercise>> exercises, Set<Long> deleted) {
         Map<String, Object> state = row.after() != null ? row.after() : row.before();
         if (!(state.get("entry_id") instanceof Number entry)) {
             return CLOSED;
+        }
+        if (row.after() == null && deleted.contains(entry.longValue())) {
+            return null;
         }
         LocalDate date = accounting.entryDate(entry.longValue());
         return date != null && AccountingService.writable(exercises.apply(accounting.bookOfEntry(entry.longValue())), date) ? null : CLOSED;
@@ -187,6 +204,18 @@ class AccountingUndoRule implements OwnUndoRule {
         }
         if (!Objects.equals(row.before().get("start_date"), row.after().get("start_date"))) {
             return "La date de début d'un exercice se corrige dans sa fenêtre, pas par « Annuler ».";
+        }
+        boolean closes = Boolean.TRUE.equals(row.before().get("closed")) && !Boolean.TRUE.equals(row.after().get("closed"));
+        if (closes) {
+            // Défaire une réouverture, c'est reclôturer l'exercice, à la date où il l'était : aux conditions d'une clôture
+            if (!(row.before().get("start_date") instanceof String start && row.before().get("end_date") instanceof String end)) {
+                return CLOSED;
+            }
+            LocalDate from = LocalDate.parse(start);
+            if (exercises.stream().anyMatch(x -> x.start().isBefore(from) && !x.closed())) {
+                return EARLIER_OPEN;
+            }
+            return accounting.pendingBetween(book, from, LocalDate.parse(end)) > 0 ? PENDING_INSIDE : null;
         }
         boolean reopens = Boolean.TRUE.equals(row.after().get("closed")) && !Boolean.TRUE.equals(row.before().get("closed"));
         return reopens && !isLast ? "L'exercice suivant est ouvert : seul un administrateur peut rouvrir celui-ci." : null;
