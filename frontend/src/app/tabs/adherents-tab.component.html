@@ -2,12 +2,12 @@
   <div class="adherents-tools">
     <input type="search" class="adherent-search" [(ngModel)]="adherents.adherentSearch" placeholder="Rechercher un adhérent…"
            aria-label="Rechercher un adhérent" />
-    <select [(ngModel)]="adherents.adherentFeeFilter" aria-label="Filtrer par cotisation">
+    <select [class.filter-on]="adherents.adherentFeeFilter !== 'all'" [(ngModel)]="adherents.adherentFeeFilter" aria-label="Filtrer par cotisation">
       <option value="all">Tous</option>
       <option value="paid">Cotisation payée</option>
       <option value="unpaid">Cotisation non payée</option>
     </select>
-    <select [(ngModel)]="adherents.adherentRoleFilter" aria-label="Filtrer par statut">
+    <select [class.filter-on]="adherents.adherentRoleFilter !== 'all'" [(ngModel)]="adherents.adherentRoleFilter" aria-label="Filtrer par statut">
       <option value="all">Tous les statuts</option>
       <option *ngFor="let r of adherents.roles" [value]="r.value">{{ r.label }}</option>
     </select>

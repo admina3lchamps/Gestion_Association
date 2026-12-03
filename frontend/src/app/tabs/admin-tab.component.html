@@ -10,7 +10,8 @@
 
 <!-- Filtre sur smartphone : liste déroulante des catégories -->
 <div class="stock-filter-selects" *ngIf="appearance.isMobile && admin.categories.length">
-  <select class="stock-filter-select" [ngModel]="admin.selectedCategoryId === null ? '' : admin.selectedCategoryId"
+  <select class="stock-filter-select" [class.filter-on]="admin.selectedCategoryId !== null"
+          [ngModel]="admin.selectedCategoryId === null ? '' : admin.selectedCategoryId"
           (ngModelChange)="admin.selectCategory($event === '' ? null : +$event)" aria-label="Filtrer par catégorie">
     <option value="">Toutes les entrées ({{ state.dashboard?.adminAccounts?.length ?? 0 }})</option>
     <option *ngFor="let c of admin.categories; trackBy: state.trackById" [value]="c.id">{{ c.name }} ({{ admin.categoryCount(c.id) }})</option>

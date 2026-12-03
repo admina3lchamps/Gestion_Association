@@ -29,7 +29,8 @@ interface Row {
 /**
  * Liste à choix multiples de la comptabilité (filtres du Journal) : un bouton qui dit ce qui est choisi — rien :
  * « Tous les comptes » ; un choix : son nom ; plusieurs : « 2 comptes », nommés dans son `title` — et, dessous, une
- * liste de cases à cocher. Chaque case cochée ou décochée est aussitôt émise (`changed` : nouveau tableau, dans l'ordre
+ * liste de cases à cocher. Dès qu'un choix est fait, le bouton porte la marque d'un filtre choisi (classe `filter-on` :
+ * couleurs seules, sa boîte ne change pas). Chaque case cochée ou décochée est aussitôt émise (`changed` : nouveau tableau, dans l'ordre
  * des choix) ; la liste reste dépliée. Rien de coché : tout.
  *
  * Ce qui le distingue d'`app-multi-select` (multi-select.component.ts : filtres du Planning et de l'Historique, que la
@@ -52,7 +53,7 @@ interface Row {
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div #holder class="multi-choice" [class.open]="open" [attr.data-back-depth]="open ? 1 : null">
-      <button #button type="button" class="gym-filter multi-choice-toggle" [attr.aria-expanded]="open"
+      <button #button type="button" class="gym-filter multi-choice-toggle" [class.filter-on]="values.length > 0" [attr.aria-expanded]="open"
               [attr.aria-controls]="open ? id : null" [attr.aria-label]="label + ' : ' + summary" [attr.title]="detail || null"
               (click)="flip()">
         <span class="multi-choice-sizer" aria-hidden="true" *ngFor="let text of sizers; trackBy: trackSizer">{{ text }}</span>

@@ -68,7 +68,8 @@
       <input type="search" class="stock-search-input" [ngModel]="gym.search" (ngModelChange)="gym.onSearchChange($event)"
              placeholder="Rechercher un participant…" aria-label="Rechercher un participant" />
     </div>
-    <select class="gym-filter" [ngModel]="gym.filter" (ngModelChange)="gym.setFilter($event)" aria-label="Filtrer les participants">
+    <select class="gym-filter" [class.filter-on]="gym.filter !== 'all'" [ngModel]="gym.filter" (ngModelChange)="gym.setFilter($event)"
+            aria-label="Filtrer les participants">
       <option value="all">Tous</option>
       <option value="unpaid">Reste à payer ({{ gym.unpaidCount }})</option>
       <option value="certificate">Certificat médical manquant ({{ gym.missingCertificateCount }})</option>

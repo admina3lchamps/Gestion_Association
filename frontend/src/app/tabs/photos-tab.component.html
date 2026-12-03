@@ -43,18 +43,21 @@
     </p>
 
     <div class="photo-filters" id="photo-filters" *ngIf="showFilters">
-      <select class="stock-filter-select" aria-label="Filtrer par saison" [ngModel]="photos.filters.season"
+      <select class="stock-filter-select" [class.filter-on]="photos.filters.season != null" aria-label="Filtrer par saison"
+              [ngModel]="photos.filters.season"
               (ngModelChange)="photos.setSeason($event)">
         <option [ngValue]="null">Toutes les saisons</option>
         <option *ngFor="let year of photos.seasons" [ngValue]="year">{{ photos.seasonLabel(year) }}</option>
       </select>
       <!-- Une entrée par activité, toutes saisons confondues (ou celles de la saison choisie) -->
-      <select class="stock-filter-select" aria-label="Filtrer par activité" [ngModel]="photos.filters.album ?? ''"
+      <select class="stock-filter-select" [class.filter-on]="!!photos.filters.album" aria-label="Filtrer par activité"
+              [ngModel]="photos.filters.album ?? ''"
               (ngModelChange)="photos.setAlbum($event)">
         <option value="">Toutes les activités</option>
         <option *ngFor="let a of photos.albums; trackBy: trackAlbum" [value]="a.album">{{ a.album }} ({{ a.count }})</option>
       </select>
-      <select class="stock-filter-select" aria-label="Filtrer par déposant" [ngModel]="photos.filters.uploader ?? ''"
+      <select class="stock-filter-select" [class.filter-on]="!!photos.filters.uploader" aria-label="Filtrer par déposant"
+              [ngModel]="photos.filters.uploader ?? ''"
               (ngModelChange)="photos.setUploader($event)">
         <option value="">Tous les déposants</option>
         <option *ngFor="let u of photos.facets.uploaders" [value]="u.username">{{ u.name }} ({{ u.count }})</option>

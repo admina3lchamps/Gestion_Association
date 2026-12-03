@@ -44,7 +44,8 @@ export interface MultiSelectOption<T = string | number> {
       font: inherit; font-size: 0.81rem; font-weight: 600; color: var(--muted); cursor: pointer;
     }
     .ms-toggle:hover { border-color: var(--primary); }
-    .ms-toggle.active { border-color: transparent; background: var(--primary-soft); color: var(--primary-text); }
+    /* Filtre choisi : le même aspect que les autres filtres de l'application (redesign.css, « Filtre choisi ») */
+    .ms-toggle.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-text); }
     .ms-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ms-caret { color: var(--muted); font-size: 0.75rem; }
     .ms-panel {

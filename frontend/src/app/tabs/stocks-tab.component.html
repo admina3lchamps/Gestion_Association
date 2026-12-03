@@ -33,8 +33,8 @@
      le bouton de la fenêtre « Catégories… », réduit à une icône -->
 <div class="stock-filter-selects" *ngIf="appearance.isMobile">
   <div class="stock-filter-row">
-    <select class="stock-filter-select" [ngModel]="stocks.filterMode" (ngModelChange)="stocks.setFilter($event)"
-            aria-label="Filtrer les stocks">
+    <select class="stock-filter-select" [class.filter-on]="stocks.filterMode !== 'all'" [ngModel]="stocks.filterMode"
+            (ngModelChange)="stocks.setFilter($event)" aria-label="Filtrer les stocks">
       <option value="all">Tous les articles ({{ stocks.items.length }})</option>
       <option value="low">À racheter ({{ stocks.lowStockCount }})</option>
       <option value="borrowed">Empruntés ({{ stocks.borrowedCount }})</option>
@@ -46,7 +46,7 @@
             aria-label="Catégories : ajouter, renommer, ordonner, supprimer"
             title="Ajouter, renommer, ordonner ou supprimer les catégories"><app-icon name="sliders"></app-icon></button>
   </div>
-  <select class="stock-filter-select" *ngIf="stocks.activeSubcategories.length > 0"
+  <select class="stock-filter-select" [class.filter-on]="!!stocks.subFilter" *ngIf="stocks.activeSubcategories.length > 0"
           [ngModel]="stocks.subFilter ?? ''" (ngModelChange)="stocks.setSubFilter($event || null)"
           aria-label="Filtrer par sous-catégorie">
     <option value="">Toutes les sous-catégories</option>

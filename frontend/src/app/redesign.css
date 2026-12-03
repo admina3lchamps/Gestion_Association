@@ -1270,7 +1270,14 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 
 /* Galerie photos : sélection de plusieurs photos, collage */
 .photo-filters .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
-.app-shell .photo-filter-toggle.active { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background: var(--surface-2); }
+/* Bouton de filtre enfoncé : l'aspect d'un filtre choisi (bloc « Filtre choisi », à la fin de cette feuille). Sa règle
+   est ici, à part : sur un bouton .btn, la classe filter-on perdrait son fond au survol (« .app-shell .btn:hover »,
+   plus précise). Son texte ne change pas quand on l'enfonce : le contour doublé (ombre intérieure, qui ne change pas
+   sa boîte) reste, repère qui n'est pas une couleur. */
+.app-shell .photo-filter-toggle.active {
+  border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); background-color: var(--surface);
+  background-image: linear-gradient(var(--primary-soft), var(--primary-soft)); color: var(--primary-text);
+}
 .photo-kind { position: absolute; right: 4px; top: 4px; padding: 1px 7px; border-radius: 999px; background: rgba(16, 17, 20, 0.72); color: #fff; font-size: 0.72rem; font-weight: 600; }
 .app-shell .photo-select {
   position: absolute; left: 6px; top: 6px; width: 28px; height: 28px; padding: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
@@ -2635,3 +2642,18 @@ app-multi-choice { display: contents; }
   /* Amenée à l'écran, la liste s'arrête au-dessus de la barre du bas */
   .multi-choice-list { scroll-margin-bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 8px); }
 }
+
+/* ===================== Filtre choisi =====================
+   Une liste de filtre réglée sur autre chose que « Tous… » se voit d'un coup d'œil : fond bleuté, texte et bord bleus —
+   l'aspect d'un filtre choisi du Planning (app-multi-select). Le gabarit pose la classe filter-on d'après l'état du
+   filtre : sur une liste native (Gym, Adhérents, Photos, et sur smartphone Stocks et Administratif) ou sur le bouton
+   d'app-multi-choice (comptabilité). Couleurs seules — ni gras, ni épaisseur de bord : la boîte ne change ni de taille
+   ni de place (la liste d'un filtre de la comptabilité reste dépliée pendant qu'on y choisit, son bouton ne doit pas
+   bouger). Le fond bleuté est un voile posé sur la surface : en sombre le jeton est translucide, et la liste déroulée
+   d'une liste native reprend la couleur de fond de celle-ci ; ses choix gardent les couleurs ordinaires. */
+.app-shell .filter-on {
+  border-color: var(--primary); background-color: var(--surface); background-image: linear-gradient(var(--primary-soft), var(--primary-soft));
+  color: var(--primary-text);
+}
+.app-shell select.filter-on :where(option, optgroup) { background-color: var(--surface); color: var(--text); }
+.app-shell .multi-choice-toggle.filter-on app-icon { color: inherit; }

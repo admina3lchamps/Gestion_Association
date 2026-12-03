@@ -595,6 +595,23 @@ filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des fil
   `.cat-count`, `.admin-cat-count`, `.stock-icon-count`, `.chat-badge`, `.sub-count`, `.bnav-badge`) reprend la règle
   commune (rond en `em` pour un ou deux chiffres, gélule au-delà) : ne pas lui donner de `padding` horizontal propre.
   Les étiquettes de texte (`.status`, `.ev-tag`, `.chip`) restent des gélules.
+- **Filtre choisi** (bloc « Filtre choisi », fin de `redesign.css`) : une liste de filtre réglée sur autre chose que
+  « Tous… » porte la classe **`filter-on`**, posée par le gabarit d'après l'état du filtre
+  (`[class.filter-on]="gym.filter !== 'all'"`) — sur la liste native (Gym, Adhérents, Photos, et sur smartphone
+  Stocks et Administratif) ou sur le bouton d'`app-multi-choice` (comptabilité, `values.length > 0`). Aspect : fond
+  `--primary-soft` posé en voile sur `--surface` (en sombre le jeton est translucide, et la liste déroulée d'une
+  liste native reprend la couleur de fond de celle-ci), texte `--primary-text`, bord `--primary` ; les choix de la
+  liste gardent les couleurs ordinaires. **Couleurs seules** : ni gras, ni épaisseur de bord, ni marge — la boîte ne
+  change ni de taille ni de place (la liste d'un filtre de la comptabilité reste dépliée pendant qu'on y choisit).
+  Même aspect pour `app-multi-select` (`.ms-toggle.active`, Planning et Historique) et les boutons de filtre des
+  Photos (`.photo-filter-toggle.active`, qui gardent en plus leur contour doublé : leur texte ne change pas, il
+  faut un repère qui ne soit pas une couleur). **Sur un bouton `.btn`, `filter-on` ne suffit pas** :
+  `.app-shell .btn:hover`, plus précise, retire le voile au survol — reprendre la règle de
+  `.photo-filter-toggle.active`. Contraste : axe-core ne tranche pas sur ce fond en dégradé (« incomplete ») ; il
+  se calcule d'après les jetons (texte sur fond : 5,8:1 en clair, 6,5:1 en sombre).
+  Toute nouvelle liste de filtre pose `filter-on` ; pas une liste qui ne
+  filtre pas (exercice, comptabilité, rubrique, section des Notes, tri), ni un champ de recherche (son texte se
+  voit). Les puces et onglets (`.chip.on`, `.admin-cat.active`, `.stock-pill.active`) ont leur propre marque.
 - Interrupteur : `<input type="checkbox" class="switch" aria-label="…">` (piste fine, bouton rond). Son style est sous
   `.app-shell input[type='checkbox'].switch` : un sélecteur moins précis est écrasé, sur smartphone, par la règle des
   cases à cocher (l'interrupteur devient un carré).
