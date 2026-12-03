@@ -413,7 +413,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
    */
   onPageSwipeStart(e: TouchEvent): void {
     const target = e.target as HTMLElement | null;
-    const blocked = target?.closest('.sub-bar, .ms-panel, .pick-menu, .note-rte-toolbar, .notes-section-tabs, .admin-cats, .tl-bar, .chat:not(.solo) .chat-thread, '
+    const blocked = target?.closest('.sub-bar, .ms-panel, .multi-choice-list, .pick-menu, .note-rte-toolbar, .notes-section-tabs, .admin-cats, .tl-bar, .chat:not(.solo) .chat-thread, '
       + '.photo-scrub, .photo-memory-strip, '
       + 'textarea, input, select, [contenteditable="true"], .sp-crumbs');
     // Zone qui défile horizontalement (tableau, chronologie) : le geste ne change de sous-rubrique qu'arrivé au bord

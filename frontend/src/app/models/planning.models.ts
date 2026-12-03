@@ -1093,6 +1093,12 @@ export interface AccountingAccount {
   /** Mouvements reçus moins mouvements émis pendant l'exercice */
   transfers: number;
   balance: number;
+  /**
+   * Compte de la même comptabilité dans lequel celui-ci est « compté » (compte virtuel : une part d'un vrai compte) ;
+   * sans valeur : un compte ordinaire. Les chiffres d'un compte virtuel sont les siens, solde de départ compris, et
+   * restent hors du total ; ceux du compte qui le reçoit comptent en plus tout ce qui s'y est passé, sauf ce solde.
+   */
+  countedInId?: number | null;
 }
 
 export interface AccountingCategory {

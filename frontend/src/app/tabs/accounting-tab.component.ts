@@ -7,6 +7,7 @@ import { AppearanceService } from '../services/appearance.service';
 import { IconComponent } from '../components/icon.component';
 import { DateInputComponent } from '../components/date-input.component';
 import { RowSortDirective } from '../components/row-sort.directive';
+import { MultiChoiceComponent } from '../components/multi-choice.component';
 
 /** Application restée en arrière-plan plus longtemps que cela : l'écran est relu au retour (un autre membre a pu saisir). */
 const STALE_AFTER_MS = 60_000;
@@ -23,7 +24,7 @@ const SETTINGS_MARGIN = 12;
 @Component({
   selector: 'section[app-accounting-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, RowSortDirective],
+  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, RowSortDirective, MultiChoiceComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './accounting-tab.component.html'
 })
@@ -38,7 +39,10 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
   @ViewChild('viewSelect') private viewSelect?: ElementRef<HTMLSelectElement>;
   @ViewChild('settingsToggle') private settingsToggle?: ElementRef<HTMLButtonElement>;
 
-  /** Smartphone : les listes de filtres du Journal sont dépliées (elles le sont toujours quand un filtre est choisi) */
+  /**
+   * Smartphone : les filtres du Journal sont dépliés — par « Filtres », ou parce qu'un choix vient d'être fait dans
+   * l'une de leurs listes (ils le sont de toute façon quand un filtre est choisi)
+   */
   filtersOpen = false;
   /** La liste du bouton « Réglages » est dépliée */
   settingsOpen = false;

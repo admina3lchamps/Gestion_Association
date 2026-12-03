@@ -15,6 +15,7 @@ import { downloadBlob } from '../utils/csv';
 import { LatestWrite } from '../utils/latest-write';
 import { shrinkReceipt } from '../utils/receipt-image';
 import { formatAmount, parseAmount } from '../utils/french-amount';
+import { MultiChoiceOption } from '../components/multi-choice.component';
 
 export type AccountingView = 'journal' | 'cheques' | 'scopes' | 'gym' | 'summary';
 
@@ -109,6 +110,7 @@ const NO_ROWS: EntryRow[] = [];
 const NO_BOOKS: AccountingBook[] = [];
 const NO_SCOPES: AccountingScope[] = [];
 const NO_MODES: AccountingPaymentModeInfo[] = [];
+const NO_ACCOUNT: AccountingAccount[] = [];
 const PENDING_LABELS: Record<AccountingPending, string> = { ATTENTE: 'En attente', EN_COURS: 'En cours' };
 /** Nom du rattachement « Gym » : il ne doit pas se confondre avec un événement qui porterait ce nom */
 const GYM_SCOPE = 'Section Gym';
@@ -164,16 +166,17 @@ export class AccountingService {
   failure = '';
   view: AccountingView = 'journal';
 
-  // ----- Filtres du Journal (remis à zéro à chaque arrivée sur l'écran)
+  // ----- Filtres du Journal (remis à zéro à chaque arrivée sur l'écran). Chacun porte plusieurs choix, qui s'ajoutent
+  // (OU) ; les filtres, eux, se combinent (ET), et avec la recherche. Un nouveau tableau à chaque changement.
   search = '';
-  /** 0 : tous les comptes */
-  accountFilter = 0;
-  /** 0 : toutes les natures ; -1 : sans nature */
-  categoryFilter = 0;
-  /** Vide : tout ; « general », « gym », « scope:<id> » ou « event:<id> » */
-  scopeFilter = '';
-  /** Vide : tout ; « final » : écritures définitives ; « pending » : dépenses en attente ou en cours */
-  stateFilter: '' | 'final' | 'pending' = '';
+  /** Vide : tous les comptes */
+  accountFilters: number[] = [];
+  /** Vide : toutes les natures ; -1 : sans nature */
+  categoryFilters: number[] = [];
+  /** Vide : tous ; clés « general », « gym », « scope:<id> », « event:<id> » */
+  scopeFilters: string[] = [];
+  /** Vide : tous ; « final » : écritures définitives ; « pending » : dépenses en attente ou en cours */
+  stateFilters: ('final' | 'pending')[] = [];
 
   // ----- Fenêtre d'une écriture
   entryOpen = false;
@@ -267,8 +270,19 @@ export class AccountingService {
   accountIds: string[] = [];
   categoryIds: string[] = [];
   scopeIds: string[] = [];
+  /** Comptes ordinaires, dans l'ordre : ceux dont les soldes s'additionnent (avant le total) */
+  realAccounts: AccountingAccount[] = [];
+  /** Comptes « comptés dans » un autre (comptes virtuels) : montrés après le total, hors de celui-ci */
+  countedAccounts: AccountingAccount[] = [];
   /** Soldes suivis (« dont Section Gym »…), montrés après le total des comptes */
   shares: Share[] = [];
+  /** Choix des quatre listes de filtres du Journal, composés dans rebuild() : mêmes tableaux tant que l'écran ne change pas */
+  accountOptions: MultiChoiceOption[] = [];
+  /** Les natures, puis « Sans nature » (-1) */
+  categoryOptions: MultiChoiceOption[] = [];
+  /** Fonctionnement général, « Section Gym », rattachements ajoutés, puis les événements groupés par saison */
+  scopeOptions: MultiChoiceOption[] = [];
+  readonly stateOptions: MultiChoiceOption[] = [{ value: 'final', label: 'Définitives' }, { value: 'pending', label: 'En attente ou en cours' }];
   /** « 2 dépenses en attente ou en cours, 350,00 €, non comptées » : celles de l'exercice (Bilan) ; vide s'il n'y en a pas */
   pendingMemo = '';
   private cachedVisible: EntryRow[] = [];
@@ -313,6 +327,14 @@ export class AccountingService {
   /** Compte et vue pour lesquels l'écran a été lu */
   private seenProfile = '';
   private accountsById = new Map<number, AccountingAccount>();
+  /** Comptes dans lesquels chaque compte peut être compté (fenêtre « Comptes ») ; aucun : la liste n'est pas proposée */
+  private receivers = new Map<number, AccountingAccount[]>();
+  /** Ce que la ligne d'un compte dit de plus que son type : « compté dans … », ou les comptes qu'il reçoit */
+  private accountNotes = new Map<number, string>();
+  /** Comptes que choisit un clic sur le solde d'un compte qui en reçoit d'autres : lui et eux (les autres : eux seuls) */
+  private accountSets = new Map<number, number[]>();
+  /** Info-bulle du solde d'un compte qui en reçoit d'autres : « Afficher les écritures de ce compte et de … » */
+  private accountTips = new Map<number, string>();
   private categoriesById = new Map<number, AccountingCategory>();
   private eventsById = new Map<number, AccountingEventRef>();
   private scopesById = new Map<number, AccountingScope>();
@@ -588,11 +610,7 @@ export class AccountingService {
 
   resetFilters(): void {
     this.search = '';
-    this.accountFilter = 0;
-    this.categoryFilter = 0;
-    this.scopeFilter = '';
-    this.stateFilter = '';
-    this.filtersChanged();
+    this.resetChoices();
   }
 
   /**
@@ -614,15 +632,15 @@ export class AccountingService {
 
   /** Un compte, une nature, un rattachement ou un état est choisi (les listes de filtres sont alors montrées, même sur smartphone). */
   get narrowed(): boolean {
-    return this.accountFilter !== 0 || this.categoryFilter !== 0 || this.scopeFilter !== '' || this.stateFilter !== '';
+    return this.accountFilters.length > 0 || this.categoryFilters.length > 0 || this.scopeFilters.length > 0 || this.stateFilters.length > 0;
   }
 
   /** Retire ces choix ; la recherche reste. */
   resetChoices(): void {
-    this.accountFilter = 0;
-    this.categoryFilter = 0;
-    this.scopeFilter = '';
-    this.stateFilter = '';
+    this.accountFilters = [];
+    this.categoryFilters = [];
+    this.scopeFilters = [];
+    this.stateFilters = [];
     this.filtersChanged();
   }
 
@@ -635,43 +653,83 @@ export class AccountingService {
     this.filtersChanged();
   }
 
-  setAccountFilter(value: number | string): void {
-    this.accountFilter = Number(value);
+  /** Comptes choisis dans la liste du filtre (vide : tous). */
+  setAccountFilters(values: (string | number)[]): void {
+    this.accountFilters = values.map(Number).filter((id) => Number.isFinite(id));
     this.filtersChanged();
   }
 
-  setCategoryFilter(value: number | string): void {
-    this.categoryFilter = Number(value);
+  setCategoryFilters(values: (string | number)[]): void {
+    this.categoryFilters = values.map(Number).filter((id) => Number.isFinite(id));
     this.filtersChanged();
   }
 
-  setScopeFilter(value: string): void {
-    this.scopeFilter = value;
+  setScopeFilters(values: (string | number)[]): void {
+    this.scopeFilters = values.map(String);
     this.filtersChanged();
   }
 
-  setStateFilter(value: string): void {
-    this.stateFilter = value === 'final' || value === 'pending' ? value : '';
+  /** N'accepte que « final » et « pending ». */
+  setStateFilters(values: (string | number)[]): void {
+    this.stateFilters = values.filter((v): v is 'final' | 'pending' => v === 'final' || v === 'pending');
     this.filtersChanged();
   }
 
-  /** Journal réduit à un compte (clic sur son solde) ; un second clic sur le même compte retire le filtre. */
+  /** Le compte est parmi ceux choisis (case de son solde marquée). */
+  accountOn(id: number): boolean {
+    return this.accountFilters.includes(id);
+  }
+
+  /** Le rattachement est parmi ceux choisis (case « dont … » marquée). */
+  scopeOn(key: string): boolean {
+    return this.scopeFilters.includes(key);
+  }
+
+  /**
+   * Journal réduit à un compte (clic sur son solde) — et, s'il en reçoit, aux comptes « comptés » en lui, dont son
+   * solde compte les écritures : chacun est coché dans le filtre, rien n'est montré sans être dit. Un second clic — ce
+   * choix est déjà celui du filtre — retire le filtre.
+   */
   showAccount(account: AccountingAccount): void {
-    this.accountFilter = this.accountFilter === account.id && this.view === 'journal' ? 0 : account.id;
+    this.accountFilters = this.accountAlone(account) && this.view === 'journal' ? [] : [...this.shownWith(account)];
     this.setView('journal');
     this.filtersChanged();
+  }
+
+  /** Le filtre des comptes est exactement celui que pose un clic sur ce solde : un second clic le retire. */
+  accountAlone(account: AccountingAccount): boolean {
+    const wanted = this.shownWith(account);
+    return this.accountFilters.length === wanted.length && wanted.every((id) => this.accountFilters.includes(id));
+  }
+
+  /** Ce que fera un clic sur le solde d'un compte (info-bulle). */
+  accountTip(account: AccountingAccount): string {
+    return this.accountAlone(account) ? 'Afficher toutes les écritures' : this.accountTips.get(account.id) ?? 'Afficher les écritures de ce compte';
+  }
+
+  /** Le rattachement d'un solde suivi est le seul choisi : un second clic sur « dont … » retire le filtre. */
+  shareAlone(share: Share): boolean {
+    return this.scopeFilters.length === 1 && this.scopeFilters[0] === share.key;
+  }
+
+  /** Comptes que montre un clic sur le solde d'un compte, dans l'ordre affiché : lui, puis ceux qui sont comptés en lui. */
+  private shownWith(account: AccountingAccount): number[] {
+    return this.accountSets.get(account.id) ?? [account.id];
   }
 
   /** Journal réduit à un rattachement (clic sur sa ligne dans « Rattachements »). */
   showScope(key: string): void {
     this.resetFilters();
-    this.scopeFilter = key;
+    this.scopeFilters = [key];
     this.setView('journal');
   }
 
-  /** Journal réduit au rattachement d'un solde suivi (clic sur « dont … ») ; un second clic retire le filtre. */
+  /**
+   * Journal réduit au rattachement d'un solde suivi (clic sur « dont … ») ; un second clic — ce rattachement est déjà
+   * le seul choisi — retire le filtre.
+   */
   showShare(share: Share): void {
-    this.scopeFilter = this.scopeFilter === share.key && this.view === 'journal' ? '' : share.key;
+    this.scopeFilters = this.shareAlone(share) && this.view === 'journal' ? [] : [share.key];
     this.setView('journal');
     this.filtersChanged();
   }
@@ -1831,6 +1889,43 @@ export class AccountingService {
     this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.at, { kind }), undefined, () => select.value = a.kind);
   }
 
+  /** Comptes dans lesquels ce compte peut être compté : les comptes ordinaires de la comptabilité, hors chèques à déposer. */
+  receiversOf(a: AccountingAccount): AccountingAccount[] {
+    return this.receivers.get(a.id) ?? NO_ACCOUNT;
+  }
+
+  /** D'autres comptes sont « comptés » dans ce compte : il ne se supprime pas tant qu'ils le sont. */
+  receives(a: AccountingAccount): boolean {
+    return this.accountSets.has(a.id);
+  }
+
+  /** Nom du compte dans lequel ce compte est compté (vide : un compte ordinaire). */
+  receiverName(a: AccountingAccount): string {
+    return a.countedInId == null ? '' : this.accountsById.get(a.countedInId)?.name ?? '';
+  }
+
+  /** « Compté dans Compte courant — hors total », « Avec Compte Gym », ou rien. */
+  accountNote(a: AccountingAccount): string {
+    return this.accountNotes.get(a.id) ?? '';
+  }
+
+  /**
+   * « Compté dans » : ce compte devient une part d'un autre (compte virtuel) — tout ce qui s'y passe compte aussi dans
+   * cet autre compte, sauf son solde de départ. Valeur 0 : un compte ordinaire. Figé dès qu'un exercice est clos.
+   */
+  setCountedIn(a: AccountingAccount, select: HTMLSelectElement): void {
+    const current = a.countedInId ?? 0;
+    const wanted = Number(select.value) || 0;
+    if (wanted === current) {
+      return;
+    }
+    if (!this.canEdit) {
+      select.value = String(current);
+      return;
+    }
+    this.write(this.api.accounting('PUT', `/accounts/${a.id}`, this.at, { countedInId: wanted }), undefined, () => select.value = String(current));
+  }
+
   /** Solde de départ d'un compte : son solde au début du premier exercice (figé dès qu'un exercice est clos). */
   setOpening(a: AccountingAccount, input: HTMLInputElement): void {
     const value = this.typedOpening(input, a.openingBalance);
@@ -1859,7 +1954,7 @@ export class AccountingService {
   }
 
   deleteAccount(a: AccountingAccount): void {
-    if (!this.canEdit || a.entryCount > 0 || !window.confirm(`Supprimer le compte « ${a.name} » ?`)) {
+    if (!this.canEdit || a.entryCount > 0 || this.receives(a) || !window.confirm(`Supprimer le compte « ${a.name} » ?`)) {
       return;
     }
     this.write(this.api.accounting('DELETE', `/accounts/${a.id}`, this.at));
@@ -1872,6 +1967,7 @@ export class AccountingService {
     const byId = new Map(this.overview.accounts.map((a) => [String(a.id), a]));
     this.overview.accounts = order.map((id) => byId.get(id)).filter((a): a is AccountingAccount => !!a);
     this.accountIds = order;
+    this.splitAccounts();
     this.orderWrite(this.accountOrders, '/accounts/order').push({ at: this.at, ids: order.map(Number) });
   }
 
@@ -2364,10 +2460,7 @@ export class AccountingService {
       // Pas d'exercice (ses rubriques ne sont pas montrées), ou rubrique « Gym » absente d'ici : le Journal
       this.view = 'journal';
     }
-    if ((this.scopeFilter === 'gym' && !this.showGym) || this.scopeGone(this.scopeFilter)) {
-      this.scopeFilter = '';
-      this.filtersChanged();
-    }
+    this.dropGoneChoices();
     // Rattachement ou mode de paiement supprimé d'un autre poste pendant qu'une écriture le montre choisi : la saisie
     // est gardée, ce choix seul est retiré
     if (this.entryOpen && this.scopeGone(this.draft.scope)) {
@@ -2378,9 +2471,50 @@ export class AccountingService {
     }
   }
 
+  /**
+   * Un choix de filtre qui n'est plus proposé — rattachement, compte ou nature supprimé d'un autre poste, « Section
+   * Gym » qui n'existe plus ici — est retiré ; le reste du choix est gardé.
+   */
+  private dropGoneChoices(): void {
+    const accounts = offered(this.accountFilters, this.accountOptions);
+    const categories = offered(this.categoryFilters, this.categoryOptions);
+    const scopes = offered(this.scopeFilters, this.scopeOptions);
+    if (accounts.length !== this.accountFilters.length || categories.length !== this.categoryFilters.length
+        || scopes.length !== this.scopeFilters.length) {
+      this.accountFilters = accounts;
+      this.categoryFilters = categories;
+      this.scopeFilters = scopes;
+      this.filtersChanged();
+    }
+  }
+
   /** Cette clé désigne un rattachement ajouté qui n'est plus dans la comptabilité affichée. */
   private scopeGone(key: string): boolean {
     return key.startsWith('scope:') && !this.scopesById.has(Number(key.slice(6)));
+  }
+
+  /**
+   * Comptes ordinaires et comptes « comptés dans » un autre, dans l'ordre affiché, avec ce que la fenêtre « Comptes »
+   * en dit. Refait à chaque écran reçu, et dès que l'ordre des comptes change (il s'affiche avant la réponse du serveur).
+   */
+  private splitAccounts(): void {
+    const accounts = this.overview?.accounts ?? [];
+    this.realAccounts = accounts.filter((a) => a.countedInId == null);
+    this.countedAccounts = accounts.filter((a) => a.countedInId != null);
+    const received = new Map<number, AccountingAccount[]>();
+    for (const a of this.countedAccounts) {
+      received.set(a.countedInId as number, [...(received.get(a.countedInId as number) ?? []), a]);
+    }
+    this.receivers = new Map(accounts.map((a) => [a.id, a.kind === 'CHEQUES' || received.has(a.id) ? []
+      : accounts.filter((p) => p.id !== a.id && p.kind !== 'CHEQUES' && p.countedInId == null)]));
+    this.accountNotes = new Map(accounts.map((a) => [a.id, a.countedInId != null
+      ? `Compté dans ${this.accountsById.get(a.countedInId)?.name ?? ''} — hors total`
+      : received.has(a.id) ? `Avec ${(received.get(a.id) ?? []).map((c) => c.name).join(', ')}` : '']));
+    // Un clic sur le solde d'un compte qui en reçoit d'autres montre ses écritures et les leurs : son solde les compte
+    this.accountSets = new Map([...received.keys()].map((id) =>
+      [id, accounts.filter((a) => a.id === id || a.countedInId === id).map((a) => a.id)]));
+    this.accountTips = new Map([...received.entries()].map(([id, counted]) =>
+      [id, `Afficher les écritures de ce compte et de ${counted.map((c) => c.name).join(', ')}`]));
   }
 
   /** Recalcule les listes gardées à partir de l'écran reçu. */
@@ -2401,7 +2535,10 @@ export class AccountingService {
     this.depositAccounts = (o?.accounts ?? []).filter((a) => a.kind !== 'CHEQUES');
     this.gymRows = this.rows.filter((r) => r.entry.gym);
     this.showGym = !!o && (o.gymSection || this.gymRows.length > 0);
-    const sum = (pick: (a: AccountingAccount) => number): number => round((o?.accounts ?? []).reduce((total, a) => total + pick(a), 0));
+    // Comptes « comptés dans » un autre : hors du total (ce qui s'y passe est déjà dans les chiffres du compte qui les
+    // reçoit, et leur solde de départ n'est l'argent d'aucun compte)
+    this.splitAccounts();
+    const sum = (pick: (a: AccountingAccount) => number): number => round(this.realAccounts.reduce((total, a) => total + pick(a), 0));
     this.totals = { opening: sum((a) => a.opening), income: sum((a) => a.income), expense: sum((a) => a.expense),
       transfers: sum((a) => a.transfers), balance: sum((a) => a.balance) };
     const pending = new Set(this.chequeRows.map((r) => r.entry.id));
@@ -2412,6 +2549,14 @@ export class AccountingService {
       groups.set(event.season, [...(groups.get(event.season) ?? []), event]);
     }
     this.eventGroups = [...groups.entries()].map(([season, events]) => ({ season, events }));
+    this.accountOptions = (o?.accounts ?? []).map((a) => ({ value: a.id, label: a.name }));
+    this.categoryOptions = o ? [...o.categories.map((c) => ({ value: c.id, label: c.name })), { value: -1, label: 'Sans nature' }] : [];
+    this.scopeOptions = o ? [
+      { value: 'general', label: 'Fonctionnement général' },
+      ...(this.showGym ? [{ value: 'gym', label: GYM_SCOPE }] : []),
+      ...o.scopes.map((x) => ({ value: `scope:${x.id}`, label: x.name })),
+      ...this.eventGroups.flatMap((g) => g.events.map((e) => ({ value: `event:${e.id}`, label: e.name, group: `Événements ${g.season}` })))
+    ] : [];
 
     const s = o?.summary;
     const totals = (key: string, label: string, sub: string, t: AccountingTotals, share?: AccountingScope | null): TotalsRow =>
@@ -2469,12 +2614,16 @@ export class AccountingService {
     }
     this.dirty = false;
     const words = normalizeForSearch(this.search).split(/\s+/).filter(Boolean);
+    const categories = this.categoryFilters;
+    const scopes = this.scopeFilters;
+    const states = this.stateFilters;
+    // Dans un filtre, les choix s'ajoutent ; un mouvement n'a ni nature (il n'est pas « sans nature ») ni rattachement
     this.cachedVisible = this.rows.filter((r) => {
       const e = r.entry;
-      return (this.accountFilter === 0 || e.accountId === this.accountFilter || e.toAccountId === this.accountFilter)
-        && (this.categoryFilter === 0 || (this.categoryFilter === -1 ? e.categoryId == null && e.kind !== 'TRANSFER' : e.categoryId === this.categoryFilter))
-        && (this.scopeFilter === '' || (e.kind !== 'TRANSFER' && this.scopeOf(e) === this.scopeFilter))
-        && (this.stateFilter === '' || (this.stateFilter === 'pending') === (e.pending != null))
+      return this.accountMatches(e)
+        && (categories.length === 0 || (e.categoryId == null ? e.kind !== 'TRANSFER' && categories.includes(-1) : categories.includes(e.categoryId)))
+        && (scopes.length === 0 || (e.kind !== 'TRANSFER' && scopes.includes(this.scopeOf(e))))
+        && (states.length === 0 || states.includes(e.pending != null ? 'pending' : 'final'))
         && words.every((w) => r.text.includes(w));
     });
     // Une dépense en attente ou en cours n'est comptée nulle part : ni dans ces totaux
@@ -2484,6 +2633,15 @@ export class AccountingService {
       expense: round(this.cachedVisible.reduce((sum, r) => sum + (r.entry.kind === 'EXPENSE' && r.entry.pending == null ? r.entry.amount : 0), 0))
     };
     this.cachedPendingNote = pendingText(waiting.length, waiting.reduce((sum, r) => sum + r.entry.amount, 0));
+  }
+
+  /**
+   * L'écriture passe le filtre des comptes : son compte, ou le compte d'arrivée d'un mouvement, est parmi ceux choisis
+   * (aucun choisi : tous). Seule fonction à en décider.
+   */
+  private accountMatches(e: AccountingEntry): boolean {
+    const chosen = this.accountFilters;
+    return chosen.length === 0 || chosen.includes(e.accountId) || (e.toAccountId != null && chosen.includes(e.toAccountId));
   }
 
   /** Clé du rattachement d'une écriture : « gym », « scope:<id> », « event:<id> », sinon « general ». */
@@ -2553,6 +2711,11 @@ export class AccountingService {
     this.chequeSelection.clear();
     this.endSelecting();
   }
+}
+
+/** Valeurs choisies dans un filtre qui figurent encore parmi les choix proposés. */
+function offered<T extends string | number>(values: T[], options: MultiChoiceOption[]): T[] {
+  return values.filter((v) => options.some((o) => o.value === v));
 }
 
 function emptyBulk(): BulkDraft {

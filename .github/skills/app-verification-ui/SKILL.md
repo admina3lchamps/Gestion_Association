@@ -170,6 +170,19 @@ sur le serveur réel le code **et** l'absence d'effet.
   grand téléphone — 412, 480, 493 px — et pas seulement 360 : une grille `auto-fit` y change de nombre de colonnes,
   et un élément prévu « à droite » se retrouve à gauche (liste « Réglages » de la comptabilité, coupée sur un écran
   de 493 px à texte agrandi alors qu'elle tenait à 360 px, à 100 comme à 150 %).
+- **Un vrai clic de souris dure** : `page.click()` et `page.mouse.click()` enchaînent appui et relâchement dans la
+  même image, et ne voient pas un **clic perdu** — ce qui se passe quand l'écran bouge sous le pointeur entre l'appui
+  et le relâchement (une liste qui se replie au `focusout` et rend sa hauteur à la page : le clic part alors à
+  l'ancêtre commun, pas au bouton visé). Pour tout élément qui réagit à l'appui ou au départ du foyer, jouer aussi
+  `page.mouse.move(x, y)`, `page.mouse.down()`, une attente de 150 à 200 ms, `page.mouse.up()`, et vérifier que
+  l'action demandée a eu lieu (filtres de la comptabilité : liste dépliée, page défilée, clic sur un autre bouton).
+- **Barre de défilement de Firefox** : dans une liste qui défile, elle se pose **par-dessus** le bord droit des lignes
+  sans prendre de place (`clientWidth` = `offsetWidth` moins les bords) ; `elementFromPoint` y rend la liste, pas la
+  ligne. Une sonde « la ligne s'atteint à ses deux bouts » doit en tenir compte (essayer juste à côté de la barre),
+  sans s'affaiblir pour Chrome, qui lui laisse sa place.
+- **Sans `CloseWatcher`** (Safari, Firefox étroit) le retour du téléphone passe par l'historique : rejouer les gestes
+  qui replient une liste ou une fenêtre **et** changent d'écran dans une session où `window.CloseWatcher` est retiré
+  avant le chargement (`evaluateOnNewDocument`), et vérifier que l'écran demandé s'ouvre **et y reste**.
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
   refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
   montrent change ; chacune se regarde avant d'être commitée.

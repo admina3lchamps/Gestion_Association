@@ -2240,6 +2240,10 @@ app-favorite-star:empty { display: none; }
 .acc-account-field:nth-of-type(1) { grid-column: 2; }
 .acc-account-field:nth-of-type(2) { grid-column: 3; }
 .acc-account-field select, .acc-account-field input { width: 100%; min-width: 0; box-sizing: border-box; padding: 0.3rem 0.45rem; font: inherit; font-size: 0.85rem; }
+/* « Compté dans » (compte virtuel) : sous le type et le solde de départ, sur toute la largeur ; un compte qui en reçoit
+   un autre le dit à la même place */
+.acc-account-row .acc-account-counted, .acc-account-row .acc-account-note { grid-column: 2 / span 2; grid-row: 3; }
+.acc-account-note { font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
 .acc-account-add { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.8rem; }
 .acc-account-add input, .acc-account-add select { flex: 1 1 9rem; min-width: 0; padding: 0.35rem 0.5rem; font: inherit; }
 .acc-account-add input[type='text'] { flex-basis: 100%; }
@@ -2251,6 +2255,7 @@ app-favorite-star:empty { display: none; }
   .acc-account-row .tile-move { grid-column: 3; }
   .acc-account-field:nth-of-type(1) { grid-column: 2 / span 2; grid-row: 2; }
   .acc-account-field:nth-of-type(2) { grid-column: 2 / span 2; grid-row: 3; }
+  .acc-account-row .acc-account-counted, .acc-account-row .acc-account-note { grid-row: 4; }
 }
 
 /* Justificatif affiché en grand : toute la largeur de la fenêtre, qui défile si le ticket est long */
@@ -2297,7 +2302,10 @@ app-favorite-star:empty { display: none; }
   .acc-settings-list { min-width: min(100%, var(--acc-settings-room, 100%)); max-width: var(--acc-settings-room, calc(100vw - 3.5rem)); }
 }
 
-/* Solde suivi d'un rattachement : après le total, dont il est une part — pointillé, sur le fond de la page */
+/* Compte « compté dans » un autre, dans le Bilan : son propre détail, après le total où il n'entre pas — pointillé */
+.acc-figs-counted { border-style: dotted; background: transparent; }
+/* Solde suivi d'un rattachement, compte compté dans un autre : après le total, hors de celui-ci — pointillé, sur le
+   fond de la page */
 .app-shell .acc-share { background: transparent; border-style: dotted; }
 .acc-share .gym-stat-value { font-size: 1.1rem; }
 
@@ -2400,9 +2408,10 @@ span.acc-scope-name { padding: 0.3rem 0; }
 /* La case « Pointé » ne se règle pas pendant la sélection : l'appui la traverse, jusqu'à la carte */
 .acc-entry.selecting .acc-point { pointer-events: none; }
 
-/* Barre de sélection : figée sous la barre du haut et la barre d'onglets, dont l'écran mesure la hauteur (--acc-bulk-top) */
+/* Barre de sélection : figée sous la barre du haut et la barre d'onglets, dont l'écran mesure la hauteur (--acc-bulk-top).
+   Son plan : sous la barre d'onglets (12), et sous la liste dépliée d'un filtre (11), qui se déplie sur elle */
 .acc-bulk-bar {
-  position: sticky; top: var(--acc-bulk-top, 60px); z-index: 11; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
+  position: sticky; top: var(--acc-bulk-top, 60px); z-index: 10; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px;
   margin: 0.6rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--primary); border-radius: var(--radius-sm); background: var(--surface);
   box-shadow: var(--shadow);
 }
@@ -2526,3 +2535,77 @@ span.acc-scope-name { padding: 0.3rem 0; }
    plutôt que de déborder de la carte (smartphone, texte agrandi). */
 .accounting-export .set-row .txt small,
 .accounting-export .hint-box span { overflow-wrap: anywhere; }
+
+/* ===================== Liste à choix multiples de la comptabilité (app-multi-choice) =====================
+   Filtres du Journal : un bouton, qui garde l'aspect des listes qu'il remplace (.gym-filter) et leur place dans la
+   barre, dit ce qui est choisi ; dessous, sa liste de cases (.popover). Comme celle de « Réglages », la liste part du
+   bord droit du bouton, ou du gauche (.from-left) quand c'est de ce côté que l'écran lui laisse le plus de place, et
+   ne dépasse pas cette place (--popover-room) : utils/popover-side.ts pose l'un et l'autre quand elle se déplie —
+   jamais hors de l'écran, où que soit le bouton et même quand le téléphone agrandit le texte seul. */
+app-multi-choice { display: contents; }
+.multi-choice { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+/* Le bouton : ce qui est choisi à gauche, le chevron à droite. Sa largeur est celle du plus long texte qu'il peut
+   porter (data-sizer : « Tous… », chaque choix, « 12 natures » — un par ligne, sans s'afficher), comme une liste
+   d'origine : elle ne change pas avec le résumé, et la liste dépliée ne bouge pas sous le pointeur. Plus étroit que
+   son texte (barre étroite, smartphone, texte agrandi), celui-ci passe à la ligne. */
+.multi-choice-toggle {
+  display: inline-grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 6px; flex: 1 1 auto; min-width: 0;
+  max-width: 100%; text-align: left; cursor: pointer;
+}
+/* (hauteur des champs de la barre sur ordinateur ; sur smartphone, celle des zones tactiles l'emporte) */
+:where(.multi-choice-toggle) { min-height: 38px; }
+.multi-choice-toggle::before { content: attr(data-sizer); grid-area: 1 / 1; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
+.multi-choice-text { grid-area: 1 / 1; min-width: 0; overflow-wrap: anywhere; }
+.multi-choice-toggle app-icon { grid-area: 1 / 2; color: var(--muted); }
+.multi-choice.open .multi-choice-toggle { border-color: var(--primary); }
+/* La liste : au moins la largeur du bouton, au plus la place mesurée ; plus haute que sa hauteur permise, elle défile.
+   Dépliée, elle est amenée à l'écran (scrollIntoView du composant) : scroll-margin est l'espace gardé avec ses bords */
+.multi-choice-list {
+  top: calc(100% + 4px); right: 0; display: flex; flex-direction: column; gap: 2px; width: max-content;
+  min-width: min(100%, var(--popover-room, 100%)); max-width: min(22rem, var(--popover-room, calc(100vw - 2rem)));
+  max-height: min(60vh, 24rem); overflow-y: auto; padding: 6px; scroll-margin: 12px;
+}
+.multi-choice.from-left .multi-choice-list { right: auto; left: 0; }
+/* La liste reste dépliée pendant qu'on fait défiler la page (le Journal suit chaque choix) : elle défile avec elle et
+   passe SOUS les barres de l'application — barre du haut (20), barre d'onglets (12), barre du bas (40) —, comme le reste
+   de l'écran, et non par-dessus comme une liste qui se replie au premier geste (.popover : 150) ; elle reste au-dessus
+   de la barre de sélection (10), sur laquelle elle se déplie. Le bouton rond « retour en haut » (39) se poserait sur
+   elle : il attend qu'elle soit repliée. */
+.multi-choice .multi-choice-list { z-index: 11; }
+.app-shell.shell:has(.multi-choice.open) .scroll-top { display: none; }
+/* Tant qu'une liste est dépliée, la page reste assez haute pour la montrer en entier et, après un choix, au moins
+   aussi haute que ce qui était affiché à cet instant (--multi-choice-keep, posée par le composant sur la racine du
+   document) : un choix peut raccourcir le Journal, et la page, défilée, remonterait sinon sous le pointeur, la liste
+   avec elle. C'est la coquille qui garde cette hauteur, pas une boîte qui en dépasserait : le menu latéral, figé sur la
+   hauteur de l'écran, reste entier, et rien de vide n'apparaît sous la page. */
+.app-shell.shell { min-height: max(100vh, var(--multi-choice-keep, 0px)); }
+/* Cette hauteur, la coquille la prend à l'instant : animations réduites, styles.css donne à tout changement une
+   transition de 0,01 ms, et la coquille garderait l'ancienne hauteur le temps d'une image — assez pour que la page,
+   plus courte pendant cette image, remonte. Seulement tant qu'une liste est dépliée : sans elle, rien n'est changé à
+   la coquille, pour aucun écran. */
+.app-shell.shell:has(.multi-choice.open) { transition-property: none; }
+.multi-choice-list > * { flex: none; }
+/* Un libellé long passe à la ligne, jamais coupé */
+.multi-choice-list .menu-item, .multi-choice-option, .multi-choice-group { white-space: normal; overflow-wrap: anywhere; font: inherit; font-size: 0.92rem; }
+/* « Tous… » : en tête, séparée des cases ; marquée tant que rien n'est choisi */
+.multi-choice-list .multi-choice-all { margin-bottom: 2px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.multi-choice-all[aria-pressed='true'] { color: var(--primary-text); font-weight: 600; }
+.multi-choice-option {
+  display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 8px; border-radius: var(--radius-sm); color: var(--text);
+  cursor: pointer; -webkit-user-select: none; user-select: none;
+}
+.multi-choice-option:hover { background: var(--surface-2); }
+.multi-choice-option input { flex: none; width: 1.05rem; height: 1.05rem; margin: 0; cursor: pointer; }
+.multi-choice-option span { min-width: 0; }
+/* Intitulé d'un groupe (événements d'une saison) */
+.multi-choice-list .multi-choice-group { margin-top: 4px; padding: 8px 8px 2px; border-top: 1px solid var(--border); font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+@media (max-width: 768px) {
+  /* Chaque filtre sur toute la largeur, comme les listes qu'il remplace */
+  .multi-choice { display: flex; }
+  /* Lignes à hauteur de doigt (« .app-shell label:has(> input[type='checkbox']) » fixe 32 px en affichage compact :
+     précision supérieure ici) */
+  .app-shell .multi-choice-list .multi-choice-option, .app-shell .multi-choice-list .multi-choice-all { min-height: 44px; }
+  .app-shell .multi-choice-list .multi-choice-option { gap: 10px; }
+  /* Amenée à l'écran, la liste s'arrête au-dessus de la barre du bas */
+  .multi-choice-list { scroll-margin-bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 8px); }
+}

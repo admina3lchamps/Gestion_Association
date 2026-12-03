@@ -268,10 +268,61 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   `opening` / `balance` (gabarit `figures` : « Début », « Solde »). Ordre glissé : `scopeOrders`, une suite par
   comptabilité, comme les comptes et les natures. Rattachement ou mode de paiement supprimé d'un autre poste
   pendant qu'une écriture ouverte le montre choisi : `apply` retire ce seul choix, la saisie est gardée.
+- **Compte compté dans un autre** (compte « virtuel », `AccountingAccount.countedInId`) : `rebuild()` sépare
+  `realAccounts` (cases des soldes, lignes du Bilan, **seuls à entrer dans `totals`**) et `countedAccounts`,
+  affichés après le total — case `.acc-share.acc-counted` « <compte>, dans <compte qui reçoit> », carte
+  `.acc-figs-counted` du Bilan. Le serveur a déjà ajouté au compte qui reçoit ce qui se passe sur le compte compté :
+  ne rien additionner de plus à l'écran, et ne jamais sommer `o.accounts` entier. Un clic sur le solde d'un compte
+  qui en reçoit d'autres coche dans le filtre ce compte **et** ceux qu'il reçoit (`showAccount`, `accountSets` : son
+  solde compte leurs écritures ; info-bulle `accountTip`) ; le filtre, lui, reste strict — seuls les comptes cochés
+  passent (`accountMatches`). Un compte qui en reçoit un autre ne se supprime pas : bouton ✕ inerte, raison dans
+  son info-bulle (`receives(a)`). Fenêtre « Comptes » : liste « Compté dans »
+  (`receiversOf(a)`, `setCountedIn`), absente pour un compte qui ne peut pas l'être (chèques à déposer ; compte qui
+  en reçoit déjà un — il porte alors la mention `accountNote`), inerte en lecture seule et dès qu'un exercice est
+  clos (`openingsFrozen`).
+- **Filtres du Journal à choix multiples** : `accountFilters`, `categoryFilters` (−1 : sans nature), `scopeFilters`
+  (clés de rattachement), `stateFilters` — des tableaux, **remplacés** à chaque changement (jamais modifiés en
+  place), vides pour « tout ». Dans un filtre les choix s'ajoutent, entre filtres et avec la recherche ils se
+  combinent (`recompute` ; `accountMatches` est seule à dire si une écriture passe le filtre des comptes ; un
+  mouvement, sans nature ni rattachement, ne passe aucun de ces deux filtres). Choix proposés : `accountOptions`,
+  `categoryOptions`, `scopeOptions` (événements groupés par saison : champ `group`), `stateOptions`, composés dans
+  `rebuild()` ; un choix qui n'est plus proposé est retiré (`dropGoneChoices`). Tout changement passe par
+  `filtersChanged()` (la sélection d'écritures se vide). Cases des soldes : `accountOn(id)`, `scopeOn(key)` (case
+  marquée), `accountAlone`, `shareAlone` (ce choix est celui du filtre : un second clic le retire).
+- **`app-multi-choice`** (`components/multi-choice.component.ts`, chargé avec la comptabilité) : un bouton
+  `.gym-filter.multi-choice-toggle` qui résume le choix (`all`, le nom d'un choix, « 2 `many` » — détail dans son
+  `title`) et une liste `.popover.multi-choice-list` de cases, qui reste dépliée. Entrées `label`, `all`, `many`,
+  `options` (`MultiChoiceOption` : `value`, `label`, `group`), `values` ; sortie `changed` (nouveau tableau, dans
+  l'ordre des choix). Une seule liste dépliée ; repli par le bouton, Échap (foyer rendu), un appui ailleurs, Tab, le
+  retour du téléphone (`data-back-depth`, `.sp-back-hook`, comme la liste « Réglages »). Un groupe de cases, pas un
+  menu : pas d'`aria-haspopup`. Le repli par un appui ailleurs se fait **au clic**, écouté en capture sur le
+  document (un clic que sa cible arrête — case « Pointé » — replie aussi), **jamais à l'appui** : `focusout` ne
+  replie que si le dernier geste est une touche (Tab). Piège vu au navigateur : repliée dès l'appui (le foyer part),
+  la liste rendait sa hauteur à la page entre l'appui et le relâchement, tout remontait sous le pointeur resté
+  immobile, et le clic n'arrivait pas au bouton visé (clic perdu, Chrome comme Firefox) — ne jamais changer la
+  hauteur de la page entre un appui et son relâchement. Et l'écoute en capture ne lance **aucune passe de détection
+  pendant le clic** (elle note `open = false`, la passe vient après, par un minuteur posé hors zone) : sinon la
+  coquille verrait un niveau de « retour » de moins avant que la cible ne traite le clic, et, sans `CloseWatcher`
+  (Safari, Firefox étroit), ferait reculer l'historique derrière un changement d'écran — on revenait à la
+  comptabilité. Elle défile avec la page, **sous** les barres de l'application (`z-index: 11` : sous la barre
+  d'onglets, 12, au-dessus de la barre de sélection, 10) ; le bouton rond « retour en haut » attend qu'elle soit
+  repliée. Jamais hors de l'écran : `utils/popover-side.ts` (`placeBeside` : classe `from-left`, variable
+  `--popover-room`), et la liste dépliée est amenée à l'écran (`scrollIntoView`, marges par `scroll-margin`). Tant
+  qu'elle est dépliée, la page ne raccourcit pas sous elle : le composant pose `--multi-choice-keep` sur la racine
+  du document et la coquille la prend (`.app-shell.shell { min-height: max(100vh, …) }`) **sans transition**
+  (`.app-shell.shell:has(.multi-choice.open)`). Piège mesuré : animations réduites, `styles.css` donne à tout
+  élément une transition de 0,01 ms — une hauteur changée par une variable arrive alors une image trop tard, et la
+  page remontait sous la case cochée. D'une liste à la suivante, la hauteur gardée passe de l'une à l'autre (champs
+  statiques `keeper`, `floor` ; `hold`, et `flip()` qui garde ce qui est affiché à cet instant) : la page ne saute
+  pas quand on va d'un filtre au suivant, choix fait ou non. La variable est retirée après le repli de la dernière
+  liste et à la destruction du composant : sans liste dépliée, rien n'est changé à la coquille. **Lequel employer**
+  : `app-multi-select` (Planning, Historique : puce, panneau `.ms-panel`, tout cocher y revient à ne pas filtrer)
+  reste celui des écrans chargés d'emblée ; `app-multi-choice` sert une liste à choix groupés, résumée au pluriel,
+  dans un écran chargé à la demande. Ne pas en écrire un troisième.
 - **Modes de paiement** : la liste vient du serveur (`modeOptions` ; `modeLabel` par `modesByCode`), plus d'une
   liste en dur ; `AccountingPaymentMode` est un texte (code d'origine, ou « M<id> » pour un mode ajouté).
 - **Dépense en attente ou en cours** : `draft.pending` (dépense seulement ; choisie, elle retire le pointage),
-  `EntryRow.state` (carte `.acc-entry.pending`, état écrit à la place de « Pointé »), `stateFilter`, `pendingNote`
+  `EntryRow.state` (carte `.acc-entry.pending`, état écrit à la place de « Pointé »), `stateFilters`, `pendingNote`
   (écritures affichées) et `pendingMemo` (exercice). Elle n'est comptée nulle part : toute somme faite dans le
   navigateur écarte `entry.pending != null` (`visibleTotals`).
 - **Réunion d'une comptabilité à part** (`openMerge`, `mergePlan`, `mergeDraft`, `confirmMerge`) : l'aperçu se lit
@@ -314,7 +365,8 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   une liste (`.acc-list-row` : `select.acc-book-select`, `select.acc-view-select` — « Chèques (2 à déposer) »), la
   liste des exercices porte son nom (« Exercice », options sans le mot) ; les puces `.acc-books` et les onglets
   `.acc-tabs` ne sont rendus que sur ordinateur. Soldes `.acc-balances` : une ligne par compte (nom à gauche,
-  montant à droite, `white-space: nowrap` sur le montant seul), « Total », puis les soldes suivis ; la ligne choisie
+  montant à droite, `white-space: nowrap` sur le montant seul), « Total », puis les comptes comptés dans un autre et
+  les soldes suivis ; la ligne choisie
   porte un filet à gauche, pas le fond bleuté des blocs (le vert d'un solde positif n'y a pas le contraste voulu).
   Ces listes natives (sans `ngModel`) sont ramenées au choix du service dans `ngAfterViewChecked`, comme la liste des
   exercices : une liste ne suit pas d'elle-même un modèle resté le même (choix resté sans suite).

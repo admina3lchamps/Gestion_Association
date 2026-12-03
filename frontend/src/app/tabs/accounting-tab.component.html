@@ -181,11 +181,12 @@
   </div>
 
   <!-- ==================== Soldes des comptes ==================== -->
+  <!-- Les comptes ordinaires, puis leur total ; ensuite, hors du total : les comptes « comptés dans » un autre (comptes
+       virtuels : ce qui s'y passe est déjà dans le solde du compte qui les reçoit) et les soldes suivis -->
   <div class="gym-stats acc-balances" *ngIf="o.accounts.length > 0 && (!o.exercise || acc.view === 'journal')">
-    <ng-container *ngFor="let a of o.accounts; trackBy: trackById">
+    <ng-container *ngFor="let a of acc.realAccounts; trackBy: trackById">
       <button type="button" class="gym-stat acc-balance" *ngIf="o.exercise" [class.alert]="a.balance < 0" [class.pos]="a.balance > 0"
-              [class.on]="acc.accountFilter === a.id" [attr.aria-pressed]="acc.accountFilter === a.id"
-              [title]="acc.accountFilter === a.id ? 'Afficher toutes les écritures' : 'Afficher les écritures de ce compte'"
+              [class.on]="acc.accountOn(a.id)" [attr.aria-pressed]="acc.accountOn(a.id)" [title]="acc.accountTip(a)"
               (click)="acc.showAccount(a)">
         <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
         <span class="gym-stat-label">{{ a.name }}</span>
@@ -199,11 +200,24 @@
       <span class="gym-stat-value">{{ acc.money(acc.totals.balance) }}</span>
       <span class="gym-stat-label">Total</span>
     </div>
+    <!-- Comptes comptés dans un autre : leur propre solde, solde de départ compris — pour information, hors du total -->
+    <ng-container *ngFor="let a of acc.countedAccounts; trackBy: trackById">
+      <button type="button" class="gym-stat acc-balance acc-share acc-counted" *ngIf="o.exercise" [class.alert]="a.balance < 0" [class.pos]="a.balance > 0"
+              [class.on]="acc.accountOn(a.id)" [attr.aria-pressed]="acc.accountOn(a.id)" [title]="acc.accountTip(a)"
+              (click)="acc.showAccount(a)">
+        <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
+        <span class="gym-stat-label">{{ a.name }}, dans {{ acc.receiverName(a) }}</span>
+      </button>
+      <div class="gym-stat acc-share acc-counted" *ngIf="!o.exercise" [class.alert]="a.balance < 0" [class.pos]="a.balance > 0">
+        <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
+        <span class="gym-stat-label">{{ a.name }}, dans {{ acc.receiverName(a) }}</span>
+      </div>
+    </ng-container>
     <!-- Soldes suivis : la part d'un rattachement dans l'argent des comptes, après le total — elle n'y est pas ajoutée -->
     <ng-container *ngFor="let s of acc.shares; trackBy: trackByKey">
       <button type="button" class="gym-stat acc-balance acc-share" *ngIf="o.exercise" [class.alert]="s.balance < 0" [class.pos]="s.balance > 0"
-              [class.on]="acc.scopeFilter === s.key" [attr.aria-pressed]="acc.scopeFilter === s.key"
-              [title]="acc.scopeFilter === s.key ? 'Afficher toutes les écritures' : 'Afficher les écritures de ce rattachement'"
+              [class.on]="acc.scopeOn(s.key)" [attr.aria-pressed]="acc.scopeOn(s.key)"
+              [title]="acc.shareAlone(s) ? 'Afficher toutes les écritures' : 'Afficher les écritures de ce rattachement'"
               (click)="acc.showShare(s)">
         <span class="gym-stat-value">{{ acc.money(s.balance) }}</span>
         <span class="gym-stat-label">dont {{ s.label }}</span>
@@ -224,30 +238,18 @@
       </div>
       <button type="button" class="btn btn-outline-dark acc-filters-toggle" [class.on]="filtersShown"
               [attr.aria-expanded]="filtersShown" (click)="toggleFilters()">Filtres</button>
+      <!-- Quatre filtres à choix multiples : dans un filtre les choix s'ajoutent (OU), les filtres se combinent (ET).
+           Un choix fait dans une liste garde la barre des filtres dépliée (smartphone) : elle ne se montrait peut-être
+           que parce qu'un solde avait été choisi, et se replierait sous le doigt, liste dépliée, au dernier choix décoché -->
       <div class="acc-filters" [class.open]="filtersShown">
-      <select class="gym-filter" [ngModel]="acc.accountFilter" (ngModelChange)="acc.setAccountFilter($event)" aria-label="Filtrer par compte">
-        <option [ngValue]="0">Tous les comptes</option>
-        <option *ngFor="let a of o.accounts; trackBy: trackById" [ngValue]="a.id">{{ a.name }}</option>
-      </select>
-      <select class="gym-filter" [ngModel]="acc.categoryFilter" (ngModelChange)="acc.setCategoryFilter($event)" aria-label="Filtrer par nature">
-        <option [ngValue]="0">Toutes les natures</option>
-        <option *ngFor="let c of o.categories; trackBy: trackById" [ngValue]="c.id">{{ c.name }}</option>
-        <option [ngValue]="-1">Sans nature</option>
-      </select>
-      <select class="gym-filter" [ngModel]="acc.scopeFilter" (ngModelChange)="acc.setScopeFilter($event)" aria-label="Filtrer par rattachement">
-        <option value="">Tous les rattachements</option>
-        <option value="general">Fonctionnement général</option>
-        <option value="gym" *ngIf="acc.showGym">Section Gym</option>
-        <option *ngFor="let x of o.scopes; trackBy: trackById" [value]="'scope:' + x.id">{{ x.name }}</option>
-        <optgroup *ngFor="let g of acc.eventGroups; trackBy: trackBySeason" [label]="'Événements ' + g.season">
-          <option *ngFor="let e of g.events; trackBy: trackById" [value]="'event:' + e.id">{{ e.name }}</option>
-        </optgroup>
-      </select>
-      <select class="gym-filter" [ngModel]="acc.stateFilter" (ngModelChange)="acc.setStateFilter($event)" aria-label="Filtrer par état">
-        <option value="">Tous les états</option>
-        <option value="final">Définitives</option>
-        <option value="pending">En attente ou en cours</option>
-      </select>
+      <app-multi-choice label="Filtrer par compte" all="Tous les comptes" many="comptes" [options]="acc.accountOptions"
+                        [values]="acc.accountFilters" (changed)="filtersOpen = true; acc.setAccountFilters($event)"></app-multi-choice>
+      <app-multi-choice label="Filtrer par nature" all="Toutes les natures" many="natures" [options]="acc.categoryOptions"
+                        [values]="acc.categoryFilters" (changed)="filtersOpen = true; acc.setCategoryFilters($event)"></app-multi-choice>
+      <app-multi-choice label="Filtrer par rattachement" all="Tous les rattachements" many="rattachements" [options]="acc.scopeOptions"
+                        [values]="acc.scopeFilters" (changed)="filtersOpen = true; acc.setScopeFilters($event)"></app-multi-choice>
+      <app-multi-choice label="Filtrer par état" all="Tous les états" many="états" [options]="acc.stateOptions"
+                        [values]="acc.stateFilters" (changed)="filtersOpen = true; acc.setStateFilters($event)"></app-multi-choice>
       </div>
       <button type="button" class="btn btn-outline btn-sm" *ngIf="acc.filtered" (click)="filtersOpen = false; acc.resetFilters()">Tout afficher</button>
       <!-- Plusieurs écritures à la fois : le bouton fait apparaître une case sur chaque écriture et la barre de
@@ -441,10 +443,10 @@
 
     <h4 class="acc-subtitle">Comptes</h4>
     <div class="entry-card-list stock-card-list">
-      <div class="entry-card stock-card acc-figs-card" *ngFor="let a of o.accounts; trackBy: trackById">
+      <div class="entry-card stock-card acc-figs-card" *ngFor="let a of acc.realAccounts; trackBy: trackById">
         <div class="stock-card-main">
           <div class="stock-card-title">{{ a.name }}</div>
-          <div class="acc-entry-sub">{{ acc.accountKindLabel(a.kind) }}</div>
+          <div class="acc-entry-sub">{{ acc.accountKindLabel(a.kind) }}{{ acc.accountNote(a) ? ' · ' + acc.accountNote(a) : '' }}</div>
         </div>
         <div class="acc-figs wide">
           <span class="acc-fig"><small>Début</small>{{ acc.money(a.opening) }}</span>
@@ -462,6 +464,20 @@
           <span class="acc-fig"><small>Dépenses</small>{{ acc.money(acc.totals.expense) }}</span>
           <span class="acc-fig"><small>Mouvements</small>{{ acc.money(acc.totals.transfers) }}</span>
           <span class="acc-fig strong" [class.neg]="acc.totals.balance < 0" [class.pos]="acc.totals.balance > 0"><small>Fin</small>{{ acc.money(acc.totals.balance) }}</span>
+        </div>
+      </div>
+      <!-- Comptes comptés dans un autre : leur propre détail, solde de départ compris, après le total où ils n'entrent pas -->
+      <div class="entry-card stock-card acc-figs-card acc-figs-counted" *ngFor="let a of acc.countedAccounts; trackBy: trackById">
+        <div class="stock-card-main">
+          <div class="stock-card-title">{{ a.name }}</div>
+          <div class="acc-entry-sub">{{ acc.accountNote(a) }}</div>
+        </div>
+        <div class="acc-figs wide">
+          <span class="acc-fig"><small>Début</small>{{ acc.money(a.opening) }}</span>
+          <span class="acc-fig"><small>Recettes</small>{{ acc.money(a.income) }}</span>
+          <span class="acc-fig"><small>Dépenses</small>{{ acc.money(a.expense) }}</span>
+          <span class="acc-fig"><small>Mouvements</small>{{ acc.money(a.transfers) }}</span>
+          <span class="acc-fig strong" [class.neg]="a.balance < 0" [class.pos]="a.balance > 0"><small>Fin</small>{{ acc.money(a.balance) }}</span>
         </div>
       </div>
     </div>
@@ -747,15 +763,18 @@
     <button type="button" class="modal-close" (click)="acc.accountsOpen = false" title="Fermer" aria-label="Fermer">✕</button>
     <h3><app-icon class="win-icon" name="euro"></app-icon> Comptes{{ acc.titleSuffix }}</h3>
     <p class="hint">Solde de départ : celui du compte au début du premier exercice.
-      {{ acc.openingsFrozen ? 'Un exercice est clos : il ne se modifie plus.' : '' }} Seul un compte sans écriture se supprime.</p>
+      {{ acc.openingsFrozen ? 'Un exercice est clos : il ne se modifie plus, « Compté dans » non plus.' : '' }} Seul un compte sans écriture, et qui n'en reçoit aucun autre, se supprime.</p>
+    <p class="hint">« Compté dans » : pour un compte qui n'est qu'une part d'un vrai compte — la section sans compte en banque à
+      elle. Ses recettes et ses dépenses comptent alors aussi dans ce compte, pas son solde de départ ; lui s'affiche à part, hors total.</p>
     <div [appRowSort]="acc.accountIds" [sortDisabled]="!acc.canEdit" [sortLabel]="acc.accountLabel" (sorted)="acc.reorderAccounts($event)">
       <div class="tile-row admin-cat-row acc-account-row" *ngFor="let a of acc.accounts; trackBy: trackById" [attr.data-sort-id]="a.id">
         <button type="button" class="row-grip" data-sort-grip *ngIf="acc.canEdit" [attr.aria-label]="'Déplacer le compte ' + a.name"
                 title="Glisser pour déplacer (ou flèches haut / bas)"><app-icon class="sm" name="grip"></app-icon></button>
         <input #accountName type="text" class="acc-account-name" [value]="a.name" maxlength="80" [disabled]="!acc.canEdit"
                [attr.aria-label]="'Nom du compte ' + a.name" (blur)="acc.renameAccount(a, accountName)" (keydown.enter)="accountName.blur()" />
-        <button type="button" class="tile-move" [disabled]="!acc.canEdit || a.entryCount > 0" (click)="acc.deleteAccount(a)"
-                [title]="a.entryCount > 0 ? 'Ce compte porte ' + a.entryCount + ' écriture(s) : il ne se supprime pas' : 'Supprimer ce compte'"
+        <button type="button" class="tile-move" [disabled]="!acc.canEdit || a.entryCount > 0 || acc.receives(a)" (click)="acc.deleteAccount(a)"
+                [title]="a.entryCount > 0 ? 'Ce compte porte ' + a.entryCount + ' écriture(s) : il ne se supprime pas'
+                  : acc.receives(a) ? 'Ce compte en reçoit un autre : il ne se supprime pas' : 'Supprimer ce compte'"
                 [attr.aria-label]="'Supprimer le compte ' + a.name">✕</button>
         <label class="acc-account-field">
           <span>Type</span>
@@ -769,6 +788,15 @@
                  [disabled]="!acc.canEdit || acc.openingsFrozen" (blur)="acc.setOpening(a, accountOpening)"
                  (keydown.enter)="accountOpening.blur()" />
         </label>
+        <!-- Proposé aux comptes qui peuvent l'être : ni le compte des chèques à déposer, ni un compte qui en reçoit déjà un -->
+        <label class="acc-account-field acc-account-counted" *ngIf="acc.receiversOf(a).length > 0">
+          <span>Compté dans</span>
+          <select #accountCounted [disabled]="!acc.canEdit || acc.openingsFrozen" (change)="acc.setCountedIn(a, accountCounted)">
+            <option value="0" [selected]="a.countedInId == null">— aucun : un compte ordinaire</option>
+            <option *ngFor="let p of acc.receiversOf(a); trackBy: trackById" [value]="p.id" [selected]="p.id === a.countedInId">{{ p.name }}</option>
+          </select>
+        </label>
+        <span class="acc-account-note" *ngIf="acc.receiversOf(a).length === 0 && acc.accountNote(a)">{{ acc.accountNote(a) }}</span>
       </div>
     </div>
     <p class="hint" *ngIf="acc.accounts.length === 0">Aucun compte pour le moment.</p>
