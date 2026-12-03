@@ -181,8 +181,10 @@
   </div>
 
   <!-- ==================== Soldes des comptes ==================== -->
-  <!-- Les comptes ordinaires, puis leur total ; ensuite, hors du total : les comptes « comptés dans » un autre (comptes
-       virtuels : ce qui s'y passe est déjà dans le solde du compte qui les reçoit) et les soldes suivis -->
+  <!-- Les comptes ordinaires, puis leur total ; ensuite, hors du total, les soldes suivis. Un compte « compté dans » un
+       autre (compte virtuel) n'a pas de case ici : ce qui s'y passe est déjà dans le solde du compte qui le reçoit, et
+       son propre solde — solde de départ compris — n'est l'argent d'aucun compte. Son détail est au Bilan ; ses
+       écritures se filtrent par la liste des comptes -->
   <div class="gym-stats acc-balances" *ngIf="o.accounts.length > 0 && (!o.exercise || acc.view === 'journal')">
     <ng-container *ngFor="let a of acc.realAccounts; trackBy: trackById">
       <button type="button" class="gym-stat acc-balance" *ngIf="o.exercise" [class.alert]="a.balance < 0" [class.pos]="a.balance > 0"
@@ -201,19 +203,6 @@
       <span class="gym-stat-value">{{ acc.money(acc.totals.balance) }}</span>
       <span class="gym-stat-label">Total</span>
     </div>
-    <!-- Comptes comptés dans un autre : leur propre solde, solde de départ compris — pour information, hors du total -->
-    <ng-container *ngFor="let a of acc.countedAccounts; trackBy: trackById">
-      <button type="button" class="gym-stat acc-balance acc-share acc-counted" *ngIf="o.exercise" [class.alert]="a.balance < 0" [class.pos]="a.balance > 0"
-              [class.on]="acc.accountOn(a.id)" [attr.aria-pressed]="acc.accountOn(a.id)" [title]="acc.accountTip(a)"
-              (click)="acc.showAccount(a)">
-        <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
-        <span class="gym-stat-label" [attr.data-label]="a.name + ', dans ' + acc.receiverName(a)"><span>{{ a.name }}, dans {{ acc.receiverName(a) }}</span></span>
-      </button>
-      <div class="gym-stat acc-share acc-counted" *ngIf="!o.exercise" [class.alert]="a.balance < 0" [class.pos]="a.balance > 0">
-        <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
-        <span class="gym-stat-label">{{ a.name }}, dans {{ acc.receiverName(a) }}</span>
-      </div>
-    </ng-container>
     <!-- Soldes suivis : la part d'un rattachement dans l'argent des comptes, après le total — elle n'y est pas ajoutée -->
     <ng-container *ngFor="let s of acc.shares; trackBy: trackByKey">
       <button type="button" class="gym-stat acc-balance acc-share" *ngIf="o.exercise" [class.alert]="s.balance < 0" [class.pos]="s.balance > 0"
@@ -766,7 +755,8 @@
     <p class="hint">Solde de départ : celui du compte au début du premier exercice.
       {{ acc.openingsFrozen ? 'Un exercice est clos : il ne se modifie plus, « Compté dans » non plus.' : '' }} Seul un compte sans écriture, et qui n'en reçoit aucun autre, se supprime.</p>
     <p class="hint">« Compté dans » : pour un compte qui n'est qu'une part d'un vrai compte — la section sans compte en banque à
-      elle. Ses recettes et ses dépenses comptent alors aussi dans ce compte, pas son solde de départ ; lui s'affiche à part, hors total.</p>
+      elle. Ses recettes et ses dépenses comptent alors aussi dans ce compte, pas son solde de départ. Lui n'a pas de solde affiché
+      en tête du Journal ; le Bilan garde son détail, hors total.</p>
     <div [appRowSort]="acc.accountIds" [sortDisabled]="!acc.canEdit" [sortLabel]="acc.accountLabel" (sorted)="acc.reorderAccounts($event)">
       <div class="tile-row admin-cat-row acc-account-row" *ngFor="let a of acc.accounts; trackBy: trackById" [attr.data-sort-id]="a.id">
         <button type="button" class="row-grip" data-sort-grip *ngIf="acc.canEdit" [attr.aria-label]="'Déplacer le compte ' + a.name"

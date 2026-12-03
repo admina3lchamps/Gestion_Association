@@ -2315,8 +2315,7 @@ app-favorite-star:empty { display: none; }
 
 /* Compte « compté dans » un autre, dans le Bilan : son propre détail, après le total où il n'entre pas — pointillé */
 .acc-figs-counted { border-style: dotted; background: transparent; }
-/* Solde suivi d'un rattachement, compte compté dans un autre : après le total, hors de celui-ci — pointillé, sur le
-   fond de la page */
+/* Solde suivi d'un rattachement : après le total, hors de celui-ci — pointillé, sur le fond de la page */
 .app-shell .acc-share { background: transparent; border-style: dotted; }
 .acc-share .gym-stat-value { font-size: 1.1rem; }
 

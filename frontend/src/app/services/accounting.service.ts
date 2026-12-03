@@ -272,7 +272,10 @@ export class AccountingService {
   scopeIds: string[] = [];
   /** Comptes ordinaires, dans l'ordre : ceux dont les soldes s'additionnent (avant le total) */
   realAccounts: AccountingAccount[] = [];
-  /** Comptes « comptés dans » un autre (comptes virtuels) : montrés après le total, hors de celui-ci */
+  /**
+   * Comptes « comptés dans » un autre (comptes virtuels) : hors du total, et sans case parmi les soldes du Journal — leur
+   * propre solde, solde de départ compris, n'est l'argent d'aucun compte ; leur détail est au Bilan, après le total
+   */
   countedAccounts: AccountingAccount[] = [];
   /** Soldes suivis (« dont Section Gym »…), montrés après le total des comptes */
   shares: Share[] = [];
@@ -1897,11 +1900,6 @@ export class AccountingService {
   /** D'autres comptes sont « comptés » dans ce compte : il ne se supprime pas tant qu'ils le sont. */
   receives(a: AccountingAccount): boolean {
     return this.accountSets.has(a.id);
-  }
-
-  /** Nom du compte dans lequel ce compte est compté (vide : un compte ordinaire). */
-  receiverName(a: AccountingAccount): string {
-    return a.countedInId == null ? '' : this.accountsById.get(a.countedInId)?.name ?? '';
   }
 
   /** « Compté dans Compte courant — hors total », « Avec Compte Gym », ou rien. */

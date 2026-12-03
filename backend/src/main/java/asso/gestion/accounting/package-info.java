@@ -82,7 +82,8 @@
  * ({@link asso.gestion.accounting.AccountingService#overview}), ses recettes, ses dépenses et ses mouvements comptent
  * <b>aussi</b> dans le compte qui le reçoit — <b>jamais son solde de départ</b>, de l'argent déjà compris dans celui
  * de ce compte — ; lui garde ses propres chiffres, solde de départ compris, et sort du total et de la trésorerie
- * (écran et classeurs : « pour information, hors total »). Pas de chaîne, jamais le compte des chèques à déposer,
+ * (Bilan et classeurs : « hors total » ; l'écran ne lui donne pas de case parmi les soldes du Journal — ce solde
+ * n'est l'argent d'aucun compte). Pas de chaîne, jamais le compte des chèques à déposer,
  * même comptabilité ; figé dès qu'un exercice est clos, comme un solde de départ (il entre dans les soldes de tous les
  * exercices). Une référence qui ne tient pas (compte disparu, autre comptabilité, chaîne) est ignorée à la lecture :
  * le compte est alors ordinaire. Pas de clé étrangère : l'ordre de reprise d'une sauvegarde et l'« Annuler » de

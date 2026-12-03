@@ -269,14 +269,17 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   comptabilité, comme les comptes et les natures. Rattachement ou mode de paiement supprimé d'un autre poste
   pendant qu'une écriture ouverte le montre choisi : `apply` retire ce seul choix, la saisie est gardée.
 - **Compte compté dans un autre** (compte « virtuel », `AccountingAccount.countedInId`) : `rebuild()` sépare
-  `realAccounts` (cases des soldes, lignes du Bilan, **seuls à entrer dans `totals`**) et `countedAccounts`,
-  affichés après le total — case `.acc-share.acc-counted` « <compte>, dans <compte qui reçoit> », carte
-  `.acc-figs-counted` du Bilan. Le serveur a déjà ajouté au compte qui reçoit ce qui se passe sur le compte compté :
+  `realAccounts` (cases des soldes, lignes du Bilan, **seuls à entrer dans `totals`**) et `countedAccounts`, qui
+  n'ont **pas de case parmi les soldes du Journal** — ni sur ordinateur ni sur smartphone, avec ou sans exercice :
+  leur propre solde, solde de départ compris, n'est l'argent d'aucun compte, et l'afficher là a été jugé faux (case
+  retirée à la demande : ne pas la remettre) — et gardent leur carte `.acc-figs-counted` au Bilan, après le total.
+  Le serveur a déjà ajouté au compte qui reçoit ce qui se passe sur le compte compté :
   ne rien additionner de plus à l'écran, et ne jamais sommer `o.accounts` entier. Un clic sur le solde d'un compte
   qui en reçoit d'autres coche dans le filtre ce compte **et** ceux qu'il reçoit (`showAccount`, `accountSets` : son
   solde compte leurs écritures ; info-bulle `accountTip`) ; le filtre, lui, reste strict — seuls les comptes cochés
-  passent (`accountMatches`). Un compte qui en reçoit un autre ne se supprime pas : bouton ✕ inerte, raison dans
-  son info-bulle (`receives(a)`). Fenêtre « Comptes » : liste « Compté dans »
+  passent (`accountMatches`) — et c'est par sa liste que l'on voit les écritures d'un compte compté seul. Un compte
+  qui en reçoit un autre ne se supprime pas : bouton ✕ inerte, raison dans son info-bulle (`receives(a)`). Fenêtre
+  « Comptes » : liste « Compté dans »
   (`receiversOf(a)`, `setCountedIn`), absente pour un compte qui ne peut pas l'être (chèques à déposer ; compte qui
   en reçoit déjà un — il porte alors la mention `accountNote`), inerte en lecture seule et dès qu'un exercice est
   clos (`openingsFrozen`).
@@ -387,8 +390,7 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   une liste (`.acc-list-row` : `select.acc-book-select`, `select.acc-view-select` — « Chèques (2 à déposer) »), la
   liste des exercices porte son nom (« Exercice », options sans le mot) ; les puces `.acc-books` et les onglets
   `.acc-tabs` ne sont rendus que sur ordinateur. Soldes `.acc-balances` : une ligne par compte (nom à gauche,
-  montant à droite, `white-space: nowrap` sur le montant seul), « Total », puis les comptes comptés dans un autre et
-  les soldes suivis ; la ligne choisie
+  montant à droite, `white-space: nowrap` sur le montant seul), « Total », puis les soldes suivis ; la ligne choisie
   porte un filet à gauche, pas le fond bleuté des blocs (le vert d'un solde positif n'y a pas le contraste voulu).
   Ces listes natives (sans `ngModel`) sont ramenées au choix du service dans `ngAfterViewChecked`, comme la liste des
   exercices : une liste ne suit pas d'elle-même un modèle resté le même (choix resté sans suite).
