@@ -66,6 +66,7 @@ public class AccountingExportService {
     /** Rattachement à la Gym, comme à l'écran : il ne se confond pas avec un événement qui porterait le nom « Gym » */
     private static final String GYM_SECTION = AccountingService.GYM_SCOPE;
     private static final String NO_EXERCISE = "aucun exercice";
+    private static final String COUNTED_ACCOUNTS = "Comptes comptés dans un autre (pour information, hors total)";
     /** Écriture qu'aucun exercice ne couvre : datée avant le début du premier, ou dans une comptabilité sans exercice */
     private static final String OUTSIDE = "hors exercice";
     private static final String ONGOING = "en cours";
@@ -147,9 +148,22 @@ public class AccountingExportService {
             r++;
             head(summary.createRow(r++), look, 1, "Compte", "Solde au début", "Recettes", "Dépenses", "Mouvements", "Solde de fin");
             for (AccountDto a : overview.accounts()) {
-                amounts(summary.createRow(r++), look, false, a.name(), a.opening(), a.income(), a.expense(), a.transfers(), a.balance());
+                if (a.countedInId() == null) {
+                    amounts(summary.createRow(r++), look, false, a.name(), a.opening(), a.income(), a.expense(), a.transfers(), a.balance());
+                }
             }
             amounts(summary.createRow(r++), look, true, "Total des comptes", accountTotals(overview));
+            // Comptes comptés dans un autre : leur propre vue, solde de départ compris — ce qui s'y passe est déjà dans les
+            // chiffres du compte qui les reçoit, ils ne s'ajoutent donc pas au total
+            List<AccountDto> counted = overview.accounts().stream().filter(a -> a.countedInId() != null).toList();
+            if (!counted.isEmpty()) {
+                r++;
+                head(summary.createRow(r++), look, 1, COUNTED_ACCOUNTS, "Solde au début", "Recettes", "Dépenses", "Mouvements", "Solde de fin");
+                for (AccountDto a : counted) {
+                    amounts(summary.createRow(r++), look, false, a.name() + ", dans " + receiver(overview, a), a.opening(), a.income(), a.expense(),
+                            a.transfers(), a.balance());
+                }
+            }
             r++;
             head(summary.createRow(r++), look, 1, "Recettes et dépenses", "Recettes", "Dépenses", "Résultat");
             result(summary.createRow(r++), look, true, "Résultat de l'exercice", overview.summary().total());
@@ -471,6 +485,9 @@ public class AccountingExportService {
         int r = 1;
         for (Period p : periods) {
             for (AccountDto a : p.screen().accounts()) {
+                if (a.countedInId() != null) {
+                    continue;
+                }
                 Row row = sheet.createRow(r++);
                 put(row, 0, p.book());
                 put(row, 1, p.exercise());
@@ -485,6 +502,18 @@ public class AccountingExportService {
             styled(total, 2, "Total", look.total);
             styled(total, 3, "", look.total);
             amounts(total, 4, look.totalMoney, accountTotals(p.screen()));
+            // Comptes comptés dans un autre : après le total, où ils n'entrent pas — ce qui s'y passe est déjà dans les
+            // chiffres du compte qui les reçoit
+            for (AccountDto a : p.screen().accounts()) {
+                if (a.countedInId() != null) {
+                    Row row = sheet.createRow(r++);
+                    put(row, 0, p.book());
+                    put(row, 1, p.exercise());
+                    styled(row, 2, a.name(), look.part);
+                    styled(row, 3, "Compté dans " + receiver(p.screen(), a) + " (hors total)", look.part);
+                    amounts(row, 4, look.partMoney, a.opening(), a.income(), a.expense(), a.transfers(), a.balance());
+                }
+            }
             // Soldes suivis : une part de ce total, jamais ajoutée — sans mouvements (un mouvement n'a pas de rattachement)
             for (ScopeDto s : shares(p.screen())) {
                 Row row = sheet.createRow(r++);
@@ -631,10 +660,22 @@ public class AccountingExportService {
         return shares;
     }
 
-    /** Total des comptes d'un écran : début, recettes, dépenses, mouvements, fin. */
+    /** Nom du compte qui reçoit ce compte « compté dans » un autre. */
+    private static String receiver(Overview overview, AccountDto account) {
+        return overview.accounts().stream().filter(a -> a.id().equals(account.countedInId())).map(AccountDto::name).findFirst().orElse("");
+    }
+
+    /**
+     * Total des comptes d'un écran : début, recettes, dépenses, mouvements, fin. Un compte « compté dans » un autre n'y
+     * entre pas : ce qui s'y passe est déjà dans les chiffres du compte qui le reçoit, et son solde de départ n'est
+     * l'argent d'aucun compte.
+     */
     private static BigDecimal[] accountTotals(Overview overview) {
         BigDecimal[] sums = {BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO};
         for (AccountDto a : overview.accounts()) {
+            if (a.countedInId() != null) {
+                continue;
+            }
             BigDecimal[] values = {a.opening(), a.income(), a.expense(), a.transfers(), a.balance()};
             for (int i = 0; i < sums.length; i++) {
                 sums[i] = sums[i].add(values[i]);

@@ -251,6 +251,7 @@ public class ChangeLogService {
             Map.entry("opening_enc", "solde de départ"),
             Map.entry("account_id", "compte"),
             Map.entry("to_account_id", "vers le compte"),
+            Map.entry("counted_in_id", "compté dans"),
             Map.entry("nature_id", "nature"),
             Map.entry("scope_id", "rattachement"),
             Map.entry("tracked", "solde suivi"),
@@ -932,6 +933,7 @@ public class ChangeLogService {
         });
         names.put("account_id", accounts);
         names.put("to_account_id", accounts);
+        names.put("counted_in_id", accounts);
         names.put("nature_id", natures);
         Map<Long, String> scopes = new HashMap<>();
         jdbc.query("SELECT id, name FROM accounting_scopes", rs -> {

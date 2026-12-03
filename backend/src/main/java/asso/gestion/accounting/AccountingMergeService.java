@@ -192,8 +192,11 @@ public class AccountingMergeService {
         }
 
         // Solde de départ : gardé avec le rattachement choisi — dont le solde de départ, suivi ou non, ne bouge plus, comme
-        // celui d'un compte, dès qu'un exercice de la principale est clos
-        BigDecimal opening = accounts.stream().map(Account::opening).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        // celui d'un compte, dès qu'un exercice de la principale est clos. Celui d'un compte « compté dans » un autre n'y
+        // entre pas : il est déjà compris dans celui du compte qui le reçoit
+        Map<Long, Long> counted = AccountingService.countedIn(accounts);
+        BigDecimal opening = accounts.stream().filter(a -> !counted.containsKey(a.id())).map(Account::opening)
+                .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
         boolean carried = opening.signum() != 0 || scopes.stream().anyMatch(s -> s.tracked() && s.opening().signum() != 0);
         if (carried) {
             mainExercises.stream().filter(Exercise::closed).findFirst().ifPresent(x -> blockers.add("Le solde de départ de cette comptabilité ne "

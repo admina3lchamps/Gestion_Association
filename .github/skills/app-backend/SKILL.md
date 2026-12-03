@@ -353,6 +353,28 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   dans leur total** : c'est une part de l'argent déjà compté dans les comptes. Son solde de départ suit la règle de
   celui d'un compte (figé dès qu'un exercice est clos : 409 ; un rattachement suivi qui en porte un ne se supprime
   plus alors) ; `tracked` se change toujours.
+- **Compte compté dans un autre** (compte « virtuel » : `accounting_accounts.counted_in_id`, V51, sans clé étrangère —
+  une table qui se cite elle-même casserait la reprise d'une sauvegarde et l'« Annuler » de l'Historique). Réglage de
+  `PUT /accounts/{id}` (`AccountPayload.countedInId` : absent = inchangé, 0 = aucun ; ignoré à la création) ;
+  `AccountDto.countedInId`. **Rien n'est déplacé** : c'est `overview` qui, à la lecture, ajoute au compte qui reçoit
+  les quatre sommes du compte compté (antérieur, recettes, dépenses, mouvements — `shownSums`) et **jamais son solde
+  de départ** ; le compte compté garde ses propres chiffres. Le total des comptes et la trésorerie ne comptent que
+  les comptes ordinaires (`AccountingService.countedIn(accounts)` dit qui est compté où) : toute somme nouvelle sur
+  les comptes doit passer par lui, sinon l'argent du compte compté est compté deux fois. Écriture (`checkCountedIn`) :
+  même comptabilité, pas lui-même, pas de chaîne, jamais le type `CHEQUES` d'un côté ni de l'autre (changement de
+  type compris), un compte qui en reçoit ne se supprime pas ; figé dès qu'un exercice est clos (409, et pour
+  l'« Annuler » : `AccountingUndoRule.opening`). Lecture **tolérante** : une référence qui ne tient pas (compte
+  disparu, autre comptabilité, chaîne, chèques) est ignorée, le compte est ordinaire. Classeurs : après le total,
+  « Comptes comptés dans un autre (pour information, hors total) ». Tests : `AccountingCountedInTests`.
+  Deux gardes vont avec l'absence de clé étrangère. (1) Toute écriture sur les comptes (`createAccount`,
+  `updateAccount`, `deleteAccount`) part de `soundAccounts(book)`, qui **efface d'abord les références sans effet** :
+  ignorée à la lecture, une référence ne doit pas prendre effet plus tard sans que personne l'ait demandé (numéro
+  d'un compte disparu repris après un import, compte des chèques qui change de type, chaîne dont on retire un
+  maillon) — ne pas lire `accounts(book)` directement dans une écriture sur les comptes. (2) « Annuler » :
+  `AccountingUndoRule.account` juge l'état qui serait remis avec les **autres** comptes d'aujourd'hui
+  (`AccountingService.countedInHolds`) — la création d'un compte qui en reçoit un autre ne se défait pas, ni un
+  réglage ou un type que la saisie refuserait. Historique : `counted_in_id` s'y lit « compté dans », avec le nom du
+  compte (`ChangeLogService.COLUMN_LABELS`, `loadNames`).
 - **Modes de paiement** : six modes d'origine, fixes (`PAYMENT_MODES`, noms `PAYMENT_MODE_NAMES`), et ceux qu'ajoute
   le trésorier (`accounting_payment_modes` ; `POST`, `PUT`, `DELETE /payment-modes`), **communs à toutes les
   comptabilités** — exception voulue au cloisonnement : leur nom n'est pas confidentiel. Une écriture porte le code

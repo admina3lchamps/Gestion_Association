@@ -32,6 +32,10 @@ import java.util.function.Function;
  *       pointage et le lien d'un chèque avec sa remise se défont toujours ; un justificatif parti avec son écriture
  *       (supprimée par la même action) revient avec elle ;</li>
  *   <li>compte, rattachement : pas leur solde de départ dès qu'un exercice est clos ;</li>
+ *   <li>compte « compté dans » un autre : pas ce réglage dès qu'un exercice est clos ; et jamais un état que la saisie
+ *       refuse, jugé avec les autres comptes tels qu'ils sont à cet instant — la création d'un compte qui en reçoit
+ *       un autre (ce serait le supprimer), le réglage ou le compte remis vers un compte disparu, devenu le compte des
+ *       chèques ou lui-même compté, le type « Chèques à déposer » rendu à un compte qui en reçoit un autre ;</li>
  *   <li>mode de paiement ajouté : pas son ajout dès qu'une écriture le porte (il resterait un code sans nom), ni une
  *       écriture dont le mode a été supprimé depuis ;</li>
  *   <li>exercice : son nom ; son ouverture tant qu'il est le dernier, ouvert et sans écriture ; sa clôture tant
@@ -51,6 +55,8 @@ class AccountingUndoRule implements OwnUndoRule {
     private static final String GONE = "Cette action de la comptabilité ne se défait plus ici : ce qu'elle concerne — compte, nature, "
             + "rattachement, mode de paiement, événement ou comptabilité — n'existe plus.";
     private static final String MODE_USED = "L'ajout de ce mode de paiement ne se défait plus ici : des écritures le portent.";
+    private static final String COUNTED = "Cette action de la comptabilité ne se défait plus ici : le réglage « Compté dans » des comptes "
+            + "a changé depuis, et elle remettrait un état qu'il n'accepte pas. Faites le changement dans « Réglages » › « Comptes… ».";
     private static final String PENDING_INSIDE = "La réouverture de cet exercice ne se défait plus ici : il contient une dépense en attente "
             + "ou en cours, qu'un exercice clos ne peut pas garder. Rendez-la définitive, supprimez-la ou changez sa date, puis clôturez "
             + "l'exercice dans l'écran.";
@@ -93,7 +99,8 @@ class AccountingUndoRule implements OwnUndoRule {
             String reason = switch (row.table()) {
                 case "accounting_entries" -> entry(row, exercises);
                 case "accounting_attachments" -> attachment(row, exercises, deleted);
-                case "accounting_accounts", "accounting_scopes" -> bookGone.apply(row) ? GONE : opening(row, exercises.apply(bookOf(row)));
+                case "accounting_accounts" -> bookGone.apply(row) ? GONE : account(row, exercises.apply(bookOf(row)));
+                case "accounting_scopes" -> bookGone.apply(row) ? GONE : opening(row, exercises.apply(bookOf(row)));
                 case "accounting_categories" -> bookGone.apply(row) ? GONE : null;
                 case "accounting_exercises" -> bookGone.apply(row) ? GONE : exercise(row, bookOf(row), exercises.apply(bookOf(row)));
                 case "accounting_books" -> book(row);
@@ -174,11 +181,15 @@ class AccountingUndoRule implements OwnUndoRule {
 
     /**
      * Solde de départ d'un compte ou d'un rattachement : il entre dans les soldes de tous les exercices de sa
-     * comptabilité, et ne revient donc plus à sa valeur d'avant dès que l'un d'eux est clos.
+     * comptabilité, et ne revient donc plus à sa valeur d'avant dès que l'un d'eux est clos. De même le compte dans
+     * lequel un compte est « compté ».
      */
     private String opening(Row row, List<Exercise> exercises) {
         if (exercises.stream().noneMatch(Exercise::closed)) {
             return null;
+        }
+        if (row.before() != null && row.after() != null && !Objects.equals(countedIn(row.before()), countedIn(row.after()))) {
+            return CLOSED;
         }
         try {
             return accounting.sameOpening(opening(row.before()), opening(row.after())) ? null : CLOSED;
@@ -189,6 +200,30 @@ class AccountingUndoRule implements OwnUndoRule {
 
     private static String opening(Map<String, Object> state) {
         return state != null && state.get("opening_enc") instanceof String stored ? stored : null;
+    }
+
+    /**
+     * Compte : son solde de départ et son réglage « Compté dans » une fois un exercice clos ({@link #opening}) ; puis ce
+     * que ce réglage doit aux AUTRES comptes, que l'action n'a pas touchés et qui ont pu changer depuis. Jugé dès que
+     * l'annulation supprime le compte (création défaite), le rétablit (suppression défaite), ou lui rend un autre type
+     * ou un autre réglage.
+     */
+    private String account(Row row, List<Exercise> exercises) {
+        String reason = opening(row, exercises);
+        if (reason != null) {
+            return reason;
+        }
+        Map<String, Object> back = row.before();
+        if (back != null && row.after() != null && Objects.equals(back.get("kind"), row.after().get("kind"))
+                && Objects.equals(countedIn(back), countedIn(row.after()))) {
+            return null;
+        }
+        String kind = back == null ? null : back.get("kind") instanceof String stored ? stored : "";
+        return accounting.countedInHolds(bookOf(row), row.id(), kind, back == null ? null : countedIn(back)) ? null : COUNTED;
+    }
+
+    private static Long countedIn(Map<String, Object> state) {
+        return state.get("counted_in_id") instanceof Number id ? Long.valueOf(id.longValue()) : null;
     }
 
     private String exercise(Row row, Long book, List<Exercise> exercises) {

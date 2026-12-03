@@ -95,6 +95,7 @@ public class AccountingService {
     private static final Pattern SCOPE_KEY = Pattern.compile("(scope|event):([1-9][0-9]{0,17})");
     private static final int MAX_ORDERED = 500;
     private static final String CHEQUES = "CHEQUES";
+    private static final String NO_CHEQUES_COUNTED = "Le compte des chèques à déposer ne peut ni être compté dans un autre compte, ni en recevoir un";
     private static final String INCOME = "INCOME";
     private static final String EXPENSE = "EXPENSE";
     private static final String TRANSFER = "TRANSFER";
@@ -122,9 +123,15 @@ public class AccountingService {
      * @param entryCount     écritures qui le citent, tous exercices confondus (un compte utilisé ne se supprime pas)
      * @param opening        solde au début de l'exercice affiché ; {@code balance} : à sa fin (ou à ce jour)
      * @param transfers      mouvements reçus moins mouvements émis pendant l'exercice
+     * @param countedInId    compte de la même comptabilité dans lequel celui-ci est « compté » (compte virtuel : une part
+     *                       d'un vrai compte) ; absent : un compte ordinaire. Les chiffres d'un compte virtuel sont les
+     *                       siens, solde de départ compris, et restent hors du total des comptes ; ceux du compte qui le
+     *                       reçoit comptent en plus tout ce qui s'est passé sur lui — recettes, dépenses, mouvements —,
+     *                       sauf son solde de départ
      */
     public record AccountDto(Long id, String name, String kind, int displayOrder, BigDecimal openingBalance, int entryCount,
-                             BigDecimal opening, BigDecimal income, BigDecimal expense, BigDecimal transfers, BigDecimal balance) {}
+                             BigDecimal opening, BigDecimal income, BigDecimal expense, BigDecimal transfers, BigDecimal balance,
+                             Long countedInId) {}
 
     public record CategoryDto(Long id, String name, int displayOrder, int entryCount) {}
 
@@ -218,7 +225,8 @@ public class AccountingService {
                            Long bookId, List<BookDto> books, boolean gymSection, List<ScopeDto> scopes, ScopeDto gymScope,
                            List<PaymentModeDto> paymentModes) {}
 
-    public record AccountPayload(String name, String kind, BigDecimal openingBalance) {}
+    /** @param countedInId compte dans lequel celui-ci est compté ; 0 : aucun ; absent : inchangé (ignoré à la création) */
+    public record AccountPayload(String name, String kind, BigDecimal openingBalance, Long countedInId) {}
 
     public record NamePayload(String name) {}
 
@@ -265,7 +273,8 @@ public class AccountingService {
     /** Remise à la banque des chèques cochés : un mouvement du total, du compte des chèques vers {@code toAccountId}. */
     public record DepositPayload(LocalDate date, Long toAccountId, List<Long> chequeIds, String reference) {}
 
-    record Account(long id, String name, String kind, int order, BigDecimal opening) {}
+    /** @param countedIn compte dans lequel celui-ci est compté, tel qu'enregistré (voir {@link #countedIn(List)}) */
+    record Account(long id, String name, String kind, int order, BigDecimal opening, Long countedIn) {}
 
     record Category(long id, String name, int order) {}
 
@@ -633,11 +642,23 @@ public class AccountingService {
             }
         }
 
+        // Comptes « comptés dans » un autre : tout ce qui s'y est passé — avant l'exercice comme pendant — entre aussi
+        // dans les chiffres du compte qui les reçoit ; leur solde de départ, non. Eux gardent leurs propres chiffres.
+        Map<Long, Long> countedIn = countedIn(accounts);
+        Map<Long, BigDecimal[]> shownSums = new HashMap<>();
+        accounts.forEach(a -> shownSums.put(a.id(), sums.getOrDefault(a.id(), zeros(4)).clone()));
+        countedIn.forEach((account, receiver) -> {
+            BigDecimal[] own = sums.getOrDefault(account, zeros(4));
+            BigDecimal[] received = shownSums.get(receiver);
+            for (int i = 0; i < own.length; i++) {
+                received[i] = received[i].add(own[i]);
+            }
+        });
         List<AccountDto> accountDtos = accounts.stream().map(a -> {
-            BigDecimal[] s = sums.getOrDefault(a.id(), zeros(4));
+            BigDecimal[] s = shownSums.get(a.id());
             BigDecimal opening = a.opening().add(s[0]);
             return new AccountDto(a.id(), a.name(), a.kind(), a.order(), a.opening(), accountUse.getOrDefault(a.id(), 0),
-                    opening, s[1], s[2], s[3], opening.add(s[1]).subtract(s[2]).add(s[3]));
+                    opening, s[1], s[2], s[3], opening.add(s[1]).subtract(s[2]).add(s[3]), countedIn.get(a.id()));
         }).toList();
         List<CategoryDto> categoryDtos = categories(book).stream()
                 .map(c -> new CategoryDto(c.id(), c.name(), c.order(), categoryUse.getOrDefault(c.id(), 0))).toList();
@@ -774,7 +795,7 @@ public class AccountingService {
         String kind = accountKind(payload.kind(), "BANK");
         BigDecimal opening = balance(payload.openingBalance(), BigDecimal.ZERO);
         changeLog.record(book.prefix() + "ajout du compte « " + name + " »", () -> {
-            List<Account> accounts = accounts(book);
+            List<Account> accounts = soundAccounts(book);
             if (accounts.size() >= MAX_ACCOUNTS) {
                 throw new IllegalArgumentException("Trop de comptes (" + MAX_ACCOUNTS + " au plus)");
             }
@@ -788,15 +809,26 @@ public class AccountingService {
         });
     }
 
-    /** Champs absents : inchangés. Le solde de départ ne change plus dès qu'un exercice est clos (ses soldes en dépendent). */
+    /**
+     * Champs absents : inchangés. Le solde de départ ne change plus dès qu'un exercice est clos (ses soldes en dépendent) ;
+     * de même le compte dans lequel celui-ci est « compté » ({@code countedInId} ; 0 : aucun).
+     */
     public void updateAccount(Long bookId, long id, AccountPayload payload) {
         Book book = book(bookId);
         Account existing = account(book, id);
         String name = payload == null || payload.name() == null ? existing.name() : name(payload.name(), "Le nom du compte est obligatoire");
         String kind = accountKind(payload == null ? null : payload.kind(), existing.kind());
         BigDecimal opening = balance(payload == null ? null : payload.openingBalance(), existing.opening());
+        Long asked = payload == null ? null : payload.countedInId();
         changeLog.record(book.prefix() + "compte « " + existing.name() + " » modifié", () -> {
-            requireFree(accounts(book).stream().map(Account::name).toList(), name, existing.name(), "Un compte porte déjà ce nom");
+            List<Account> accounts = soundAccounts(book);
+            requireFree(accounts.stream().map(Account::name).toList(), name, existing.name(), "Un compte porte déjà ce nom");
+            // Relu sous le verrou : « compté dans » dépend de ce que sont, à cet instant, les autres comptes
+            Account current = accounts.stream().filter(a -> a.id() == id).findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+            Long countedIn = asked == null ? current.countedIn() : asked == 0 ? null : asked;
+            boolean moved = !Objects.equals(countedIn, current.countedIn());
+            checkCountedIn(accounts, current, kind, countedIn, moved);
             jdbc.update("UPDATE accounting_accounts SET name = ?, kind = ? WHERE id = ?", name, kind, id);
             // Rechiffré seulement s'il change : un chiffrement donne chaque fois une autre valeur, que l'Historique
             // prendrait pour une modification du solde
@@ -804,7 +836,109 @@ public class AccountingService {
                 requireOpeningsFree(book, "Le solde de départ ne se modifie plus : l'exercice « %s » est clos");
                 jdbc.update("UPDATE accounting_accounts SET opening_enc = ? WHERE id = ?", cipher.encryptRequired(opening.toPlainString()), id);
             }
+            if (moved) {
+                requireOpeningsFree(book, "« Compté dans » entre dans les soldes de tous les exercices : il ne se modifie plus, "
+                        + "l'exercice « %s » est clos");
+                jdbc.update("UPDATE accounting_accounts SET counted_in_id = ? WHERE id = ?", countedIn, id);
+            }
         });
+    }
+
+    /**
+     * Un compte « compté dans » un autre — un compte virtuel, part d'un vrai compte : le compte désigné est un autre
+     * compte de la même comptabilité, lui-même ordinaire (pas de chaîne), et le compte des chèques à déposer, dont les
+     * chèques attendent leur remise, ne se compte dans aucun autre ni n'en reçoit.
+     *
+     * @param kind      type que le compte aura
+     * @param countedIn compte désigné (null : aucun) ; {@code moved} : il change
+     */
+    private static void checkCountedIn(List<Account> accounts, Account account, String kind, Long countedIn, boolean moved) {
+        List<String> received = accounts.stream().filter(a -> a.id() != account.id() && Long.valueOf(account.id()).equals(a.countedIn()))
+                .map(Account::name).toList();
+        if (CHEQUES.equals(kind) && (countedIn != null || !received.isEmpty())) {
+            throw new IllegalArgumentException(NO_CHEQUES_COUNTED);
+        }
+        if (!moved || countedIn == null) {
+            return;
+        }
+        if (countedIn == account.id()) {
+            throw new IllegalArgumentException("Un compte ne peut pas être compté dans lui-même");
+        }
+        Account receiver = accounts.stream().filter(a -> a.id() == countedIn).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Le compte choisi n'existe pas dans cette comptabilité"));
+        if (CHEQUES.equals(receiver.kind())) {
+            throw new IllegalArgumentException(NO_CHEQUES_COUNTED);
+        }
+        if (receiver.countedIn() != null) {
+            throw new IllegalArgumentException("« " + receiver.name() + " » est lui-même compté dans un autre compte : choisissez un compte ordinaire");
+        }
+        if (!received.isEmpty()) {
+            throw new IllegalArgumentException("« " + String.join(" », « ", received) + " » " + (received.size() == 1 ? "est compté" : "sont comptés")
+                    + " dans ce compte : il ne peut pas être lui-même compté dans un autre");
+        }
+    }
+
+    /**
+     * Comptes « comptés dans » un autre, parmi ceux d'une comptabilité : compte → compte qui le reçoit. Une référence
+     * qui ne tient pas — compte disparu ou d'une autre comptabilité (fichier importé), compte des chèques, chaîne — est
+     * ignorée : le compte est alors un compte ordinaire, et rien n'est compté deux fois.
+     */
+    static Map<Long, Long> countedIn(List<Account> accounts) {
+        Map<Long, Account> byId = new HashMap<>();
+        accounts.forEach(a -> byId.put(a.id(), a));
+        Map<Long, Long> links = new LinkedHashMap<>();
+        for (Account a : accounts) {
+            Account receiver = a.countedIn() == null ? null : byId.get(a.countedIn());
+            if (receiver != null && receiver.id() != a.id() && !CHEQUES.equals(a.kind()) && !CHEQUES.equals(receiver.kind())) {
+                links.put(a.id(), receiver.id());
+            }
+        }
+        // Pas de chaîne : un compte qui en reçoit un autre n'est pas lui-même compté ailleurs
+        Set<Long> receivers = new HashSet<>(links.values());
+        links.keySet().removeIf(receivers::contains);
+        return links;
+    }
+
+    /**
+     * Comptes d'une comptabilité, avant une écriture qui les concerne : une référence « compté dans » qui ne tient pas —
+     * ignorée à la lecture ({@link #countedIn(List)}) — est d'abord effacée. Elle n'a d'effet sur aucun chiffre, et ne
+     * doit pas en prendre un plus tard sans que personne l'ait demandé : compte créé sous le numéro d'un compte disparu
+     * (les compteurs sont recalés à la reprise d'une sauvegarde), compte des chèques qui change de type, chaîne dont
+     * on retire un maillon. À appeler dans {@code changeLog.record} : ce que la saisie enregistre ensuite est alors ce
+     * que la lecture applique.
+     */
+    private List<Account> soundAccounts(Book book) {
+        List<Account> accounts = accounts(book);
+        Map<Long, Long> links = countedIn(accounts);
+        List<Long> stray = accounts.stream().filter(a -> a.countedIn() != null && !links.containsKey(a.id())).map(Account::id).toList();
+        if (stray.isEmpty()) {
+            return accounts;
+        }
+        stray.forEach(id -> jdbc.update("UPDATE accounting_accounts SET counted_in_id = NULL WHERE id = ?", id));
+        return accounts(book);
+    }
+
+    /**
+     * « Annuler » remettrait un compte dans un état d'avant (ou le supprimerait, en défaisant sa création) : les règles
+     * de « Compté dans » tiennent-elles encore, avec les AUTRES comptes tels qu'ils sont à cet instant ? Ce sont celles
+     * de la saisie ({@link #checkCountedIn}, {@link #deleteAccount}) : le compte désigné existe dans la comptabilité,
+     * n'est ni le compte des chèques ni lui-même compté ; un compte qui en reçoit un autre n'est ni supprimé, ni
+     * compté, ni le compte des chèques.
+     *
+     * @param kind      type que le compte retrouverait ; null : il serait supprimé
+     * @param countedIn compte dans lequel il serait de nouveau compté (null : aucun)
+     */
+    boolean countedInHolds(Long bookId, long id, String kind, Long countedIn) {
+        List<Account> others = accounts(book(bookId)).stream().filter(a -> a.id() != id).toList();
+        boolean receives = others.stream().anyMatch(a -> Long.valueOf(id).equals(a.countedIn()));
+        if (kind == null) {
+            return !receives;
+        }
+        if (countedIn == null) {
+            return !(receives && CHEQUES.equals(kind));
+        }
+        Account receiver = others.stream().filter(a -> a.id() == countedIn).findFirst().orElse(null);
+        return receiver != null && !receives && receiver.countedIn() == null && !CHEQUES.equals(kind) && !CHEQUES.equals(receiver.kind());
     }
 
     /**
@@ -834,6 +968,11 @@ public class AccountingService {
                     Integer.class, id, id);
             if (used != null && used > 0) {
                 throw new IllegalArgumentException("Ce compte a des écritures : il ne peut pas être supprimé");
+            }
+            List<String> received = soundAccounts(book).stream().filter(a -> Long.valueOf(id).equals(a.countedIn())).map(Account::name).toList();
+            if (!received.isEmpty()) {
+                throw new IllegalArgumentException("« " + String.join(" », « ", received) + " » " + (received.size() == 1 ? "est compté" : "sont comptés")
+                        + " dans ce compte : retirez d'abord ce réglage (« Compté dans »)");
             }
             if (existing.opening().signum() != 0) {
                 requireOpeningsFree(book, "Ce compte a un solde de départ, compté dans l'exercice clos « %s » : il ne se supprime plus");
@@ -1657,10 +1796,15 @@ public class AccountingService {
     // ===== Lectures en base =====
 
     List<Account> accounts(Book book) {
-        return jdbc.query("SELECT id, name, kind, opening_enc, display_order FROM accounting_accounts WHERE " + IN_BOOK
+        return jdbc.query("SELECT id, name, kind, opening_enc, display_order, counted_in_id FROM accounting_accounts WHERE " + IN_BOOK
                         + " ORDER BY display_order, id",
-                (rs, i) -> new Account(rs.getLong("id"), rs.getString("name"), rs.getString("kind"), rs.getInt("display_order"),
-                        money(rs.getString("opening_enc"))), book.id());
+                (rs, i) -> {
+                    // (wasNull() vaut pour la dernière colonne lue : à interroger aussitôt)
+                    long stored = rs.getLong("counted_in_id");
+                    Long countedIn = rs.wasNull() ? null : stored;
+                    return new Account(rs.getLong("id"), rs.getString("name"), rs.getString("kind"), rs.getInt("display_order"),
+                            money(rs.getString("opening_enc")), countedIn);
+                }, book.id());
     }
 
     /** Compte de cette comptabilité ; celui d'une autre est introuvable. */

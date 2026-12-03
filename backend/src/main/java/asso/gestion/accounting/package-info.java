@@ -75,6 +75,22 @@
  * <p><b>Soldes.</b> Rien n'est stocké : le solde d'un compte au début d'un exercice est son solde de départ (saisi une
  * fois, figé dès qu'un exercice est clos) plus toutes les écritures antérieures ; de même le solde suivi d'un
  * rattachement.
+ *
+ * <p><b>Compte compté dans un autre</b> (compte « virtuel » : {@code accounting_accounts.counted_in_id}, V51). Un
+ * compte tenu dans l'application qui n'est, à la banque, qu'une part d'un vrai compte — une section sans compte en
+ * banque à elle. Rien n'est déplacé : ses écritures restent les siennes. À la lecture seulement
+ * ({@link asso.gestion.accounting.AccountingService#overview}), ses recettes, ses dépenses et ses mouvements comptent
+ * <b>aussi</b> dans le compte qui le reçoit — <b>jamais son solde de départ</b>, de l'argent déjà compris dans celui
+ * de ce compte — ; lui garde ses propres chiffres, solde de départ compris, et sort du total et de la trésorerie
+ * (écran et classeurs : « pour information, hors total »). Pas de chaîne, jamais le compte des chèques à déposer,
+ * même comptabilité ; figé dès qu'un exercice est clos, comme un solde de départ (il entre dans les soldes de tous les
+ * exercices). Une référence qui ne tient pas (compte disparu, autre comptabilité, chaîne) est ignorée à la lecture :
+ * le compte est alors ordinaire. Pas de clé étrangère : l'ordre de reprise d'une sauvegarde et l'« Annuler » de
+ * l'Historique ne supporteraient pas une table qui se cite elle-même. En échange, deux gardes : toute écriture sur les
+ * comptes efface d'abord les références sans effet de la comptabilité (elles n'en prendront pas un plus tard, sans que
+ * personne l'ait demandé — numéro d'un compte disparu repris après un import, type changé, chaîne défaite) ; et
+ * « Annuler » ne remet jamais un compte dans un état que la saisie refuse, jugé avec les autres comptes tels qu'ils
+ * sont à cet instant ({@link asso.gestion.accounting.AccountingUndoRule}).
  * {@link asso.gestion.accounting.AccountingService#overview} rend tout l'écran d'un exercice, et chaque écriture le
  * renvoie.
  *
@@ -100,7 +116,9 @@
  * comptabilité à part.
  *
  * <p><b>Retour à la version précédente.</b> Les tables et colonnes ajoutées depuis (V49 : rattachements, modes de
- * paiement, {@code scope_id}, {@code pending}) sont ignorées par une version plus ancienne, qui compterait donc une
- * dépense en attente : voir {@code docs/deploiement-azure.md}, « Revenir à la version précédente ».
+ * paiement, {@code scope_id}, {@code pending} ; V51 : {@code counted_in_id}) sont ignorées par une version plus
+ * ancienne, qui compterait donc une dépense en attente, et montrerait comme deux comptes ordinaires — l'un ajouté au
+ * total — un compte et celui qui est compté en lui : voir {@code docs/deploiement-azure.md}, « Revenir à la version
+ * précédente ».
  */
 package asso.gestion.accounting;
