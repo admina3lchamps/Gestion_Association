@@ -189,7 +189,8 @@
               [class.on]="acc.accountOn(a.id)" [attr.aria-pressed]="acc.accountOn(a.id)" [title]="acc.accountTip(a)"
               (click)="acc.showAccount(a)">
         <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
-        <span class="gym-stat-label">{{ a.name }}</span>
+        <!-- (data-label : le nom en gras, sans s'afficher — la case garde sa hauteur quand elle est marquée) -->
+        <span class="gym-stat-label" [attr.data-label]="a.name"><span>{{ a.name }}</span></span>
       </button>
       <div class="gym-stat" *ngIf="!o.exercise" [class.alert]="a.balance < 0" [class.pos]="a.balance > 0">
         <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
@@ -206,7 +207,7 @@
               [class.on]="acc.accountOn(a.id)" [attr.aria-pressed]="acc.accountOn(a.id)" [title]="acc.accountTip(a)"
               (click)="acc.showAccount(a)">
         <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
-        <span class="gym-stat-label">{{ a.name }}, dans {{ acc.receiverName(a) }}</span>
+        <span class="gym-stat-label" [attr.data-label]="a.name + ', dans ' + acc.receiverName(a)"><span>{{ a.name }}, dans {{ acc.receiverName(a) }}</span></span>
       </button>
       <div class="gym-stat acc-share acc-counted" *ngIf="!o.exercise" [class.alert]="a.balance < 0" [class.pos]="a.balance > 0">
         <span class="gym-stat-value">{{ acc.money(a.balance) }}</span>
@@ -220,7 +221,7 @@
               [title]="acc.shareAlone(s) ? 'Afficher toutes les écritures' : 'Afficher les écritures de ce rattachement'"
               (click)="acc.showShare(s)">
         <span class="gym-stat-value">{{ acc.money(s.balance) }}</span>
-        <span class="gym-stat-label">dont {{ s.label }}</span>
+        <span class="gym-stat-label" [attr.data-label]="'dont ' + s.label"><span>dont {{ s.label }}</span></span>
       </button>
       <div class="gym-stat acc-share" *ngIf="!o.exercise" [class.alert]="s.balance < 0" [class.pos]="s.balance > 0">
         <span class="gym-stat-value">{{ acc.money(s.balance) }}</span>

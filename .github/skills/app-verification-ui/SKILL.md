@@ -183,6 +183,16 @@ sur le serveur réel le code **et** l'absence d'effet.
 - **Sans `CloseWatcher`** (Safari, Firefox étroit) le retour du téléphone passe par l'historique : rejouer les gestes
   qui replient une liste ou une fenêtre **et** changent d'écran dans une session où `window.CloseWatcher` est retiré
   avant le chargement (`evaluateOnNewDocument`), et vérifier que l'écran demandé s'ouvre **et y reste**.
+- **Ce qui reste déplié pendant qu'on y choisit** (liste d'un filtre de la comptabilité) : relever, dans la page, la
+  place du bouton, de la liste et de **chacune de ses lignes** avant un vrai choix, après, puis une fois le choix
+  retiré — avec les libellés les plus longs, à grand texte, sur écran étroit et sur écran large. Un texte qui passe
+  en gras (solde marqué, ligne « Tous… ») y prend une ligne de plus, un bouton qui paraît dans une barre y pousse ses
+  voisins : tout glisse sous le doigt, sans qu'aucun contrôle de contenu ne le voie. Chercher le cas par la mesure
+  (rétrécir l'écran ou agrandir le texte pas à pas jusqu'à ce que le texte prenne une ligne de plus en gras).
+- **Un style changé par script ne se mesure pas dans la même tâche** quand les animations sont réduites :
+  `styles.css` fait de tout changement une transition de 0,01 ms, qui ne prend effet qu'à l'image suivante —
+  `getComputedStyle` et les mesures rendent encore l'ancienne valeur. Pour mesurer « et si ce texte n'était pas en
+  gras » : poser `transition: none` du même geste, ou attendre deux images ; et attendre de même après l'avoir remis.
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
   refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
   montrent change ; chacune se regarde avant d'être commitée.

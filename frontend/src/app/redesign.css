@@ -2146,6 +2146,10 @@ app-favorite-star:empty { display: none; }
 .hint.acc-reminders { margin: 1rem 0 0; }
 /* Filtres du Journal : dans la barre sur ordinateur ; sur smartphone, repliés derrière le bouton « Filtres » */
 .acc-filters { display: contents; }
+/* La recherche garde sa largeur (15rem) : elle ne prend pas la place que ses voisins lui laissent sur sa ligne.
+   « Tout afficher », qui ne paraît qu'au premier choix d'un filtre, ne déplace alors ni les filtres ni leur liste
+   dépliée (écran large, où tout tient sur une ligne) ; les retours à la ligne de la barre ne changent pas */
+.acc-toolbar .stock-search-wrap { flex: 0 1 15rem; }
 .app-shell .acc-filters-toggle { display: none; }
 @media (max-width: 768px) {
   /* La barre reste une ligne (la recherche et « Filtres » côte à côte), les listes dépliées dessous sur toute la largeur */
@@ -2165,6 +2169,13 @@ app-favorite-star:empty { display: none; }
 .app-shell .acc-balance:hover { border-color: var(--border-strong); }
 .app-shell .acc-balance.on { border-color: var(--primary); background: var(--primary-soft); }
 .app-shell .acc-balance.on .gym-stat-label { color: var(--primary-text); font-weight: 600; }
+/* Le nom d'un solde marqué passe en gras : la place de ce texte en gras est réservée d'avance (data-label : le même
+   texte, sans s'afficher, dans la même case de grille que le nom). La case garde ainsi sa hauteur quand on la marque —
+   un nom long prendrait sinon une ligne de plus, et tout ce qui suit descendrait d'autant sous le pointeur : la liste
+   d'un filtre reste dépliée pendant que chaque case cochée marque le solde */
+.app-shell .acc-balance .gym-stat-label { display: grid; grid-template-columns: minmax(0, 1fr); }
+.app-shell .acc-balance .gym-stat-label > span, .app-shell .acc-balance .gym-stat-label::after { grid-area: 1 / 1; min-width: 0; }
+.app-shell .acc-balance .gym-stat-label::after { content: attr(data-label); font-weight: 600; visibility: hidden; }
 .acc-total { background: var(--surface); border-style: dashed; }
 
 /* Carte d'une écriture : date, libellé et précisions, justificatifs et montant, case « Pointé » */
@@ -2544,18 +2555,24 @@ span.acc-scope-name { padding: 0.3rem 0; }
    jamais hors de l'écran, où que soit le bouton et même quand le téléphone agrandit le texte seul. */
 app-multi-choice { display: contents; }
 .multi-choice { position: relative; display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 100%; }
-/* Le bouton : ce qui est choisi à gauche, le chevron à droite. Sa largeur est celle du plus long texte qu'il peut
-   porter (data-sizer : « Tous… », chaque choix, « 12 natures » — un par ligne, sans s'afficher), comme une liste
-   d'origine : elle ne change pas avec le résumé, et la liste dépliée ne bouge pas sous le pointeur. Plus étroit que
-   son texte (barre étroite, smartphone, texte agrandi), celui-ci passe à la ligne. */
+/* Le bouton : ce qui est choisi à gauche, le chevron à droite. Sa taille est celle du plus encombrant des textes qu'il
+   peut porter (.multi-choice-sizer : « Tous… », chaque choix, « 12 natures » — chacun écrit sans s'afficher, à la place
+   même du résumé) : la largeur du plus long, comme une liste d'origine, et, quand la place manque (barre étroite,
+   smartphone, texte agrandi) et qu'ils passent à la ligne, la hauteur du plus haut. Ni l'une ni l'autre ne change avec
+   le résumé : la liste dépliée ne bouge pas sous le pointeur ou le doigt. Deux lignes au plus : un nom plus long
+   s'arrête à la deuxième (…) — il est entier dans l'info-bulle du bouton, et coché dans sa liste ; sans cette limite,
+   un seul nom très long, à texte agrandi, ferait du bouton un pavé qui chasserait sa liste de l'écran. */
 .multi-choice-toggle {
   display: inline-grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 6px; flex: 1 1 auto; min-width: 0;
   max-width: 100%; text-align: left; cursor: pointer;
 }
 /* (hauteur des champs de la barre sur ordinateur ; sur smartphone, celle des zones tactiles l'emporte) */
 :where(.multi-choice-toggle) { min-height: 38px; }
-.multi-choice-toggle::before { content: attr(data-sizer); grid-area: 1 / 1; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
-.multi-choice-text { grid-area: 1 / 1; min-width: 0; overflow-wrap: anywhere; }
+.multi-choice-sizer, .multi-choice-text {
+  grid-area: 1 / 1; min-width: 0; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.multi-choice-sizer { visibility: hidden; }
 .multi-choice-toggle app-icon { grid-area: 1 / 2; color: var(--muted); }
 .multi-choice.open .multi-choice-toggle { border-color: var(--primary); }
 /* La liste : au moins la largeur du bouton, au plus la place mesurée ; plus haute que sa hauteur permise, elle défile.
@@ -2587,8 +2604,16 @@ app-multi-choice { display: contents; }
 .multi-choice-list > * { flex: none; }
 /* Un libellé long passe à la ligne, jamais coupé */
 .multi-choice-list .menu-item, .multi-choice-option, .multi-choice-group { white-space: normal; overflow-wrap: anywhere; font: inherit; font-size: 0.92rem; }
-/* « Tous… » : en tête, séparée des cases ; marquée tant que rien n'est choisi */
-.multi-choice-list .multi-choice-all { margin-bottom: 2px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+/* « Tous… » : en tête, séparée des cases ; marquée — en gras — tant que rien n'est choisi. La place de ce texte en gras
+   est réservée d'avance (data-label : le même texte, sans s'afficher, dans la même case de grille) : à grand texte sur
+   un écran étroit, le gras lui fait prendre une ligne de plus que le texte ordinaire, et toutes les cases de la liste
+   remonteraient d'autant sous le doigt au premier choix coché (redescendraient au dernier retiré) */
+.multi-choice-list .multi-choice-all {
+  display: grid; grid-template-columns: minmax(0, 1fr); margin-bottom: 2px; border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.multi-choice-all > span, .multi-choice-all::after { grid-area: 1 / 1; min-width: 0; }
+.multi-choice-all::after { content: attr(data-label); font-weight: 600; visibility: hidden; }
 .multi-choice-all[aria-pressed='true'] { color: var(--primary-text); font-weight: 600; }
 .multi-choice-option {
   display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 8px; border-radius: var(--radius-sm); color: var(--text);
@@ -2605,6 +2630,8 @@ app-multi-choice { display: contents; }
   /* Lignes à hauteur de doigt (« .app-shell label:has(> input[type='checkbox']) » fixe 32 px en affichage compact :
      précision supérieure ici) */
   .app-shell .multi-choice-list .multi-choice-option, .app-shell .multi-choice-list .multi-choice-all { min-height: 44px; }
+  /* Le bouton aussi, en affichage compact (32 px pour les autres boutons) comme en affichage confort */
+  .app-shell .multi-choice .multi-choice-toggle { min-height: 44px; }
   .app-shell .multi-choice-list .multi-choice-option { gap: 10px; }
   /* Amenée à l'écran, la liste s'arrête au-dessus de la barre du bas */
   .multi-choice-list { scroll-margin-bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 8px); }

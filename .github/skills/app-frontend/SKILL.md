@@ -285,8 +285,8 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   place), vides pour « tout ». Dans un filtre les choix s'ajoutent, entre filtres et avec la recherche ils se
   combinent (`recompute` ; `accountMatches` est seule à dire si une écriture passe le filtre des comptes ; un
   mouvement, sans nature ni rattachement, ne passe aucun de ces deux filtres). Choix proposés : `accountOptions`,
-  `categoryOptions`, `scopeOptions` (événements groupés par saison : champ `group`), `stateOptions`, composés dans
-  `rebuild()` ; un choix qui n'est plus proposé est retiré (`dropGoneChoices`). Tout changement passe par
+  `categoryOptions`, `scopeOptions` (événements groupés par saison : champ `group`), composés dans `rebuild()`, et
+  `stateOptions` (constante) ; un choix qui n'est plus proposé est retiré (`dropGoneChoices`). Tout changement passe par
   `filtersChanged()` (la sélection d'écritures se vide). Cases des soldes : `accountOn(id)`, `scopeOn(key)` (case
   marquée), `accountAlone`, `shareAlone` (ce choix est celui du filtre : un second clic le retire).
 - **`app-multi-choice`** (`components/multi-choice.component.ts`, chargé avec la comptabilité) : un bouton
@@ -312,10 +312,32 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   du document et la coquille la prend (`.app-shell.shell { min-height: max(100vh, …) }`) **sans transition**
   (`.app-shell.shell:has(.multi-choice.open)`). Piège mesuré : animations réduites, `styles.css` donne à tout
   élément une transition de 0,01 ms — une hauteur changée par une variable arrive alors une image trop tard, et la
-  page remontait sous la case cochée. D'une liste à la suivante, la hauteur gardée passe de l'une à l'autre (champs
+  page remontait sous la case cochée. Autre piège mesuré : la liste arrive par le fondu de `.popover`, qui la monte de
+  6 px — son cadre à l'écran, à l'instant où elle se déplie, est 6 px trop bas ; la hauteur gardée se calcule donc
+  sans ce décalage (`transform` lue, `m42`), sinon la page rend 6 px au geste suivant et remonte d'autant quand elle
+  est défilée tout en bas. D'une liste à la suivante, la hauteur gardée passe de l'une à l'autre (champs
   statiques `keeper`, `floor` ; `hold`, et `flip()` qui garde ce qui est affiché à cet instant) : la page ne saute
   pas quand on va d'un filtre au suivant, choix fait ou non. La variable est retirée après le repli de la dernière
-  liste et à la destruction du composant : sans liste dépliée, rien n'est changé à la coquille. **Lequel employer**
+  liste et à la destruction du composant : sans liste dépliée, rien n'est changé à la coquille. **La liste dépliée
+  ne bouge pas non plus de côté ni de haut en bas** : le bouton a la taille du plus encombrant des textes qu'il peut
+  porter (`sizers` : un `span.multi-choice-sizer` invisible par texte, dans la même case de grille que le résumé —
+  largeur du plus long et, quand ils passent à la ligne sur smartphone ou à texte agrandi, hauteur du plus haut,
+  **deux lignes au plus** (`-webkit-line-clamp`, « … ») : sans cette limite un seul nom très long, à texte agrandi,
+  fait du bouton un pavé qui chasse sa liste de l'écran ; un pseudo-élément ne réservait que la largeur) ; sur
+  smartphone il fait 44 px au moins dans les deux affichages (la règle générale des boutons s'arrête à 32 px en
+  affichage compact). Même piège pour **tout texte qu'un choix fait passer en gras** : le solde qu'il marque, au-dessus
+  de la barre (un nom long y prenait une ligne de plus, et tout descendait), et, dans la liste, la ligne « Tous… », en
+  gras tant que rien n'est choisi (téléphone au texte agrandi à 180 ou 200 % : une ligne de moins au premier choix,
+  les cases remontaient sous le doigt) — la place du texte en gras est réservée d'avance (`data-label`, `::after`
+  invisible dans la même case de grille que le texte : `.acc-balance .gym-stat-label`, `.multi-choice-all`). Rien de
+  ce qu'un choix change au-dessus d'une liste restée dépliée, ni en elle, ne doit changer de hauteur. Dans la barre
+  du Journal, la recherche ne
+  prend pas la place libre de sa ligne (`.acc-toolbar .stock-search-wrap { flex: 0 1 15rem }`) : un voisin qui
+  grandit dans la place libre rétrécit quand « Tout afficher » paraît au premier choix, et pousse les filtres — et
+  leur liste dépliée — sous le pointeur. Chaque liste de la barre épingle la barre des filtres
+  (`(changed)="filtersOpen = true; …"`) : sur smartphone elle ne se montre peut-être que parce qu'un solde a été
+  choisi, et se replierait sous le doigt au dernier choix décoché ; filet de sécurité du composant : bouton plus
+  affiché, liste dépliée → repli (`ngAfterViewChecked`). **Lequel employer**
   : `app-multi-select` (Planning, Historique : puce, panneau `.ms-panel`, tout cocher y revient à ne pas filtrer)
   reste celui des écrans chargés d'emblée ; `app-multi-choice` sert une liste à choix groupés, résumée au pluriel,
   dans un écran chargé à la demande. Ne pas en écrire un troisième.

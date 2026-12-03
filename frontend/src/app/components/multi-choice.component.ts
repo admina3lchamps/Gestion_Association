@@ -54,12 +54,14 @@ interface Row {
     <div #holder class="multi-choice" [class.open]="open" [attr.data-back-depth]="open ? 1 : null">
       <button #button type="button" class="gym-filter multi-choice-toggle" [attr.aria-expanded]="open"
               [attr.aria-controls]="open ? id : null" [attr.aria-label]="label + ' : ' + summary" [attr.title]="detail || null"
-              [attr.data-sizer]="sizer" (click)="flip()">
+              (click)="flip()">
+        <span class="multi-choice-sizer" aria-hidden="true" *ngFor="let text of sizers; trackBy: trackSizer">{{ text }}</span>
         <span class="multi-choice-text">{{ summary }}</span><app-icon class="sm" name="chev-down"></app-icon>
       </button>
       <div #list class="popover multi-choice-list" [id]="id" role="group" [attr.aria-label]="label" *ngIf="open">
         <button type="button" class="sp-back-hook" hidden aria-hidden="true" tabindex="-1" (click)="close()"></button>
-        <button type="button" class="menu-item multi-choice-all" [attr.aria-pressed]="values.length === 0" (click)="clear()">{{ all }}</button>
+        <button type="button" class="menu-item multi-choice-all" [attr.aria-pressed]="values.length === 0" [attr.data-label]="all"
+                (click)="clear()"><span>{{ all }}</span></button>
         <ng-container *ngFor="let r of rows; trackBy: trackRow">
           <div class="multi-choice-group" *ngIf="r.heading" [attr.id]="r.headingId">{{ r.heading }}</div>
           <label class="multi-choice-option">
@@ -77,9 +79,9 @@ export class MultiChoiceComponent implements OnChanges, AfterViewChecked, OnDest
   /** Liste dépliée qui fait garder sa hauteur à la page (voir `keepPage`) */
   private static keeper: MultiChoiceComponent | null = null;
   /**
-   * Bas de l'écran, dans la page, au moment du dernier choix fait dans une liste dépliée ; 0 : aucun. Commun aux listes :
-   * celle que l'on déplie pendant qu'une autre tient la page garde cette hauteur — on passe d'un filtre au suivant sans
-   * que la page bouge.
+   * Bas de l'écran, dans la page, au moment du dernier choix fait dans une liste dépliée, ou du passage d'une liste à
+   * la suivante (`flip`) ; 0 : aucun. Commun aux listes : celle que l'on déplie pendant qu'une autre tient la page garde
+   * cette hauteur — on passe d'un filtre au suivant sans que la page bouge.
    */
   private static floor = 0;
   /** La hauteur gardée va être rendue à la page (voir `releasePage`) */
@@ -118,10 +120,12 @@ export class MultiChoiceComponent implements OnChanges, AfterViewChecked, OnDest
   /** Noms de tout ce qui est choisi (`title` du bouton) ; vide si rien ne l'est */
   detail = '';
   /**
-   * Tous les textes que le bouton peut porter, un par ligne : ils lui donnent, sans s'afficher, la largeur du plus
-   * long — elle ne change donc pas avec le résumé, et la liste dépliée ne bouge pas sous le pointeur.
+   * Tous les textes que le bouton peut porter : chacun y est écrit sans s'afficher, à la place même du résumé. Le
+   * bouton a ainsi la largeur du plus long et, quand la place manque et qu'ils passent à la ligne (smartphone, texte
+   * agrandi), la hauteur du plus haut (deux lignes au plus : redesign.css) — ni l'une ni l'autre ne change avec le
+   * résumé, et la liste dépliée ne bouge pas sous le pointeur ou le doigt.
    */
-  sizer = '';
+  sizers: string[] = [];
 
   @ViewChild('holder', { static: true }) private holder!: ElementRef<HTMLElement>;
   @ViewChild('button', { static: true }) private button!: ElementRef<HTMLButtonElement>;
@@ -177,7 +181,7 @@ export class MultiChoiceComponent implements OnChanges, AfterViewChecked, OnDest
       : this.values.length === 1 ? picked[0]?.label ?? '1 choix' : `${this.values.length} ${this.many}`;
     this.detail = picked.map((o) => o.label).join(', ');
     if (changes['options'] || changes['all'] || changes['many']) {
-      this.sizer = [this.all, ...this.options.map((o) => o.label), `${'0'.repeat(String(this.options.length).length)} ${this.many}`].join('\n');
+      this.sizers = [...new Set([this.all, ...this.options.map((o) => o.label), `${'0'.repeat(String(this.options.length).length)} ${this.many}`])];
     }
     if (!changes['options']) {
       return;
@@ -284,11 +288,20 @@ export class MultiChoiceComponent implements OnChanges, AfterViewChecked, OnDest
    * l'écran, reste entier — et elle la prend sans transition : une image de retard (animations réduites : tout
    * changement y est une transition de 0,01 ms) suffirait à faire remonter la page. Sous la liste, la page garde
    * l'espace que la feuille de style demande entre elle et le bas de l'écran (`scroll-margin-bottom` : la barre du
-   * bas, sur smartphone). Rien n'est écrit si rien n'a changé ; la liste repliée, la page reprend sa hauteur.
+   * bas, sur smartphone). Le bas de la liste est celui qu'elle aura une fois apparue : elle arrive par un fondu qui la
+   * monte de 6 px (`.popover`), et son cadre à l'écran, à l'instant où elle se déplie, est encore 6 px trop bas — la
+   * page en garderait 6 px de trop, rendus à la passe suivante : défilée tout en bas pour montrer la liste, elle
+   * remonterait d'autant au geste suivant. Rien n'est écrit si rien n'a changé ; la liste repliée, la page reprend sa
+   * hauteur.
    */
   private keepPage(): void {
     const list = this.list?.nativeElement;
-    const shown = list ? Math.ceil(list.getBoundingClientRect().bottom + window.scrollY + (parseFloat(getComputedStyle(list).scrollMarginBottom) || 0)) : 0;
+    let shown = 0;
+    if (list) {
+      const style = getComputedStyle(list);
+      const rise = new DOMMatrixReadOnly(style.transform).m42;
+      shown = Math.ceil(list.getBoundingClientRect().bottom - rise + window.scrollY + (parseFloat(style.scrollMarginBottom) || 0));
+    }
     const height = `${Math.max(MultiChoiceComponent.floor, shown)}px`;
     const root = document.documentElement.style;
     MultiChoiceComponent.hold(this);
@@ -369,5 +382,9 @@ export class MultiChoiceComponent implements OnChanges, AfterViewChecked, OnDest
 
   trackRow(_: number, row: Row): string | number {
     return row.option.value;
+  }
+
+  trackSizer(_: number, text: string): string {
+    return text;
   }
 }
