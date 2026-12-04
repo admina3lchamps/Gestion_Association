@@ -667,29 +667,35 @@
       </div>
     </ng-container>
 
-    <!-- Dépense pas encore définitive (devis accepté, commande en route…) : notée, mais comptée nulle part -->
-    <div class="form-row acc-pending-row" *ngIf="acc.draft.kind === 'EXPENSE'">
-      <label for="acc-pending">État</label>
-      <select id="acc-pending" [(ngModel)]="acc.draft.pending" (ngModelChange)="acc.onPendingChange()" [disabled]="acc.entryLocked">
-        <option value="">Définitive</option>
-        <option value="ATTENTE">En attente</option>
-        <option value="EN_COURS">En cours</option>
-      </select>
-      <p class="hint" *ngIf="acc.draft.pending">Elle reste dans le Journal sans être comptée, jusqu'à ce que vous la rendiez définitive.</p>
-    </div>
+    <!-- État d'une dépense et pointage. Sur ordinateur ils sont côte à côte (classe « two ») : une dépense a le champ
+         « État » de plus qu'une recette, et sa fenêtre, plus haute d'autant, était coupée en bas sur des écrans où
+         celle d'une recette tenait. Sur smartphone, l'un sous l'autre. -->
+    <div class="acc-state-row" [class.two]="acc.draft.kind === 'EXPENSE'">
+      <!-- Dépense pas encore définitive (devis accepté, commande en route…) : notée, mais comptée nulle part -->
+      <div class="form-row acc-pending-row" *ngIf="acc.draft.kind === 'EXPENSE'">
+        <label for="acc-pending">État</label>
+        <select id="acc-pending" [(ngModel)]="acc.draft.pending" (ngModelChange)="acc.onPendingChange()" [disabled]="acc.entryLocked">
+          <option value="">Définitive</option>
+          <option value="ATTENTE">En attente</option>
+          <option value="EN_COURS">En cours</option>
+        </select>
+      </div>
+      <!-- (elle ne se pointe pas : cette phrase tient la place de la case) -->
+      <p class="hint acc-state-note" *ngIf="acc.draft.kind === 'EXPENSE' && acc.draft.pending">Elle reste dans le Journal sans être comptée, jusqu'à ce que vous la rendiez définitive.</p>
 
-    <!-- Pointage : enregistré avec l'écriture, ou aussitôt quand le reste ne se modifie plus -->
-    <label class="check-row" *ngIf="!acc.entryLocked && !(acc.draft.kind === 'EXPENSE' && acc.draft.pending)">
-      <input type="checkbox" [(ngModel)]="acc.draft.reconciled" />
-      Pointé : la ligne figure sur le relevé du compte
-    </label>
-    <ng-container *ngIf="acc.entryLocked && acc.editing as locked">
-      <label class="check-row" *ngIf="!locked.pending">
-        <input #lockedPoint type="checkbox" [checked]="locked.reconciled" [disabled]="!acc.canEdit"
-               (change)="acc.toggleReconciled(locked, lockedPoint)" />
+      <!-- Pointage : enregistré avec l'écriture, ou aussitôt quand le reste ne se modifie plus -->
+      <label class="check-row" *ngIf="!acc.entryLocked && !(acc.draft.kind === 'EXPENSE' && acc.draft.pending)">
+        <input type="checkbox" [(ngModel)]="acc.draft.reconciled" />
         Pointé : la ligne figure sur le relevé du compte
       </label>
-    </ng-container>
+      <ng-container *ngIf="acc.entryLocked && acc.editing as locked">
+        <label class="check-row" *ngIf="!locked.pending">
+          <input #lockedPoint type="checkbox" [checked]="locked.reconciled" [disabled]="!acc.canEdit"
+                 (change)="acc.toggleReconciled(locked, lockedPoint)" />
+          Pointé : la ligne figure sur le relevé du compte
+        </label>
+      </ng-container>
+    </div>
 
     <!-- Remise de chèques : ce qu'elle contient -->
     <div class="acc-block" *ngIf="acc.editing?.chequeCount as count">

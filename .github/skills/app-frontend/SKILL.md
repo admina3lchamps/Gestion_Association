@@ -396,6 +396,15 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
 - **Mise en page** : aucun tableau — une carte par ligne, dont les chiffres (`.acc-figs`) passent sous le nom quand
   la place manque ; filtres du Journal repliés sous « Filtres » sur smartphone (un filtre replié est retiré : jamais
   de filtre actif caché) ; styles du bloc « Comptabilité du bureau », à la fin de `redesign.css`.
+- **Fenêtre d'une écriture** (`.modal-card.detail-card.acc-entry-card`) : un formulaire sur une colonne, plus haut
+  qu'une fiche. Sur ordinateur elle a la hauteur maximale de toute fenêtre (`calc(100dvh - 2rem)`), pas celle des
+  fiches (`min(88dvh, 820px)`), qui coupait une dépense en bas alors que l'écran avait la place (texte à 120 % sur
+  un écran de 1080 px : la recette tenait, pas la dépense). « État » et « Pointé » y sont côte à côte
+  (`.acc-state-row.two` : grille de deux colonnes, la ligne « État » défaite par `display: contents` ; la phrase
+  `.acc-state-note` tient la place de la case quand la dépense n'est pas définitive) ; l'un sous l'autre sur
+  smartphone. Toute ligne ajoutée à cette fenêtre se mesure : contenu (`scrollHeight`) contre hauteur montrée, pour
+  une recette et une dépense, à 1366 × 820, 1536 × 864 et 1920 × 1080, à 100 et 120 %, sous Chrome et Firefox (dont
+  la police de repli est plus haute : 25 à 50 px de plus).
 - **Smartphone** (`appearance.isMobile`, comme l'onglet Stocks) : la comptabilité et la rubrique se choisissent dans
   une liste (`.acc-list-row` : `select.acc-book-select`, `select.acc-view-select` — « Chèques (2 à déposer) »), la
   liste des exercices porte son nom (« Exercice », options sans le mot) ; les puces `.acc-books` et les onglets

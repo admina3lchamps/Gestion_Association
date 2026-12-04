@@ -2277,6 +2277,13 @@ app-favorite-star:empty { display: none; }
 }
 
 /* Justificatif affiché en grand : toute la largeur de la fenêtre, qui défile si le ticket est long */
+/* Fenêtre d'une écriture, sur ordinateur : un formulaire sur une colonne, plus haut qu'une fiche (une dépense a un
+   champ « État » de plus qu'une recette). La hauteur des fiches — 88 % de l'écran, 820 px au plus — la coupait en bas
+   alors que l'écran avait la place : elle prend ce qu'il lui faut, jusqu'à la hauteur de l'écran moins 16 px en haut
+   et en bas (la règle de toute fenêtre), et ne défile que si l'écran n'a pas la place. */
+@media (min-width: 769px) {
+  .modal-backdrop > .modal-card.acc-entry-card { max-height: calc(100dvh - 2rem); }
+}
 .acc-viewer-frame { max-height: min(64dvh, 640px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
 .acc-viewer-frame img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 
@@ -2340,7 +2347,20 @@ app-favorite-star:empty { display: none; }
 }
 .acc-count.acc-pending-note { margin-top: -0.2rem; }
 .hint.acc-pending-memo { margin: 0.8rem 0 0; }
-.acc-pending-row .hint { margin: 0.3rem 0 0; }
+/* État d'une dépense et case « Pointé » (ou, dépense pas encore définitive, la phrase qui en tient la place). L'un sous
+   l'autre par défaut (smartphone) : la phrase reste collée à la liste. Sur ordinateur, côte à côte — la liste à gauche
+   sous son intitulé, la case ou la phrase à droite, à la hauteur de la liste (la ligne « État » se défait en deux
+   éléments de la grille : display: contents) : la fenêtre d'une dépense n'a alors presque plus rien de plus haut que
+   celle d'une recette. */
+/* (sous la liste, à l'écart qu'une ligne de formulaire laisse déjà sous elle dans une fenêtre du smartphone) */
+.acc-state-row > .acc-state-note { margin: 0 0 0.35rem; }
+@media (min-width: 769px) {
+  .acc-state-row.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.3rem 0.65rem; align-items: center; margin-bottom: 0.85rem; }
+  .acc-state-row.two > .acc-pending-row { display: contents; }
+  .acc-state-row.two > .acc-pending-row > label { grid-area: 1 / 1; }
+  .acc-state-row.two > .acc-pending-row > select { grid-area: 2 / 1; min-width: 0; }
+  .acc-state-row.two > .check-row, .acc-state-row.two > .acc-state-note { grid-area: 2 / 2; margin: 0; min-width: 0; }
+}
 
 /* Fenêtre « Rattachements » : le nom sur la première ligne ; dessous, « Suivre son solde » et le solde de départ */
 .modal-card.acc-scopes-card { max-width: 34rem; }
