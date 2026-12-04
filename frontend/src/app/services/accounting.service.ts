@@ -190,6 +190,8 @@ export class AccountingService {
   private accountChosen = false;
   /** Saisie telle qu'à l'ouverture de la fenêtre : dit si elle a été touchée */
   private openedDraft = '';
+  /** La fenêtre montre la copie d'une écriture (« Dupliquer ») : une nouvelle écriture préremplie, pas encore enregistrée */
+  copying = false;
   /**
    * Montant tel qu'il est tapé (« 1.234,5 », « 5,1 »…) ; `draft.amount` en est la lecture — absent tant que la saisie
    * est vide ou n'est pas comprise : l'écriture ne s'enregistre pas.
@@ -957,6 +959,7 @@ export class AccountingService {
       return;
     }
     this.editing = undefined;
+    this.copying = false;
     this.pendingReceipts = [];
     this.createdMessage = undefined;
     this.accountChosen = preset.accountId != null;
@@ -1056,6 +1059,7 @@ export class AccountingService {
       return;
     }
     this.editing = e;
+    this.copying = false;
     this.pendingReceipts = [];
     this.createdMessage = undefined;
     this.accountChosen = true;
@@ -1065,6 +1069,34 @@ export class AccountingService {
       scope: this.scopeOf(e), reconciled: e.reconciled, pending: e.pending ?? ''
     };
     this.opened();
+  }
+
+  /**
+   * « Dupliquer » est proposé : une écriture enregistrée est ouverte, dans un exercice où l'on peut saisir. Pas pour une
+   * remise de chèques : son total est celui de ses chèques, elle se refait par « Déposer à la banque… ».
+   */
+  get canDuplicate(): boolean {
+    const e = this.editing;
+    return !!e && this.canWrite && !e.chequeCount;
+  }
+
+  /**
+   * « Dupliquer » : la fenêtre passe à une copie de l'écriture ouverte — une NOUVELLE écriture, avec les valeurs
+   * affichées (l'écriture d'origine n'est modifiée que par « Enregistrer »), à la date du jour, sans ce qui est propre à
+   * un paiement précis : numéro de pièce, pointage, justificatifs. Rien n'est écrit : la copie se vérifie, puis
+   * s'ajoute comme toute nouvelle écriture. Rend vrai si la fenêtre montre maintenant la copie.
+   */
+  duplicateEntry(): boolean {
+    // (des justificatifs choisis pour l'écriture d'origine et pas encore envoyés seraient perdus avec sa fenêtre)
+    if (!this.canDuplicate || this.switching || this.saving || this.uploading || this.pendingReceipts.length > 0) {
+      return false;
+    }
+    const d = this.draft;
+    this.openNew(d.kind, { amount: d.amount, label: d.label, party: d.party, paymentMode: d.paymentMode, accountId: d.accountId,
+      toAccountId: d.toAccountId, categoryId: d.categoryId, scope: d.scope, pending: d.pending });
+    this.copying = true;
+    this.state.showToast('Copie à la date du jour : vérifiez-la, puis choisissez « Ajouter »');
+    return true;
   }
 
   /** Clic à côté de la fenêtre : elle ne se ferme que si rien n'a été saisi (une saisie en cours ne se perd pas ainsi). */
@@ -1085,6 +1117,7 @@ export class AccountingService {
     this.entryOpen = false;
     this.entryWindow++;
     this.editing = undefined;
+    this.copying = false;
     this.pendingReceipts = [];
     this.createdMessage = undefined;
     this.adding = '';
@@ -1132,7 +1165,7 @@ export class AccountingService {
   get entryTitle(): string {
     const kind = this.kindLabel(this.draft.kind);
     const title = this.editing?.chequeCount ? 'Remise de chèques' : this.editing || this.draft.kind === 'TRANSFER' ? kind : `Nouvelle ${kind.toLowerCase()}`;
-    return title + this.titleSuffix;
+    return title + (this.copying && !this.editing ? ' (copie)' : '') + this.titleSuffix;
   }
 
   /** Événements proposés, et celui de l'écriture ouverte s'il n'en fait plus partie. */
@@ -2697,6 +2730,7 @@ export class AccountingService {
   private closeWindows(): void {
     this.entryOpen = false;
     this.editing = undefined;
+    this.copying = false;
     this.pendingReceipts = [];
     this.amountText = '';
     this.amountError = '';

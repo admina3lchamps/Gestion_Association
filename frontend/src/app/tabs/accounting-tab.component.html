@@ -747,6 +747,11 @@
       <span class="detail-left-actions">
         <button type="button" class="btn-danger-sm" *ngIf="acc.editing && !acc.entryLocked && acc.editing.depositId == null"
                 [disabled]="acc.saving || acc.uploading" (click)="acc.deleteEntry()">Supprimer</button>
+        <!-- Copie à vérifier : la fenêtre passe à une nouvelle écriture préremplie, rien n'est enregistré avant « Ajouter » -->
+        <button type="button" class="btn btn-outline detail-duplicate" *ngIf="acc.canDuplicate"
+                [disabled]="acc.saving || acc.uploading || acc.pendingReceipts.length > 0" (click)="duplicate()"
+                [title]="acc.pendingReceipts.length > 0 ? 'Envoyez d\'abord les justificatifs en attente'
+                  : 'Ouvrir une copie de cette écriture, à la date du jour : rien n\'est enregistré avant « Ajouter »'">⧉ Dupliquer</button>
       </span>
       <span class="modal-actions-spacer"></span>
       <button type="button" class="btn btn-outline" (click)="acc.closeEntry()">{{ acc.entryLocked ? 'Fermer' : 'Annuler' }}</button>

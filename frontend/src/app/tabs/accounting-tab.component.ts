@@ -76,6 +76,15 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
       this.focusToggle = false;
       this.host.nativeElement.querySelector<HTMLElement>('.acc-select-toggle')?.focus();
     }
+    if (this.showCopy) {
+      this.showCopy = false;
+      const card = this.host.nativeElement.querySelector<HTMLElement>('.acc-entry-card');
+      if (card) {
+        card.scrollTop = 0;
+        card.tabIndex = -1;
+        card.focus({ preventScroll: true });
+      }
+    }
     this.placeBulkBar();
     this.placeSettings();
   }
@@ -89,6 +98,16 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
 
   /** « Sélectionner » vient d'être actionné, ou « Terminer » : le bouton a changé de place, le foyer le suit */
   private focusToggle = false;
+  /** « Dupliquer » vient d'être actionné : la fenêtre montre la copie, à présenter depuis le haut */
+  private showCopy = false;
+
+  /**
+   * « Dupliquer » : la fenêtre passe à la copie. Le bouton actionné n'y est plus : le foyer va à la fenêtre elle-même
+   * (pas à un champ — le clavier d'un téléphone la couvrirait), remontée en haut : la copie se relit depuis sa date.
+   */
+  duplicate(): void {
+    this.showCopy = this.acc.duplicateEntry();
+  }
   /** Largeur de l'écran et taille du texte pour lesquelles la barre de sélection a été placée */
   private bulkBarKey = '';
 

@@ -348,6 +348,16 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   dans un écran chargé à la demande. Ne pas en écrire un troisième.
 - **Modes de paiement** : la liste vient du serveur (`modeOptions` ; `modeLabel` par `modesByCode`), plus d'une
   liste en dur ; `AccountingPaymentMode` est un texte (code d'origine, ou « M<id> » pour un mode ajouté).
+- **« Dupliquer »** (`acc.canDuplicate`, `acc.duplicateEntry()`, `acc.copying`) : la fenêtre d'une écriture
+  enregistrée passe à une **nouvelle** écriture — `openNew` avec les valeurs **affichées** (comme « Dupliquer » une
+  tâche : l'original n'est modifié que par « Enregistrer »), `editing` vide, date du jour, sans numéro de pièce,
+  pointage ni justificatif. **Rien n'est écrit** : c'est « Ajouter » qui enregistre, par le chemin de toute nouvelle
+  écriture ; le titre porte « (copie) » jusque-là. Pas pour une remise de chèques (`chequeCount`), ni sans droit de
+  saisie (`canWrite` : exercice clos, lecture seule) ; inerte tant que des justificatifs de l'original attendent
+  leur envoi (ils seraient perdus avec sa fenêtre). Le composant (`duplicate()`) remonte la fenêtre en haut et
+  donne le foyer à la fenêtre elle-même — le bouton actionné n'existe plus, et un champ ouvrirait le clavier du
+  téléphone. Sur smartphone les quatre boutons tiennent sur deux rangées : « Supprimer » et « Dupliquer », puis
+  « Annuler » et « Enregistrer » ensemble (`.detail-left-actions:has(…)` prend sa rangée).
 - **Date future** : seule une dépense en attente ou en cours se date dans le futur (règle du serveur). L'écran
   n'empêche rien : il dit la règle sous le champ de la date (`acc.futureNote`, d'après l'horloge de l'appareil), et
   le refus du serveur garde la fenêtre ouverte. Les notes des champs Date et Montant sont sous eux
