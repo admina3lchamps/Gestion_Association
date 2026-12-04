@@ -2387,9 +2387,19 @@ span.acc-scope-name { padding: 0.3rem 0; }
 
 /* ===================== Comptabilité : saisie des montants, montants positifs en vert, ajout depuis une liste ===================== */
 
-/* Sous le champ du montant : ce qui est compris pendant la frappe (« Compris : 1 234,00 € »), ou pourquoi ce ne l'est
-   pas. La ligne garde sa hauteur, vide ou non : la fenêtre ne bouge pas sous les doigts. */
-.acc-amount-note { margin: -0.35rem 0 0.55rem; min-height: 1.2em; font-size: 0.82rem; line-height: 1.2; color: var(--muted); text-align: right; }
+/* Notes des champs Date et Montant, sous eux : à gauche, la règle d'une date future ; à droite, ce qui est compris du
+   montant pendant la frappe (« Compris : 1 234,00 € »), ou pourquoi ce ne l'est pas. La note du montant garde sa
+   ligne, vide ou non : « Compris… » s'efface quand on quitte le champ, et rien ne doit bouger sous un clic en cours.
+   Les deux notes tiennent sur cette ligne tant qu'elles y ont la place (ordinateur) ; sinon la note de la date prend
+   sa propre ligne, au-dessus (smartphone) — sa largeur ne dépend donc jamais de la note du montant. */
+.acc-field-notes { display: flex; flex-wrap: wrap; align-items: flex-start; row-gap: 2px; margin: -0.35rem 0 0.55rem; font-size: 0.82rem; line-height: 1.2; }
+.acc-field-notes .acc-date-note { flex: 0 1 auto; min-width: 0; margin: 0; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
+.acc-field-notes .acc-date-note:not(:empty) { margin-right: 14px; }
+.acc-amount-note { flex: 0 1 auto; min-width: 0; min-height: 1.2em; margin: 0 0 0 auto; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+@media (max-width: 768px) {
+  /* Sur smartphone la note de la date tient sur plusieurs lignes : un peu d'air sous son champ */
+  .acc-field-notes .acc-date-note:not(:empty) { padding-top: 3px; }
+}
 .acc-amount-note.error { color: var(--danger); font-weight: 600; }
 #acc-amount, .acc-account-field input[type='text'], .acc-account-add input[aria-label^='Solde'] { font-variant-numeric: tabular-nums; }
 #acc-amount[aria-invalid='true'] { border-color: var(--danger); }

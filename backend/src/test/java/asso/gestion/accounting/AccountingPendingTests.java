@@ -155,4 +155,90 @@ class AccountingPendingTests extends AccountingTestSupport {
         assertMoney("30.00", byId(now.get("accounts"), courant).get("opening"), "report de l'exercice clos");
         assertMoney("30.00", byId(now.get("accounts"), courant).get("balance"), "la dépense en attente du nouvel exercice n'est pas comptée");
     }
+
+    /**
+     * Une dépense en attente ou en cours peut être datée dans le futur (devis accepté pour le mois prochain) : elle n'est
+     * comptée nulle part. Tout le reste — recette, mouvement, dépense définitive — ne l'est jamais : la rendre définitive
+     * demande une date passée ou d'aujourd'hui, à l'unité comme en lot.
+     */
+    @Test
+    void aPendingExpenseMayBeDatedInTheFuture() throws Exception {
+        enable();
+        JsonNode start = overview();
+        long courant = accountId(start, "Compte courant");
+        long livret = accountId(start, "Livret A");
+        long exercise = openExercise(day(100));
+        add(entry("INCOME", day(50), courant, "200.00", "Cotisations"));
+        String soon = day(-20);
+        String later = day(-45);
+
+        // Refusés comme avant : recette, mouvement et dépense définitive datés dans le futur — le refus dit la règle
+        for (Map<String, Object> refused : List.of(entry("INCOME", soon, courant, "50.00", "Subvention promise"),
+                entry("TRANSFER", soon, courant, "50.00", "Virement prévu", "toAccountId", livret),
+                entry("EXPENSE", soon, courant, "80.00", "Traiteur"),
+                entry("EXPENSE", soon, courant, "80.00", "Traiteur", "pending", ""))) {
+            String said = send(post(URL + "/entries"), bureau(), refused).andExpect(status().isBadRequest())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertTrue(said.contains("futur") && said.contains("en attente ou en cours"), said);
+        }
+        assertEquals(1, entryCount());
+
+        // Permise : dépense en attente, dépense en cours — notées à leur date, comptées nulle part
+        long quote = add(entry("EXPENSE", soon, courant, "80.00", "Traiteur (devis accepté)", "pending", "ATTENTE"));
+        long order = add(entry("EXPENSE", later, courant, "30.00", "Lots commandés", "pending", "EN_COURS"));
+        JsonNode o = overview();
+        assertEquals(soon, byId(o.get("entries"), quote).get("date").asText());
+        assertEquals(later, byId(o.get("entries"), order).get("date").asText());
+        assertEquals("ATTENTE", byId(o.get("entries"), quote).get("pending").asText());
+        assertMoney("200.00", byId(o.get("accounts"), courant).get("balance"), "solde du compte : rien n'est compté");
+        assertTotals("200.00", "0.00", o.get("summary").get("total"), "total de l'exercice");
+
+        // Sa date se change pour une autre date future ; pas au-delà de cinq ans (une année mal tapée ne passe pas)
+        soon = day(-30);
+        ok(send(put(URL + "/entries/" + quote), bureau(), entry("EXPENSE", soon, courant, "80.00", "Traiteur (devis accepté)", "pending", "ATTENTE")));
+        String limit = today().plusYears(5).toString();
+        String tooFar = send(put(URL + "/entries/" + quote), bureau(),
+                entry("EXPENSE", today().plusYears(5).plusDays(1).toString(), courant, "80.00", "Traiteur (devis accepté)", "pending", "ATTENTE"))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(tooFar.contains("cinq ans"), tooFar);
+        long far = add(entry("EXPENSE", limit, courant, "10.00", "Bail (dernier loyer)", "pending", "ATTENTE"));
+        send(delete(URL + "/entries/" + far), bureau(), null).andExpect(status().isOk());
+        assertEquals(soon, byId(overview().get("entries"), quote).get("date").asText());
+
+        // La rendre définitive sans changer sa date : refusé, rien n'est modifié
+        String kept = send(put(URL + "/entries/" + quote), bureau(), entry("EXPENSE", soon, courant, "80.00", "Traiteur (devis accepté)"))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(kept.contains("futur"), kept);
+        assertEquals("ATTENTE", byId(overview().get("entries"), quote).get("pending").asText());
+        // En lot, « Définitive » pour les deux : refusé pour la première venue, qui est nommée — tout ou rien
+        String bulk = send(put(URL + "/entries/bulk"), bureau(), Map.of("ids", List.of(quote, order), "pending", ""))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(bulk.contains("Traiteur (devis accepté)") && bulk.contains("futur") && bulk.contains("Rien n'a été modifié"), bulk);
+        o = overview();
+        assertEquals("ATTENTE", byId(o.get("entries"), quote).get("pending").asText());
+        assertEquals("EN_COURS", byId(o.get("entries"), order).get("pending").asText());
+        // En lot, un autre champ : une dépense en attente datée dans le futur se classe comme les autres
+        ok(send(put(URL + "/entries/bulk"), bureau(), Map.of("ids", List.of(quote, order), "paymentMode", "CHEQUE")));
+        assertEquals("CHEQUE", byId(overview().get("entries"), order).get("paymentMode").asText());
+        // « En cours » redemandé en lot pour une dépense qui l'est déjà, datée dans le futur : rien à refuser
+        ok(send(put(URL + "/entries/bulk"), bureau(), Map.of("ids", List.of(order), "pending", "EN_COURS")));
+
+        // L'exercice se clôt aujourd'hui : datées après, elles ne sont pas dedans — elles attendent l'exercice suivant
+        JsonNode closed = closeExercise(exercise, day(0));
+        assertTrue(closed.get("exercise").get("closed").asBoolean());
+        assertEquals(2, closed.get("waiting").asInt());
+        openExercise(null);
+        o = overview();
+        assertEquals(List.of(order, quote), ids(o.get("entries")), "l'exercice suivant les contient, la plus lointaine d'abord");
+        assertMoney("200.00", byId(o.get("accounts"), courant).get("balance"), "toujours comptées nulle part");
+
+        // Rendue définitive à la date d'aujourd'hui : elle compte ; l'« Annuler » de son auteur la remet en attente, à sa date future
+        JsonNode settled = ok(send(put(URL + "/entries/" + quote), bureau(), entry("EXPENSE", day(0), courant, "80.00", "Traiteur (devis accepté)")));
+        assertMoney("120.00", byId(settled.get("accounts"), courant).get("balance"), "solde après la dépense devenue définitive");
+        undoOwn(lastChangeId()).andExpect(status().isOk());
+        JsonNode back = byId(overview().get("entries"), quote);
+        assertEquals("ATTENTE", back.get("pending").asText());
+        assertEquals(soon, back.get("date").asText());
+        assertMoney("200.00", byId(overview().get("accounts"), courant).get("balance"), "de nouveau comptée nulle part");
+    }
 }

@@ -41,7 +41,8 @@
  * <p><b>Dépense en attente.</b> Une dépense peut être « en attente » ou « en cours » (colonne {@code pending}) :
  * elle reste dans le Journal mais n'entre dans <b>aucune</b> somme — soldes, totaux, natures, rattachements, chèques
  * émis — tant qu'elle n'est pas définitive ; elle ne se pointe pas, et un exercice ne se clôt pas tant qu'il en
- * contient.
+ * contient. C'est la seule écriture qui se date <b>dans le futur</b> (cinq ans au plus) : la rendre définitive
+ * demande une date passée ou celle du jour ; datée après la clôture d'un exercice, elle attend le suivant.
  *
  * <p><b>Plusieurs écritures à la fois.</b> Le Journal modifie ({@code PUT /entries/bulk} : rattachement, nature, mode
  * de paiement, compte, état, pointage — jamais la date, le montant ni les textes) ou supprime

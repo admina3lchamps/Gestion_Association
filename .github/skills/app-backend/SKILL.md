@@ -386,8 +386,12 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   dépense seulement, jamais pointée) : elle reste dans `Overview.entries` mais **n'entre dans aucune somme** —
   comptes (avant et pendant l'exercice), `summary`, natures, rattachements, soldes suivis, `chequesIssued` —, tout en
   comptant dans les `entryCount`. Toute nouvelle somme de la comptabilité l'écarte de même (`counted`, dans
-  `overview` ; test `AccountingPendingTests`). `closeExercise` est refusé (400, qui dit combien) tant que l'exercice
-  en contient — et défaire une réouverture par « Annuler », qui reclôt l'exercice, l'est de même (`pendingBetween`).
+  `overview` ; test `AccountingPendingTests`). **Seule écriture qui se date dans le futur** (`requireDatable` :
+  `MAX_PENDING_YEARS` = 5 ans au plus, pour que les dates restent bornées) : la rendre définitive demande une date
+  passée ou celle du jour — par sa fenêtre (`clean`) comme en lot (`updateEntries`, qui ne change pas les dates et
+  refuse donc, en nommant la dépense). Datée après la clôture, elle n'est pas dans l'exercice clos (`waiting`).
+  `closeExercise` est refusé (400, qui dit combien) tant que l'exercice en contient — et défaire une réouverture
+  par « Annuler », qui reclôt l'exercice, l'est de même (`pendingBetween`).
   Dans le classeur d'un exercice, elles sont rappelées sous leur propre en-tête (« Pour mémoire : dépenses non
   comptées », colonne « Montant »), jamais dans une colonne du bloc « Recettes et dépenses » : une feuille
   s'additionne par colonne.
@@ -456,7 +460,8 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   (`accounting_exercises`) ; ne rien y brancher sur la saison (`SeasonReadOnlyException`, saison de la barre du haut).
   Une écriture appartient à l'exercice dont les dates encadrent la sienne ; un exercice finit où commence le suivant
   (fin calculée, sauf pour le dernier, qui n'en a que s'il est clos) ; les exercices clos forment toujours le début
-  de la liste. « Aujourd'hui » = `AccountingService.today()` (heure de Paris) ; aucune date future. Exercice clos :
+  de la liste. « Aujourd'hui » = `AccountingService.today()` (heure de Paris) ; aucune date future — sauf la date
+  d'une dépense en attente ou en cours (ci-dessus). Exercice clos :
   409 (`AccountingClosedException`) ; seuls le pointage et le lien d'un chèque avec sa remise s'y modifient. Ce qui
   dépend de l'état (exercice ouvert, chèque déjà remis, solde de départ figé dès qu'un exercice est clos) se vérifie
   DANS `changeLog.record`, sous son verrou.

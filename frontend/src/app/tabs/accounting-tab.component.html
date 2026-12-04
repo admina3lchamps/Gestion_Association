@@ -565,7 +565,13 @@
                aria-describedby="acc-amount-note" />
       </div>
     </div>
-    <p id="acc-amount-note" class="acc-amount-note" [class.error]="acc.amountError" aria-live="polite">{{ acc.amountError || acc.amountHint }}</p>
+    <!-- Sous les deux champs, sur une même ligne : à gauche ce qu'il faut savoir d'une date future (la règle ; c'est le
+         serveur qui décide, son « aujourd'hui » est celui de Paris), à droite ce qui est compris du montant. Les deux
+         notes sont toujours là, vides ou non : un lecteur d'écran n'annonce que ce qui change dans une zone déjà présente -->
+    <div class="acc-field-notes">
+      <p class="hint acc-date-note" aria-live="polite">{{ acc.futureNote }}</p>
+      <p id="acc-amount-note" class="acc-amount-note" [class.error]="acc.amountError" aria-live="polite">{{ acc.amountError || acc.amountHint }}</p>
+    </div>
     <div class="form-row">
       <label for="acc-label">Libellé</label>
       <input id="acc-label" type="text" [(ngModel)]="acc.draft.label" [readonly]="acc.entryLocked" maxlength="200"

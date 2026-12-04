@@ -1253,6 +1253,21 @@ export class AccountingService {
     }
   }
 
+  /**
+   * Écriture datée dans le futur : la règle, dite sous la date — seule une dépense en attente ou en cours le peut. Un
+   * rappel, d'après l'horloge de l'appareil : rien n'est empêché ici, le serveur décide.
+   */
+  get futureNote(): string {
+    const d = this.draft;
+    if (this.entryLocked || !d.date || d.date <= todayIso()) {
+      return '';
+    }
+    // (textes courts : sur ordinateur ils partagent une ligne avec la note du montant)
+    return d.kind === 'EXPENSE' && d.pending
+      ? 'Date future : permise tant que la dépense est en attente ou en cours.'
+      : 'Date future : permise seulement pour une dépense en attente ou en cours.';
+  }
+
   onAccountChange(id: number | string | null): void {
     this.draft.accountId = id == null || id === '' ? null : Number(id);
     this.accountChosen = true;

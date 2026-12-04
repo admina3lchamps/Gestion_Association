@@ -107,7 +107,9 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
 - Glissement gauche / droite sur `<main>` = sous-rubrique voisine : exclure les zones qui défilent ou se saisissent dans
   le sélecteur `blocked` de `onPageSwipeStart`.
 - Le message temporaire s'affiche avec `state.showToast('…')` ; une erreur d'écriture avec `state.onWriteError(e)`, une
-  lecture en échec avec `state.onReadError(e)`.
+  lecture en échec avec `state.onReadError(e)`. Un seul minuteur (`toastTimer`) : un message en remplace un autre et
+  repart pour sa durée entière — avec un minuteur par message, le même refus redit dans les six secondes était
+  effacé par le minuteur du premier (ne pas revenir à « efface si le texte est encore le même »).
 
 ## Pièges connus
 
@@ -346,6 +348,14 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   dans un écran chargé à la demande. Ne pas en écrire un troisième.
 - **Modes de paiement** : la liste vient du serveur (`modeOptions` ; `modeLabel` par `modesByCode`), plus d'une
   liste en dur ; `AccountingPaymentMode` est un texte (code d'origine, ou « M<id> » pour un mode ajouté).
+- **Date future** : seule une dépense en attente ou en cours se date dans le futur (règle du serveur). L'écran
+  n'empêche rien : il dit la règle sous le champ de la date (`acc.futureNote`, d'après l'horloge de l'appareil), et
+  le refus du serveur garde la fenêtre ouverte. Les notes des champs Date et Montant sont sous eux
+  (`.acc-field-notes` : note de la date à gauche, `#acc-amount-note` à droite, qui **garde sa ligne**, vide ou
+  non) : sur ordinateur elles partagent cette ligne, et rien ne bouge quand l'une paraît ; sur smartphone la note de
+  la date a sa ligne, au-dessus. « Compris : … » s'efface à la sortie du champ du montant — donc pendant un clic
+  ailleurs : ce qui est sous ces notes ne doit pas changer de place à ce moment-là (la largeur de la note de la
+  date ne dépend pas de celle du montant ; textes de `futureNote` courts).
 - **Dépense en attente ou en cours** : `draft.pending` (dépense seulement ; choisie, elle retire le pointage),
   `EntryRow.state` (carte `.acc-entry.pending`, état écrit à la place de « Pointé »), `stateFilters`, `pendingNote`
   (écritures affichées) et `pendingMemo` (exercice). Elle n'est comptée nulle part : toute somme faite dans le

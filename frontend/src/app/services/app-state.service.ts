@@ -945,13 +945,19 @@ export class AppStateService {
   /** Durée d'affichage d'un message d'erreur (plus longue : il faut avoir le temps de le lire) */
   static readonly ERROR_TOAST_MS = 6000;
 
-  /** Affiche un message temporaire en bas de l'écran (3 s par défaut). */
+  /** Minuteur du message temporaire affiché : un seul à la fois */
+  private toastTimer?: ReturnType<typeof setTimeout>;
+
+  /**
+   * Affiche un message temporaire en bas de l'écran (3 s par défaut). Un message en remplace un autre, et son minuteur
+   * avec lui : le même texte redit — un enregistrement refusé deux fois de suite — reste affiché sa durée entière, au
+   * lieu d'être effacé par le minuteur du premier.
+   */
   showToast(msg: string, durationMs = 3000): void {
+    clearTimeout(this.toastTimer);
     this.toastMessage = msg;
-    setTimeout(() => {
-      if (this.toastMessage === msg) {
-        this.toastMessage = '';
-      }
+    this.toastTimer = setTimeout(() => {
+      this.toastMessage = '';
     }, durationMs);
   }
 }

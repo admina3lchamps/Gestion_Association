@@ -54,6 +54,9 @@ public class AccountingService {
     /** États d'une dépense pas encore définitive (« en attente », « en cours ») : elle n'est alors comptée nulle part */
     public static final List<String> PENDING_STATES = List.of("ATTENTE", "EN_COURS");
     private static final String PENDING_POINTED = "Une dépense en attente ou en cours ne se pointe pas";
+    private static final String FUTURE_DATE = "La date ne peut pas être dans le futur, sauf pour une dépense en attente ou en cours";
+    /** Une dépense en attente ou en cours se date dans le futur jusqu'à ce nombre d'années : au-delà, c'est une année mal tapée */
+    static final int MAX_PENDING_YEARS = 5;
     static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999.99");
     static final int MAX_NAME = 80;
     static final int MAX_EXERCISE_LABEL = 40;
@@ -1493,6 +1496,7 @@ public class AccountingService {
             boolean gymSection = gymSection(book);
             Timestamp now = now();
             String actor = actor();
+            LocalDate today = today();
             for (Long id : ids) {
                 Entry current = chosen(known, id);
                 try {
@@ -1520,6 +1524,10 @@ public class AccountingService {
                     }
                     // « Définitive » demandée pour une recette : elle l'est déjà
                     String newPending = pendingGiven ? pending : current.pending();
+                    // Seule une dépense pas encore définitive se date dans le futur (requireDatable) ; le lot ne change pas les dates
+                    if (newPending == null && current.pending() != null && current.date().isAfter(today)) {
+                        throw new IllegalArgumentException("Datée dans le futur, elle ne peut pas devenir définitive (changez d'abord sa date)");
+                    }
                     boolean reconciled = point == null ? current.reconciled() : point;
                     if (newPending != null && reconciled) {
                         throw new IllegalArgumentException(Boolean.TRUE.equals(point) ? PENDING_POINTED
@@ -1716,9 +1724,6 @@ public class AccountingService {
         if (p.date() == null) {
             throw new IllegalArgumentException("La date est obligatoire");
         }
-        if (p.date().isAfter(today())) {
-            throw new IllegalArgumentException("La date ne peut pas être dans le futur");
-        }
         if (p.accountId() == null) {
             throw new IllegalArgumentException("Le compte est obligatoire");
         }
@@ -1755,9 +1760,30 @@ public class AccountingService {
         if (pending != null && Boolean.TRUE.equals(p.reconciled())) {
             throw new IllegalArgumentException(PENDING_POINTED);
         }
+        requireDatable(p.date(), pending);
         return new Clean(p.kind(), p.date(), p.accountId(), transfer ? p.toAccountId() : null, transfer ? null : p.categoryId(), event, gym,
                 mode, amount.setScale(2), text(p.label(), MAX_LABEL, "Le libellé", true), text(p.party(), MAX_PARTY, "Le tiers", false),
                 text(p.reference(), MAX_REFERENCE, "La référence", false), p.reconciled(), scope, pending);
+    }
+
+    /**
+     * Aucune date future — sauf pour une dépense pas encore définitive (devis accepté, commande en route) : elle n'est
+     * comptée nulle part, et un exercice ne se clôt qu'à une date passée, donc jamais sur elle. Pas au-delà de
+     * {@link #MAX_PENDING_YEARS} ans : les dates restent bornées des deux côtés (le premier exercice, cette limite).
+     */
+    private static void requireDatable(LocalDate date, String pending) {
+        LocalDate today = today();
+        if (!date.isAfter(today)) {
+            return;
+        }
+        if (pending == null) {
+            throw new IllegalArgumentException(FUTURE_DATE);
+        }
+        LocalDate limit = today.plusYears(MAX_PENDING_YEARS);
+        if (date.isAfter(limit)) {
+            throw new IllegalArgumentException("Une dépense en attente ou en cours ne se date pas à plus de cinq ans : le " + DAY.format(limit)
+                    + " au plus tard");
+        }
     }
 
     /** Comptes, nature et rattachement ajouté d'une écriture : ceux de sa comptabilité, jamais ceux d'une autre ; mode de paiement : connu. */
