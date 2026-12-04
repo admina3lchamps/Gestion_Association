@@ -34,7 +34,7 @@
       <div class="txt"><b>Taille du texte</b><small class="font-preview">Aperçu — Réservation de la salle, mardi 15 décembre.</small></div>
       <div class="ctl font-scale-row">
         <button type="button" class="btn" [disabled]="!appearance.canDecreaseFont" (click)="appearance.stepFontScale(-1)" aria-label="A− Diminuer la taille du texte">A−</button>
-        <span class="font-scale-value">{{ appearance.fontScale }} %</span>
+        <span class="font-scale-value">{{ appearance.fontScale }}&nbsp;%</span>
         <button type="button" class="btn" [disabled]="!appearance.canIncreaseFont" (click)="appearance.stepFontScale(1)" aria-label="A+ Augmenter la taille du texte">A+</button>
       </div>
     </div>
@@ -251,12 +251,12 @@
 <section class="card set-card" *ngIf="showSection('mail')">
   <div class="card-head"><h3>E-mails automatiques</h3></div>
   <div class="set-row">
-    <div class="txt"><b>E-mails récapitulatifs</b><small>Chaque jour à 7 h, selon la fréquence choisie par chacun.</small></div>
+    <div class="txt"><b>E-mails récapitulatifs</b><small>Chaque jour à 7&nbsp;h, selon la fréquence choisie par chacun.</small></div>
     <div class="ctl"><button class="btn" *ngIf="state.mailEnabled" (click)="runMailNow()">Envoyer maintenant</button>
       <input type="checkbox" class="switch" [checked]="state.mailEnabled" (change)="setFlag('mailEnabled', $any($event.target).checked)" aria-label="E-mails récapitulatifs" /></div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Rapport hebdomadaire aux administrateurs</b><small>Chaque lundi à 7 h 30 : personnes sans connexion depuis un mois, personnes
+    <div class="txt"><b>Rapport hebdomadaire aux administrateurs</b><small>Chaque lundi à 7&nbsp;h&nbsp;30 : personnes sans connexion depuis un mois, personnes
       connectées, appareils utilisés et ouvertures de l'application par semaine.</small></div>
     <div class="ctl"><button class="btn" (click)="sendAdminReport()">Recevoir maintenant</button>
       <input type="checkbox" class="switch" [checked]="state.adminReportEnabled" (change)="setFlag('adminReportEnabled', $any($event.target).checked)" aria-label="Rapport hebdomadaire" /></div>
@@ -342,7 +342,7 @@
     il contient les mots de passe de l'onglet « {{ nav.pathLabel('resources', 'admin') }} » en clair. Dans SharePoint, le dossier des sauvegardes doit être réservé aux
     administrateurs (droits à régler sur le dossier lui-même). L'application ne le montre jamais dans {{ nav.pathLabel('resources', 'docs') }}.</span></div>
   <div class="set-row">
-    <div class="txt"><b>Sauvegarde chaque nuit</b><small>Vers 3 h 15, un fichier par jour ; les {{ backupStatus?.keep ?? 30 }} plus récents sont gardés,
+    <div class="txt"><b>Sauvegarde chaque nuit</b><small>Vers 3&nbsp;h&nbsp;15, un fichier par jour ; les {{ backupStatus?.keep ?? 30 }} plus récents sont gardés,
       les plus anciens sont retirés du dossier.</small>
       <small class="backup-dev-help" *ngIf="backupStatus && !backupStatus.daily">Environnement de développement : aucune sauvegarde automatique ici.
         « Sauvegarder maintenant » y dépose un fichier d'essai (« {{ backupStatus.backupName }}-dev-… »), sans toucher à ceux de la production.</small></div>
@@ -363,7 +363,7 @@
       <app-icon class="sm" name="cloud"></app-icon>{{ sharePointBackupInProgress ? 'Sauvegarde en cours…' : 'Sauvegarder maintenant' }}</button></div>
   </div>
   <div class="hint-box warn" role="alert" *ngIf="backupErrorShown"><app-icon class="sm" name="alert"></app-icon><span><b>Dernière erreur</b>
-    (le {{ backupStatus?.lastErrorAt | date:"d MMMM yyyy 'à' HH:mm" }}) : {{ backupStatus?.lastError }}</span></div>
+    (le {{ backupStatus?.lastErrorAt | date:"d MMMM yyyy 'à' HH:mm" }}) : {{ backupStatus?.lastError | keepUnits }}</span></div>
 </section>
 
 <!-- Administration › Sauvegarde : export hebdomadaire du classeur de la comptabilité dans SharePoint (shell/accounting-export).

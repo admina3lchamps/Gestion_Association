@@ -733,7 +733,7 @@
           : 'Le dépôt de justificatifs demande SharePoint, qui n\'est pas configuré sur ce serveur.' }}</p>
       <div class="gym-actions" *ngIf="!acc.entryLocked && acc.overview?.receipts">
         <button type="button" class="btn btn-outline-dark" [disabled]="acc.uploading || acc.receiptRoom <= 0" (click)="receiptFile.click()"
-                [title]="acc.receiptRoom <= 0 ? 'Une écriture porte cinq justificatifs au plus' : 'Photo (appareil photo, galerie) ou PDF, 10 Mo au plus'">
+                [title]="acc.receiptRoom <= 0 ? 'Une écriture porte cinq justificatifs au plus' : 'Photo (appareil photo, galerie) ou PDF, 10\u00a0Mo au plus'">
           <app-icon class="sm" name="clip"></app-icon> Ajouter une photo ou un PDF</button>
         <input #receiptFile type="file" hidden accept="image/*,application/pdf" multiple (change)="acc.addReceipts(receiptFile)" />
         <button type="button" class="btn btn-outline-dark" *ngIf="acc.editing && acc.pendingReceipts.length > 0 && !acc.uploading"
@@ -1075,7 +1075,7 @@
     <!-- Ce qui l'empêche : dit avant tout choix (le rôle d'alerte est sur le bloc, la liste garde le sien) -->
     <div class="acc-merge-blockers" role="alert" *ngIf="plan.blockers.length > 0">
       <ul>
-        <li *ngFor="let blocker of plan.blockers">{{ blocker }}</li>
+        <li *ngFor="let blocker of plan.blockers">{{ blocker | keepUnits }}</li>
       </ul>
     </div>
 

@@ -10,6 +10,7 @@ import {
   AccountingPaymentMode, AccountingPaymentModeInfo, AccountingPending, AccountingScope, AccountingTotals
 } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
+import { NBSP } from '../utils/typography';
 import { normalizeForSearch } from '../utils/text';
 import { downloadBlob } from '../utils/csv';
 import { LatestWrite } from '../utils/latest-write';
@@ -887,7 +888,7 @@ export class AccountingService {
 
   /** Montant d'une écriture avec son signe : « + » recette, « − » dépense, rien pour un mouvement. */
   signed(e: AccountingEntry): string {
-    return (e.kind === 'INCOME' ? '+ ' : e.kind === 'EXPENSE' ? '− ' : '') + MONEY.format(e.amount);
+    return (e.kind === 'INCOME' ? `+${NBSP}` : e.kind === 'EXPENSE' ? `−${NBSP}` : '') + MONEY.format(e.amount);
   }
 
   day(iso: string | null | undefined): string {
@@ -1191,7 +1192,9 @@ export class AccountingService {
   /** « Compris : 1 234,00 € », tant que la saisie ne s'écrit pas déjà ainsi : c'est là que « 1.234 » se lit mille deux cent trente-quatre. */
   get amountHint(): string {
     const amount = this.draft.amount;
-    return amount == null || this.amountError || this.amountText.trim() === formatAmount(amount) ? '' : `Compris : ${formatAmount(amount)} €`;
+    // (le montant ne se coupe pas : ni entre ses groupes de chiffres, ni avant son « € »)
+    return amount == null || this.amountError || this.amountText.trim() === formatAmount(amount) ? ''
+      : `Compris : ${formatAmount(amount).replace(/ /g, NBSP)}${NBSP}€`;
   }
 
   /** Montant tel qu'un champ le montre : « 1 234,50 ». */
@@ -1413,7 +1416,7 @@ export class AccountingService {
         return;
       }
       if (receipt.blob.size > MAX_RECEIPT_BYTES) {
-        this.state.showToast(`« ${file.name} » dépasse 10 Mo : il n'a pas été ajouté`);
+        this.state.showToast(`« ${file.name} » dépasse 10${NBSP}Mo : il n'a pas été ajouté`);
         continue;
       }
       this.pendingReceipts = [...this.pendingReceipts, receipt];

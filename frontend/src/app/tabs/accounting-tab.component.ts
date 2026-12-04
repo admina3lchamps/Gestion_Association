@@ -8,6 +8,7 @@ import { IconComponent } from '../components/icon.component';
 import { DateInputComponent } from '../components/date-input.component';
 import { RowSortDirective } from '../components/row-sort.directive';
 import { MultiChoiceComponent } from '../components/multi-choice.component';
+import { KeepUnitsPipe } from '../components/keep-units.pipe';
 
 /** Application restée en arrière-plan plus longtemps que cela : l'écran est relu au retour (un autre membre a pu saisir). */
 const STALE_AFTER_MS = 60_000;
@@ -24,7 +25,7 @@ const SETTINGS_MARGIN = 12;
 @Component({
   selector: 'section[app-accounting-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, RowSortDirective, MultiChoiceComponent],
+  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, RowSortDirective, MultiChoiceComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './accounting-tab.component.html'
 })

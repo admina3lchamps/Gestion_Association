@@ -14,6 +14,7 @@ const MAX_BYTES = 3 * 1024 * 1024;
 const MAX_FILES = 10;
 
 import { RichEditorComponent } from './rich-editor.component';
+import { NBSP } from '../utils/typography';
 
 /**
  * Espace bureau › E-mail groupé : e-mail à tous les membres ayant une adresse personnelle (copie cachée), avec pièces
@@ -40,7 +41,7 @@ import { RichEditorComponent } from './rich-editor.component';
       </div>
 
       <div class="be-files">
-        <span class="be-label-text">Pièces jointes et liens SharePoint <small *ngIf="files.length">({{ size(deviceBytes) }} / 3 Mo)</small></span>
+        <span class="be-label-text">Pièces jointes et liens SharePoint <small *ngIf="files.length">({{ size(deviceBytes) }} / 3&nbsp;Mo)</small></span>
         <ul *ngIf="files.length || spFiles.length">
           <li *ngFor="let f of files; let i = index">📎 {{ f.name }} <small>{{ size(f.size) }}</small>
             <button type="button" (click)="files.splice(i, 1)" title="Retirer" aria-label="Retirer">✕</button></li>
@@ -145,7 +146,7 @@ export class BureauEmailComponent implements OnInit {
         break;
       }
       if (this.deviceBytes + f.size > MAX_BYTES) {
-        this.error = `« ${f.name} » dépasse la taille autorisée (3 Mo au total). Déposez-le dans SharePoint puis joignez-le depuis SharePoint.`;
+        this.error = `« ${f.name} » dépasse la taille autorisée (3${NBSP}Mo au total). Déposez-le dans SharePoint puis joignez-le depuis SharePoint.`;
         continue;
       }
       this.files.push(f);

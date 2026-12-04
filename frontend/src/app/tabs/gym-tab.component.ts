@@ -5,6 +5,7 @@ import { AppearanceService } from '../services/appearance.service';
 import { GymService } from '../services/gym.service';
 import { IconComponent } from '../components/icon.component';
 import { DateInputComponent } from '../components/date-input.component';
+import { KeepUnitsPipe } from '../components/keep-units.pipe';
 
 /**
  * Onglet « Gym » (bureau et administrateurs) : participants et paiements, calendrier des séances.
@@ -13,7 +14,7 @@ import { DateInputComponent } from '../components/date-input.component';
 @Component({
   selector: 'section[app-gym-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent],
+  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './gym-tab.component.html'
 })

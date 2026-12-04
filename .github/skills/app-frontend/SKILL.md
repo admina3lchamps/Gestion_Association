@@ -138,6 +138,16 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
 - La taille du texte est réglable jusqu'à 150 % (et le téléphone peut l'agrandir encore) : un libellé sur une ligne dans
   une colonne étroite déborde. Barre du bas : `AppComponent.fitBottomNav` réduit les libellés (`--bnav-scale`), relancé
   au redimensionnement. Vérifier les écrans touchés avec le texte à 150 % (Paramètres › Apparence, bouton « A+ »).
+- **Un nombre ne se sépare pas de son unité** (« dans 8 j », « 100 % », « 10 Mo », « 7 h 30 » ; de même « Jour J ») :
+  entre eux, une espace insécable — `&nbsp;` dans un gabarit, `NBSP` (`utils/typography.ts`) ou `\u00a0` dans une
+  chaîne —, jamais une espace ordinaire : à certaines largeurs l'unité partait seule à la ligne (« … · dans 8 » puis
+  « j »). `relativeDayLabel` (`utils/dates.ts`) rend un libellé qui ne se coupe ni dans « dans 8 j » ni dans « de
+  3 j » : il passe entier à la ligne suivante. Une phrase composée par le serveur est reprise **à l'affichage** par
+  `keepUnits` : `state.serverMessage` et `state.showToast` le font ; un gabarit emploie le tube `keepUnits`
+  (`components/keep-units.pipe.ts` : libellés de l'Historique, remarques d'un import, erreurs d'un dépôt) — la
+  donnée n'est jamais modifiée (une recherche compare le texte d'origine). Un montant passe par `Intl`
+  (`MONEY.format`), qui pose déjà ces espaces. Tenu par `InterfaceTypographyTests` (JUnit, lit les sources de
+  l'interface) : un texte fautif fait échouer la suite du serveur.
 - **Le téléphone agrandit le texte SEUL** : la taille de police d'Android passe par le zoom de texte de la WebView —
   les glyphes grandissent (145 % sur un téléphone vu en service), pas les longueurs en `rem` ni les colonnes d'une
   grille, à l'inverse du réglage de l'application. Un libellé peut donc être bien plus large que la boîte prévue pour

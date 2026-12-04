@@ -6,6 +6,7 @@ import { PlanningApiService } from '../services/planning-api.service';
 import { AppStateService } from '../services/app-state.service';
 import { IconComponent } from '../components/icon.component';
 import { OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult } from '../models/planning.models';
+import { NBSP } from '../utils/typography';
 
 /** Textes de l'identité saisis dans le formulaire. */
 type IdentityTexts = Pick<OrganizationCustom, 'name' | 'shortName' | 'appName' | 'since' | 'welcome'>;
@@ -147,7 +148,7 @@ export class OrganizationIdentityComponent implements OnInit {
       return;
     }
     if (file.size > OrganizationIdentityComponent.MAX_LOGO_BYTES) {
-      this.state.showToast('Logo : image de 1 Mo au plus', 6000);
+      this.state.showToast(`Logo : image de 1${NBSP}Mo au plus`, 6000);
       return;
     }
     this.logoBusy = true;

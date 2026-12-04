@@ -6,6 +6,7 @@ import { AppearanceService } from '../services/appearance.service';
 import { ChangeHistoryService } from '../services/change-history.service';
 import { DetailService } from '../services/detail.service';
 import { MultiSelectComponent } from '../components/multi-select.component';
+import { KeepUnitsPipe } from '../components/keep-units.pipe';
 
 /**
  * Onglet Historique (administrateurs) : modifications enregistrées, filtres et annulation (ChangeHistoryService :
@@ -14,7 +15,7 @@ import { MultiSelectComponent } from '../components/multi-select.component';
 @Component({
   selector: 'section[app-history-tab]',
   standalone: true,
-  imports: [PersonComponent, CommonModule, MultiSelectComponent],
+  imports: [PersonComponent, CommonModule, MultiSelectComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './history-tab.component.html'
 })

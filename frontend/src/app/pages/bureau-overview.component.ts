@@ -30,7 +30,7 @@ import { relativeDayLabel, todayIso } from '../utils/dates';
         <span class="sub">toutes activités</span></button>
       <button type="button" class="card kpi" (click)="showEvents()">
         <span class="lbl"><app-icon class="sm" name="calendar"></app-icon>Prochain événement</span>
-        <span class="val">{{ nextEvent ? (daysTo(nextEvent) === 0 ? 'Jour J' : 'Dans ' + daysTo(nextEvent) + '\u00a0j') : '—' }}</span>
+        <span class="val">{{ nextEvent ? (daysTo(nextEvent) === 0 ? 'Jour\u00a0J' : 'Dans ' + daysTo(nextEvent) + '\u00a0j') : '—' }}</span>
         <span class="sub">{{ nextEvent?.name || 'aucun événement à venir' }}</span></button>
       <button type="button" class="card kpi" (click)="nav.go('bureau', 'messages')">
         <span class="lbl"><app-icon class="sm" name="pin"></app-icon>Messages affichés</span><span class="val">{{ activeMessages }}</span>

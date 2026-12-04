@@ -26,7 +26,7 @@ import { AccountLink } from '../models/planning.models';
         <span class="lbl"><app-icon class="sm" name="check"></app-icon>Connectés cette semaine</span><span class="val">{{ week }}</span>
         <span class="sub">sur {{ accounts.length }} comptes</span></button>
       <button type="button" class="card kpi" [class.alert]="inactive.length > 0" (click)="nav.go('admin', 'accounts')">
-        <span class="lbl"><app-icon class="sm" name="alert"></app-icon>Sans connexion &gt; 1 mois</span><span class="val">{{ inactive.length }}</span>
+        <span class="lbl"><app-icon class="sm" name="alert"></app-icon>Sans connexion &gt; 1&nbsp;mois</span><span class="val">{{ inactive.length }}</span>
         <span class="sub">dont {{ never }} jamais connecté(s)</span></button>
       <button type="button" class="card kpi" (click)="nav.go('admin', 'history')">
         <span class="lbl"><app-icon class="sm" name="history"></app-icon>Modifications</span><span class="val">{{ recentChanges }}</span>
@@ -56,9 +56,9 @@ import { AccountLink } from '../models/planning.models';
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>
           <div class="set-row"><div class="txt"><b>Comptabilité</b><small>{{ accountingState }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>
-          <div class="set-row"><div class="txt"><b>E-mails récapitulatifs</b><small>{{ state.mailEnabled ? 'Activés · chaque jour à 7 h selon la fréquence de chacun' : 'Désactivés' }}</small></div>
+          <div class="set-row"><div class="txt"><b>E-mails récapitulatifs</b><small>{{ state.mailEnabled ? 'Activés · chaque jour à 7\u00a0h selon la fréquence de chacun' : 'Désactivés' }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'mail')">Modifier</button></div></div>
-          <div class="set-row"><div class="txt"><b>Rapport hebdomadaire</b><small>{{ state.adminReportEnabled ? 'Activé · chaque lundi à 7 h 30' : 'Désactivé' }}</small></div>
+          <div class="set-row"><div class="txt"><b>Rapport hebdomadaire</b><small>{{ state.adminReportEnabled ? 'Activé · chaque lundi à 7\u00a0h\u00a030' : 'Désactivé' }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'mail')">Modifier</button></div></div>
           <div class="set-row"><div class="txt"><b>Sauvegarde</b><small>Export et import de toutes les données</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'backup')"><app-icon class="sm" name="download"></app-icon>Ouvrir</button></div></div>

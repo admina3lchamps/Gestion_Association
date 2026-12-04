@@ -85,8 +85,8 @@ const PALETTE: string[][] = (() => {
       </div>
       <div class="cp-preview">
         <span class="cp-pill" [style.background]="value">Tâches</span>
-        <span class="cp-pill cp-pill-dark" [style.background]="dayJ">Jour J</span>
-        <span class="cp-note">Jour J calculé automatiquement</span>
+        <span class="cp-pill cp-pill-dark" [style.background]="dayJ">Jour&nbsp;J</span>
+        <span class="cp-note">Jour&nbsp;J calculé automatiquement</span>
       </div>
     </div>
   `,

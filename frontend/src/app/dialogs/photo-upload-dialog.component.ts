@@ -24,7 +24,7 @@ import { PhotoTarget } from '../models/planning.models';
         <div class="form-row">
           <label for="photo-files">Photos et vidéos</label>
           <input id="photo-files" type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple (change)="pick($event)" />
-          <p class="hint">{{ files.length === 0 ? 'Plusieurs à la fois. Photos JPEG, PNG ou WebP (25 Mo au plus) ; vidéos MP4, MOV ou WebM (100 Mo au plus).'
+          <p class="hint">{{ files.length === 0 ? 'Plusieurs à la fois. Photos JPEG, PNG ou WebP (25\u00a0Mo au plus) ; vidéos MP4, MOV ou WebM (100\u00a0Mo au plus).'
             : files.length + (files.length > 1 ? ' fichiers choisis' : ' fichier choisi') }}</p>
         </div>
         <div class="form-row">

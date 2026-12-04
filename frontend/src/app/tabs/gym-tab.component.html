@@ -38,7 +38,7 @@
     <button type="button" class="btn-link-reset" (click)="gym.importWarnings = []">Masquer</button>
   </div>
   <ul>
-    <li *ngFor="let w of gym.importWarnings">{{ w }}</li>
+    <li *ngFor="let w of gym.importWarnings">{{ w | keepUnits }}</li>
   </ul>
 </div>
 

@@ -7,6 +7,7 @@ import { AppStateService } from '../services/app-state.service';
 import { NavService } from '../services/nav.service';
 import { IconComponent } from '../components/icon.component';
 import { AccountingExportStatus } from '../models/planning.models';
+import { KeepUnitsPipe } from '../components/keep-units.pipe';
 
 /**
  * Administration › Sauvegarde, carte « Export de la comptabilité dans SharePoint » (administrateurs seulement ; le
@@ -19,7 +20,7 @@ import { AccountingExportStatus } from '../models/planning.models';
 @Component({
   selector: 'section[app-accounting-export]',
   standalone: true,
-  imports: [CommonModule, IconComponent],
+  imports: [CommonModule, IconComponent, KeepUnitsPipe],
   templateUrl: './accounting-export.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   host: { class: 'card set-card accounting-export' }

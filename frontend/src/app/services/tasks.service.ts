@@ -8,6 +8,7 @@ import { AssociationEvent, DashboardResponse, PlanningTask } from '../models/pla
 import { applyPickedTaskDate, clampTaskOffset, computeTaskDate, nearestTaskOffset, setExactTaskDate, formatDateFr, MAX_TASK_OFFSET, MIN_TASK_OFFSET, todayIso } from '../utils/dates';
 import { scrollBehavior } from '../utils/motion';
 import { OTHER_TASK_CATEGORY, sortTaskCategories, TASK_CATEGORIES, taskCategoryIcon, taskCategoryName } from '../utils/task-categories';
+import { NBSP } from '../utils/typography';
 
 /** Planning : une catégorie de tâches d'une activité (dépliable). */
 export interface TaskCategoryGroup {
@@ -603,7 +604,7 @@ export class TasksService {
       const date = computeTaskDate(dateJ, next.offsetValue, next.offsetUnit);
       // Date fixe au-delà de ±9 mois : aucun décalage n'existe de ce côté, la date fixe reste (elle ne recule pas)
       if (delta > 0 ? date <= fixed : date >= fixed) {
-        this.state.showToast('Date au-delà de 9 mois du Jour J : choisissez la date au calendrier');
+        this.state.showToast(`Date au-delà de 9${NBSP}mois du Jour${NBSP}J : choisissez la date au calendrier`);
         return;
       }
       Object.assign(draft, next);

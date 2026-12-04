@@ -193,6 +193,11 @@ sur le serveur réel le code **et** l'absence d'effet.
   `styles.css` fait de tout changement une transition de 0,01 ms, qui ne prend effet qu'à l'image suivante —
   `getComputedStyle` et les mesures rendent encore l'ancienne valeur. Pour mesurer « et si ce texte n'était pas en
   gras » : poser `transition: none` du même geste, ou attendre deux images ; et attendre de même après l'avoir remis.
+- **Retour à la ligne mal placé** (une unité seule au début d'une ligne : « … · dans 8 » puis « j ») : il n'apparaît
+  qu'à quelques largeurs (412 à 430 px pour le libellé signalé, pas à 360 px). Balayer les largeurs de 320 à 480 px,
+  par pas de 2, à 100 et 150 %, et compter les lignes qu'occupe le libellé (`Range.getClientRects()` sur son
+  texte) — une capture à 360 px ne le montre pas. Pour tous les écrans : relever dans la page tout texte où un
+  chiffre est suivi d'une espace ordinaire puis d'une unité (parcours des nœuds de texte, par bloc).
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
   refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
   montrent change ; chacune se regarde avant d'être commitée.

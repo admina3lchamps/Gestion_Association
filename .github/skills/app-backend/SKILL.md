@@ -73,6 +73,9 @@ les fonctionnalités plus récentes (À faire, sondages, notes, messagerie…) :
   sur le serveur réel, ce que MockMvc ne montre qu'avec `forwardedUrl(null)`, voir `AccessDeniedTests`).
 - Erreurs affichées telles quelles par l'interface : `IllegalArgumentException("message en français")` → 400 avec
   `{"message": …}` (`ApiExceptionHandler`). Les messages de `ResponseStatusException` ne sont pas transmis au navigateur.
+  Un nombre et son unité s'y écrivent avec une espace ordinaire (« 10 Mo au plus », « en 24 heures ») : c'est
+  l'interface qui les garde sur une même ligne à l'affichage (`keepUnits`) — pas d'espace insécable dans un message
+  ou un libellé du serveur (des tests comparent ces textes, et l'Historique les garde).
 - `SharePointException` (Documents, export des stocks, pièces jointes) : traitée une seule fois, dans `ApiExceptionHandler`
   (code et message transmis, refus marqué `ApiPaths.EXPECTED_REFUSAL` pour ne pas compter dans les « refus répétés »).
   Ne pas ajouter de `@ExceptionHandler(SharePointException.class)` dans un contrôleur.

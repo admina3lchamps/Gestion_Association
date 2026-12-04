@@ -19,6 +19,8 @@ import { localPrefs } from '../utils/storage';
 import { OrganizationIdentityComponent } from './organization-identity.component';
 import { MembersAdminComponent } from './members-admin.component';
 import { AccountingExportComponent } from './accounting-export.component';
+import { NBSP } from '../utils/typography';
+import { KeepUnitsPipe } from '../components/keep-units.pipe';
 
 /**
  * Cartes de réglages intégrées aux pages Administration et Paramètres.
@@ -27,7 +29,7 @@ import { AccountingExportComponent } from './accounting-export.component';
   selector: '[app-settings-menu]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent, MembersAdminComponent,
-    AccountingExportComponent],
+    AccountingExportComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './settings-menu.component.html'
 })
@@ -520,7 +522,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     const d = this.thresholdsDraft;
     const values = [d.membersWarnPct, d.membersAlertPct, d.fdfWarnPct, d.fdfAlertPct];
     if (values.some((v) => v === null || v === undefined || isNaN(v) || v < 0 || v > 100)) {
-      this.state.showToast('Les seuils doivent être compris entre 0 et 100 %');
+      this.state.showToast(`Les seuils doivent être compris entre 0 et 100${NBSP}%`);
       return;
     }
     if (d.membersAlertPct > d.membersWarnPct || d.fdfAlertPct > d.fdfWarnPct) {

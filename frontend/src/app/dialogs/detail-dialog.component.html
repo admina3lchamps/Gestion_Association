@@ -150,7 +150,7 @@
           </select>
         </div>
         <div class="form-row">
-          <label>Couleur des tâches <span class="char-count">Jour J : même couleur, plus foncée</span></label>
+          <label>Couleur des tâches <span class="char-count">Jour&nbsp;J : même couleur, plus foncée</span></label>
           <app-color-picker [(ngModel)]="panel.draft.taskColor" [disabled]="!detail.detailEditable"></app-color-picker>
         </div>
         <label class="check-row">
@@ -288,7 +288,7 @@
       <ng-container *ngIf="detail.detailChange as c">
         <h3><app-icon class="win-icon" name="history"></app-icon> Modification #{{ c.id }}</h3>
         <p class="detail-sub">{{ c.createdAt | date:'dd/MM/yyyy HH:mm' }} · {{ changeHistory.changeAuthor(c) }} · {{ changeHistory.changeTab(c) }}</p>
-        <p class="change-label" [class.reverted]="c.revertedById">{{ c.label }}
+        <p class="change-label" [class.reverted]="c.revertedById">{{ c.label | keepUnits }}
           <span class="badge-bureau" *ngIf="c.requiresBureau">Bureau</span></p>
         <p>
           <span class="status-pill reverted" *ngIf="c.revertedById">Annulée (#{{ c.revertedById }})</span>
@@ -297,7 +297,7 @@
         </p>
         <p class="hint">{{ c.inserts }} ajout(s), {{ c.updates }} modification(s), {{ c.deletes }} suppression(s)</p>
         <ul class="change-details" *ngIf="c.details.length > 0">
-          <li *ngFor="let d of c.details">{{ d }}</li>
+          <li *ngFor="let d of c.details">{{ d | keepUnits }}</li>
         </ul>
         <div class="modal-actions">
           <span class="detail-left-actions">

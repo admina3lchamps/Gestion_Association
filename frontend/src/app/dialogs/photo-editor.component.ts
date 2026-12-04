@@ -65,7 +65,7 @@ const MIN_SIZE = 0.05;
 
       <div class="photo-editor-foot">
         <p class="photo-editor-note">
-          <span *ngIf="ready">{{ outWidth }} × {{ outHeight }} px. </span>
+          <span *ngIf="ready">{{ outWidth }}&nbsp;×&nbsp;{{ outHeight }}&nbsp;px. </span>
           <b *ngIf="reduced">Photo très grande : elle sera enregistrée en taille réduite. </b>
           L'ancienne version reste dans l'historique des versions de SharePoint.
         </p>

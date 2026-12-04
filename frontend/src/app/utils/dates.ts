@@ -5,6 +5,8 @@
  * directement comme des chaînes (ordre alphabétique = ordre chronologique).
  */
 
+import { NBSP } from './typography';
+
 export const MIN_TASK_OFFSET = -9;
 export const MAX_TASK_OFFSET = 9;
 
@@ -47,14 +49,19 @@ export function computeTaskDate(dateJ: string, offsetValue: unknown, offsetUnit?
   return date.toISOString().slice(0, 10);
 }
 
-/** « Aujourd'hui » (date passée comprise), « Demain » ou « Dans 5 j », par rapport à `today` (« AAAA-MM-JJ »). */
+/**
+ * « Aujourd'hui » (date passée comprise), « Demain » ou « Dans 5 j », par rapport à `today` (« AAAA-MM-JJ »). Le nombre
+ * ne se sépare ni de son unité ni du mot qui l'introduit (espaces insécables) : une ligne ne se coupe jamais dans
+ * « dans 8 j » ni dans « de 3 j » — le libellé passe entier à la ligne suivante. « En retard de 3 j » ne se coupe
+ * qu'après « En retard ».
+ */
 export function relativeDayLabel(date: string, today: string): string {
   const days = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
-  if (days === -1) return 'En retard (hier)';
-  if (days < 0) return `En retard de ${-days} j`;
+  if (days === -1) return `En${NBSP}retard (hier)`;
+  if (days < 0) return `En${NBSP}retard de${NBSP}${-days}${NBSP}j`;
   if (days === 0) return "Aujourd'hui";
   if (days === 1) return 'Demain';
-  return `Dans ${days} j`;
+  return `Dans${NBSP}${days}${NBSP}j`;
 }
 
 /** « 2026-12-01 » → « 01/12/2026 » */

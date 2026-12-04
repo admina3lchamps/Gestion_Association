@@ -22,6 +22,7 @@ import {
   ViewAsUser
 } from '../models/planning.models';
 import { computeTaskDate, relativeDayLabel, todayIso } from '../utils/dates';
+import { NBSP, keepUnits } from '../utils/typography';
 import { formatUrl, initialsOf } from '../utils/text';
 import { localPrefs } from '../utils/storage';
 
@@ -826,7 +827,7 @@ export class AppStateService {
     const total = this.regularMembersCache.length;
     const present = this.dashboard?.memberMatrix.totalMembersPresentByEvent[eventId] || 0;
     const pct = total ? Math.round((present / total) * 100) : 0;
-    return `${present} / ${total} membres (${pct} %)` + (eventName.trim().toUpperCase() === 'FDF' ? ' — seuils FDF' : '');
+    return `${present} / ${total} membres (${pct}${NBSP}%)` + (eventName.trim().toUpperCase() === 'FDF' ? ' — seuils FDF' : '');
   }
 
   /** Lien cliquable vers le site d'une entrée (voir utils/text.ts). */
@@ -906,10 +907,13 @@ export class AppStateService {
 
   // ===== Erreurs et notifications (toast) =====
 
-  /** Message du serveur quand il explique le refus (lecture seule, fiche ouverte par quelqu'un d'autre, champ invalide…), sinon ''. */
+  /**
+   * Message du serveur quand il explique le refus (lecture seule, fiche ouverte par quelqu'un d'autre, champ invalide…),
+   * sinon ''. Un nombre n'y est pas séparé de son unité par un retour à la ligne (« 10 Mo au plus », « en 24 heures »).
+   */
   serverMessage(e: HttpErrorResponse): string {
     return typeof e.error?.message === 'string' && !/^(forbidden|access denied|bad request)?$/i.test(e.error.message)
-      ? e.error.message : '';
+      ? keepUnits(e.error.message) : '';
   }
 
   /** Échec d'une lecture : rien n'était à enregistrer ; on le dit, sans relire le tableau de bord. */
@@ -951,11 +955,12 @@ export class AppStateService {
   /**
    * Affiche un message temporaire en bas de l'écran (3 s par défaut). Un message en remplace un autre, et son minuteur
    * avec lui : le même texte redit — un enregistrement refusé deux fois de suite — reste affiché sa durée entière, au
-   * lieu d'être effacé par le minuteur du premier.
+   * lieu d'être effacé par le minuteur du premier. Sur un smartphone le message tient sur plusieurs lignes : un nombre
+   * n'y est jamais séparé de son unité.
    */
   showToast(msg: string, durationMs = 3000): void {
     clearTimeout(this.toastTimer);
-    this.toastMessage = msg;
+    this.toastMessage = keepUnits(msg);
     this.toastTimer = setTimeout(() => {
       this.toastMessage = '';
     }, durationMs);

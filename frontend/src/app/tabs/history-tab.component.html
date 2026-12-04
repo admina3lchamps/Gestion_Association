@@ -41,7 +41,7 @@
       <span class="my-task-rel">{{ changeHistory.changeAuthor(c) }} · {{ changeHistory.changeTab(c) }}</span>
     </span>
     <span class="my-task-main">
-      <span class="my-task-desc change-label">{{ c.label }}</span>
+      <span class="my-task-desc change-label">{{ c.label | keepUnits }}</span>
       <span class="badge-bureau" *ngIf="c.requiresBureau" title="Annulation réservée au bureau">Bureau</span>
     </span>
     <span class="entry-card-side">
@@ -74,7 +74,7 @@
       <td class="nowrap">{{ changeHistory.changeTab(c) }}</td>
       <td>
         <div class="change-label">
-          {{ c.label }}
+          {{ c.label | keepUnits }}
           <span class="badge-bureau" *ngIf="c.requiresBureau" title="Annulation réservée au bureau">Bureau</span>
         </div>
         <button class="link-btn" *ngIf="c.details.length > 0" (click)="changeHistory.toggleChangeDetails(c.id)">
@@ -82,7 +82,7 @@
           ({{ c.inserts }} ajout(s), {{ c.updates }} modification(s), {{ c.deletes }} suppression(s))
         </button>
         <ul class="change-details" *ngIf="changeHistory.expandedChanges[c.id]">
-          <li *ngFor="let d of c.details">{{ d }}</li>
+          <li *ngFor="let d of c.details">{{ d | keepUnits }}</li>
         </ul>
       </td>
       <td class="nowrap">

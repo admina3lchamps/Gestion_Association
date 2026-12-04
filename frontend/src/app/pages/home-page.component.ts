@@ -22,6 +22,7 @@ import { HOME_DEFAULT_LAYOUT, HOME_DEFAULT_ROWS, HOME_ROWS_MAX, HOME_ROWS_MIN, H
   normalizeHomeLayout, normalizeHomeRows, resizedHomeRows, sameHomeLayout, storedHomeLayout, storedHomeRows } from '../utils/home-layout';
 import { guardTouchDrag, pointerDrag } from '../utils/pointer-drag';
 import { reducedMotion } from '../utils/motion';
+import { KeepUnitsPipe } from '../components/keep-units.pipe';
 
 /** Glisser en cours : le bloc saisi, sa hauteur (celle du repère d'insertion) et l'endroit où il se poserait */
 interface HomeDrop {
@@ -56,7 +57,7 @@ interface UpcomingEvent {
 @Component({
   selector: 'div[app-home-page]',
   standalone: true,
-  imports: [CommonModule, IconComponent, PersonComponent, HomeWelcomeComponent, HomeFavoritesComponent],
+  imports: [CommonModule, IconComponent, PersonComponent, HomeWelcomeComponent, HomeFavoritesComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './home-page.component.html'
 })

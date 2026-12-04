@@ -6,6 +6,7 @@ import { AppStateService } from './app-state.service';
 import { ChatService } from './chat.service';
 import { Photo, PhotoComment, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoTarget } from '../models/planning.models';
 import { exifDate } from './photo-exif';
+import { NBSP } from '../utils/typography';
 
 /** Groupe du fil : une activité d'une saison, ou un mois pour les photos sans activité. */
 export interface PhotoGroup {
@@ -586,7 +587,7 @@ export class PhotosService {
   }
 
   memoryLabel(memory: PhotoMemory): string {
-    return memory.yearsAgo === 1 ? 'Il y a un an' : `Il y a ${memory.yearsAgo} ans`;
+    return memory.yearsAgo === 1 ? 'Il y a un an' : `Il y a ${memory.yearsAgo}${NBSP}ans`;
   }
 
   /** Photos parcourues par la visionneuse. */
@@ -1071,7 +1072,7 @@ export class PhotosService {
       if (!video && !ACCEPTED.includes(file.type)) {
         job.rejected.push({ name: file.name, reason: 'format non accepté (photos JPEG, PNG, WebP ; vidéos MP4, MOV, WebM)' });
       } else if (file.size > (video ? maxVideo : max)) {
-        job.rejected.push({ name: file.name, reason: `plus de ${Math.round((video ? maxVideo : max) / 1024 / 1024)} Mo` });
+        job.rejected.push({ name: file.name, reason: `plus de ${Math.round((video ? maxVideo : max) / 1024 / 1024)}${NBSP}Mo` });
       } else {
         accepted.push(file);
       }

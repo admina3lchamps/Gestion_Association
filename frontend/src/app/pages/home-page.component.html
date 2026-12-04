@@ -27,7 +27,7 @@
     <span class="sub">dans les 7 prochains jours</span></button>
   <button type="button" class="card kpi" (click)="openNextEvent()">
     <span class="lbl"><app-icon class="sm" name="calendar"></app-icon>Prochain événement</span>
-    <span class="val">{{ upcoming.length ? (upcoming[0].days === 0 ? 'Jour J' : 'Dans ' + upcoming[0].days + '\u00a0j') : '—' }}</span>
+    <span class="val">{{ upcoming.length ? (upcoming[0].days === 0 ? 'Jour\u00a0J' : 'Dans ' + upcoming[0].days + '\u00a0j') : '—' }}</span>
     <span class="sub">{{ upcoming.length ? upcoming[0].event.name : 'aucun événement à venir' }}</span></button>
 </div>
 
@@ -159,7 +159,7 @@
                 <div class="card-body">
                   <div class="activity" *ngFor="let c of firstRows('activity', history.changes)">
                     <app-person [name]="c.displayName" [compact]="true"></app-person>
-                    <div class="tx"><b>{{ c.label }}</b><small>{{ c.displayName }} · {{ c.createdAt | date:'d MMM, HH:mm' }}</small></div>
+                    <div class="tx"><b>{{ c.label | keepUnits }}</b><small>{{ c.displayName }} · {{ c.createdAt | date:'d MMM, HH:mm' }}</small></div>
                   </div>
                 </div>
               </section>
