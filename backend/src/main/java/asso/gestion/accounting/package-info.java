@@ -96,7 +96,16 @@
  * {@link asso.gestion.accounting.AccountingService#overview} rend tout l'écran d'un exercice, et chaque écriture le
  * renvoie.
  *
- * <p><b>Confidentialité.</b> Montant, libellé, tiers, référence et solde de départ sont chiffrés en base (colonnes
+ * <p><b>Prévision des salaires du professeur de Gym</b> ({@link asso.gestion.accounting.AccountingForecastService},
+ * {@code accounting_gym_forecast}, V52 : une ligne au plus). Là où la Gym est tenue — sa comptabilité, sinon la
+ * principale ({@code AccountingService.keepsGym}) —, l'écran porte {@code Overview.gymForecast} : les séances prévues
+ * au calendrier de l'onglet Gym ({@code gym_sessions}, non annulées, quelle que soit leur saison), mois par mois du
+ * mois en cours — compté en entier — au dernier mois qui en a une, vingt-quatre mois au plus, fois le <b>tarif par
+ * séance</b>. Seul ce tarif est enregistré ({@code PUT /gym-forecast} ; absent ou nul : aucun, la prévision ne rend
+ * alors que les séances) ; il est celui de la Gym, où qu'elle soit tenue, et la suit si elle change de comptabilité.
+ * C'est une estimation : rien n'est écrit dans les comptes, et elle n'entre dans aucune somme, aucun classeur.
+ *
+ * <p><b>Confidentialité.</b> Montant, libellé, tiers, référence, solde de départ et tarif par séance sont chiffrés en base (colonnes
  * {@code *_enc}, {@link asso.gestion.crypto.PasswordCipher}) — jamais en clair : sans clé de chiffrement sur le
  * serveur, la comptabilité ne s'ouvre pas au bureau et rien ne s'y écrit. Les sommes se font donc en Java, après
  * déchiffrement. Les libellés inscrits dans l'Historique ne portent ni montant ni texte d'une écriture, et l'Historique
@@ -118,9 +127,9 @@
  * comptabilité à part.
  *
  * <p><b>Retour à la version précédente.</b> Les tables et colonnes ajoutées depuis (V49 : rattachements, modes de
- * paiement, {@code scope_id}, {@code pending} ; V51 : {@code counted_in_id}) sont ignorées par une version plus
- * ancienne, qui compterait donc une dépense en attente, et montrerait comme deux comptes ordinaires — l'un ajouté au
- * total — un compte et celui qui est compté en lui : voir {@code docs/deploiement-azure.md}, « Revenir à la version
- * précédente ».
+ * paiement, {@code scope_id}, {@code pending} ; V51 : {@code counted_in_id} ; V52 : {@code accounting_gym_forecast})
+ * sont ignorées par une version plus ancienne, qui compterait donc une dépense en attente, montrerait comme deux
+ * comptes ordinaires — l'un ajouté au total — un compte et celui qui est compté en lui, et n'aurait pas la prévision
+ * des salaires : voir {@code docs/deploiement-azure.md}, « Revenir à la version précédente ».
  */
 package asso.gestion.accounting;

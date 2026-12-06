@@ -162,8 +162,8 @@
             [title]="acc.chequeRows.length + ' chèque(s) à déposer'">{{ acc.chequeRows.length }}</span></button>
     <button type="button" [class.on]="acc.view === 'scopes'" [attr.aria-pressed]="acc.view === 'scopes'"
             (click)="acc.setView('scopes')">Rattachements</button>
-    <button type="button" *ngIf="acc.showGym" [class.on]="acc.view === 'gym'" [attr.aria-pressed]="acc.view === 'gym'"
-            (click)="acc.setView('gym')">Gym</button>
+    <button type="button" *ngIf="acc.gymTab" [class.on]="acc.view === 'gym'" [attr.aria-pressed]="acc.view === 'gym'"
+            (click)="acc.setView('gym')">{{ acc.gymTabLabel }}</button>
     <button type="button" [class.on]="acc.view === 'summary'" [attr.aria-pressed]="acc.view === 'summary'"
             (click)="acc.setView('summary')">Bilan</button>
   </div>
@@ -175,7 +175,7 @@
       <option value="journal" [selected]="acc.view === 'journal'">Journal</option>
       <option value="cheques" [selected]="acc.view === 'cheques'">Chèques{{ acc.chequeRows.length > 0 ? ' (' + acc.chequeRows.length + ' à déposer)' : '' }}</option>
       <option value="scopes" [selected]="acc.view === 'scopes'">Rattachements</option>
-      <option value="gym" *ngIf="acc.showGym" [selected]="acc.view === 'gym'">Gym</option>
+      <option value="gym" *ngIf="acc.gymTab" [selected]="acc.view === 'gym'">{{ acc.gymTabLabel }}</option>
       <option value="summary" [selected]="acc.view === 'summary'">Bilan</option>
     </select>
   </div>
@@ -362,7 +362,11 @@
   </ng-container>
 
   <!-- ==================== Gym ==================== -->
+  <!-- Deux parts : la « Section Gym » (chiffres, saisie, écritures : là où elle est montrée) et la prévision des
+       salaires du professeur (là où la Gym est tenue). Dans la comptabilité de la Gym, la rubrique ne porte que la
+       prévision, et s'appelle « Prévision » -->
   <ng-container *ngIf="o.exercise && acc.view === 'gym'">
+   <ng-container *ngIf="acc.showGym">
     <div class="gym-stats">
       <!-- Solde suivi de la Gym : ce qui lui revenait au début de l'exercice -->
       <div class="gym-stat" *ngIf="o.gymScope?.tracked" [class.alert]="(o.gymScope?.opening ?? 0) < 0" [class.pos]="(o.gymScope?.opening ?? 0) > 0">
@@ -398,12 +402,54 @@
       {{ nav.pathLabel('bureau', 'gym') }} pendant l'exercice. Leur encaissement se saisit ici, en recette.</p>
     <p class="hint acc-note" *ngIf="!o.gymSection">La Gym a maintenant sa propre comptabilité. Ces écritures, rattachées
       auparavant à la « Section Gym », restent ici ; les nouvelles se saisissent dans la comptabilité de la Gym.</p>
+   </ng-container>
+
+    <!-- Prévision des salaires du professeur : séances prévues au calendrier de la Gym × tarif par séance, mois par mois.
+         Une estimation : rien n'en est écrit dans les comptes, elle n'entre dans aucune somme -->
+    <section class="acc-forecast" *ngIf="o.gymForecast as f" aria-labelledby="acc-forecast-title">
+      <h3 class="acc-title" id="acc-forecast-title">Prévision des salaires du professeur</h3>
+      <p class="hint acc-note">Ce qu'il faudra payer les mois à venir : les séances prévues dans
+        {{ nav.pathLabel('bureau', 'gym') }} (calendrier des séances, sans celles qui sont annulées), au tarif par séance.
+        C'est une estimation : rien n'est écrit dans les comptes.</p>
+      <div class="acc-forecast-rate">
+        <label for="acc-session-rate">Tarif par séance (€)</label>
+        <input #sessionRate id="acc-session-rate" type="text" inputmode="decimal" autocomplete="off" [value]="acc.sessionRateText"
+               [disabled]="!acc.canEdit" (blur)="acc.setSessionRate(sessionRate)" (keydown.enter)="sessionRate.blur()" />
+      </div>
+      <p class="hint acc-note acc-forecast-norate" *ngIf="f.sessionRate == null && acc.forecastRows.length > 0">
+        {{ acc.canEdit ? 'Saisissez le tarif par séance pour voir les montants.' : 'Le tarif par séance n\'est pas encore saisi : les montants ne sont pas calculés.' }}</p>
+      <p class="hint up-empty" *ngIf="acc.forecastRows.length === 0">Aucune séance prévue à partir de ce mois-ci dans
+        {{ nav.pathLabel('bureau', 'gym') }}.</p>
+      <div class="entry-card-list stock-card-list" *ngIf="acc.forecastRows.length > 0">
+        <div class="entry-card stock-card acc-figs-card acc-forecast-month" *ngFor="let m of acc.forecastRows; trackBy: trackByKey">
+          <div class="stock-card-main">
+            <div class="stock-card-title">{{ m.label }}</div>
+            <div class="acc-entry-sub" *ngIf="m.sub">{{ m.sub }}</div>
+          </div>
+          <div class="acc-figs">
+            <span class="acc-fig"><small>Séances</small>{{ m.sessions }}</span>
+            <span class="acc-fig strong"><small>Montant</small>{{ m.amount }}</span>
+          </div>
+        </div>
+        <div class="entry-card stock-card acc-figs-card acc-figs-total acc-forecast-total" *ngIf="acc.forecastTotal as t">
+          <div class="stock-card-main"><div class="stock-card-title">{{ t.label }}</div></div>
+          <div class="acc-figs">
+            <span class="acc-fig"><small>Séances</small>{{ t.sessions }}</span>
+            <span class="acc-fig strong"><small>Montant</small>{{ t.amount }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+   <ng-container *ngIf="acc.showGym">
+    <h3 class="acc-title" *ngIf="o.gymForecast">Écritures de la Gym</h3>
     <p class="hint up-empty" *ngIf="acc.gymRows.length === 0">Aucune écriture de la Gym dans cet exercice.</p>
     <div class="entry-card-list stock-card-list" *ngIf="acc.gymRows.length > 0">
       <ng-container *ngFor="let r of acc.gymRows; trackBy: trackByRow">
         <ng-container *ngTemplateOutlet="entryCard; context: { $implicit: r }"></ng-container>
       </ng-container>
     </div>
+   </ng-container>
   </ng-container>
 
   <!-- ==================== Bilan de l'exercice ==================== -->

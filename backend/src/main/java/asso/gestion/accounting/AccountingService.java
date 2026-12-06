@@ -20,6 +20,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -184,6 +186,28 @@ public class AccountingService {
      */
     public record Reminders(BigDecimal adherentFees, BigDecimal gymPayments) {}
 
+    /** La prévision des salaires du professeur de Gym va du mois en cours jusqu'à ce nombre de mois plus tard, au plus */
+    static final int FORECAST_MONTHS = 24;
+
+    /**
+     * Prévision des salaires du professeur de Gym, là où la Gym est tenue (sa comptabilité, sinon la principale) : les
+     * séances prévues au calendrier de l'onglet Gym — non annulées —, mois par mois du mois en cours au dernier mois
+     * qui en a une ({@link #FORECAST_MONTHS} mois au plus), fois le tarif par séance. Rien n'est écrit dans les
+     * comptes : c'est une estimation, qui n'entre dans aucune somme.
+     *
+     * @param sessionRate tarif par séance ; null : pas encore saisi (aucun montant n'est alors rendu)
+     * @param months      un mois par ligne, mois sans séance compris
+     * @param sessions    séances prévues sur toute la période
+     * @param total       ce qu'elles coûteront ; null sans tarif
+     */
+    public record GymForecast(BigDecimal sessionRate, List<ForecastMonth> months, int sessions, BigDecimal total) {}
+
+    /** @param month mois (« 2027-01 ») ; {@code amount} : séances × tarif, null sans tarif */
+    public record ForecastMonth(String month, int sessions, BigDecimal amount) {}
+
+    /** Tarif par séance du professeur de Gym ; absent ou nul : aucun. */
+    public record ForecastPayload(BigDecimal sessionRate) {}
+
     /**
      * Mode de paiement : un des six modes d'origine, ou un mode ajouté par le trésorier ({@code custom}, code « M » suivi
      * de son identifiant), commun à toutes les comptabilités.
@@ -220,13 +244,14 @@ public class AccountingService {
      * @param scopes    rattachements ajoutés de cette comptabilité, dans l'ordre choisi
      * @param gymScope  la « Section Gym » (recettes, dépenses, solde suivi) : dans la principale seulement, sinon null
      * @param paymentModes modes de paiement proposés : ceux d'origine, les modes ajoutés, « Autre » en dernier
+     * @param gymForecast prévision des salaires du professeur de Gym, là où la Gym est tenue ; ailleurs null
      */
     public record Overview(List<ExerciseDto> exercises, ExerciseDto exercise, boolean editable, boolean canOpen,
                            LocalDate nextStart, String nextLabel, int waiting, boolean receipts, List<AccountDto> accounts,
                            List<CategoryDto> categories, List<EntryDto> entries, List<EntryDto> chequesToDeposit,
                            List<EntryDto> chequesIssued, Summary summary, Reminders reminders, List<EventRef> events,
                            Long bookId, List<BookDto> books, boolean gymSection, List<ScopeDto> scopes, ScopeDto gymScope,
-                           List<PaymentModeDto> paymentModes) {}
+                           List<PaymentModeDto> paymentModes, GymForecast gymForecast) {}
 
     /** @param countedInId compte dans lequel celui-ci est compté ; 0 : aucun ; absent : inchangé (ignoré à la création) */
     public record AccountPayload(String name, String kind, BigDecimal openingBalance, Long countedInId) {}
@@ -685,7 +710,51 @@ public class AccountingService {
                 canOpen ? suggestedLabel(nextStart == null ? today() : nextStart) : null, canOpen ? waiting : 0, receipts.enabled(),
                 accountDtos, categoryDtos, dtos(inside, with), dtos(toDeposit, with), dtos(issued, with),
                 summary, reminders(book, shown, gymSection), events(shown, List.of(inside, toDeposit, issued)), book.column(), bookDtos(),
-                gymSection, scopeDtos, gymScope, paymentModes());
+                gymSection, scopeDtos, gymScope, paymentModes(), gymForecast(book.gym() || gymSection));
+    }
+
+    /**
+     * Prévision des salaires du professeur de Gym, là où la Gym est tenue ({@code kept}, voir {@link #keepsGym} ;
+     * ailleurs : null). Le mois en cours compte en entier — ses séances déjà passées ne sont pas encore payées. Les
+     * séances se lisent par leur date, quelle que soit la saison qui les porte : la saison suivante, déjà préparée, y
+     * entre.
+     */
+    private GymForecast gymForecast(boolean kept) {
+        if (!kept) {
+            return null;
+        }
+        BigDecimal rate = sessionRate();
+        YearMonth first = YearMonth.from(today());
+        TreeMap<YearMonth, Integer> planned = new TreeMap<>();
+        jdbc.query("SELECT session_date FROM gym_sessions WHERE cancelled = FALSE AND session_date >= ? AND session_date < ?",
+                rs -> {
+                    planned.merge(YearMonth.from(rs.getDate(1).toLocalDate()), 1, Integer::sum);
+                }, Date.valueOf(first.atDay(1)), Date.valueOf(first.plusMonths(FORECAST_MONTHS).atDay(1)));
+        List<ForecastMonth> months = new ArrayList<>();
+        int sessions = 0;
+        if (!planned.isEmpty()) {
+            for (YearMonth month = first; !month.isAfter(planned.lastKey()); month = month.plusMonths(1)) {
+                int count = planned.getOrDefault(month, 0);
+                sessions += count;
+                months.add(new ForecastMonth(month.toString(), count, rate == null ? null : rate.multiply(BigDecimal.valueOf(count))));
+            }
+        }
+        return new GymForecast(rate, months, sessions, rate == null ? null : rate.multiply(BigDecimal.valueOf(sessions)));
+    }
+
+    /** Tarif par séance du professeur de Gym — un seul, où que la Gym soit tenue ; null : aucun. */
+    BigDecimal sessionRate() {
+        List<String> stored = jdbc.query("SELECT session_rate_enc FROM accounting_gym_forecast ORDER BY id", (rs, i) -> rs.getString(1));
+        BigDecimal rate = stored.isEmpty() || stored.get(0) == null ? null : money(stored.get(0));
+        return rate == null || rate.signum() <= 0 ? null : rate;
+    }
+
+    /**
+     * La Gym est tenue dans cette comptabilité : c'est la sienne, ou c'est la principale tant qu'aucune ne l'est. Elle y
+     * a le rappel de ses cotisations et la prévision des salaires de son professeur.
+     */
+    boolean keepsGym(Book book) {
+        return book.gym() || gymSection(book);
     }
 
     /** Modes de paiement proposés, avec le nombre d'écritures qui portent chacun (toutes comptabilités confondues). */

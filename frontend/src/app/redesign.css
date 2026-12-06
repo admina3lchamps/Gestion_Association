@@ -2726,3 +2726,23 @@ html.motion-reduce .pull-refresh.busy app-icon {
   animation-name: pull-refresh-pulse; animation-duration: 1.2s !important; animation-iteration-count: infinite !important;
   animation-timing-function: ease-in-out;
 }
+
+/* ===================== Comptabilité, rubrique « Gym » : prévision des salaires du professeur =====================
+   Le tarif par séance (un champ, saisi une fois), puis une carte par mois — séances prévues, montant — et le total.
+   Mêmes cartes à chiffres que le Bilan (acc-figs-card) : les chiffres passent sous le mois quand la place manque. */
+.acc-forecast { margin: 1.1rem 0 0.4rem; }
+.acc-forecast:first-child { margin-top: 0.2rem; }
+.acc-forecast-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 0.6rem; }
+.acc-forecast-rate label { font-size: 0.9rem; font-weight: 600; }
+.acc-forecast-rate input {
+  width: 9rem; max-width: 100%; box-sizing: border-box; padding: 0.35rem 0.5rem; font: inherit; text-align: right;
+  font-variant-numeric: tabular-nums; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.acc-forecast-rate input:disabled { color: var(--muted); background: var(--surface-2); }
+/* (le nombre de séances n'a pas la largeur d'un montant) */
+.acc-forecast .acc-fig:first-child { min-width: 4.2rem; }
+@media (max-width: 768px) {
+  .acc-forecast-rate input { min-height: 44px; }
+  .acc-forecast .acc-fig:first-child { min-width: 5.6rem; }
+}

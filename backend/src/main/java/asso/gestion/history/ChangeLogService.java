@@ -70,14 +70,14 @@ public class ChangeLogService {
             "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
-            "accounting_exercises", "accounting_entries", "accounting_attachments");
+            "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast");
 
     /** Tables dont la modification est réservée au groupe bureau. */
     static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
             "admin_categories", "admin_accounts", "user_messages", "cr_links",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
-            "accounting_exercises", "accounting_entries", "accounting_attachments");
+            "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast");
     /**
      * Tables dont les lignes citent un événement sans appartenir à sa saison : la comptabilité a ses propres exercices
      * (règle d'annulation : {@code accounting.AccountingUndoRule}).
@@ -95,7 +95,7 @@ public class ChangeLogService {
     /** Colonnes dont la valeur n'est jamais affichée dans l'historique (remplacée par « •••• »). */
     private static final Set<String> SECRET_COLUMNS = Set.of("password_note", "password",
             // Comptabilité : valeurs chiffrées en base, dont l'Historique ne montre rien
-            "amount_enc", "label_enc", "party_enc", "reference_enc", "opening_enc");
+            "amount_enc", "label_enc", "party_enc", "reference_enc", "opening_enc", "session_rate_enc");
     /** Nombre maximal de lignes détaillées par modification dans la liste (les suivantes sont résumées). */
     private static final int MAX_DETAILS = 40;
     /** Nombre maximal de modifications renvoyées par {@link #list(int)}. */
@@ -156,7 +156,8 @@ public class ChangeLogService {
             Map.entry("accounting_payment_modes", "Mode de paiement"),
             Map.entry("accounting_exercises", "Exercice comptable"),
             Map.entry("accounting_entries", "Écriture comptable"),
-            Map.entry("accounting_attachments", "Justificatif"));
+            Map.entry("accounting_attachments", "Justificatif"),
+            Map.entry("accounting_gym_forecast", "Prévision des salaires de la Gym"));
 
     private static final Map<String, String> COLUMN_LABELS = Map.ofEntries(
             Map.entry("name", "nom"),
@@ -263,6 +264,7 @@ public class ChangeLogService {
             Map.entry("label_enc", "libellé"),
             Map.entry("party_enc", "tiers"),
             Map.entry("reference_enc", "référence"),
+            Map.entry("session_rate_enc", "tarif par séance"),
             Map.entry("reconciled", "pointé"),
             Map.entry("deposit_id", "remise"),
             Map.entry("entry_id", "écriture"),
@@ -952,7 +954,8 @@ public class ChangeLogService {
 
     private static String describe(RowChange r, Map<String, Map<Long, String>> names) {
         Map<String, Object> ref = r.after() != null ? r.after() : r.before();
-        String entity = TABLE_LABELS.getOrDefault(r.table(), r.table()) + " " + displayName(r.table(), ref, names);
+        // (une ligne sans nom à citer — la prévision des salaires de la Gym n'en a qu'une — se dit par sa table seule)
+        String entity = (TABLE_LABELS.getOrDefault(r.table(), r.table()) + " " + displayName(r.table(), ref, names)).strip();
         if (r.before() == null && r.after() == null) {
             return entity;
         }
@@ -989,6 +992,7 @@ public class ChangeLogService {
             // Comptabilité : jamais le libellé ni le montant d'une écriture, seulement sa date
             case "accounting_entries" -> "du " + formatValue("entry_date", row.get("entry_date"), names);
             case "accounting_attachments" -> "« " + row.get("file_name") + " »";
+            case "accounting_gym_forecast" -> "";
             case "poll_votes" -> "de « " + row.get("voter_name") + " »";
             case "gym_sessions" -> "du " + formatValue("session_date", row.get("session_date"), names);
             case "gym_payments" -> "de " + row.get("amount") + " €";

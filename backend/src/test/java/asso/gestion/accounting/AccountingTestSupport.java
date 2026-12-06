@@ -384,7 +384,8 @@ abstract class AccountingTestSupport {
     String accountingState() {
         StringBuilder all = new StringBuilder();
         for (String table : List.of("accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes",
-                "accounting_payment_modes", "accounting_exercises", "accounting_entries", "accounting_attachments")) {
+                "accounting_payment_modes", "accounting_exercises", "accounting_entries", "accounting_attachments",
+                "accounting_gym_forecast")) {
             all.append(table).append(jdbc.queryForList("SELECT * FROM " + table + " ORDER BY id")).append('\n');
         }
         return all.toString();

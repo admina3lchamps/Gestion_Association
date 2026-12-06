@@ -149,8 +149,8 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   affiché : un administrateur en « Vue : Bureau » est refusé comme le bureau) ; rouvrir un exercice clos :
   administrateurs. Prouver le refus d'un simple membre — et celui du bureau quand elle lui est fermée — sur la
   lecture, une écriture, un justificatif, l'export et « Annuler » (`/api/my-changes`), et que rien n'a changé.
-- **Jamais en clair en base** : montant, libellé, tiers, référence, solde de départ d'un compte ou d'un rattachement
-  (`*_enc`, `encryptRequired`) ;
+- **Jamais en clair en base** : montant, libellé, tiers, référence, solde de départ d'un compte ou d'un rattachement,
+  tarif par séance du professeur de Gym (`*_enc`, `encryptRequired`) ;
   sans clé, ni ouverture au bureau ni écriture. Rien dans l'Historique (libellés neutres, colonnes masquées), les
   notifications, les e-mails ni les journaux. **Exception voulue**, comme les mots de passe : le fichier de
   sauvegarde les porte en clair — fichier et dossier `Sauvegardes_Application` réservés aux administrateurs.

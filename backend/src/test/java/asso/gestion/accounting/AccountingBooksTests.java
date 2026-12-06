@@ -245,6 +245,9 @@ class AccountingBooksTests extends AccountingTestSupport {
         send(in(put(URL + "/accounts/order"), gym), bureau(), Map.of("ids", List.of(cheques, courant))).andExpect(status().isOk());
         send(in(put(URL + "/scopes/order"), gym), bureau(), Map.of("ids", List.of(buvette, gymStage))).andExpect(status().isOk());
         send(put(URL + "/scopes/order"), bureau(), Map.of("ids", List.of(gymStage, buvette))).andExpect(status().isOk());
+        // Le tarif par séance du professeur ne se règle que là où la Gym est tenue (ici la principale : « Gym » n'est qu'un nom)
+        send(in(put(URL + "/gym-forecast"), gym), bureau(), Map.of("sessionRate", 30)).andExpect(status().isBadRequest());
+        send(in(put(URL + "/gym-forecast"), 999999), bureau(), Map.of("sessionRate", 30)).andExpect(status().isNotFound());
         assertEquals(before, accountingState(), "rien n'a changé");
 
         // Dans sa comptabilité, chacun de ces gestes aboutit

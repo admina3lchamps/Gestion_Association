@@ -468,7 +468,20 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   409 (`AccountingClosedException`) ; seuls le pointage et le lien d'un chèque avec sa remise s'y modifient. Ce qui
   dépend de l'état (exercice ouvert, chèque déjà remis, solde de départ figé dès qu'un exercice est clos) se vérifie
   DANS `changeLog.record`, sous son verrou.
-- **Jamais en clair** : montant, libellé, tiers, référence, solde de départ sont dans des colonnes `*_enc`, écrites
+- **Prévision des salaires du professeur de Gym** (`AccountingForecastService`, `accounting_gym_forecast`, V52 : une
+  ligne au plus, créée à la première saisie ; `PUT /gym-forecast`, corps `{sessionRate}` — absent ou nul : aucun
+  tarif). `Overview.gymForecast` (`GymForecast` : `sessionRate`, `months[{month « AAAA-MM », sessions, amount}]`,
+  `sessions`, `total`) n'existe que **là où la Gym est tenue** (`AccountingService.keepsGym` : sa comptabilité, sinon
+  la principale tant qu'aucune ne l'est — la même règle que le rappel des cotisations) ; ailleurs null, et le réglage
+  y est refusé (400). Rien n'est stocké d'autre que le tarif : les séances sont **lues** dans `gym_sessions` (non
+  annulées, par leur date, quelle que soit la saison), du mois en cours — compté en entier — au dernier mois qui en
+  a une, `FORECAST_MONTHS` (24) au plus ; sans tarif, les montants sont nuls (`null`), jamais « 0,00 ». C'est une
+  estimation : elle n'entre dans **aucune somme** de la comptabilité ni dans un classeur — ne pas l'y ajouter. Le
+  tarif est un montant comme les autres (`session_rate_enc`, `encryptRequired`, récrit seulement s'il change, masqué
+  dans l'Historique, validé puis rechiffré à l'import) ; il est celui de la Gym, pas d'une comptabilité (pas de
+  `book_id` : il suit la Gym si elle change de place). Une ligne de l'Historique sans nom à citer se dit par sa
+  table seule (`displayName` vide). Tests : `AccountingForecastTests`.
+- **Jamais en clair** : montant, libellé, tiers, référence, solde de départ, tarif par séance sont dans des colonnes `*_enc`, écrites
   par `cipher.encryptRequired` (jamais `encrypt`, qui rend le clair sans clé) ; `requireKey()` à l'activation. Une
   valeur n'est récrite que si elle change (le chiffrement n'est pas déterministe : l'Historique la dirait modifiée à
   chaque enregistrement). Un texte saisi qui commence par `enc:v1:` est refusé. Les sommes se font en Java, après
@@ -493,11 +506,11 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   doit refuser de même ce qui dépendait de la ligne supprimée, et toute nouvelle clé étrangère d'une écriture
   s'ajoute à ce contrôle (`AccountingUndoRule.entry`, test `AccountingBooksTests.undoSkipsWhatADeletedBookHeld`). Un module dont les règles ne se lisent pas dans les lignes fournit de
   même sa `OwnUndoRule` (un `@Component` suffit). L'Historique des administrateurs n'y est pas soumis.
-- **Sauvegarde** : les huit tables y sont (`accounting_books` avant celles qui la citent, `accounting_scopes` avant
+- **Sauvegarde** : les neuf tables y sont (`accounting_books` avant celles qui la citent, `accounting_scopes` avant
   les écritures), valeurs **en clair** dans le fichier (comme les mots de passe) ; à l'import, chaque valeur `*_enc`
   est validée (montant relisible) puis rechiffrée, et un fichier qui contient une comptabilité est refusé sans clé.
   Un fichier d'avant V48 (ni table ni `book_id`) s'importe : aucune comptabilité à part ; de même un fichier d'avant
-  V49 (ni rattachements, ni modes de paiement, ni `scope_id`, ni `pending`).
+  V49 (ni rattachements, ni modes de paiement, ni `scope_id`, ni `pending`) ou d'avant V52 (pas de tarif par séance).
 - **Justificatifs** : interface `ReceiptStore` — `SharePointReceiptStore` écrit et lit **au jeton d'application**
   sous `Comptabilite` du dossier réservé aux sauvegardes (`SharePointBackupFolder.putUnder` / `content`, qui vérifie
   que le fichier lu est bien sous ce dossier : l'index peut venir d'une sauvegarde importée), `Comptabilite/dev` dans
@@ -517,6 +530,7 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   `AccountingReceiptTests`, `AccountingSafetyTests` (Historique masqué, annulation, sauvegarde),
   `AccountingBooksTests` (cloisonnement, règle de la Gym, justificatifs, classeur, annulation, sauvegarde),
   `AccountingScopesTests` (rattachements, solde suivi), `AccountingModesTests`, `AccountingPendingTests`,
+  `AccountingForecastTests` (prévision des salaires du professeur de Gym),
   `AccountingBulkTests` (modification et suppression en lot), `AccountingFullExportTests` (classeur complet),
   `AccountingMergeTests` (réunion, refus, annulation par un administrateur), `AccountingNoKeyTests`,
   `SharePointReceiptStoreTests` (Graph simulé : justificatifs, et dossier de l'export hebdomadaire),
@@ -634,6 +648,11 @@ class MaFonctionTests {
 - Vérifier en base ce qui doit y être (ou ne pas y être) avec `JdbcTemplate` : valeur chiffrée, ligne d'historique…
 - Le profil `test` (`src/test/resources/application-test.yml`) fournit une clé de chiffrement et une base H2 en mémoire.
   PostgreSQL : `ORG_TEST_DB_URL`, `ORG_TEST_DB_USER`, `ORG_TEST_DB_PASSWORD`.
+- **Copie de travail aux sources redatés** (`rsync -a`, `git archive`, archive décompressée — tout ce qui garde une
+  date ancienne) : lancer `mvn clean` d'abord, ou retirer `target/classes` et `target/test-classes`. Maven ne
+  recompile qu'un source **plus récent** que sa classe : une classe compilée d'une autre version du source reste en
+  place, et la suite juge alors un code qui n'est pas celui du dossier (vu : une mutation d'essai restée compilée,
+  deux échecs sans cause dans les sources). `git checkout` et `git stash pop`, eux, redatent à l'instant : sans risque.
 - Une base vierge par contexte Spring : base H2 en mémoire par contexte ; sur PostgreSQL, un schéma `test_…` par
   contexte, créé puis supprimé par `TestDatabaseIsolation` (`src/test/resources/META-INF/spring.factories`, sans effet
   sur H2 ni sur `DevUiApplication`). La suite doit être verte sur les deux bases ; sur PostgreSQL, base créée en

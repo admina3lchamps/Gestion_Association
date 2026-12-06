@@ -288,10 +288,13 @@ ne vaut que si la règle suivante est respectée.
   « Retirer », qui remet à « À définir » toutes les tâches du membre retiré : tant que l'ancienne version est en
   service, ne retirez personne dans Présences. L'état « désactivé » n'est pas perdu : il reprend effet au retour
   de la version à jour.
-  Dernier exemple, le compte « compté dans » un autre (migration V51, colonne `accounting_accounts.counted_in_id`) :
+  Autre exemple, le compte « compté dans » un autre (migration V51, colonne `accounting_accounts.counted_in_id`) :
   une version d'avant montre deux comptes ordinaires — le compte qui reçoit **sans** les écritures de l'autre, et le
   compte compté **ajouté au total** et à la trésorerie. Les écritures, elles, n'ont pas bougé : le réglage reprend
   effet au retour de la version à jour.
+  Dernier exemple, la prévision des salaires du professeur de Gym (migration V52, table `accounting_gym_forecast`) :
+  une version d'avant ne la montre pas, rien de plus. Le tarif par séance reste en base et revient avec la version à
+  jour.
 
 **Répéter le retour arrière en dev**, avant une mise en production qui comporte une migration :
 

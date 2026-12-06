@@ -85,6 +85,11 @@ class AccountingNoKeyTests extends AccountingTestSupport {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
         assertNull(jdbc.queryForObject("SELECT opening_enc FROM accounting_scopes WHERE id = ?", String.class, buvette));
         assertFalse(scope(overview(), "Buvette").get("tracked").asBoolean(), "rien n'est enregistré à moitié");
+        // De même le tarif par séance du professeur de Gym (prévision des salaires) : le retirer, lui, ne demande pas de clé
+        send(put(URL + "/gym-forecast"), bureau(), Map.of("sessionRate", new BigDecimal("30.00")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
+        assertEquals(0, count("accounting_gym_forecast"));
+        send(put(URL + "/gym-forecast"), bureau(), Map.of("sessionRate", 0)).andExpect(status().isOk());
 
         // Sauvegarde qui porte une comptabilité : import refusé, rien n'est modifié
         ObjectNode file = (ObjectNode) json.readTree(mvc.perform(post("/api/backup/export").with(admin()).with(csrf()))

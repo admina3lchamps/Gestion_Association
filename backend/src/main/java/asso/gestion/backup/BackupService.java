@@ -73,7 +73,7 @@ public class BackupService {
             "note_sections", "note_pages", "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
-            "accounting_exercises", "accounting_entries", "accounting_attachments",
+            "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast",
             "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "app_users", "user_member_links", "app_settings", "org_logo");
 
@@ -83,7 +83,7 @@ public class BackupService {
             "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
-            "accounting_exercises", "accounting_entries", "accounting_attachments",
+            "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast",
             "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "user_member_links", "adherents", "app_users", "admin_categories", "org_logo");
 
@@ -94,7 +94,7 @@ public class BackupService {
             "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
-            "accounting_exercises", "accounting_entries", "accounting_attachments",
+            "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast",
             "photos", "photo_comments");
 
     /**
@@ -441,7 +441,7 @@ public class BackupService {
 
     /**
      * Colonne chiffrée en base (voir PasswordCipher), en clair dans le fichier : mot de passe de l'onglet Administratif,
-     * colonnes « *_enc » de la comptabilité (montant, libellé, tiers, référence, solde de départ).
+     * colonnes « *_enc » de la comptabilité (montant, libellé, tiers, référence, solde de départ, tarif par séance).
      */
     private static boolean encryptedColumn(String table, String column) {
         return (table.equals("admin_accounts") && column.equals("password")) || (table.startsWith(ACCOUNTING) && column.endsWith("_enc"));
@@ -459,7 +459,8 @@ public class BackupService {
         } catch (IllegalStateException e) {
             clear = null;
         }
-        String amount = column.equals("amount_enc") ? "\\d{1,7}(\\.\\d{1,2})?" : column.equals("opening_enc") ? "-?\\d{1,7}(\\.\\d{1,2})?" : null;
+        String amount = column.equals("amount_enc") || column.equals("session_rate_enc") ? "\\d{1,7}(\\.\\d{1,2})?"
+                : column.equals("opening_enc") ? "-?\\d{1,7}(\\.\\d{1,2})?" : null;
         if (clear == null || PasswordCipher.isEncrypted(clear) || (amount != null && !clear.matches(amount))) {
             throw new IllegalArgumentException("Sauvegarde invalide : valeur illisible dans la comptabilité (" + table + "." + column + ")");
         }

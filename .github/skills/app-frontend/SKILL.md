@@ -465,6 +465,17 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
 - **Refus d'une demande de fichier** (justificatif, classeur : `responseType: 'blob'`) : le message du serveur arrive
   lui aussi en `Blob`, que `state.serverMessage` ne sait pas lire — `tellFileError` le lit d'abord (`blob.text()`),
   puis le dit. À réemployer pour tout téléchargement dont le refus doit s'expliquer.
+- **Prévision des salaires du professeur de Gym** (`o.gymForecast`, `AccountingGymForecast` ; absent hors de la
+  comptabilité où la Gym est tenue) : bloc `section.acc-forecast` de la rubrique de la Gym — champ du tarif par
+  séance (`#acc-session-rate`, champ de montant : `acc.setSessionRate(champ)` au départ du foyer ; vidé ou zéro :
+  plus de tarif ; saisie non comprise : dite, le champ reprend le tarif enregistré ; inerte sans `acc.canEdit`), puis
+  une carte à chiffres par mois (`acc.forecastRows`, `.acc-forecast-month` : séances, montant — « — » sans tarif) et
+  le total (`acc.forecastTotal`). Les lignes sont composées dans `rebuild()` (`buildForecast` : nom du mois, montant
+  déjà écrit) ; le serveur a tout calculé, rien ne se multiplie dans le navigateur. La rubrique de la Gym existe par
+  `acc.gymTab` — `acc.showGym` (la « Section Gym » y est montrée) **ou** une prévision — et s'appelle
+  `acc.gymTabLabel` : « Gym », ou « Prévision » dans la comptabilité de la Gym, où elle ne porte que ce bloc
+  (chiffres, boutons de saisie et écritures de la section restent sous `acc.showGym`). Les séances viennent de
+  l'onglet Gym : une séance changée là-bas se voit ici à la relecture suivante (`screenRefresh`).
 - **Droits affichés** : `acc.canEdit` (bureau, hors lecture seule et « Vue comme une personne ») pour les comptes,
   natures, exercices et le pointage ; `acc.canWrite` (exercice affiché ouvert) pour les écritures ; `acc.entryLocked`
   et `acc.moneyLocked` dans la fenêtre, avec la raison dite (`lockReason`). Le serveur décide toujours.

@@ -212,6 +212,16 @@ sur le serveur réel le code **et** l'absence d'effet.
     target out of bounds ») : garder tout le trajet dans la fenêtre ;
   - retenir une réponse (`setRequestInterception`, Chrome) montre l'état « lecture en cours » aussi longtemps qu'il
     faut pour le mesurer et le capturer.
+- Firefox (pilote BiDi) ne rend pas le corps d'une requête : `request.postData()` lève « UnsupportedOperation », et
+  dans un écouteur `request` l'exception arrête le scénario net — sans « ✗ », avec seulement les contrôles déjà
+  passés. Ne lire le corps que sous Chrome ; et tenir un scénario pour joué en entier **seulement** s'il finit par
+  son bilan (« TOUT EST VERT », ou le nombre d'échecs) : « 9 ✓, 0 ✗ » sans bilan est un scénario interrompu.
+- Firefox piloté, touche Tab depuis le **dernier élément focalisable** de la page (un champ en bas d'un écran sans
+  rien de cliquable dessous) : le foyer sort du document vers l'interface du navigateur, et la page reste inactive
+  (`document.hasFocus()` faux) — ni `focus` ni `blur` n'y sont plus émis, un clic synthétique ne la réactive pas,
+  seul un second Tab y revient. Symptôme : une saisie sur deux « n'est pas enregistrée » (champ validé à son
+  `blur`). Ce n'est pas un défaut de l'application (un vrai clic réactive la page) : sous Firefox, quitter un tel
+  champ par Entrée ou par un clic ailleurs, et relever `document.hasFocus()` en cas de doute.
 - Le texte des choix d'une liste native (`option`) n'est pas dans `innerText` sous Firefox (il l'est sous Chrome) :
   pour savoir si un texte « est à l'écran », chercher aussi dans les `option`.
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),

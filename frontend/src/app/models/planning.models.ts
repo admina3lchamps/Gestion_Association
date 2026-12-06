@@ -1256,6 +1256,23 @@ export interface AccountingOverview {
   gymScope: AccountingScope | null;
   /** Modes de paiement proposés : ceux d'origine, les modes ajoutés, « Autre » en dernier */
   paymentModes: AccountingPaymentModeInfo[];
+  /** Prévision des salaires du professeur de Gym, là où la Gym est tenue (sa comptabilité, sinon la principale) ; ailleurs null */
+  gymForecast?: AccountingGymForecast | null;
+}
+
+/**
+ * Prévision des salaires du professeur de Gym : les séances prévues au calendrier de l'onglet Gym (non annulées), mois
+ * par mois du mois en cours au dernier mois qui en a une (24 mois au plus), fois le tarif par séance. Une estimation :
+ * rien n'en est écrit dans les comptes.
+ */
+export interface AccountingGymForecast {
+  /** Tarif par séance ; null : pas encore saisi (aucun montant n'est alors rendu) */
+  sessionRate: number | null;
+  /** Un mois par ligne (« 2027-01 »), mois sans séance compris ; `amount` : séances × tarif, null sans tarif */
+  months: { month: string; sessions: number; amount: number | null }[];
+  /** Séances prévues sur toute la période, et ce qu'elles coûteront (null sans tarif) */
+  sessions: number;
+  total: number | null;
 }
 
 /**

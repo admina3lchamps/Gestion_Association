@@ -6,7 +6,7 @@ import { AppStateService } from './app-state.service';
 import { UndoService } from './undo.service';
 import {
   AccountingAccount, AccountingAccountKind, AccountingAt, AccountingAttachment, AccountingBook, AccountingCategory, AccountingEntry,
-  AccountingEntryKind, AccountingEntryPayload, AccountingEventRef, AccountingExercise, AccountingMergePlan, AccountingOverview,
+  AccountingEntryKind, AccountingEntryPayload, AccountingEventRef, AccountingExercise, AccountingGymForecast, AccountingMergePlan, AccountingOverview,
   AccountingPaymentMode, AccountingPaymentModeInfo, AccountingPending, AccountingScope, AccountingTotals
 } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
@@ -34,6 +34,17 @@ export interface EntryRow {
   state: string;
   /** Texte de recherche, sans accents ni majuscules */
   text: string;
+}
+
+/** Une ligne de la prévision des salaires du professeur de Gym : un mois (ou le total), ses séances, leur montant déjà écrit. */
+export interface ForecastRow {
+  key: string;
+  label: string;
+  /** Sous le nom du mois : « mois en cours… » pour le premier, vide pour les autres */
+  sub: string;
+  sessions: number;
+  /** « 65,00 € », ou « — » tant que le tarif n'est pas saisi */
+  amount: string;
 }
 
 /** Recettes et dépenses d'un rattachement (fonctionnement général, Gym, rattachement ajouté, événement) ou d'une nature. */
@@ -268,6 +279,17 @@ export class AccountingService {
    * comptabilité n'est celle de la Gym), ou l'exercice affiché porte encore des écritures qui y ont été rattachées.
    */
   showGym = false;
+  /**
+   * La rubrique de la Gym existe ici : la « Section Gym » y est montrée ({@link showGym}), ou la Gym y est tenue et y a
+   * sa prévision des salaires (comptabilité de la Gym : la rubrique ne porte alors que la prévision, et s'appelle ainsi).
+   */
+  gymTab = false;
+  gymTabLabel = 'Gym';
+  /** Prévision des salaires du professeur de Gym : une ligne par mois, puis le total (absent sans séance prévue) */
+  forecastRows: ForecastRow[] = [];
+  forecastTotal: ForecastRow | null = null;
+  /** Tarif par séance tel que son champ le montre (vide : pas encore saisi) */
+  sessionRateText = '';
   scopeRows: TotalsRow[] = [];
   categoryRows: TotalsRow[] = [];
   eventGroups: { season: string; events: AccountingEventRef[] }[] = [];
@@ -888,6 +910,38 @@ export class AccountingService {
   get gymResult(): number {
     const t = this.overview?.summary.gym;
     return t ? round(t.income - t.expense) : 0;
+  }
+
+  /** Lignes de la prévision des salaires du professeur de Gym, textes déjà composés (rien n'est recalculé dans le gabarit). */
+  private buildForecast(f: AccountingGymForecast | null): void {
+    const amount = (value: number | null): string => value == null ? '—' : this.money(value);
+    this.sessionRateText = f?.sessionRate ? formatAmount(f.sessionRate) : '';
+    this.forecastRows = (f?.months ?? []).map((m, i) => {
+      const [year, month] = m.month.split('-').map(Number);
+      const label = MONTH.format(new Date(year, month - 1, 1));
+      return { key: m.month, label: label.charAt(0).toUpperCase() + label.slice(1),
+        sub: i === 0 ? 'mois en cours, séances déjà passées comprises' : '', sessions: m.sessions, amount: amount(m.amount) };
+    });
+    this.forecastTotal = f && f.months.length > 0 ? { key: 'total', label: 'Total', sub: '', sessions: f.sessions, amount: amount(f.total) } : null;
+  }
+
+  /**
+   * Tarif par séance du professeur de Gym, tapé dans son champ : enregistré s'il change (champ vidé, ou zéro : plus de
+   * tarif). Saisie non comprise : elle est dite, et le champ reprend le tarif enregistré.
+   */
+  setSessionRate(input: HTMLInputElement): void {
+    const current = this.overview?.gymForecast?.sessionRate ?? null;
+    const parsed = parseAmount(input.value);
+    if (parsed.error) {
+      this.state.showToast(`Tarif par séance — ${lowerFirst(parsed.error)}`, AppStateService.ERROR_TOAST_MS);
+    }
+    const value = parsed.value ? parsed.value : null;
+    const shown = (): string => input.value = current == null ? '' : formatAmount(current);
+    if (!this.canEdit || parsed.error || value === current) {
+      shown();
+      return;
+    }
+    this.write(this.api.accounting('PUT', '/gym-forecast', this.at, { sessionRate: value }), undefined, shown);
   }
 
   /** Montant en euros ; négatif : avec le signe « − » du Journal, pas un trait d'union. */
@@ -2514,8 +2568,8 @@ export class AccountingService {
     this.failed = false;
     this.failure = '';
     this.rebuild();
-    if (!o.exercise || (this.view === 'gym' && !this.showGym)) {
-      // Pas d'exercice (ses rubriques ne sont pas montrées), ou rubrique « Gym » absente d'ici : le Journal
+    if (!o.exercise || (this.view === 'gym' && !this.gymTab)) {
+      // Pas d'exercice (ses rubriques ne sont pas montrées), ou rubrique de la Gym absente d'ici : le Journal
       this.view = 'journal';
     }
     this.dropGoneChoices();
@@ -2593,6 +2647,9 @@ export class AccountingService {
     this.depositAccounts = (o?.accounts ?? []).filter((a) => a.kind !== 'CHEQUES');
     this.gymRows = this.rows.filter((r) => r.entry.gym);
     this.showGym = !!o && (o.gymSection || this.gymRows.length > 0);
+    this.buildForecast(o?.gymForecast ?? null);
+    this.gymTab = this.showGym || !!o?.gymForecast;
+    this.gymTabLabel = this.showGym ? 'Gym' : 'Prévision';
     // Comptes « comptés dans » un autre : hors du total (ce qui s'y passe est déjà dans les chiffres du compte qui les
     // reçoit, et leur solde de départ n'est l'argent d'aucun compte)
     this.splitAccounts();

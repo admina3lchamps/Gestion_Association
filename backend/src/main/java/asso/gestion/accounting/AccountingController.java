@@ -10,6 +10,7 @@ import asso.gestion.accounting.AccountingService.EntryPayload;
 import asso.gestion.accounting.AccountingMergeService.MergePayload;
 import asso.gestion.accounting.AccountingMergeService.MergePlan;
 import asso.gestion.accounting.AccountingService.ExercisePayload;
+import asso.gestion.accounting.AccountingService.ForecastPayload;
 import asso.gestion.accounting.AccountingService.NamePayload;
 import asso.gestion.accounting.AccountingService.OrderPayload;
 import asso.gestion.accounting.AccountingService.Overview;
@@ -57,15 +58,18 @@ public class AccountingController {
     private final AccountingScopeService scopes;
     private final AccountingModeService modes;
     private final AccountingMergeService merges;
+    private final AccountingForecastService forecasts;
 
     public AccountingController(AccountingService accounting, AccountingReceiptService receipts, AccountingExportService exports,
-                                AccountingScopeService scopes, AccountingModeService modes, AccountingMergeService merges) {
+                                AccountingScopeService scopes, AccountingModeService modes, AccountingMergeService merges,
+                                AccountingForecastService forecasts) {
         this.accounting = accounting;
         this.receipts = receipts;
         this.exports = exports;
         this.scopes = scopes;
         this.modes = modes;
         this.merges = merges;
+        this.forecasts = forecasts;
     }
 
     /**
@@ -237,6 +241,19 @@ public class AccountingController {
     @DeleteMapping("/scopes/{id}")
     public Overview deleteScope(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id) {
         scopes.delete(bookId, id);
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    // ===== Prévision des salaires du professeur de Gym =====
+
+    /**
+     * Tarif par séance ({@code sessionRate} absent ou nul : aucun) : là où la Gym est tenue — sa comptabilité, sinon la
+     * principale. Une demande sans corps est refusée : elle ne retire pas le tarif.
+     */
+    @PutMapping("/gym-forecast")
+    public Overview setGymForecast(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId,
+                                   @RequestBody ForecastPayload payload) {
+        forecasts.setRate(bookId, payload);
         return accounting.overview(bookId, exerciseId);
     }
 
