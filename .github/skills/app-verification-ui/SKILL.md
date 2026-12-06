@@ -219,7 +219,12 @@ sur le serveur réel le code **et** l'absence d'effet.
     (`extraPrefsFirefox`) ; il ne fait pas défiler la page au doigt, et refuse un point hors de l'écran (« move
     target out of bounds ») : garder tout le trajet dans la fenêtre ;
   - retenir une réponse (`setRequestInterception`, Chrome) montre l'état « lecture en cours » aussi longtemps qu'il
-    faut pour le mesurer et le capturer.
+    faut pour le mesurer et le capturer ;
+  - ce qu'un composant retient (`preventDefault`) se lit aussi sans dépendre du navigateur piloté, par des
+    événements tactiles de synthèse envoyés dans la page : `new TouchEvent('touchmove', { bubbles: true, cancelable:
+    true, touches: [new Touch({ identifier: 1, target, clientX, clientY })], … })`, `target.dispatchEvent(…)`, puis
+    `event.defaultPrevented`. C'est le moyen de jouer un navigateur qui livre tous les `touchmove` dès le premier
+    pixel (iPhone : un appui qui glisse de 2 puis 7 px ne doit pas être retenu) ou un second doigt qui se pose.
 - Firefox (pilote BiDi) ne rend pas le corps d'une requête : `request.postData()` lève « UnsupportedOperation », et
   dans un écouteur `request` l'exception arrête le scénario net — sans « ✗ », avec seulement les contrôles déjà
   passés. Ne lire le corps que sous Chrome ; et tenir un scénario pour joué en entier **seulement** s'il finit par

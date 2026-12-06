@@ -6,13 +6,20 @@ import { reducedMotion } from '../utils/motion';
 const THRESHOLD_PX = 120;
 /**
  * Déplacement (px) à partir duquel le geste se reconnaît : vers le bas, ou autre chose (défilement, changement
- * d'onglet). Court, à dessein : le défilement ne se retient (`preventDefault`) qu'à partir du premier `touchmove` que
- * le navigateur livre — s'il passe, la page défile et les suivants ne sont plus « cancelable ». Mesuré sous Chrome
- * piloté (le moteur de l'application Android) : aucun `touchmove` n'arrive tant que le doigt n'est pas sorti de sa
- * zone de tolérance (le premier à 16 px ; la tolérance d'un téléphone est plus courte). La décision se prend donc sur
- * le premier événement qui dépasse ce seuil, sans en attendre un second.
+ * d'onglet). En deçà, c'est encore un appui : rien n'est retenu — un `touchmove` retenu trop tôt peut faire perdre son
+ * clic à un appui qui glisse de quelques pixels.
  */
-const SLOP_PX = 6;
+const SLOP_PX = 10;
+/**
+ * Le même, quand c'est le PREMIER `touchmove` que la page reçoit pour ce geste. Le défilement ne se retient
+ * (`preventDefault`) qu'à partir du premier `touchmove` que le navigateur livre — s'il passe, la page défile et les
+ * suivants ne sont plus « cancelable ». Or Chrome (le moteur de l'application Android) n'en livre aucun tant que le
+ * doigt n'est pas sorti de sa zone de tolérance (mesuré sous Chrome piloté : le premier arrive à 16 px ; la tolérance
+ * d'un téléphone est plus courte) : ce premier événement est déjà un vrai déplacement, et la décision se prend sur
+ * lui. Un navigateur qui livre les `touchmove` dès le premier pixel (iPhone) reçoit d'abord de petits mouvements,
+ * sous ce seuil : la décision y attend `SLOP_PX`.
+ */
+const FIRST_SLOP_PX = 6;
 /** « En haut », à ce nombre de pixels près : un défilement arrêté à deux pixels du haut ne se voit pas, et le geste doit partir */
 const TOP_SLACK_PX = 3;
 /** Place de la pastille sous la barre du haut (px) : cachée, au repos pendant la lecture, tirée au plus loin */
@@ -43,6 +50,8 @@ interface Pull {
   y: number;
   /** Zones qui défilent verticalement entre le point de départ et la page : le geste ne part que si elles sont en haut */
   scrollers: HTMLElement[];
+  /** Un `touchmove` a déjà été reçu pour ce geste (voir `FIRST_SLOP_PX`) */
+  moved: boolean;
   /** Le geste est reconnu : vers le bas, la pastille le suit */
   pulling: boolean;
   /** Où en est le doigt sous son point de départ (px), et le plus bas qu'il soit descendu */
@@ -103,7 +112,9 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
   }
 
   private readonly onStart = (e: TouchEvent): void => {
-    this.abandon();
+    // Un toucher qui commence pendant un geste suivi est un second doigt : le geste s'abandonne, et ce que le retour
+    // du doigt a fait défiler est remis en haut (son `touchstart` arrive avant tout `touchmove` à deux doigts)
+    this.abandon(true);
     const target = e.target instanceof Element ? e.target : null;
     if (this.busy || e.touches.length !== 1 || !target || !this.mayStart(target)) {
       return;
@@ -112,7 +123,8 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
     if (scrollers.some((zone) => zone.scrollTop > TOP_SLACK_PX)) {
       return;
     }
-    this.pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, scrollers, pulling: false, dy: 0, low: 0, still: reducedMotion() };
+    this.pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, scrollers, moved: false, pulling: false, dy: 0, low: 0,
+      still: reducedMotion() };
   };
 
   private readonly onMove = (e: TouchEvent): void => {
@@ -126,7 +138,7 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
       this.abandon(false);
       return;
     }
-    // Un second doigt s'est posé
+    // Un second doigt s'est posé (filet : son `touchstart` a déjà fait abandonner le geste)
     if (e.touches.length !== 1) {
       this.abandon(true);
       return;
@@ -134,7 +146,9 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
     const dx = e.touches[0].clientX - pull.x;
     const dy = e.touches[0].clientY - pull.y;
     if (!pull.pulling) {
-      if (Math.abs(dx) < SLOP_PX && Math.abs(dy) < SLOP_PX) {
+      const reach = pull.moved ? SLOP_PX : FIRST_SLOP_PX;
+      pull.moved = true;
+      if (Math.abs(dx) < reach && Math.abs(dy) < reach) {
         return;
       }
       if (dy <= 0 || dy < 1.5 * Math.abs(dx)) {

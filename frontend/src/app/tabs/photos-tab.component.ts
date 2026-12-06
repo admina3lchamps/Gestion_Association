@@ -177,13 +177,16 @@ export class PhotosTabComponent implements OnDestroy {
     return this.boxes.get(p.id) ?? null;
   }
 
-  /** Bouton « Afficher plus » : recréé après chaque tranche, il déclenche la suivante dès qu'il approche de l'écran. */
+  /**
+   * Bouton « Afficher plus » : recréé après chaque tranche, il déclenche la suivante dès qu'il approche de l'écran —
+   * sauf après un échec (`photos.moreFailed`) : recréé lui aussi, et déjà près de l'écran, il la relancerait sans fin.
+   */
   @ViewChild('more') set more(ref: ElementRef<HTMLElement> | undefined) {
     this.observer?.disconnect();
     if (ref && 'IntersectionObserver' in window) {
       this.observer = new IntersectionObserver((entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          this.zone.run(() => this.photos.loadMore());
+        if (entries.some((e) => e.isIntersecting) && !this.photos.moreFailed) {
+          this.zone.run(() => this.photos.loadMore(true));
         }
       }, { rootMargin: '600px' });
       this.observer.observe(ref.nativeElement);

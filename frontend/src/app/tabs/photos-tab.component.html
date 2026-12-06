@@ -161,7 +161,10 @@
       </div>
     </section>
 
-    <div class="empty" *ngIf="photos.loaded && photos.items.length === 0">
+    <!-- Fil qui n'a pas pu être lu, rien d'affiché : dit, avec de quoi réessayer — jamais « Aucune photo », qui serait faux -->
+    <p class="photo-more photo-config-failed" *ngIf="photos.feedFailed && !photos.loading" role="status">La galerie n'a pas pu être chargée.
+      <button type="button" class="btn" (click)="photos.load()">Réessayer</button></p>
+    <div class="empty" *ngIf="photos.loaded && photos.items.length === 0 && !photos.feedFailed">
       <div class="empty-ill"><app-icon name="image"></app-icon></div>
       <ng-container *ngIf="photos.filtered; else noPhoto">
         <h3>Aucune photo ne correspond</h3>

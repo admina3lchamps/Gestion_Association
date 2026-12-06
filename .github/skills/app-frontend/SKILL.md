@@ -226,9 +226,19 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   laissait les photos mais plus de suite (« Afficher plus de photos » disparu) ; il ne change maintenant qu'à la
   réponse (`shownFor` : filtres du fil affiché ; d'autres filtres : la suite n'est plus la leur), et les souvenirs,
   les listes des filtres et la frise affichés restent sur une erreur — chaque lecture d'un écran traite son échec
-  (`error: …`) : sans cela l'erreur remonte, non traitée, jusqu'à la console. **Une arrivée en échec se rattrape** : réglages de la galerie non lus
-  (`configFailed`) — l'écran le dit et propose « Réessayer », et `refresh()` reprend l'arrivée (`open()`) au lieu
-  de ne rien relire en laissant dire « Écran actualisé ».
+  (`error: …`) : sans cela l'erreur remonte, non traitée, jusqu'à la console. **Une arrivée en échec se
+  rattrape** : réglages de la galerie non lus (`configFailed`) — l'écran le dit et propose « Réessayer », et
+  `refresh()` reprend l'arrivée (`open()`) au lieu de ne rien relire en laissant dire « Écran actualisé ».
+  De même réglages lus mais **première tranche en échec sur un fil vide** (`feedFailed`) : même message, même
+  bouton (`load()`) — un écran ne se dit jamais vide (« Aucune photo pour l'instant ») quand sa lecture a échoué.
+  **La suite d'un fil gardée après un échec demande deux gardes** : (1) elle n'existe que pour les filtres avec
+  lesquels le fil affiché a été lu (`hasMore` compare `shownFor` aux filtres en cours) — sinon une recherche tapée
+  dont la lecture n'est pas encore partie (300 ms), ou des filtres remis à zéro en quittant l'écran, faisaient
+  demander la suite du fil affiché avec d'autres filtres : deux fils mêlés ; (2) **un bouton « Afficher plus »
+  recréé par `*ngIf` et suivi par un `IntersectionObserver` boucle sur un échec** : recréé à la fin de la demande
+  en échec, son observateur neuf le voit aussitôt « visible » et relance la demande — des dizaines par seconde tant
+  que le réseau manque. Après l'échec d'une tranche suivante (`photos.moreFailed`), l'écran ne la redemande plus de
+  lui-même : il le dit (une fois) et attend un appui sur le bouton ; une lecture réussie rend la main.
   **Une lecture qui se retente d'elle-même** (explorateur de documents : second essai une seconde après un 0, 502,
   503 ou 504) le dit par `readRetrying(…)` dans son traitement de l'erreur : l'échec rattrapé n'est pas compté, et
   l'actualisation attend le second essai — sinon elle se dirait « incomplète » juste avant que la liste se relise.
@@ -247,7 +257,10 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   page restait défilée d'un pixel qu'on ne voit pas, et le geste suivant ne partait plus ; (2) le défilement ne se
   retient qu'à partir du **premier** `touchmove` que le navigateur livre (aucun avant que le doigt soit sorti de sa
   zone de tolérance ; s'il passe, la page défile et les suivants ne sont plus « cancelable ») : le geste se
-  reconnaît donc sur lui (`SLOP_PX` court), sans en attendre un second. Là où le défilement ne se retient pas, ce
+  reconnaît donc sur lui (`FIRST_SLOP_PX`, 6 px : ce premier événement est déjà un vrai déplacement). Un navigateur
+  qui livre les `touchmove` dès le premier pixel (iPhone) reçoit d'abord de petits mouvements : la décision y
+  attend `SLOP_PX` (10 px) — retenir plus tôt pourrait faire perdre son clic à un appui qui glisse de quelques
+  pixels. Là où le défilement ne se retient pas, ce
   que le retour du doigt a fait défiler est remis en haut au lâcher (`unscroll`, borné à ce retour : un défilement
   venu d'ailleurs reste). Le geste est rendu au navigateur quand le doigt repasse au-dessus de son départ (c'est
   devenu un défilement), et s'abandonne quand un second doigt se pose ou qu'un autre geste a pris la main :
@@ -448,9 +461,10 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   pointage ni justificatif. **Rien n'est écrit** : c'est « Ajouter » qui enregistre, par le chemin de toute nouvelle
   écriture ; le titre porte « (copie) » jusque-là. Pas pour une remise de chèques (`chequeCount`), ni en
   consultation seule ; inerte tant que des justificatifs de l'original attendent leur envoi (ils seraient perdus
-  avec sa fenêtre). **Une saisie en cours dans la fenêtre de l'original irait dans la copie, pas dans l'original** :
-  fenêtre touchée (`entryTouched`), on le demande d'abord (`window.confirm`). **Une copie est une saisie à
-  vérifier** : un clic à côté ne la ferme pas (`dismissEntry` — ni le second clic d'un double-clic sur
+  avec sa fenêtre). **Une saisie en cours dans la fenêtre de l'original ne lui serait pas enregistrée** : fenêtre
+  touchée (`entryTouched`), on le demande d'abord (`window.confirm`), en disant ce que la copie ne reprend pas
+  (date, numéro de pièce, pointage) — une question qui promet plus que le code est un défaut. **Une copie est une
+  saisie à vérifier** : un clic à côté ne la ferme pas (`dismissEntry` — ni le second clic d'un double-clic sur
   « Dupliquer », qui tombe à côté quand la copie est plus courte que l'original). **Exercice affiché clos** : le
   bouton reste proposé tant qu'un exercice est en cours (`copyTarget` : le plus récent, s'il est ouvert) — la
   fenêtre se ferme, l'exercice en cours est demandé (`selectExercise`) et la copie s'ouvre quand il est affiché
@@ -514,8 +528,14 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   **Champ « sans modèle » enregistré au départ du foyer** : tant qu'un enregistrement est en route, la saisie
   suivante se compare au **dernier tarif demandé** (`rateAsked`), pas à celui de l'écran, qui retarde jusqu'à la
   réponse — sinon un tarif retapé pendant l'enregistrement du précédent est pris pour « inchangé » et abandonné
-  sans rien dire ; le champ montre ce dernier tarif demandé jusqu'à sa réponse, et, refusé, reprend le tarif de
-  l'écran à cet instant (pas celui d'avant la saisie). Sous le champ, une phrase à place fixe
+  sans rien dire ; le champ montre ce dernier tarif demandé jusqu'à sa réponse — **par le gabarit aussi**
+  (`sessionRateText` posé dès la demande : un champ recréé entre-temps, rubrique quittée puis rouverte, montrerait
+  sinon l'ancien tarif, et y passer le renverrait au serveur) ; enregistré, il prend le tarif de la **réponse**
+  (elle n'est pas toujours affichée : autre exercice choisi entre-temps) ; refusé, celui de l'écran à cet instant
+  (pas celui d'avant la saisie) ; et, enregistré, **rien n'est récrit sous une saisie en cours** (champ repris
+  avant la réponse : `document.activeElement`) — sinon le tarif retapé était remplacé par celui qui venait d'être
+  enregistré, et perdu sans rien dire. (Refusé dans ce même cas, le champ reprend le tarif en place : la liaison
+  `[value]` le récrit dès que le texte du modèle change, et le refus est dit.) Sous le champ, une phrase à place fixe
   (`.acc-forecast-ratenote` : ses deux textes dans la même case de grille, un seul montré) : le tarif s'enregistre
   souvent pendant un clic sur ce qui est dessous, qui ne doit pas bouger sous le pointeur. Puis
   une carte à chiffres par mois (`acc.forecastRows`, `.acc-forecast-month` : séances, montant — « — » sans tarif) et

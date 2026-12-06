@@ -190,10 +190,27 @@ export class PhotosService {
   /** Filtres pour lesquels le fil affiché a été lu (une tranche suivante ne vaut que pour eux) */
   private shownFor = '';
 
-  /** Ne se fie pas à `total` : le fil affiché peut contenir des photos que quelqu'un d'autre vient de supprimer. */
+  /**
+   * Ne se fie pas à `total` : le fil affiché peut contenir des photos que quelqu'un d'autre vient de supprimer. La
+   * suite n'existe que pour les filtres avec lesquels le fil affiché a été lu : recherche tapée dont la lecture n'est
+   * pas encore partie, filtres remis à zéro en quittant l'écran — la demander alors mêlerait deux fils.
+   */
   get hasMore(): boolean {
-    return !this.ended && this.last !== null;
+    return !this.ended && this.last !== null && this.shownFor === JSON.stringify(this.filters);
   }
+
+  /**
+   * La première tranche n'a pas pu être lue et rien n'est affiché (arrivée hors connexion, réglages déjà lus) : l'écran
+   * le dit et propose de réessayer — se dire vide (« Aucune photo pour l'instant ») serait affirmer ce qu'on ignore.
+   */
+  feedFailed = false;
+
+  /**
+   * Une tranche suivante a échoué et aucune lecture n'a réussi depuis (réseau coupé). L'écran ne redemande alors plus
+   * la suite de lui-même : son bouton « Afficher plus », recréé à chaque échec, la relancerait aussitôt — sans fin,
+   * des dizaines de fois par seconde. Un appui sur le bouton, lui, réessaie toujours.
+   */
+  moreFailed = false;
 
   get filtered(): boolean {
     const f = this.filters;
@@ -279,13 +296,17 @@ export class PhotosService {
     this.api.getPhotoMemories().subscribe({ next: (memories) => (this.memories = memories), error: () => undefined });
   }
 
-  loadMore(): void {
+  /**
+   * Tranche suivante du fil. `auto` : demandée sans geste (le bouton « Afficher plus » approche de l'écran, la
+   * visionneuse ou le diaporama arrivent au bout des photos lues) — son échec n'est dit qu'une fois, pas à chaque essai.
+   */
+  loadMore(auto = false): void {
     if (!this.loading && this.hasMore) {
-      this.fetchPage(this.items.length);
+      this.fetchPage(this.items.length, auto);
     }
   }
 
-  private fetchPage(offset: number): void {
+  private fetchPage(offset: number, auto = false): void {
     const request = ++this.request;
     const asked = JSON.stringify(this.filters);
     this.loading = true;
@@ -315,12 +336,25 @@ export class PhotosService {
         this.ended = page.items.length < PAGE || (offset === 0 ? page.items.length >= page.total : fresh.length === 0);
         this.loading = false;
         this.loaded = true;
+        this.moreFailed = false;
+        this.feedFailed = false;
         this.regroup();
       },
-      error: () => {
+      error: (e: HttpErrorResponse) => {
         if (request === this.request) {
           this.loading = false;
           this.loaded = true;
+          if (offset === 0) {
+            // Fil affiché : il reste (l'actualisation dit elle-même son échec). Rien d'affiché : l'écran dit l'échec
+            this.feedFailed = this.items.length === 0;
+          }
+          if (offset > 0) {
+            // La suite ne vient pas : on le dit (une fois, quand elle est demandée sans geste), et elle attend un appui
+            if (!auto || !this.moreFailed) {
+              this.state.onReadError(e);
+            }
+            this.moreFailed = true;
+          }
         }
       }
     });
@@ -358,6 +392,8 @@ export class PhotosService {
     this.total = 0;
     this.last = null;
     this.shownFor = '';
+    this.moreFailed = false;
+    this.feedFailed = false;
     this.loaded = false;
     this.loading = false;
     this.close();
@@ -1006,7 +1042,7 @@ export class PhotosService {
       this.show(this.order[at + 1]);
       // La suite du fil se charge avant d'atteindre la dernière photo connue
       if (!this.viewList && at + 3 >= this.order.length) {
-        this.loadMore();
+        this.loadMore(true);
       }
     } else if (!this.viewList && this.hasMore) {
       this.loadMore();
@@ -1022,10 +1058,10 @@ export class PhotosService {
     if (after >= 0) {
       this.show(this.order[after]);
       if (!this.viewList && after + 3 >= this.order.length) {
-        this.loadMore();
+        this.loadMore(true);
       }
     } else if (!this.viewList && this.hasMore) {
-      this.loadMore();
+      this.loadMore(true);
     } else {
       this.stopSlideshow();
     }

@@ -945,9 +945,16 @@ export class AccountingService {
 
   /**
    * Tarif par séance du professeur de Gym, tapé dans son champ : enregistré s'il change (champ vidé, ou zéro : plus de
-   * tarif). Saisie non comprise : elle est dite, et le champ reprend le tarif en place. Enregistrement refusé : le
-   * champ reprend le tarif de l'écran À CET INSTANT — pas celui d'avant la saisie : un enregistrement précédent a pu
-   * aboutir entre-temps. (Champ « sans modèle » : il ne revient pas de lui-même à ce qui est enregistré.)
+   * tarif). Saisie non comprise : elle est dite, et le champ reprend le tarif en place. Dès la demande, le champ
+   * montre le tarif demandé, mis au propre — par le gabarit aussi (`sessionRateText`) : recréé avant la réponse
+   * (rubrique quittée puis rouverte), il montrerait sinon l'ancien tarif, qu'un simple passage dans le champ
+   * renverrait au serveur. Enregistré : le champ prend le tarif de la RÉPONSE — elle n'est pas toujours affichée
+   * (autre exercice choisi entre-temps : l'écran porte alors encore l'ancien tarif). Refusé : le tarif de l'écran À
+   * CET INSTANT — pas celui d'avant la saisie : un enregistrement précédent a pu aboutir entre-temps. Enregistré
+   * pendant qu'une nouvelle saisie est en cours (champ repris avant la réponse) : rien n'est récrit dessous — elle se
+   * comparera, à la sortie du champ, au tarif en place. Refusé dans ce même cas, le champ reprend le tarif en place
+   * (la liaison du gabarit le récrit) et le refus est dit. (Champ « sans modèle » : il ne revient pas de lui-même
+   * à ce qui est enregistré.)
    */
   setSessionRate(input: HTMLInputElement): void {
     const current = this.rateAsked ? this.rateAsked.value : this.overview?.gymForecast?.sessionRate ?? null;
@@ -962,17 +969,22 @@ export class AccountingService {
     }
     const asked = { value };
     this.rateAsked = asked;
-    // Réponse ou refus de CET enregistrement, s'il est toujours le dernier demandé : plus rien n'est en route, le champ
-    // reprend le tarif de l'écran (celui qui vient d'être enregistré ; refus : celui qui est en place)
-    const settle = (): void => {
-      if (this.rateAsked === asked) {
-        this.rateAsked = undefined;
-        const rate = this.overview?.gymForecast?.sessionRate ?? null;
-        this.sessionRateText = rate ? formatAmount(rate) : '';
+    this.sessionRateText = value ? formatAmount(value) : '';
+    input.value = this.sessionRateText;
+    // Réponse (`saved` : l'écran rendu par le serveur) ou refus de CET enregistrement, s'il est toujours le dernier
+    // demandé : plus rien n'est en route
+    const settle = (saved?: AccountingOverview): void => {
+      if (this.rateAsked !== asked) {
+        return;
+      }
+      this.rateAsked = undefined;
+      const rate = (saved ?? this.overview)?.gymForecast?.sessionRate ?? null;
+      this.sessionRateText = rate ? formatAmount(rate) : '';
+      if (document.activeElement !== input) {
         input.value = this.sessionRateText;
       }
     };
-    this.write(this.api.accounting('PUT', '/gym-forecast', this.at, { sessionRate: value }), settle, settle);
+    this.write(this.api.accounting('PUT', '/gym-forecast', this.at, { sessionRate: value }), (o) => settle(o), () => settle());
   }
 
   /** Montant en euros ; négatif : avec le signe « − » du Journal, pas un trait d'union. */
@@ -1204,8 +1216,9 @@ export class AccountingService {
    * « Dupliquer » : la fenêtre passe à une copie de l'écriture ouverte — une NOUVELLE écriture, avec les valeurs
    * affichées, à la date du jour, sans ce qui est propre à un paiement précis : numéro de pièce, pointage,
    * justificatifs. Rien n'est écrit : la copie se vérifie, puis s'ajoute comme toute nouvelle écriture. L'écriture
-   * d'origine n'est modifiée que par « Enregistrer » : une saisie en cours dans sa fenêtre irait dans la copie, pas
-   * dans l'écriture — on le demande d'abord. Exercice affiché clos : la copie s'ouvre dans l'exercice en cours, une
+   * d'origine n'est modifiée que par « Enregistrer » : une saisie en cours dans sa fenêtre ne lui serait pas
+   * enregistrée — elle irait dans la copie, sauf la date, le numéro de pièce et le pointage, que la copie ne reprend
+   * pas. On le demande d'abord, en le disant. Exercice affiché clos : la copie s'ouvre dans l'exercice en cours, une
    * fois celui-ci affiché. Rend vrai si la fenêtre montre maintenant la copie.
    */
   duplicateEntry(): boolean {
@@ -1214,7 +1227,8 @@ export class AccountingService {
       return false;
     }
     if (!this.entryLocked && this.entryTouched && !window.confirm('Les modifications de cette écriture ne sont pas enregistrées : '
-        + 'elles iront dans la copie, pas dans l\'écriture d\'origine.\n\nDupliquer quand même ?')) {
+        + 'l\'écriture d\'origine restera telle qu\'elle est.\nLa copie reprend ce qui est affiché, sauf la date, le numéro de pièce '
+        + 'et le pointage.\n\nDupliquer quand même ?')) {
       return false;
     }
     const d = this.draft;
