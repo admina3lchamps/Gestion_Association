@@ -10,6 +10,7 @@
 /** Espace insécable */
 export const NBSP = '\u00a0';
 
+// (la même liste que `UNIT` d'`InterfaceTypographyTests`, la garde JUnit des sources : une unité ajoutée l'est aux deux)
 const UNIT = '(?:j|h|min|s|€|%|o|[Kk]o|Mo|Go|px|km|kg|cm|ans?|jours?|mois|semaines?|heures?|minutes?|secondes?)';
 /** Un chiffre, une espace ordinaire, une unité — qui n'est pas le début d'un autre mot (« 3 jouets », « les 2 s'ouvrent ») */
 const NUMBER_UNIT = new RegExp(`(\\d) (${UNIT})(?![\\p{L}\\d'’-])`, 'gu');

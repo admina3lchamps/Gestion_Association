@@ -147,9 +147,16 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   3 j » : il passe entier à la ligne suivante. Une phrase composée par le serveur est reprise **à l'affichage** par
   `keepUnits` : `state.serverMessage` et `state.showToast` le font ; un gabarit emploie le tube `keepUnits`
   (`components/keep-units.pipe.ts` : libellés de l'Historique, remarques d'un import, erreurs d'un dépôt) — la
-  donnée n'est jamais modifiée (une recherche compare le texte d'origine). Un montant passe par `Intl`
-  (`MONEY.format`), qui pose déjà ces espaces. Tenu par `InterfaceTypographyTests` (JUnit, lit les sources de
-  l'interface) : un texte fautif fait échouer la suite du serveur.
+  donnée n'est jamais modifiée (ce qui la compare ou la renvoie lit le texte d'origine). **Un écran qui lit
+  lui-même `e.error.message` pour l'écrire dans la page** passe par `state.serverMessage(e)` ou `keepUnits(…)`
+  (explorateur de documents, e-mail groupé, refus d'un dépôt de photos : « 50 Mo au plus », « en 24 heures »).
+  Un montant passe par `Intl` (`MONEY.format`), qui pose déjà ces espaces. Tenu par `InterfaceTypographyTests`
+  (JUnit, lit les sources de l'interface) : un texte fautif fait échouer la suite du serveur — un nombre ou une
+  interpolation suivis d'une espace et d'une unité, une chaîne ajoutée à un nombre qui commence par l'espace et
+  l'unité (`taille + ' Mo'`), une balise fermée entre les deux (`<b>{{ n }}</b> jours`), l'espace après le « h » de
+  « 7 h 30 ». Il ne voit pas une unité elle-même calculée (`{{ n }} {{ unite }}`), ni un texte coupé sur deux lignes
+  du gabarit : à relire à la main. Sa liste d'unités et celle de `utils/typography.ts` sont la même (un test le
+  vérifie) : une unité ajoutée l'est aux deux.
 - **Le téléphone agrandit le texte SEUL** : la taille de police d'Android passe par le zoom de texte de la WebView —
   les glyphes grandissent (145 % sur un téléphone vu en service), pas les longueurs en `rem` ni les colonnes d'une
   grille, à l'inverse du réglage de l'application. Un libellé peut donc être bien plus large que la boîte prévue pour
@@ -214,19 +221,41 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   « Actualisation incomplète : des données n'ont pas pu être relues » (erreur du serveur) ou « … : le serveur tarde
   à répondre » (délai de 20 s) ; l'écran garde ce qu'il montrait. La galerie relit son fil depuis le début
   (`photos.refresh()` — pas pendant une sélection ni un envoi, qu'elle déferait) : défilée loin, elle remonte en haut.
+  **Une relecture en échec ne retire rien de l'écran** — piège vu dans la galerie : le curseur de la suite du fil
+  (`last`) était effacé avant la réponse de la première tranche, si bien qu'une actualisation hors connexion
+  laissait les photos mais plus de suite (« Afficher plus de photos » disparu) ; il ne change maintenant qu'à la
+  réponse (`shownFor` : filtres du fil affiché ; d'autres filtres : la suite n'est plus la leur), et les souvenirs,
+  les listes des filtres et la frise affichés restent sur une erreur — chaque lecture d'un écran traite son échec
+  (`error: …`) : sans cela l'erreur remonte, non traitée, jusqu'à la console. **Une arrivée en échec se rattrape** : réglages de la galerie non lus
+  (`configFailed`) — l'écran le dit et propose « Réessayer », et `refresh()` reprend l'arrivée (`open()`) au lieu
+  de ne rien relire en laissant dire « Écran actualisé ».
   **Une lecture qui se retente d'elle-même** (explorateur de documents : second essai une seconde après un 0, 502,
   503 ou 504) le dit par `readRetrying(…)` dans son traitement de l'erreur : l'échec rattrapé n'est pas compté, et
   l'actualisation attend le second essai — sinon elle se dirait « incomplète » juste avant que la liste se relise.
-- **Le geste n'est qu'observé** (écoutes passives sur le document, hors de la zone d'Angular) : rien n'est retenu au
-  navigateur. Il part d'un seul doigt, de `main` ou de la barre du haut, page en haut (`scrollY` nul) — et toute zone
-  qui défile autour du point de départ en haut elle aussi (tableau des présences, chronologie, fil d'une
-  conversation) —, sans fenêtre, menu ni liste déroulante ouverts (`has-overlay`, `OPEN_LIST`), hors des éléments de
-  `BLOCKED` (champs de saisie, poignées, image du compte) ; il compte s'il va vers le bas (une fois et demie plus que
-  de côté) et se lâche à 120 px ou plus. Il s'abandonne dès que la page défile, qu'un second doigt se pose, ou qu'un
-  autre geste a pris la main : `touchmove` retenu (`e.defaultPrevented`), classes `reorder-dragging` ou
-  `side-reordering` de `<html>`. **Un nouveau geste de glisser** dans la page fait donc l'un des trois : retenir ses
-  `touchmove`, poser `reorder-dragging`, ou ajouter son élément à `BLOCKED` ; une liste déroulante de page qui ne
-  porte pas `.popover` s'ajoute à `OPEN_LIST`.
+- **Le geste** (écoutes sur le document, hors de la zone d'Angular) part d'un seul doigt, de `main` ou de la barre
+  du haut, page en haut (à 3 px près : `TOP_SLACK_PX`) — et toute zone qui défile autour du point de départ en haut
+  elle aussi (tableau des présences, chronologie, fil d'une conversation) —, sans fenêtre, menu ni liste déroulante
+  ouverts (`has-overlay`, `OPEN_LIST`), hors des éléments de `BLOCKED` (champs de saisie, poignées, image du compte)
+  et d'un écran qui couvre la barre du haut (`COVERING` : conversation ouverte sur smartphone — la pastille ne s'y
+  verrait pas, le clavier se fermerait sans raison) ; il compte s'il va vers le bas (une fois et demie plus que de
+  côté) et se lâche à 120 px ou plus, plus bas que de côté (`enough` : la même règle arme la pastille — elle ne se
+  dit jamais « prête » quand lâcher ne ferait rien).
+- **Tant qu'il n'est pas reconnu, le geste n'est qu'observé ; reconnu, il RETIENT le défilement** (`touchmove`
+  écouté sans `passive`, `preventDefault`) jusqu'au lâcher. Pièges mesurés sous Chrome, donc dans l'application
+  Android : (1) le défilement est « accroché » au doigt — sans cette retenue, un retour du doigt d'un seul pixel
+  pendant la descente (personne ne descend droit) faisait défiler la page d'autant : le geste s'abandonnait, la
+  page restait défilée d'un pixel qu'on ne voit pas, et le geste suivant ne partait plus ; (2) le défilement ne se
+  retient qu'à partir du **premier** `touchmove` que le navigateur livre (aucun avant que le doigt soit sorti de sa
+  zone de tolérance ; s'il passe, la page défile et les suivants ne sont plus « cancelable ») : le geste se
+  reconnaît donc sur lui (`SLOP_PX` court), sans en attendre un second. Là où le défilement ne se retient pas, ce
+  que le retour du doigt a fait défiler est remis en haut au lâcher (`unscroll`, borné à ce retour : un défilement
+  venu d'ailleurs reste). Le geste est rendu au navigateur quand le doigt repasse au-dessus de son départ (c'est
+  devenu un défilement), et s'abandonne quand un second doigt se pose ou qu'un autre geste a pris la main :
+  `touchmove` retenu (`e.defaultPrevented`), classes `reorder-dragging` ou `side-reordering` de `<html>`.
+  **Un nouveau geste de glisser** dans la page fait donc l'un des trois : retenir ses `touchmove`, poser
+  `reorder-dragging`, ou ajouter son élément à `BLOCKED` ; une liste déroulante de page qui ne porte pas `.popover`
+  s'ajoute à `OPEN_LIST` (palette de couleurs `.cp-panel`, menu « Joindre » `.chat-attach-menu`) ; un écran en
+  profondeur qui couvre la barre du haut s'ajoute à `COVERING`.
 - **La pastille** (`.pull-refresh` ; bloc « Actualiser l'écran en le tirant vers le bas », fin de `redesign.css`) vit
   dans `app-pull-refresh`, zone posée sous la barre du haut, sans appui (`pointer-events: none`), qui coupe ce qui la
   dépasse : cachée, elle est au-dessus de cette zone ; le contenu de la page ne bouge jamais. Classes `pulling` (elle
@@ -417,15 +446,28 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   enregistrée passe à une **nouvelle** écriture — `openNew` avec les valeurs **affichées** (comme « Dupliquer » une
   tâche : l'original n'est modifié que par « Enregistrer »), `editing` vide, date du jour, sans numéro de pièce,
   pointage ni justificatif. **Rien n'est écrit** : c'est « Ajouter » qui enregistre, par le chemin de toute nouvelle
-  écriture ; le titre porte « (copie) » jusque-là. Pas pour une remise de chèques (`chequeCount`), ni sans droit de
-  saisie (`canWrite` : exercice clos, lecture seule) ; inerte tant que des justificatifs de l'original attendent
-  leur envoi (ils seraient perdus avec sa fenêtre). Le composant (`duplicate()`) remonte la fenêtre en haut et
-  donne le foyer à la fenêtre elle-même — le bouton actionné n'existe plus, et un champ ouvrirait le clavier du
-  téléphone. Sur smartphone les quatre boutons tiennent sur deux rangées : « Supprimer » et « Dupliquer », puis
-  « Annuler » et « Enregistrer » ensemble (`.detail-left-actions:has(…)` prend sa rangée).
+  écriture ; le titre porte « (copie) » jusque-là. Pas pour une remise de chèques (`chequeCount`), ni en
+  consultation seule ; inerte tant que des justificatifs de l'original attendent leur envoi (ils seraient perdus
+  avec sa fenêtre). **Une saisie en cours dans la fenêtre de l'original irait dans la copie, pas dans l'original** :
+  fenêtre touchée (`entryTouched`), on le demande d'abord (`window.confirm`). **Une copie est une saisie à
+  vérifier** : un clic à côté ne la ferme pas (`dismissEntry` — ni le second clic d'un double-clic sur
+  « Dupliquer », qui tombe à côté quand la copie est plus courte que l'original). **Exercice affiché clos** : le
+  bouton reste proposé tant qu'un exercice est en cours (`copyTarget` : le plus récent, s'il est ouvert) — la
+  fenêtre se ferme, l'exercice en cours est demandé (`selectExercise`) et la copie s'ouvre quand il est affiché
+  (`pendingCopy`, lu par `apply` ; oublié si sa lecture échoue, si un autre exercice ou une autre comptabilité est
+  choisi, ou si l'écran est quitté). Écriture de la « Section Gym » quand elle n'existe plus ici
+  (`!o.gymSection`) : la copie passe en fonctionnement général, en le disant — le serveur la refuserait. Le
+  composant (`duplicate()`) remonte la fenêtre en haut et donne le foyer à la fenêtre elle-même — le bouton
+  actionné n'existe plus, et un champ ouvrirait le clavier du téléphone. Sur smartphone, « Annuler » et
+  « Enregistrer » restent ensemble sur la seconde rangée, sous « Dupliquer » (et « Supprimer », sauf pour un
+  chèque déjà remis) : `.modal-actions:has(> .btn-primary) .detail-left-actions:has(> .detail-duplicate)` prend
+  sa rangée.
 - **Date future** : seule une dépense en attente ou en cours se date dans le futur (règle du serveur). L'écran
-  n'empêche rien : il dit la règle sous le champ de la date (`acc.futureNote`, d'après l'horloge de l'appareil), et
-  le refus du serveur garde la fenêtre ouverte. Les notes des champs Date et Montant sont sous eux
+  n'empêche rien : il dit sous le champ de la date ce qu'en dira le serveur (`acc.futureNote`, d'après l'horloge de
+  l'appareil : « permise » pour une dépense en attente ou en cours, « refusée » pour toute autre écriture, « à plus
+  de cinq ans : vérifiez l'année » au-delà de la limite du serveur — les deux derniers en couleur d'erreur,
+  `acc.futureRefused` : une note qui annonce un refus ne se lit pas comme un rappel), et le refus du serveur garde
+  la fenêtre ouverte. Les notes des champs Date et Montant sont sous eux
   (`.acc-field-notes` : note de la date à gauche, `#acc-amount-note` à droite, qui **garde sa ligne**, vide ou
   non) : sur ordinateur elles partagent cette ligne, et rien ne bouge quand l'une paraît ; sur smartphone la note de
   la date a sa ligne, au-dessus. « Compris : … » s'efface à la sortie du champ du montant — donc pendant un clic
@@ -468,14 +510,23 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
 - **Prévision des salaires du professeur de Gym** (`o.gymForecast`, `AccountingGymForecast` ; absent hors de la
   comptabilité où la Gym est tenue) : bloc `section.acc-forecast` de la rubrique de la Gym — champ du tarif par
   séance (`#acc-session-rate`, champ de montant : `acc.setSessionRate(champ)` au départ du foyer ; vidé ou zéro :
-  plus de tarif ; saisie non comprise : dite, le champ reprend le tarif enregistré ; inerte sans `acc.canEdit`), puis
+  plus de tarif ; saisie non comprise : dite, le champ reprend le tarif enregistré ; inerte sans `acc.canEdit`).
+  **Champ « sans modèle » enregistré au départ du foyer** : tant qu'un enregistrement est en route, la saisie
+  suivante se compare au **dernier tarif demandé** (`rateAsked`), pas à celui de l'écran, qui retarde jusqu'à la
+  réponse — sinon un tarif retapé pendant l'enregistrement du précédent est pris pour « inchangé » et abandonné
+  sans rien dire ; le champ montre ce dernier tarif demandé jusqu'à sa réponse, et, refusé, reprend le tarif de
+  l'écran à cet instant (pas celui d'avant la saisie). Sous le champ, une phrase à place fixe
+  (`.acc-forecast-ratenote` : ses deux textes dans la même case de grille, un seul montré) : le tarif s'enregistre
+  souvent pendant un clic sur ce qui est dessous, qui ne doit pas bouger sous le pointeur. Puis
   une carte à chiffres par mois (`acc.forecastRows`, `.acc-forecast-month` : séances, montant — « — » sans tarif) et
   le total (`acc.forecastTotal`). Les lignes sont composées dans `rebuild()` (`buildForecast` : nom du mois, montant
   déjà écrit) ; le serveur a tout calculé, rien ne se multiplie dans le navigateur. La rubrique de la Gym existe par
-  `acc.gymTab` — `acc.showGym` (la « Section Gym » y est montrée) **ou** une prévision — et s'appelle
+  `acc.gymTab` — `acc.showGym` (la « Section Gym » y est montrée) **ou** une prévision ; comme toute rubrique,
+  seulement si la comptabilité a un exercice (`o.exercise`) — et s'appelle
   `acc.gymTabLabel` : « Gym », ou « Prévision » dans la comptabilité de la Gym, où elle ne porte que ce bloc
   (chiffres, boutons de saisie et écritures de la section restent sous `acc.showGym`). Les séances viennent de
-  l'onglet Gym : une séance changée là-bas se voit ici à la relecture suivante (`screenRefresh`).
+  l'onglet Gym : une séance changée là-bas se voit ici à la relecture suivante (arrivée sur l'écran : `open()` ;
+  écran resté affiché : `screenRefresh`).
 - **Droits affichés** : `acc.canEdit` (bureau, hors lecture seule et « Vue comme une personne ») pour les comptes,
   natures, exercices et le pointage ; `acc.canWrite` (exercice affiché ouvert) pour les écritures ; `acc.entryLocked`
   et `acc.moneyLocked` dans la fenêtre, avec la raison dite (`lockReason`). Le serveur décide toujours.

@@ -207,6 +207,14 @@ sur le serveur réel le code **et** l'absence d'effet.
     (`evaluateOnNewDocument`) pour ne pas chercher le défaut dans l'application ;
   - Chrome donne l'appui à l'élément cliquable tout proche du point touché : un point de départ « libre » se choisit
     à 14 px au moins de tout champ ou bouton (`elementFromPoint` autour du point), sinon le geste part du champ ;
+  - Chrome ne livre aucun `touchmove` à la page tant que le doigt n'est pas sorti de sa zone de tolérance (le
+    premier arrive à 16 px du départ en émulation), et un `preventDefault` ne retient le défilement qu'à partir de
+    ce premier événement : s'il passe, la page défile et les suivants ne sont plus « cancelable ». Le défilement
+    reste ensuite **accroché au doigt** : un retour du doigt vers le haut, même d'un pixel, fait défiler la page
+    d'autant. Un geste joué en ligne droite ne voit rien de cela : jouer aussi des gestes qui reviennent en arrière
+    (1, 4, 16 px), qui repassent au-dessus de leur départ, qui dérivent de côté, et relever `scrollY` doigt posé,
+    puis après le lâcher ; pour savoir ce que retient un `preventDefault`, journaliser dans la page chaque
+    `touchmove` (distance, `cancelable`, `defaultPrevented`, `scrollY`) ;
   - Firefox n'émet d'événements tactiles qu'avec la préférence `dom.w3c_touch_events.enabled: 1`
     (`extraPrefsFirefox`) ; il ne fait pas défiler la page au doigt, et refuse un point hors de l'écran (« move
     target out of bounds ») : garder tout le trajet dans la fenêtre ;

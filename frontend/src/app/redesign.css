@@ -1159,6 +1159,8 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 .app-shell .photo-tile:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 .photo-broken { display: grid; place-items: center; width: 100%; height: 100%; font-size: 0.78rem; color: var(--muted); text-align: center; padding: 6px; }
 .photo-more { text-align: center; color: var(--muted); margin: 14px 0; }
+/* Galerie qui n'a pas pu être chargée : le message et « Réessayer », côte à côte ou l'un sous l'autre, jamais collés */
+.photo-config-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; }
 
 /* Fenêtre de dépôt */
 .photo-upload-bar { width: 100%; height: 10px; accent-color: var(--primary); }
@@ -2276,7 +2278,6 @@ app-favorite-star:empty { display: none; }
   .acc-account-row .acc-account-counted, .acc-account-row .acc-account-note { grid-row: 4; }
 }
 
-/* Justificatif affiché en grand : toute la largeur de la fenêtre, qui défile si le ticket est long */
 /* Fenêtre d'une écriture, sur ordinateur : un formulaire sur une colonne, plus haut qu'une fiche (une dépense a un
    champ « État » de plus qu'une recette). La hauteur des fiches — 88 % de l'écran, 820 px au plus — la coupait en bas
    alors que l'écran avait la place : elle prend ce qu'il lui faut, jusqu'à la hauteur de l'écran moins 16 px en haut
@@ -2284,12 +2285,17 @@ app-favorite-star:empty { display: none; }
 @media (min-width: 769px) {
   .modal-backdrop > .modal-card.acc-entry-card { max-height: calc(100dvh - 2rem); }
 }
-/* Smartphone, quatre boutons (« Supprimer », « Dupliquer », « Annuler », « Enregistrer ») : ils ne tiennent pas sur une
-   rangée. Les deux premiers prennent la leur ; « Annuler » et « Enregistrer » restent ensemble, dessous, à droite —
-   sinon « Enregistrer » passait seul à la ligne. */
+/* Smartphone, « Dupliquer » en plus de « Annuler » et « Enregistrer » (et « Supprimer », sauf pour un chèque déjà
+   remis) : trois ou quatre boutons ne tiennent pas sur une rangée. Ceux de gauche prennent la leur ; « Annuler » et
+   « Enregistrer » restent ensemble, dessous, à droite — sinon « Enregistrer » passait seul à la ligne. Écriture qui
+   ne se modifie plus (« Dupliquer », « Fermer ») : une seule rangée suffit. */
 @media (max-width: 768px) {
-  .acc-entry-card .modal-actions .detail-left-actions:has(> .btn-danger-sm):has(> .detail-duplicate) { flex: 1 1 100%; }
+  .acc-entry-card .modal-actions:has(> .btn-primary) .detail-left-actions:has(> .detail-duplicate) { flex: 1 1 100%; }
+  /* Bouton au libellé long (« Ajouter une photo ou un PDF ») : à texte agrandi il sortait de la fenêtre, qui glissait
+     alors de côté — il passe sur deux lignes */
+  .acc-entry-card .acc-block .gym-actions .btn { max-width: 100%; white-space: normal; text-align: left; padding-block: 6px; }
 }
+/* Justificatif affiché en grand : toute la largeur de la fenêtre, qui défile si le ticket est long */
 .acc-viewer-frame { max-height: min(64dvh, 640px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
 .acc-viewer-frame img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 
@@ -2421,6 +2427,8 @@ span.acc-scope-name { padding: 0.3rem 0; }
 .acc-field-notes { display: flex; flex-wrap: wrap; align-items: flex-start; row-gap: 2px; margin: -0.35rem 0 0.55rem; font-size: 0.82rem; line-height: 1.2; }
 .acc-field-notes .acc-date-note { flex: 0 1 auto; min-width: 0; margin: 0; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
 .acc-field-notes .acc-date-note:not(:empty) { margin-right: 14px; }
+/* (la date sera refusée par le serveur : dite comme une erreur, pas comme un rappel) */
+.acc-field-notes .acc-date-note.error { color: var(--danger); }
 .acc-amount-note { flex: 0 1 auto; min-width: 0; min-height: 1.2em; margin: 0 0 0 auto; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
 @media (max-width: 768px) {
   /* Sur smartphone la note de la date tient sur plusieurs lignes : un peu d'air sous son champ */
@@ -2731,7 +2739,8 @@ html.motion-reduce .pull-refresh.busy app-icon {
    Le tarif par séance (un champ, saisi une fois), puis une carte par mois — séances prévues, montant — et le total.
    Mêmes cartes à chiffres que le Bilan (acc-figs-card) : les chiffres passent sous le mois quand la place manque. */
 .acc-forecast { margin: 1.1rem 0 0.4rem; }
-.acc-forecast:first-child { margin-top: 0.2rem; }
+/* (seule dans sa rubrique — comptabilité de la Gym — : son titre est sous les onglets comme celui des autres rubriques) */
+.acc-tabs + .acc-forecast { margin-top: 0.2rem; }
 .acc-forecast-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 0.6rem; }
 .acc-forecast-rate label { font-size: 0.9rem; font-weight: 600; }
 .acc-forecast-rate input {
@@ -2740,6 +2749,11 @@ html.motion-reduce .pull-refresh.busy app-icon {
   border-radius: var(--radius-sm);
 }
 .acc-forecast-rate input:disabled { color: var(--muted); background: var(--surface-2); }
+/* Phrase sous le champ du tarif : ses deux textes dans la même case, un seul montré — même hauteur avant et après la
+   saisie du tarif (rien ne bouge dessous quand il s'enregistre) */
+.acc-forecast-ratenote { display: grid; }
+.acc-forecast-ratenote > span { grid-area: 1 / 1; }
+.acc-forecast-ratenote > span.off { visibility: hidden; }
 /* (le nombre de séances n'a pas la largeur d'un montant) */
 .acc-forecast .acc-fig:first-child { min-width: 4.2rem; }
 @media (max-width: 768px) {

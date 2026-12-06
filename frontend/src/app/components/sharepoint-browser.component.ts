@@ -7,6 +7,7 @@ import { SharePointConfig, SharePointItem } from '../models/planning.models';
 import { DOCUMENT_FILE_TYPES, formatFileSize } from '../utils/files';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { readRetrying, screenRefresh } from '../utils/screen-refresh';
+import { keepUnits } from '../utils/typography';
 
 /**
  * Documents de l'association (bibliothèque SharePoint) : parcourir les dossiers, rechercher un fichier,
@@ -196,7 +197,7 @@ export class SharePointBrowserComponent implements OnInit {
   }
 
   /**
-   * Contenu d'un dossier. Erreur réseau ou serveur (0, 502, 503 ; fréquent au réveil du téléphone ou de l'application
+   * Contenu d'un dossier. Erreur réseau ou serveur (0, 502, 503, 504 ; fréquent au réveil du téléphone ou de l'application
    * installée) : un second essai automatique est fait après une seconde avant d'afficher l'erreur.
    */
   open(path: string, retry = true, keepError = false, quiet = false): void {
@@ -332,6 +333,7 @@ export class SharePointBrowserComponent implements OnInit {
 
   private fail(e: HttpErrorResponse, prefix = ''): void {
     this.loading = false;
-    this.error = prefix + (e.error?.message || 'Impossible de joindre SharePoint.');
+    // (message du serveur : « 50 Mo au plus » — le nombre y reste avec son unité)
+    this.error = prefix + ((typeof e.error?.message === 'string' && keepUnits(e.error.message)) || 'Impossible de joindre SharePoint.');
   }
 }

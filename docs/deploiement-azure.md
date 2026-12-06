@@ -293,8 +293,9 @@ ne vaut que si la règle suivante est respectée.
   compte compté **ajouté au total** et à la trésorerie. Les écritures, elles, n'ont pas bougé : le réglage reprend
   effet au retour de la version à jour.
   Dernier exemple, la prévision des salaires du professeur de Gym (migration V52, table `accounting_gym_forecast`) :
-  une version d'avant ne la montre pas, rien de plus. Le tarif par séance reste en base et revient avec la version à
-  jour.
+  une version d'avant ne la montre pas. Le tarif par séance reste en base et revient avec la version à jour ; seule
+  une sauvegarde faite pendant que l'ancienne version est en service ne le contient pas (la sauvegarde quotidienne
+  comprise) : restaurée plus tard, elle laisserait la prévision sans tarif — il suffit de le saisir de nouveau.
 
 **Répéter le retour arrière en dev**, avant une mise en production qui comporte une migration :
 

@@ -199,4 +199,9 @@
   <span class="photo-selbar-hint" *ngIf="!photos.selectionZippable">Un téléchargement porte sur 100 photos au plus.</span>
   <span class="photo-selbar-hint" *ngIf="photos.canShare && !photos.selectionShareable">Un partage porte sur 10 photos au plus.</span>
 </div>
-<ng-template #loadingTpl><p class="photo-more">Chargement…</p></ng-template>
+<ng-template #loadingTpl>
+  <p class="photo-more" *ngIf="!photos.configFailed">Chargement…</p>
+  <!-- Arrivée en échec (hors connexion) : dit, avec de quoi réessayer — « Actualiser » et l'écran tiré vers le bas font de même -->
+  <p class="photo-more photo-config-failed" *ngIf="photos.configFailed" role="status">La galerie n'a pas pu être chargée.
+    <button type="button" class="btn" (click)="photos.open()">Réessayer</button></p>
+</ng-template>

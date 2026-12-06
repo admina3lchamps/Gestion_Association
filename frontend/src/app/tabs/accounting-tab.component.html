@@ -416,8 +416,16 @@
         <input #sessionRate id="acc-session-rate" type="text" inputmode="decimal" autocomplete="off" [value]="acc.sessionRateText"
                [disabled]="!acc.canEdit" (blur)="acc.setSessionRate(sessionRate)" (keydown.enter)="sessionRate.blur()" />
       </div>
-      <p class="hint acc-note acc-forecast-norate" *ngIf="f.sessionRate == null && acc.forecastRows.length > 0">
-        {{ acc.canEdit ? 'Saisissez le tarif par séance pour voir les montants.' : 'Le tarif par séance n\'est pas encore saisi : les montants ne sont pas calculés.' }}</p>
+      <!-- Sous le champ, une phrase toujours à la même place et de la même hauteur (ses deux textes occupent la même
+           case) : elle change quand le tarif s'enregistre — donc souvent pendant un clic sur ce qui est dessous, qui ne
+           doit pas bouger sous le pointeur -->
+      <p class="hint acc-note acc-forecast-ratenote" *ngIf="acc.canEdit && acc.forecastRows.length > 0"
+         [class.acc-forecast-norate]="f.sessionRate == null">
+        <span [class.off]="f.sessionRate != null">Saisissez le tarif par séance pour voir les montants.</span>
+        <span [class.off]="f.sessionRate == null">Le tarif s'enregistre dès que vous quittez son champ.</span>
+      </p>
+      <p class="hint acc-note acc-forecast-norate" *ngIf="!acc.canEdit && f.sessionRate == null && acc.forecastRows.length > 0">
+        Le tarif par séance n'est pas encore saisi : les montants ne sont pas calculés.</p>
       <p class="hint up-empty" *ngIf="acc.forecastRows.length === 0">Aucune séance prévue à partir de ce mois-ci dans
         {{ nav.pathLabel('bureau', 'gym') }}.</p>
       <div class="entry-card-list stock-card-list" *ngIf="acc.forecastRows.length > 0">
@@ -615,7 +623,7 @@
          serveur qui décide, son « aujourd'hui » est celui de Paris), à droite ce qui est compris du montant. Les deux
          notes sont toujours là, vides ou non : un lecteur d'écran n'annonce que ce qui change dans une zone déjà présente -->
     <div class="acc-field-notes">
-      <p class="hint acc-date-note" aria-live="polite">{{ acc.futureNote }}</p>
+      <p class="hint acc-date-note" [class.error]="acc.futureRefused" aria-live="polite">{{ acc.futureNote }}</p>
       <p id="acc-amount-note" class="acc-amount-note" [class.error]="acc.amountError" aria-live="polite">{{ acc.amountError || acc.amountHint }}</p>
     </div>
     <div class="form-row">
@@ -796,8 +804,7 @@
         <!-- Copie à vérifier : la fenêtre passe à une nouvelle écriture préremplie, rien n'est enregistré avant « Ajouter » -->
         <button type="button" class="btn btn-outline detail-duplicate" *ngIf="acc.canDuplicate"
                 [disabled]="acc.saving || acc.uploading || acc.pendingReceipts.length > 0" (click)="duplicate()"
-                [title]="acc.pendingReceipts.length > 0 ? 'Envoyez d\'abord les justificatifs en attente'
-                  : 'Ouvrir une copie de cette écriture, à la date du jour : rien n\'est enregistré avant « Ajouter »'">⧉ Dupliquer</button>
+                [title]="acc.pendingReceipts.length > 0 ? 'Envoyez d\'abord les justificatifs en attente' : acc.duplicateTip">⧉ Dupliquer</button>
       </span>
       <span class="modal-actions-spacer"></span>
       <button type="button" class="btn btn-outline" (click)="acc.closeEntry()">{{ acc.entryLocked ? 'Fermer' : 'Annuler' }}</button>
@@ -1096,7 +1103,8 @@
               [attr.aria-label]="'Supprimer la comptabilité ' + b.name">✕</button>
     </div>
     <p class="hint acc-book-hint" *ngIf="acc.books.length > 0">Case « Gym » : à cocher pour la comptabilité de la Gym. Son bilan rappelle
-      alors les cotisations notées payées dans {{ nav.pathLabel('bureau', 'gym') }}, et la principale ne propose plus la « Section Gym ».</p>
+      alors les cotisations notées payées dans {{ nav.pathLabel('bureau', 'gym') }}, et la principale ne propose plus la « Section Gym ».
+      La prévision des salaires du professeur passe dans cette comptabilité, rubrique « Prévision » (affichée dès qu'elle a un exercice).</p>
     <div class="admin-cat-add">
       <input type="text" [(ngModel)]="acc.newBookName" maxlength="80" placeholder="Nouvelle comptabilité (Gym, fête…)" autocomplete="off"
              aria-label="Nom de la nouvelle comptabilité" (keydown.enter)="acc.addBook()" />

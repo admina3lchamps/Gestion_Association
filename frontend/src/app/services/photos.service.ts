@@ -6,7 +6,7 @@ import { AppStateService } from './app-state.service';
 import { ChatService } from './chat.service';
 import { Photo, PhotoComment, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoTarget } from '../models/planning.models';
 import { exifDate } from './photo-exif';
-import { NBSP } from '../utils/typography';
+import { NBSP, keepUnits } from '../utils/typography';
 
 /** Groupe du fil : une activité d'une saison, ou un mois pour les photos sans activité. */
 export interface PhotoGroup {
@@ -187,6 +187,9 @@ export class PhotosService {
    */
   private last: Photo | null = null;
 
+  /** Filtres pour lesquels le fil affiché a été lu (une tranche suivante ne vaut que pour eux) */
+  private shownFor = '';
+
   /** Ne se fie pas à `total` : le fil affiché peut contenir des photos que quelqu'un d'autre vient de supprimer. */
   get hasMore(): boolean {
     return !this.ended && this.last !== null;
@@ -228,6 +231,14 @@ export class PhotosService {
    * que des tranches suivantes étaient affichées : l'écran remonte alors en haut (la suite du fil se relit en défilant).
    */
   refresh(): boolean {
+    if (!this.config) {
+      // Arrivée en échec (les réglages de la galerie n'ont pas pu être lus) : l'actualisation reprend l'arrivée —
+      // sauf si elle est encore en route : elle lira tout elle-même
+      if (!this.configReading) {
+        this.open();
+      }
+      return false;
+    }
     if (!this.enabled || !this.loaded || this.selection.size > 0 || this.job?.running) {
       return false;
     }
@@ -236,15 +247,27 @@ export class PhotosService {
     return deep;
   }
 
+  /** Les réglages de la galerie n'ont pas pu être lus (arrivée hors connexion) : l'écran le dit, et propose de réessayer */
+  configFailed = false;
+  /** Leur lecture est en route */
+  private configReading = false;
+
   private ensureConfig(then: () => void = () => undefined): void {
     if (this.config) {
       then();
       return;
     }
+    this.configFailed = false;
+    this.configReading = true;
     this.api.getPhotoConfig().subscribe({
       next: (config) => {
+        this.configReading = false;
         this.config = config;
         then();
+      },
+      error: () => {
+        this.configReading = false;
+        this.configFailed = true;
       }
     });
   }
@@ -252,7 +275,8 @@ export class PhotosService {
   load(): void {
     this.loadFacets();
     this.fetchPage(0);
-    this.api.getPhotoMemories().subscribe({ next: (memories) => (this.memories = memories), error: () => (this.memories = []) });
+    // (lecture en échec : les souvenirs affichés restent — une actualisation hors connexion ne retire rien de l'écran)
+    this.api.getPhotoMemories().subscribe({ next: (memories) => (this.memories = memories), error: () => undefined });
   }
 
   loadMore(): void {
@@ -263,12 +287,18 @@ export class PhotosService {
 
   private fetchPage(offset: number): void {
     const request = ++this.request;
+    const asked = JSON.stringify(this.filters);
     this.loading = true;
     if (offset === 0) {
       this.loadMonths();
-      this.last = null;
+      if (asked !== this.shownFor) {
+        // Autres filtres : la suite du fil affiché n'est plus la leur
+        this.last = null;
+      }
+      // Mêmes filtres (fil relu : actualisation, dépôt) : `last` et `ended` ne changent qu'à la réponse — une lecture
+      // en échec laisse le fil affiché ET sa suite (« Afficher plus de photos ») tels qu'ils étaient
     }
-    this.api.getPhotos(this.filters, this.last, offset, PAGE).subscribe({
+    this.api.getPhotos(this.filters, offset === 0 ? null : this.last, offset, PAGE).subscribe({
       next: (page) => {
         if (request !== this.request) {
           return;
@@ -277,7 +307,8 @@ export class PhotosService {
         const fresh = page.items.filter((p) => !known.has(p.id));
         this.items = offset === 0 ? page.items : [...this.items, ...fresh];
         this.total = page.total;
-        this.last = page.items[page.items.length - 1] ?? this.last;
+        this.shownFor = asked;
+        this.last = page.items[page.items.length - 1] ?? (offset === 0 ? null : this.last);
         // Fin du fil : tranche incomplète, ou première tranche qui contient tout. Filet pour un serveur de la version
         // précédente (tranches par décalage, qu'un dépôt fait glisser) : une tranche sans rien de nouveau arrête aussi
         // le fil, sinon le bas de l'écran redemanderait indéfiniment la même.
@@ -296,7 +327,8 @@ export class PhotosService {
   }
 
   private loadFacets(): void {
-    this.api.getPhotoFacets().subscribe({ next: (facets) => { this.facets = facets; this.regroup(); } });
+    // (lecture en échec — actualisation hors connexion — : les listes des filtres affichées restent)
+    this.api.getPhotoFacets().subscribe({ next: (facets) => { this.facets = facets; this.regroup(); }, error: () => undefined });
   }
 
   private monthsRequest = 0;
@@ -309,7 +341,9 @@ export class PhotosService {
         if (request === this.monthsRequest) {
           this.scrub = scrubYears(months);
         }
-      }
+      },
+      // (lecture en échec : la frise affichée reste)
+      error: () => undefined
     });
   }
 
@@ -323,6 +357,7 @@ export class PhotosService {
     this.items = [];
     this.total = 0;
     this.last = null;
+    this.shownFor = '';
     this.loaded = false;
     this.loading = false;
     this.close();
@@ -1129,7 +1164,8 @@ export class PhotosService {
           job.added++;
         }
       } catch (e) {
-        const message = e instanceof HttpErrorResponse && typeof e.error?.message === 'string' ? e.error.message : '';
+        // (phrase du serveur : « 25 Mo au plus », « en 24 heures » — le nombre y reste avec son unité)
+        const message = e instanceof HttpErrorResponse && typeof e.error?.message === 'string' ? keepUnits(e.error.message) : '';
         if (e instanceof HttpErrorResponse && e.status === 400) {
           // Refus définitif (ce n'est pas une image, limite atteinte…) : relancer ne servirait à rien
           job.rejected.push({ name: file.name, reason: message || 'refusée' });

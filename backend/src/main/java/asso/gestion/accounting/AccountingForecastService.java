@@ -27,6 +27,9 @@ public class AccountingForecastService {
     private static final String ELSEWHERE = "Le tarif par séance du professeur de Gym se règle là où la Gym est tenue : dans la "
             + "comptabilité de la Gym, sinon dans la principale";
 
+    /** Identifiant de la ligne unique de la table (une ligne déjà en place sous un autre identifiant est gardée telle quelle) */
+    private static final long SINGLE_ROW = 1;
+
     private record Row(long id, BigDecimal rate) {}
 
     private final AccountingService accounting;
@@ -59,8 +62,12 @@ public class AccountingForecastService {
             }
             String stored = rate == null ? null : cipher.encryptRequired(rate.toPlainString());
             if (rows.isEmpty()) {
-                jdbc.update("INSERT INTO accounting_gym_forecast (session_rate_enc, updated_at, updated_by) VALUES (?, ?, ?)",
-                        stored, AccountingService.now(), accounting.actor());
+                // Toujours la même ligne : l'Historique compare les lignes par leur identifiant. Tarif saisi, saisie
+                // défaite par un administrateur (ligne supprimée), tarif saisi de nouveau : sous un autre identifiant,
+                // défaire cette annulation remettait la première ligne sans voir de conflit — deux lignes, et la plus
+                // ancienne l'emportait sans rien dire. Sous le même, le conflit est vu et dit.
+                jdbc.update("INSERT INTO accounting_gym_forecast (id, session_rate_enc, updated_at, updated_by) VALUES (?, ?, ?, ?)",
+                        SINGLE_ROW, stored, AccountingService.now(), accounting.actor());
             } else {
                 jdbc.update("UPDATE accounting_gym_forecast SET session_rate_enc = ?, updated_at = ?, updated_by = ? WHERE id = ?",
                         stored, AccountingService.now(), accounting.actor(), rows.get(0).id());

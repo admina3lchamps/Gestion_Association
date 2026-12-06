@@ -111,8 +111,12 @@ class AccountingForecastTests extends AccountingTestSupport {
         assertEquals(kept, rate());
         assertEquals(beforeRefusals, lastChangeId());
 
-        // Vingt-quatre mois au plus (la saison en cours et la suivante) : une séance datée au-delà n'y entre pas
-        session(first.plusMonths(23).plusDays(2), false);
+        // Vingt-quatre mois au plus : une séance datée au-delà n'y entre pas. Les séances se lisent par leur date,
+        // quelle que soit la saison qui les porte : celle du 23e mois est d'une autre saison que celle d'aujourd'hui
+        LocalDate later = first.plusMonths(23).plusDays(2);
+        long otherSeason = season(later.getMonthValue() >= 8 ? later.getYear() : later.getYear() - 1);
+        assertTrue(otherSeason != currentSeason(), "le 23e mois est dans une autre saison");
+        session(otherSeason, later, false);
         session(first.plusMonths(24), false);
         JsonNode far = forecast();
         assertEquals(24, far.get("months").size());
@@ -130,6 +134,14 @@ class AccountingForecastTests extends AccountingTestSupport {
         assertNull(rate());
         ok(send(put(FORECAST), bureau(), Map.of("sessionRate", 30)));
         assertTrue(ok(send(put(FORECAST), bureau(), Map.of("sessionRate", 0))).get("gymForecast").get("sessionRate").isNull());
+        // Contrat de la route : le tarif ABSENT du corps vaut « aucun tarif », comme le tarif nul — un corps « {} » ou un
+        // champ mal nommé n'est pas « inchangé » (à savoir avant d'ajouter un second champ à ce corps)
+        for (String body : List.of("{}", "{\"rate\":30}")) {
+            ok(send(put(FORECAST), bureau(), Map.of("sessionRate", 30)));
+            JsonNode answer = ok(mvc.perform(put(FORECAST).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body)));
+            assertTrue(answer.get("gymForecast").get("sessionRate").isNull(), body + " → " + answer.get("gymForecast"));
+            assertNull(rate());
+        }
     }
 
     @Test
@@ -175,6 +187,19 @@ class AccountingForecastTests extends AccountingTestSupport {
     @Test
     void theRateIsUndoneBackedUpAndRestored() throws Exception {
         enable();
+        // Tarif saisi, défait dans l'Historique par un administrateur, puis saisi de nouveau : défaire cette annulation
+        // remettrait l'ancien tarif à la place du nouveau. C'est un conflit, et il est dit — le tarif tient toujours
+        // dans la même ligne, l'Historique compare donc la bonne (deux lignes, et la plus ancienne l'emportait en silence)
+        ok(send(put(FORECAST), bureau(), Map.of("sessionRate", 30)));
+        mvc.perform(post("/api/changes/" + lastChangeId() + "/undo").with(admin()).with(csrf())).andExpect(status().isOk());
+        long undone = lastChangeId();
+        assertTrue(forecast().get("sessionRate").isNull(), "saisie défaite : plus de tarif");
+        assertEquals(0, count("accounting_gym_forecast"));
+        ok(send(put(FORECAST), bureau(), Map.of("sessionRate", 40)));
+        mvc.perform(post("/api/changes/" + undone + "/undo").with(admin()).with(csrf())).andExpect(status().isConflict());
+        assertEquals(1, count("accounting_gym_forecast"), "une seule ligne, toujours la même");
+        assertMoney("40.00", forecast().get("sessionRate"), "le tarif saisi en dernier reste");
+
         ok(send(put(FORECAST), bureau(), Map.of("sessionRate", 28)));
         ok(send(put(FORECAST), bureau(), Map.of("sessionRate", 30)));
         // « Annuler » : le tarif d'avant revient
@@ -208,6 +233,8 @@ class AccountingForecastTests extends AccountingTestSupport {
         long closedChange = lastChangeId();
         close();
         undoOwn(closedChange).andExpect(status().isForbidden());
+        enable();
+        assertMoney("33.00", forecast().get("sessionRate"), "annulation refusée : le tarif n'a pas changé");
     }
 
     /** La prévision de la principale, lue par le bureau. */
@@ -219,8 +246,13 @@ class AccountingForecastTests extends AccountingTestSupport {
 
     /** Séance du calendrier de la Gym (saison en cours), écrite en base ; rend son identifiant. */
     private long session(LocalDate date, boolean cancelled) {
+        return session(currentSeason(), date, cancelled);
+    }
+
+    /** Séance rangée dans cette saison (la date d'une séance est libre : rien ne la retient dans les dates de sa saison). */
+    private long session(long season, LocalDate date, boolean cancelled) {
         jdbc.update("INSERT INTO gym_sessions (season_id, session_date, label, cancelled) VALUES (?, ?, 'Séance', ?)",
-                currentSeason(), Date.valueOf(date), cancelled);
+                season, Date.valueOf(date), cancelled);
         return jdbc.queryForObject("SELECT MAX(id) FROM gym_sessions", Long.class);
     }
 

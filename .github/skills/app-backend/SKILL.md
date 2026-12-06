@@ -392,9 +392,11 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   `overview` ; test `AccountingPendingTests`). **Seule écriture qui se date dans le futur** (`requireDatable` :
   `MAX_PENDING_YEARS` = 5 ans au plus, pour que les dates restent bornées) : la rendre définitive demande une date
   passée ou celle du jour — par sa fenêtre (`clean`) comme en lot (`updateEntries`, qui ne change pas les dates et
-  refuse donc, en nommant la dépense). Datée après la clôture, elle n'est pas dans l'exercice clos (`waiting`).
-  `closeExercise` est refusé (400, qui dit combien) tant que l'exercice en contient — et défaire une réouverture
-  par « Annuler », qui reclôt l'exercice, l'est de même (`pendingBetween`).
+  refuse donc, en nommant la dépense). Datée du jour de la clôture ou après — toute dépense datée dans le futur :
+  un exercice ne se clôt jamais à une date future —, elle n'est pas dans l'exercice clos (`waiting`) et n'empêche
+  pas de clore. `closeExercise` est refusé (400, qui dit combien) tant que l'exercice en contient une datée
+  d'avant la clôture — et défaire une réouverture par « Annuler », qui reclôt l'exercice, l'est de même
+  (`pendingBetween`).
   Dans le classeur d'un exercice, elles sont rappelées sous leur propre en-tête (« Pour mémoire : dépenses non
   comptées », colonne « Montant »), jamais dans une colonne du bloc « Recettes et dépenses » : une feuille
   s'additionne par colonne.
@@ -469,13 +471,17 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   dépend de l'état (exercice ouvert, chèque déjà remis, solde de départ figé dès qu'un exercice est clos) se vérifie
   DANS `changeLog.record`, sous son verrou.
 - **Prévision des salaires du professeur de Gym** (`AccountingForecastService`, `accounting_gym_forecast`, V52 : une
-  ligne au plus, créée à la première saisie ; `PUT /gym-forecast`, corps `{sessionRate}` — absent ou nul : aucun
-  tarif). `Overview.gymForecast` (`GymForecast` : `sessionRate`, `months[{month « AAAA-MM », sessions, amount}]`,
+  ligne au plus, créée à la première saisie, **toujours sous le même identifiant** (`SINGLE_ROW`) — l'Historique
+  compare les lignes par leur identifiant : sous un autre, un tarif saisi, défait par un administrateur puis saisi
+  de nouveau laissait, à l'annulation de cette annulation, deux lignes dont la plus ancienne l'emportait sans
+  qu'aucun conflit soit dit ; toute table « à une ligne » fait de même. `PUT /gym-forecast`, corps `{sessionRate}` —
+  absent ou zéro : aucun tarif, corps `{}` compris : ce n'est pas « inchangé », à savoir avant d'y ajouter un
+  champ ; une demande sans corps est refusée). `Overview.gymForecast` (`GymForecast` : `sessionRate`, `months[{month « AAAA-MM », sessions, amount}]`,
   `sessions`, `total`) n'existe que **là où la Gym est tenue** (`AccountingService.keepsGym` : sa comptabilité, sinon
   la principale tant qu'aucune ne l'est — la même règle que le rappel des cotisations) ; ailleurs null, et le réglage
   y est refusé (400). Rien n'est stocké d'autre que le tarif : les séances sont **lues** dans `gym_sessions` (non
   annulées, par leur date, quelle que soit la saison), du mois en cours — compté en entier — au dernier mois qui en
-  a une, `FORECAST_MONTHS` (24) au plus ; sans tarif, les montants sont nuls (`null`), jamais « 0,00 ». C'est une
+  a une, `FORECAST_MONTHS` (24) au plus ; sans tarif, les montants sont absents (`null`), jamais « 0,00 ». C'est une
   estimation : elle n'entre dans **aucune somme** de la comptabilité ni dans un classeur — ne pas l'y ajouter. Le
   tarif est un montant comme les autres (`session_rate_enc`, `encryptRequired`, récrit seulement s'il change, masqué
   dans l'Historique, validé puis rechiffré à l'import) ; il est celui de la Gym, pas d'une comptabilité (pas de

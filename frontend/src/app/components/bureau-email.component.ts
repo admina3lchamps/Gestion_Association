@@ -144,7 +144,7 @@ export class BureauEmailComponent implements OnInit {
         this.recipientsError = '';
       },
       error: (e: HttpErrorResponse) => {
-        this.recipientsError = e.error?.message ?? 'Destinataires indisponibles';
+        this.recipientsError = this.state.serverMessage(e) || 'Destinataires indisponibles';
         this.error = this.recipientsError;
       }
     });
@@ -196,7 +196,7 @@ export class BureauEmailComponent implements OnInit {
       },
       error: (e: HttpErrorResponse) => {
         this.sending = false;
-        this.error = e.error?.message ?? "Erreur lors de l'envoi";
+        this.error = this.state.serverMessage(e) || "Erreur lors de l'envoi";
       }
     });
   }

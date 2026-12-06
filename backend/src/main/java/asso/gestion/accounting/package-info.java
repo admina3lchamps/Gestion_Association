@@ -41,8 +41,9 @@
  * <p><b>Dépense en attente.</b> Une dépense peut être « en attente » ou « en cours » (colonne {@code pending}) :
  * elle reste dans le Journal mais n'entre dans <b>aucune</b> somme — soldes, totaux, natures, rattachements, chèques
  * émis — tant qu'elle n'est pas définitive ; elle ne se pointe pas, et un exercice ne se clôt pas tant qu'il en
- * contient. C'est la seule écriture qui se date <b>dans le futur</b> (cinq ans au plus) : la rendre définitive
- * demande une date passée ou celle du jour ; datée après la clôture d'un exercice, elle attend le suivant.
+ * contient une datée d'avant la clôture. C'est la seule écriture qui se date <b>dans le futur</b> (cinq ans au plus) :
+ * la rendre définitive demande une date passée ou celle du jour ; datée du jour de la clôture ou après, elle
+ * n'empêche pas de clore et attend l'exercice suivant.
  *
  * <p><b>Plusieurs écritures à la fois.</b> Le Journal modifie ({@code PUT /entries/bulk} : rattachement, nature, mode
  * de paiement, compte, état, pointage — jamais la date, le montant ni les textes) ou supprime
@@ -97,7 +98,8 @@
  * renvoie.
  *
  * <p><b>Prévision des salaires du professeur de Gym</b> ({@link asso.gestion.accounting.AccountingForecastService},
- * {@code accounting_gym_forecast}, V52 : une ligne au plus). Là où la Gym est tenue — sa comptabilité, sinon la
+ * {@code accounting_gym_forecast}, V52 : une ligne au plus, toujours sous le même identifiant — l'Historique compare
+ * les lignes par leur identifiant). Là où la Gym est tenue — sa comptabilité, sinon la
  * principale ({@code AccountingService.keepsGym}) —, l'écran porte {@code Overview.gymForecast} : les séances prévues
  * au calendrier de l'onglet Gym ({@code gym_sessions}, non annulées, quelle que soit leur saison), mois par mois du
  * mois en cours — compté en entier — au dernier mois qui en a une, vingt-quatre mois au plus, fois le <b>tarif par

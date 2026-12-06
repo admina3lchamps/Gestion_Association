@@ -12,6 +12,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -24,18 +25,87 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * <p>Le contrôle lit les sources de l'interface, ligne à ligne, commentaires écartés ; il est ignoré quand elles sont
  * absentes (image de production). Les phrases composées par le serveur, elles, sont reprises à l'affichage
  * ({@code keepUnits}).
+ *
+ * <p><b>Ce qu'il ne voit pas</b> (à relire à la main) : une unité elle-même calculée ({@code {{ n }} {{ unite }}},
+ * {@code `${n} ${unite}`}), un texte coupé sur deux lignes du gabarit entre le nombre et l'unité, un texte composé
+ * hors de {@code frontend/src/app}.
  */
 class InterfaceTypographyTests {
 
+    /** La même liste que {@code UNIT} de {@code utils/typography.ts} (vérifié plus bas) : une unité ajoutée l'est aux deux. */
     private static final String UNIT = "(?:j|h|min|s|€|%|o|[Kk]o|Mo|Go|px|km|kg|cm|ans?|jours?|mois|semaines?|heures?|minutes?|secondes?)";
+    /** … qui n'est pas le début d'un autre mot (« 3 jouets », « les 2 s'ouvrent ») */
+    private static final String NOT_A_WORD = "(?![\\p{L}\\d'’-])";
 
-    /** Un chiffre ou l'accolade qui ferme une interpolation, une espace ordinaire, puis une unité qui n'est pas le début d'un mot. */
-    private static final Pattern LOOSE = Pattern.compile("(?:\\d|\\})[ ]" + UNIT + "(?![\\p{L}\\d'’-])");
+    /** Les formes fautives : une espace ordinaire là où la ligne ne doit pas se couper. */
+    private static final List<Pattern> LOOSE = List.of(
+            // Un chiffre ou l'accolade qui ferme une interpolation, une ou plusieurs espaces ordinaires, puis l'unité
+            Pattern.compile("(?:\\d|\\})[ ]+" + UNIT + NOT_A_WORD),
+            // Texte composé par concaténation : la chaîne ajoutée au nombre commence par l'espace et l'unité
+            // (« taille + ' Mo' »). Un attribut de gabarit (« min="0" ») n'en est pas une, « " s'ouvrent" » non plus
+            Pattern.compile("['\"`][ ]+" + UNIT + "(?![\\p{L}\\d’=-]|'\\p{L})"),
+            // Une balise fermée entre le nombre et l'unité : « <b>{{ n }}</b> jours », « <b>3</b> jours » — pas un mot
+            // mis en valeur avant un nom (« <b>Tous les</b> jours »)
+            Pattern.compile("(?:\\d|\\})\\s*(?:</[A-Za-z][\\w-]*>)+[ ]+" + UNIT + NOT_A_WORD),
+            // Heure et minutes : l'espace après le « h », une fois celui-ci collé à son nombre (« 7&nbsp;h 30 »)
+            Pattern.compile("(?:&nbsp;|\\\\u00a0|\\x{a0}|NBSP\\})h[ ]+(?:\\d|\\$\\{|\\{\\{)"));
     private static final Pattern END_OF_LINE_COMMENT = Pattern.compile("(^|\\s)//");
+
+    private static Path app() {
+        return Path.of(System.getProperty("basedir", "."), "..", "frontend", "src", "app").normalize();
+    }
+
+    /** Extraits fautifs d'un texte (une ligne de source, commentaires écartés). */
+    private static List<String> faults(CharSequence text) {
+        List<String> found = new ArrayList<>();
+        for (Pattern loose : LOOSE) {
+            Matcher m = loose.matcher(text);
+            while (m.find()) {
+                found.add(text.subSequence(Math.max(0, m.start() - 40), Math.min(text.length(), m.end() + 20)).toString().strip());
+            }
+        }
+        return found;
+    }
+
+    /** La garde elle-même : ce qu'elle doit refuser, ce qu'elle doit laisser passer. */
+    @Test
+    void theCheckSeesEveryWayOfWritingALooseUnit() {
+        for (String wrong : List.of(
+                "<span>dans 8 j</span>", "<td>{{ n }} jours</td>", "const label = `${count} Mo`;", "atteint 100 %",
+                // texte composé par concaténation : la chaîne ajoutée au nombre commence par l'espace et l'unité
+                "return bytes + ' o';", "return (bytes / 1024).toFixed(0) + \" Ko\";", "const text = size + ' Mo au plus';",
+                "return n + (n > 1 ? ' jours' : ' jour');", "const age = `${years}` + ` ans`;",
+                // une balise entre le nombre et l'unité
+                "<p><b>{{ n }}</b> jours de retard</p>", "<td><strong><span>12</span></strong> mois</td>",
+                // deux espaces
+                "<td>{{ n }}  min</td>",
+                // heure et minutes : l'espace après le « h »
+                "<span>à 7&nbsp;h 30</span>", "return `${h}${NBSP}h ${m}`;", "const at = '7\\u00a0h 30';")) {
+            assertTrue(!faults(wrong).isEmpty(), "forme fautive non vue : " + wrong);
+        }
+        for (String right : List.of(
+                "<span>dans 8&nbsp;j</span>", "const label = `${count}${NBSP}Mo`;", "return bytes + NBSP + 'o';", "const at = '7\\u00a0h\\u00a030';",
+                "<span>à 7&nbsp;h&nbsp;30</span>", "3 jouets", "les 2 s'ouvrent", "<b>{{ n }}</b> membres", "<b>Tous les</b> jours",
+                "<b>{{ n }}</b>&nbsp;jours",
+                "<input type=\"number\" min=\"0\" step=\"0.01\" [attr.max]=\"sizeMax\" />", "if (a > s || b > h) { return ' ou '; }",
+                "const sep = ' ';", "return n > 1 ? 's' : '';", "padding: 0 8px; margin: 0 auto;")) {
+            assertEquals(List.of(), faults(right), "forme correcte refusée : " + right);
+        }
+    }
+
+    /** Les unités que l'écran garde avec leur nombre ({@code keepUnits}) sont celles que ce contrôle surveille. */
+    @Test
+    void theScreenAndThisCheckKnowTheSameUnits() throws IOException {
+        Path file = app().resolve("utils").resolve("typography.ts");
+        assumeTrue(Files.isRegularFile(file), "sources de l'interface absentes");
+        Matcher m = Pattern.compile("const UNIT = '([^']+)';").matcher(Files.readString(file, StandardCharsets.UTF_8));
+        assertTrue(m.find(), "liste des unités introuvable dans " + file);
+        assertEquals(UNIT, m.group(1), "la liste des unités de utils/typography.ts et celle de ce contrôle doivent rester les mêmes");
+    }
 
     @Test
     void aNumberIsNeverSeparatedFromItsUnitByAnOrdinarySpace() throws IOException {
-        Path app = Path.of(System.getProperty("basedir", "."), "..", "frontend", "src", "app").normalize();
+        Path app = app();
         assumeTrue(Files.isDirectory(app), "sources de l'interface absentes");
         List<String> found = new ArrayList<>();
         int read = 0;
@@ -93,9 +163,7 @@ class InterfaceTypographyTests {
                         at = open + 4;
                     }
                 }
-                Matcher m = LOOSE.matcher(text);
-                while (m.find()) {
-                    String excerpt = text.substring(Math.max(0, m.start() - 40), Math.min(text.length(), m.end() + 20)).strip();
+                for (String excerpt : faults(text)) {
                     found.add(app.relativize(file) + ":" + number + " … " + excerpt);
                 }
             }

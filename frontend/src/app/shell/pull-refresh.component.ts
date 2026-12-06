@@ -4,8 +4,17 @@ import { reducedMotion } from '../utils/motion';
 
 /** Distance (px) que le doigt doit parcourir vers le bas pour qu'un lâcher actualise l'écran : un grand mouvement */
 const THRESHOLD_PX = 120;
-/** Déplacement (px) à partir duquel le geste se reconnaît : vers le bas, ou autre chose (défilement, changement d'onglet) */
-const SLOP_PX = 10;
+/**
+ * Déplacement (px) à partir duquel le geste se reconnaît : vers le bas, ou autre chose (défilement, changement
+ * d'onglet). Court, à dessein : le défilement ne se retient (`preventDefault`) qu'à partir du premier `touchmove` que
+ * le navigateur livre — s'il passe, la page défile et les suivants ne sont plus « cancelable ». Mesuré sous Chrome
+ * piloté (le moteur de l'application Android) : aucun `touchmove` n'arrive tant que le doigt n'est pas sorti de sa
+ * zone de tolérance (le premier à 16 px ; la tolérance d'un téléphone est plus courte). La décision se prend donc sur
+ * le premier événement qui dépasse ce seuil, sans en attendre un second.
+ */
+const SLOP_PX = 6;
+/** « En haut », à ce nombre de pixels près : un défilement arrêté à deux pixels du haut ne se voit pas, et le geste doit partir */
+const TOP_SLACK_PX = 3;
 /** Place de la pastille sous la barre du haut (px) : cachée, au repos pendant la lecture, tirée au plus loin */
 const HIDDEN_PX = -48;
 const REST_PX = 14;
@@ -16,17 +25,29 @@ const FAR_PX = 28;
  */
 const BLOCKED = 'input, textarea, select, [contenteditable="true"], .avatar-btn, .home-grip, .home-size, .row-grip, [data-sort-grip], .nav-ed-grip, '
   + '.tl-bar, canvas';
-/** Liste déroulante de la page restée dépliée (filtre, statut, responsable, « Réglages », couleurs) : on y choisit, on n'actualise pas */
-const OPEN_LIST = 'main .popover, main .ms-panel, main .note-color-popover';
+/**
+ * Écran « en profondeur » qui, sur smartphone, couvre tout l'écran — barre du haut comprise (conversation ouverte de la
+ * messagerie : `position: fixed`) : le geste n'y part pas. La pastille, sous la barre du haut, ne s'y verrait pas ; le
+ * clavier se fermerait sans raison visible ; et son fil se relève seul.
+ */
+const COVERING = '.chat-thread';
+/**
+ * Liste déroulante de la page restée dépliée (filtre, statut, responsable, « Réglages », couleurs d'une note ou d'un
+ * événement, « Joindre » de la messagerie) : on y choisit, on n'actualise pas
+ */
+const OPEN_LIST = 'main .popover, main .ms-panel, main .note-color-popover, main .cp-panel, main .chat-attach-menu';
 
 /** Geste suivi : point de départ, zones qui défilent autour de lui, et ce qu'il est devenu */
 interface Pull {
   x: number;
   y: number;
-  /** Zones qui défilent verticalement entre le point de départ et la page : le geste ne vaut que tant qu'elles sont en haut */
+  /** Zones qui défilent verticalement entre le point de départ et la page : le geste ne part que si elles sont en haut */
   scrollers: HTMLElement[];
   /** Le geste est reconnu : vers le bas, la pastille le suit */
   pulling: boolean;
+  /** Où en est le doigt sous son point de départ (px), et le plus bas qu'il soit descendu */
+  dy: number;
+  low: number;
   /** Animations réduites : la pastille paraît à sa place, sans suivre le doigt */
   still: boolean;
 }
@@ -37,11 +58,22 @@ interface Pull {
  * est émis — la coquille relit alors l'écran (`AppComponent.refreshNow`) et la pastille tourne tant que `busy` est vrai.
  * Posé dans la barre du haut, dont il occupe le dessous (rien n'y reçoit d'appui).
  *
- * Le geste n'est qu'OBSERVÉ (écoutes passives, hors de la zone d'Angular) : rien n'est retenu au navigateur, le
- * défilement reste le sien. Il ne part que si rien ne peut défiler vers le haut sous le doigt — page en haut, zone qui
- * défile en haut elle aussi —, sans fenêtre, menu ni liste déroulante ouverts, hors des éléments de `BLOCKED` ; il
- * s'abandonne dès que la page défile, qu'un second doigt se pose ou qu'un autre geste a pris la main (ligne ou bloc
- * glissé après un appui long, image du compte tirée). Un geste de côté ne compte pas : il change d'onglet.
+ * Le geste ne part que si rien ne peut défiler vers le haut sous le doigt — page en haut, zone qui défile en haut elle
+ * aussi, à `TOP_SLACK_PX` près —, sans fenêtre, menu ni liste déroulante ouverts, hors des éléments de `BLOCKED` et
+ * d'un écran qui couvre la barre du haut (`COVERING`).
+ *
+ * Tant qu'il n'est pas reconnu, il n'est qu'observé : le défilement reste au navigateur (un geste vers le haut ou de
+ * côté n'est jamais retenu : il défile, il change d'onglet). Reconnu — vers le bas —, il RETIENT le défilement
+ * (`preventDefault` sur `touchmove`, écouté sans `passive`) jusqu'au lâcher : un doigt ne descend pas en ligne droite,
+ * et sous Chrome le moindre retour vers le haut ferait défiler la page de ce retour (défilement « accroché » au doigt)
+ * — le geste s'abandonnait, la page restait défilée d'un pixel qu'on ne voit pas, et le geste suivant ne partait plus.
+ * Là où le défilement ne se retient pas (événement non « cancelable »), il est toléré, et ce que la page ou une zone a
+ * défilé pendant le geste est remis en haut au lâcher. Parti de côté plus qu'il n'est descendu, le geste reste suivi
+ * mais ne vaut plus (pastille désarmée : lâcher ne fait rien).
+ *
+ * Il est rendu au navigateur — qui reprend alors le défilement — quand le doigt repasse au-dessus de son point de
+ * départ (c'est devenu un défilement) ; il s'abandonne aussi quand un second doigt se pose ou qu'un autre geste a
+ * pris la main (ligne ou bloc glissé après un appui long, image du compte tirée).
  *
  * Le même résultat s'obtient sans geste par « Actualiser », dans le menu du compte (souris, clavier, lecteur d'écran).
  */
@@ -77,10 +109,10 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
       return;
     }
     const scrollers = this.scrollersAround(target);
-    if (scrollers.some((zone) => zone.scrollTop > 0)) {
+    if (scrollers.some((zone) => zone.scrollTop > TOP_SLACK_PX)) {
       return;
     }
-    this.pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, scrollers, pulling: false, still: reducedMotion() };
+    this.pull = { x: e.touches[0].clientX, y: e.touches[0].clientY, scrollers, pulling: false, dy: 0, low: 0, still: reducedMotion() };
   };
 
   private readonly onMove = (e: TouchEvent): void => {
@@ -89,10 +121,14 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
       return;
     }
     const root = document.documentElement.classList;
-    // Un autre geste a pris la main (ligne glissée, bouton tiré : il retient l'événement), ou la page s'est mise à défiler
-    if (e.touches.length !== 1 || e.defaultPrevented || root.contains('reorder-dragging') || root.contains('side-reordering')
-        || window.scrollY > 0 || pull.scrollers.some((zone) => zone.scrollTop > 0)) {
-      this.abandon();
+    // Un autre geste a pris la main (ligne glissée, bouton tiré : il retient l'événement) : la page est à lui
+    if (e.defaultPrevented || root.contains('reorder-dragging') || root.contains('side-reordering')) {
+      this.abandon(false);
+      return;
+    }
+    // Un second doigt s'est posé
+    if (e.touches.length !== 1) {
+      this.abandon(true);
       return;
     }
     const dx = e.touches[0].clientX - pull.x;
@@ -108,8 +144,18 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
       }
       pull.pulling = true;
       this.badge?.classList.add('pulling');
+    } else if (dy <= 0) {
+      // Le doigt est repassé au-dessus de son point de départ : c'est devenu un défilement, rendu au navigateur
+      this.abandon(false);
+      return;
     }
-    this.draw(pull, dy);
+    pull.dy = dy;
+    pull.low = Math.max(pull.low, dy);
+    // Geste reconnu : la page ne défile pas sous lui (un retour du doigt, même d'un pixel, la ferait défiler d'autant)
+    if (e.cancelable) {
+      e.preventDefault();
+    }
+    this.draw(pull, dx, dy);
   };
 
   private readonly onEnd = (e: TouchEvent): void => {
@@ -121,10 +167,11 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
     const touch = e.changedTouches[0];
     const dx = touch ? touch.clientX - pull.x : 0;
     const dy = touch ? touch.clientY - pull.y : 0;
-    // Lâché assez bas, et toujours plus bas que de côté (un geste fini de côté change d'onglet, il n'actualise pas)
-    const released = e.type === 'touchend' && dy >= THRESHOLD_PX && dy >= Math.abs(dx) && window.scrollY <= 0
-      && !pull.scrollers.some((zone) => zone.scrollTop > 0);
-    if (released) {
+    if (touch) {
+      pull.dy = dy;
+    }
+    this.unscroll(pull);
+    if (e.type === 'touchend' && PullRefreshComponent.enough(dx, dy)) {
       // La pastille passe de « tirée » à « en lecture » dans la même passe : elle ne repart pas se cacher entre les deux
       this.zone.run(() => this.pulled.emit());
     }
@@ -135,7 +182,8 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
     this.zone.runOutsideAngular(() => {
       // Écoute au niveau du document, en fin de parcours : un geste retenu par un élément (preventDefault) se voit ici
       document.addEventListener('touchstart', this.onStart, { passive: true });
-      document.addEventListener('touchmove', this.onMove, { passive: true });
+      // (sans `passive` : le geste reconnu retient le défilement ; hors de lui, rien n'est jamais retenu)
+      document.addEventListener('touchmove', this.onMove, { passive: false });
       document.addEventListener('touchend', this.onEnd, { passive: true });
       document.addEventListener('touchcancel', this.onEnd, { passive: true });
     });
@@ -153,9 +201,15 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
    * ni liste déroulante ouverts.
    */
   private mayStart(target: Element): boolean {
-    return window.scrollY <= 0 && (window.visualViewport?.scale ?? 1) <= 1.01
+    return window.scrollY <= TOP_SLACK_PX && (window.visualViewport?.scale ?? 1) <= 1.01
       && !document.documentElement.classList.contains('has-overlay') && !document.querySelector(OPEN_LIST)
-      && !!target.closest('main, header.top') && !target.closest(BLOCKED);
+      && !!target.closest('main, header.top') && !target.closest(BLOCKED) && !PullRefreshComponent.covered(target);
+  }
+
+  /** Le point de départ est dans un écran qui couvre la barre du haut (`COVERING`, quand il est en position fixe). */
+  private static covered(target: Element): boolean {
+    const screen = target.closest(COVERING);
+    return !!screen && getComputedStyle(screen).position === 'fixed';
   }
 
   /** Zones qui défilent verticalement autour du point de départ (tableau des présences, chronologie, fil d'une conversation). */
@@ -169,14 +223,22 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
     return zones;
   }
 
+  /**
+   * Lâché ici, le doigt actualise : assez bas, et toujours plus bas que de côté (un geste fini de côté change d'onglet).
+   * Une seule règle pour l'aspect de la pastille et pour le lâcher.
+   */
+  private static enough(dx: number, dy: number): boolean {
+    return dy >= THRESHOLD_PX && dy >= Math.abs(dx);
+  }
+
   /** La pastille suit le doigt : elle sort de sous la barre, et change d'aspect dès qu'un lâcher suffit. */
-  private draw(pull: Pull, dy: number): void {
+  private draw(pull: Pull, dx: number, dy: number): void {
     const badge = this.badge;
     if (!badge) {
       return;
     }
     const progress = Math.max(0, dy / THRESHOLD_PX);
-    badge.classList.toggle('armed', progress >= 1);
+    badge.classList.toggle('armed', PullRefreshComponent.enough(dx, dy));
     badge.style.opacity = String(Math.min(1, progress));
     if (pull.still) {
       // Animations réduites : à sa place d'emblée, elle paraît en fondu
@@ -188,12 +250,38 @@ export class PullRefreshComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Geste abandonné en route : la pastille rentre. */
-  private abandon(): void {
-    if (this.pull?.pulling) {
+  /**
+   * Geste abandonné en route : la pastille rentre. `unscroll` : ce que le retour du doigt a fait défiler pendant le
+   * geste (défilement qui ne se retenait pas) est remis en haut — pas quand un autre geste a pris la main : la page
+   * est alors à lui (une ligne glissée près du bas de l'écran la fait défiler).
+   */
+  private abandon(unscroll = false): void {
+    const pull = this.pull;
+    this.pull = undefined;
+    if (pull?.pulling) {
+      if (unscroll) {
+        this.unscroll(pull);
+      }
       this.rest();
     }
-    this.pull = undefined;
+  }
+
+  /**
+   * Remet en haut la page et les zones du geste, s'il les a fait défiler. Il n'est parti que parce qu'elles étaient en
+   * haut : là où le défilement ne se retient pas, le retour du doigt les fait défiler d'autant — sans cela, un écart
+   * d'un pixel, invisible, empêcherait le geste suivant de partir. Seul ce défilement-là est défait : il ne dépasse
+   * pas le retour du doigt depuis son point le plus bas (un défilement plus long vient d'ailleurs, et reste).
+   */
+  private unscroll(pull: Pull): void {
+    const back = pull.low - pull.dy + TOP_SLACK_PX;
+    if (window.scrollY > 0 && window.scrollY <= back) {
+      window.scrollTo(0, 0);
+    }
+    for (const zone of pull.scrollers) {
+      if (zone.scrollTop > 0 && zone.scrollTop <= back) {
+        zone.scrollTop = 0;
+      }
+    }
   }
 
   /** Plus rien n'est posé par le geste : la feuille de style reprend la main (pastille cachée, ou en lecture). */

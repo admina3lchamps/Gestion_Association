@@ -164,8 +164,10 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   autre (compte, nature, écriture, exercice, justificatif à ajouter ou à retirer : 404 ; écriture ou remise entre deux
   comptabilités : 400), « Annuler » compris ; seule la lecture d'un justificatif par son identifiant ne dit pas sa
   comptabilité. Toute nouvelle route de `/api/accounting` prend `bookId` et s'ajoute à
-  `AccountingBooksTests.nothingCrossesBooks` (les rattachements ajoutés y sont). Deux exceptions voulues : les modes
-  de paiement ajoutés, communs à toutes les comptabilités ; la **réunion** (`/books/{id}/merge`), seule opération qui
+  `AccountingBooksTests.nothingCrossesBooks` (les rattachements ajoutés y sont). Trois exceptions voulues : les modes
+  de paiement ajoutés, communs à toutes les comptabilités ; le tarif par séance du professeur de Gym, qui
+  n'appartient à aucune comptabilité (`accounting_gym_forecast` n'a pas de `book_id`) — lu et réglé seulement là où
+  la Gym est tenue (400 ailleurs), il la suit si elle change de comptabilité ; la **réunion** (`/books/{id}/merge`), seule opération qui
   déplace des écritures — toujours vers la principale, sur ses comptes et ses rattachements, jamais ceux d'une autre
   comptabilité à part (`AccountingMergeTests.aMergeIsRefusedRatherThanGuessed`). Le nom d'une comptabilité, d'un
   rattachement ou d'un mode de paiement n'est pas confidentiel : il est en clair en base et dans l'Historique (celui

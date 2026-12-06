@@ -449,6 +449,8 @@ export class AccountingService {
    */
   open(): void {
     this.active = true;
+    this.pendingCopy = undefined;
+    this.rateAsked = undefined;
     this.visit++;
     const profile = this.profile();
     if (profile !== this.seenProfile) {
@@ -470,6 +472,8 @@ export class AccountingService {
   /** Départ de l'écran : rien de la comptabilité ne reste en mémoire, sinon laquelle était affichée (`bookId`). */
   leave(): void {
     this.active = false;
+    this.pendingCopy = undefined;
+    this.rateAsked = undefined;
     this.visit++;
     this.reads++;
     this.loading = false;
@@ -539,6 +543,8 @@ export class AccountingService {
           return;
         }
         this.loading = false;
+        // (l'exercice où devait s'ouvrir une copie n'a pas pu être lu : elle n'aura pas lieu)
+        this.pendingCopy = undefined;
         if (e.status === 404 && this.exerciseId != null) {
           // Exercice supprimé entre-temps (ou sa comptabilité : la lecture suivante le dira) : retour à l'exercice en cours
           this.exerciseId = undefined;
@@ -600,6 +606,7 @@ export class AccountingService {
     if (!this.overview || !Number.isFinite(wanted) || wanted === this.exerciseId || this.switchingBook) {
       return;
     }
+    this.pendingCopy = undefined;
     this.leaving ??= { bookId: this.bookId, id: this.exercise?.id };
     this.exerciseId = wanted;
     this.chequeSelection.clear();
@@ -619,6 +626,7 @@ export class AccountingService {
     if (!this.overview || id === this.bookId || this.windowOpen) {
       return;
     }
+    this.pendingCopy = undefined;
     if (this.leaving && id === this.leaving.bookId) {
       // Retour, avant sa lecture, à la comptabilité encore affichée : rien ne change (ni l'exercice affiché), et la
       // lecture devenue inutile ne s'appliquera pas
@@ -915,7 +923,10 @@ export class AccountingService {
   /** Lignes de la prévision des salaires du professeur de Gym, textes déjà composés (rien n'est recalculé dans le gabarit). */
   private buildForecast(f: AccountingGymForecast | null): void {
     const amount = (value: number | null): string => value == null ? '—' : this.money(value);
-    this.sessionRateText = f?.sessionRate ? formatAmount(f.sessionRate) : '';
+    // Le champ montre le dernier tarif demandé tant que son enregistrement est en route : sinon la réponse de
+    // l'enregistrement d'avant y remettrait un tarif que la saisie suivante a déjà remplacé
+    const shown = this.rateAsked ? this.rateAsked.value : f?.sessionRate ?? null;
+    this.sessionRateText = shown ? formatAmount(shown) : '';
     this.forecastRows = (f?.months ?? []).map((m, i) => {
       const [year, month] = m.month.split('-').map(Number);
       const label = MONTH.format(new Date(year, month - 1, 1));
@@ -926,22 +937,42 @@ export class AccountingService {
   }
 
   /**
+   * Tarif par séance dont l'enregistrement est en route (le dernier demandé). Tant qu'il l'est, c'est à lui que se
+   * compare la saisie suivante — pas au tarif de l'écran, qui retarde jusqu'à la réponse : sinon un tarif retapé
+   * pendant l'enregistrement du précédent serait pris pour « inchangé », et abandonné sans rien dire.
+   */
+  private rateAsked?: { value: number | null };
+
+  /**
    * Tarif par séance du professeur de Gym, tapé dans son champ : enregistré s'il change (champ vidé, ou zéro : plus de
-   * tarif). Saisie non comprise : elle est dite, et le champ reprend le tarif enregistré.
+   * tarif). Saisie non comprise : elle est dite, et le champ reprend le tarif en place. Enregistrement refusé : le
+   * champ reprend le tarif de l'écran À CET INSTANT — pas celui d'avant la saisie : un enregistrement précédent a pu
+   * aboutir entre-temps. (Champ « sans modèle » : il ne revient pas de lui-même à ce qui est enregistré.)
    */
   setSessionRate(input: HTMLInputElement): void {
-    const current = this.overview?.gymForecast?.sessionRate ?? null;
+    const current = this.rateAsked ? this.rateAsked.value : this.overview?.gymForecast?.sessionRate ?? null;
     const parsed = parseAmount(input.value);
     if (parsed.error) {
       this.state.showToast(`Tarif par séance — ${lowerFirst(parsed.error)}`, AppStateService.ERROR_TOAST_MS);
     }
     const value = parsed.value ? parsed.value : null;
-    const shown = (): string => input.value = current == null ? '' : formatAmount(current);
     if (!this.canEdit || parsed.error || value === current) {
-      shown();
+      input.value = current == null ? '' : formatAmount(current);
       return;
     }
-    this.write(this.api.accounting('PUT', '/gym-forecast', this.at, { sessionRate: value }), undefined, shown);
+    const asked = { value };
+    this.rateAsked = asked;
+    // Réponse ou refus de CET enregistrement, s'il est toujours le dernier demandé : plus rien n'est en route, le champ
+    // reprend le tarif de l'écran (celui qui vient d'être enregistré ; refus : celui qui est en place)
+    const settle = (): void => {
+      if (this.rateAsked === asked) {
+        this.rateAsked = undefined;
+        const rate = this.overview?.gymForecast?.sessionRate ?? null;
+        this.sessionRateText = rate ? formatAmount(rate) : '';
+        input.value = this.sessionRateText;
+      }
+    };
+    this.write(this.api.accounting('PUT', '/gym-forecast', this.at, { sessionRate: value }), settle, settle);
   }
 
   /** Montant en euros ; négatif : avec le signe « − » du Journal, pas un trait d'union. */
@@ -1136,37 +1167,95 @@ export class AccountingService {
   }
 
   /**
-   * « Dupliquer » est proposé : une écriture enregistrée est ouverte, dans un exercice où l'on peut saisir. Pas pour une
-   * remise de chèques : son total est celui de ses chèques, elle se refait par « Déposer à la banque… ».
+   * Exercice où va une copie datée du jour quand l'exercice affiché est clos : l'exercice en cours — le plus récent,
+   * s'il est ouvert. Aucun (dernier exercice clos, pas encore de suivant) : la copie n'aurait pas d'exercice où aller.
+   */
+  private get copyTarget(): AccountingExercise | undefined {
+    const latest = this.exercises.reduce<AccountingExercise | undefined>((a, b) => (!a || b.startDate > a.startDate ? b : a), undefined);
+    return latest && !latest.closed && latest.id !== this.exercise?.id ? latest : undefined;
+  }
+
+  /** Copie demandée depuis un exercice clos : elle s'ouvre une fois affiché l'exercice en cours (`apply`) */
+  private pendingCopy?: { exerciseId: number; kind: AccountingEntryKind; preset: Partial<EntryDraft>; told: string };
+
+  /**
+   * « Dupliquer » est proposé : une écriture enregistrée est ouverte, et sa copie — datée du jour — a un exercice où
+   * aller : l'exercice affiché s'il est ouvert, sinon l'exercice en cours (une écriture d'un exercice clos se duplique :
+   * c'est là que sont, au lendemain d'une assemblée générale, le loyer et l'assurance à refaire). Pas en consultation
+   * seule, ni pour une remise de chèques : son total est celui de ses chèques, elle se refait par « Déposer à la banque… ».
    */
   get canDuplicate(): boolean {
     const e = this.editing;
-    return !!e && this.canWrite && !e.chequeCount;
+    return !!e && !e.chequeCount && (this.canWrite || (this.canEdit && !!this.copyTarget));
+  }
+
+  /** Ce que fera « Dupliquer », dit dans son info-bulle. */
+  get duplicateTip(): string {
+    return this.canWrite ? 'Ouvrir une copie de cette écriture, à la date du jour : rien n\'est enregistré avant « Ajouter »'
+      : 'Ouvrir une copie de cette écriture dans l\'exercice en cours, à la date du jour : rien n\'est enregistré avant « Ajouter »';
+  }
+
+  /** La fenêtre a été touchée depuis son ouverture : une saisie y est en cours. */
+  private get entryTouched(): boolean {
+    return JSON.stringify(this.draft) !== this.openedDraft || this.amountText.trim() !== this.openedAmount || !!this.addingName.trim();
   }
 
   /**
    * « Dupliquer » : la fenêtre passe à une copie de l'écriture ouverte — une NOUVELLE écriture, avec les valeurs
-   * affichées (l'écriture d'origine n'est modifiée que par « Enregistrer »), à la date du jour, sans ce qui est propre à
-   * un paiement précis : numéro de pièce, pointage, justificatifs. Rien n'est écrit : la copie se vérifie, puis
-   * s'ajoute comme toute nouvelle écriture. Rend vrai si la fenêtre montre maintenant la copie.
+   * affichées, à la date du jour, sans ce qui est propre à un paiement précis : numéro de pièce, pointage,
+   * justificatifs. Rien n'est écrit : la copie se vérifie, puis s'ajoute comme toute nouvelle écriture. L'écriture
+   * d'origine n'est modifiée que par « Enregistrer » : une saisie en cours dans sa fenêtre irait dans la copie, pas
+   * dans l'écriture — on le demande d'abord. Exercice affiché clos : la copie s'ouvre dans l'exercice en cours, une
+   * fois celui-ci affiché. Rend vrai si la fenêtre montre maintenant la copie.
    */
   duplicateEntry(): boolean {
     // (des justificatifs choisis pour l'écriture d'origine et pas encore envoyés seraient perdus avec sa fenêtre)
     if (!this.canDuplicate || this.switching || this.saving || this.uploading || this.pendingReceipts.length > 0) {
       return false;
     }
+    if (!this.entryLocked && this.entryTouched && !window.confirm('Les modifications de cette écriture ne sont pas enregistrées : '
+        + 'elles iront dans la copie, pas dans l\'écriture d\'origine.\n\nDupliquer quand même ?')) {
+      return false;
+    }
     const d = this.draft;
-    this.openNew(d.kind, { amount: d.amount, label: d.label, party: d.party, paymentMode: d.paymentMode, accountId: d.accountId,
-      toAccountId: d.toAccountId, categoryId: d.categoryId, scope: d.scope, pending: d.pending });
+    // La « Section Gym » n'accepte plus de nouvelle écriture ici (la Gym a sa comptabilité) : la copie passe en
+    // fonctionnement général, en le disant — au lieu d'être refusée à « Ajouter »
+    const noGym = d.scope === 'gym' && !this.overview?.gymSection;
+    const preset: Partial<EntryDraft> = { amount: d.amount, label: d.label, party: d.party, paymentMode: d.paymentMode, accountId: d.accountId,
+      toAccountId: d.toAccountId, categoryId: d.categoryId, scope: noGym ? 'general' : d.scope, pending: d.pending };
+    const what = 'Copie à la date du jour' + (noGym ? ', sans la « Section Gym » (elle n\'existe plus ici)' : '');
+    if (this.canWrite) {
+      return this.openCopy(d.kind, preset, `${what} : vérifiez-la, puis choisissez « Ajouter »`);
+    }
+    const target = this.copyTarget;
+    if (!target) {
+      return false;
+    }
+    this.closeEntry();
+    this.selectExercise(target.id);
+    this.pendingCopy = { exerciseId: target.id, kind: d.kind, preset,
+      told: `${what}, dans l'exercice « ${target.label} » : vérifiez-la, puis choisissez « Ajouter »` };
+    return false;
+  }
+
+  /** Ouvre la copie préparée par « Dupliquer » ; faux si la fenêtre n'a pas pu s'ouvrir. */
+  private openCopy(kind: AccountingEntryKind, preset: Partial<EntryDraft>, told: string): boolean {
+    this.openNew(kind, preset);
+    if (!this.entryOpen || this.editing) {
+      return false;
+    }
     this.copying = true;
-    this.state.showToast('Copie à la date du jour : vérifiez-la, puis choisissez « Ajouter »');
+    this.state.showToast(told);
     return true;
   }
 
-  /** Clic à côté de la fenêtre : elle ne se ferme que si rien n'a été saisi (une saisie en cours ne se perd pas ainsi). */
+  /**
+   * Clic à côté de la fenêtre : elle ne se ferme que si rien n'a été saisi (une saisie en cours ne se perd pas ainsi).
+   * Une copie est une saisie à vérifier : elle ne se ferme pas ainsi non plus — ni par le second clic d'un double-clic
+   * sur « Dupliquer », qui tombe à côté de la fenêtre quand la copie est plus courte que l'écriture d'origine.
+   */
   dismissEntry(): void {
-    const untouched = JSON.stringify(this.draft) === this.openedDraft && this.amountText.trim() === this.openedAmount
-      && !this.addingName.trim() && this.pendingReceipts.length === 0;
+    const untouched = !this.entryTouched && this.pendingReceipts.length === 0 && !(this.copying && !this.editing);
     if (this.entryLocked || untouched) {
       this.closeEntry();
     }
@@ -1353,18 +1442,35 @@ export class AccountingService {
   }
 
   /**
-   * Écriture datée dans le futur : la règle, dite sous la date — seule une dépense en attente ou en cours le peut. Un
-   * rappel, d'après l'horloge de l'appareil : rien n'est empêché ici, le serveur décide.
+   * Écriture datée dans le futur : ce qu'en dira le serveur — permise (dépense en attente ou en cours), refusée (toute
+   * autre écriture), ou trop lointaine (plus de cinq ans, la limite du serveur : c'est une année mal tapée, « 62 » lu
+   * 2062). Un rappel, d'après l'horloge de l'appareil : rien n'est empêché ici, le serveur décide.
    */
-  get futureNote(): string {
+  private get futureState(): '' | 'allowed' | 'refused' | 'far' {
     const d = this.draft;
-    if (this.entryLocked || !d.date || d.date <= todayIso()) {
+    const today = todayIso();
+    if (this.entryLocked || !d.date || d.date <= today) {
       return '';
     }
-    // (textes courts : sur ordinateur ils partagent une ligne avec la note du montant)
-    return d.kind === 'EXPENSE' && d.pending
-      ? 'Date future : permise tant que la dépense est en attente ou en cours.'
-      : 'Date future : permise seulement pour une dépense en attente ou en cours.';
+    if (d.kind !== 'EXPENSE' || !d.pending) {
+      return 'refused';
+    }
+    return d.date > String(Number(today.slice(0, 4)) + 5) + today.slice(4) ? 'far' : 'allowed';
+  }
+
+  /** La règle de la date future, dite sous la date (textes courts : sur ordinateur ils partagent une ligne avec la note du montant). */
+  get futureNote(): string {
+    switch (this.futureState) {
+      case 'allowed': return 'Date future : permise tant que la dépense est en attente ou en cours.';
+      case 'refused': return 'Date future : refusée, sauf pour une dépense en attente ou en cours.';
+      case 'far': return 'Date à plus de cinq ans : vérifiez l\'année.';
+      default: return '';
+    }
+  }
+
+  /** La note de la date annonce un refus : elle est montrée comme une erreur, pas comme un simple rappel. */
+  get futureRefused(): boolean {
+    return this.futureState === 'refused' || this.futureState === 'far';
   }
 
   onAccountChange(id: number | string | null): void {
@@ -2580,6 +2686,12 @@ export class AccountingService {
     }
     if (this.entryOpen && this.draft.paymentMode && !this.modesByCode.has(this.draft.paymentMode)) {
       this.draft.paymentMode = '';
+    }
+    // Copie demandée depuis un exercice clos : l'exercice en cours est affiché, elle s'y ouvre
+    const copy = this.pendingCopy;
+    this.pendingCopy = undefined;
+    if (copy && o.exercise?.id === copy.exerciseId && this.canWrite && !this.entryOpen) {
+      this.openCopy(copy.kind, copy.preset, copy.told);
     }
   }
 
