@@ -11,6 +11,8 @@ import { AppearanceService } from '../services/appearance.service';
 import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
 import { normalizeForSearch } from '../utils/text';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /** Fonctions proposées à la saisie (texte libre : toute autre fonction est acceptée). */
 const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Trésorier·e adjoint·e', 'Secrétaire', 'Secrétaire adjoint·e', 'Membre du bureau'];
@@ -84,6 +86,11 @@ export class BureauTeamComponent implements OnInit {
   private source?: Adherent[];
   private teamCache: Adherent[] = [];
   private candidatesCache: Adherent[] = [];
+
+  constructor() {
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : la liste est relue
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.adherents.loadAdherents());
+  }
 
   ngOnInit(): void {
     this.adherents.loadAdherents();

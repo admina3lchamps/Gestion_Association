@@ -15,6 +15,8 @@ const MAX_FILES = 10;
 
 import { RichEditorComponent } from './rich-editor.component';
 import { NBSP } from '../utils/typography';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /**
  * Espace bureau › E-mail groupé : e-mail à tous les membres ayant une adresse personnelle (copie cachée), avec pièces
@@ -119,12 +121,32 @@ export class BureauEmailComponent implements OnInit {
   sending = false;
   error = '';
 
-  constructor(private api: PlanningApiService, protected state: AppStateService) {}
+  constructor(private api: PlanningApiService, protected state: AppStateService) {
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : les destinataires sont recomptés, le texte gardé
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.loadRecipients());
+  }
 
   ngOnInit(): void {
+    this.loadRecipients();
+  }
+
+  /** Message affiché pour une lecture des destinataires en échec (vide : aucun) */
+  private recipientsError = '';
+
+  private loadRecipients(): void {
     this.api.getBureauEmailRecipients().subscribe({
-      next: (r) => (this.recipients = r),
-      error: (e: HttpErrorResponse) => (this.error = e.error?.message ?? 'Destinataires indisponibles')
+      next: (r) => {
+        this.recipients = r;
+        // L'erreur d'une lecture précédente n'a plus lieu d'être ; une autre erreur affichée entre-temps reste
+        if (this.recipientsError && this.error === this.recipientsError) {
+          this.error = '';
+        }
+        this.recipientsError = '';
+      },
+      error: (e: HttpErrorResponse) => {
+        this.recipientsError = e.error?.message ?? 'Destinataires indisponibles';
+        this.error = this.recipientsError;
+      }
     });
   }
 

@@ -106,6 +106,8 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   clique dessus pour le retour (sinon il faudrait reconstruire l'APK).
 - Glissement gauche / droite sur `<main>` = sous-rubrique voisine : exclure les zones qui défilent ou se saisissent dans
   le sélecteur `blocked` de `onPageSwipeStart`.
+- Grand glissement vers le bas, page en haut = l'écran est actualisé (« Actualiser l'écran », plus bas) : un nouveau
+  geste de glisser dans la page ne doit pas le déclencher.
 - Le message temporaire s'affiche avec `state.showToast('…')` ; une erreur d'écriture avec `state.onWriteError(e)`, une
   lecture en échec avec `state.onReadError(e)`. Un seul minuteur (`toastTimer`) : un message en remplace un autre et
   repart pour sa durée entière — avec un minuteur par message, le même refus redit dans les six secondes était
@@ -181,6 +183,59 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   comme dans la fiche.
 - Ménage du CSS : une classe n'est morte que si elle n'apparaît dans aucun `.html` / `.ts` (classes construites
   comprises) ; une classe citée dans `:where(…)`, `:is(…)` ou `:not(…)` ne rend pas le sélecteur mort.
+
+## Actualiser l'écran (tiré vers le bas, « Actualiser » du menu du compte)
+
+- **Une seule relecture** : `AppComponent.refreshNow()`, appelée par le geste des écrans tactiles
+  (`shell/pull-refresh.component.ts`, `<app-pull-refresh>` dans la barre du haut) et par « Actualiser » du menu du
+  compte — l'équivalent sans geste (souris, clavier, lecteur d'écran), à garder. Elle relit ce que la coquille charge
+  (tableau de bord, réglages, saisons, verrous, messages du bureau, action annulable, images de profil, et
+  `loadFor(false)` : l'écran est relu, rien n'y est replié), puis émet `screenRefresh` (`utils/screen-refresh.ts`).
+- **Tout composant ou service qui lit ses données lui-même à sa création s'abonne à `screenRefresh` et les relit**
+  (dans son constructeur : `screenRefresh.pipe(takeUntilDestroyed()).subscribe(…)`) — Accueil et ses favoris, Vue
+  d'ensemble, Bureau, Messages, Messagerie, Identité, « Membres », export de la comptabilité, état de la sauvegarde,
+  explorateur de documents, destinataires de l'e-mail groupé, comptabilité (service chargé à la demande). Sans toucher
+  à une saisie : un brouillon modifié est gardé (Identité : pas de relecture tant que `dirty`), rien n'est relu
+  pendant un enregistrement ou un dépôt en cours. Un écran qui lit dans son `ngOnInit` sans s'abonner reste périmé
+  après le geste. **Ce qui est affiché le reste pendant la relecture** : pas de « Chargement… » à la place d'une
+  liste déjà lue (explorateur de documents : lecture « discrète », `open(…, quiet)` — la liste ne disparaît pas pour
+  revenir), et une erreur de lecture affichée dans l'écran s'efface dès qu'une relecture réussit (destinataires de
+  l'e-mail groupé).
+- Rien n'est remis à zéro : ni l'écran, ni les filtres, ni la recherche, ni ce qui est déplié. Sans effet tant qu'une
+  fenêtre est ouverte (saisie en cours) ou qu'une actualisation est en route. Le champ de la page qui a le foyer est
+  quitté d'abord (`blur`) : une saisie faite en place est validée par son `change`, sinon ce qui est relu la
+  remplacerait.
+- **Fin de l'actualisation** : quand plus aucune lecture n'est en route. L'intercepteur (`auth.interceptor.ts`) suit
+  chaque GET de son départ à sa fin (`pendingReads`, `readsIdle`) et compte ceux qui échouent (`failedReads` : sans
+  réponse — réseau coupé —, ou 5xx). La pastille tourne 500 ms au moins, 20 s au plus ; la zone `role="status"` dit
+  « Actualisation… », puis « Écran actualisé » ou « Actualisation incomplète ». Incomplète, elle se termine par **un
+  seul message passager, le même sur tous les écrans** (posé par `refreshNow`, après ceux que les lectures en échec
+  ont pu afficher elles-mêmes — chaque écran a le sien) : « Pas de connexion internet : données non actualisées »,
+  « Actualisation incomplète : des données n'ont pas pu être relues » (erreur du serveur) ou « … : le serveur tarde
+  à répondre » (délai de 20 s) ; l'écran garde ce qu'il montrait. La galerie relit son fil depuis le début
+  (`photos.refresh()` — pas pendant une sélection ni un envoi, qu'elle déferait) : défilée loin, elle remonte en haut.
+  **Une lecture qui se retente d'elle-même** (explorateur de documents : second essai une seconde après un 0, 502,
+  503 ou 504) le dit par `readRetrying(…)` dans son traitement de l'erreur : l'échec rattrapé n'est pas compté, et
+  l'actualisation attend le second essai — sinon elle se dirait « incomplète » juste avant que la liste se relise.
+- **Le geste n'est qu'observé** (écoutes passives sur le document, hors de la zone d'Angular) : rien n'est retenu au
+  navigateur. Il part d'un seul doigt, de `main` ou de la barre du haut, page en haut (`scrollY` nul) — et toute zone
+  qui défile autour du point de départ en haut elle aussi (tableau des présences, chronologie, fil d'une
+  conversation) —, sans fenêtre, menu ni liste déroulante ouverts (`has-overlay`, `OPEN_LIST`), hors des éléments de
+  `BLOCKED` (champs de saisie, poignées, image du compte) ; il compte s'il va vers le bas (une fois et demie plus que
+  de côté) et se lâche à 120 px ou plus. Il s'abandonne dès que la page défile, qu'un second doigt se pose, ou qu'un
+  autre geste a pris la main : `touchmove` retenu (`e.defaultPrevented`), classes `reorder-dragging` ou
+  `side-reordering` de `<html>`. **Un nouveau geste de glisser** dans la page fait donc l'un des trois : retenir ses
+  `touchmove`, poser `reorder-dragging`, ou ajouter son élément à `BLOCKED` ; une liste déroulante de page qui ne
+  porte pas `.popover` s'ajoute à `OPEN_LIST`.
+- **La pastille** (`.pull-refresh` ; bloc « Actualiser l'écran en le tirant vers le bas », fin de `redesign.css`) vit
+  dans `app-pull-refresh`, zone posée sous la barre du haut, sans appui (`pointer-events: none`), qui coupe ce qui la
+  dépasse : cachée, elle est au-dessus de cette zone ; le contenu de la page ne bouge jamais. Classes `pulling` (elle
+  suit le doigt : place et opacité posées par le composant, sans transition), `armed` (lâcher suffit), `busy`
+  (lecture). Animations réduites : elle paraît à sa place, en fondu, et bat au lieu de tourner (règle écrite deux
+  fois, voir « Animations »). Sa taille ne suit pas celle du texte.
+- `html, body { overscroll-behavior: none }` (`styles.css`) coupe l'actualisation par tirage propre au navigateur
+  (qui rechargerait toute l'application) : ne pas le retirer. Application Android : rien de natif, aucun APK à
+  refaire.
 
 ## Galerie photos (Échanges › Photos)
 

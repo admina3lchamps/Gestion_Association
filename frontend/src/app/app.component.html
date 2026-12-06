@@ -173,12 +173,16 @@
         </div>
       </ng-container>
       <div class="menu-sep"></div>
+      <!-- Même relecture que le geste « tirer l'écran vers le bas » des écrans tactiles : souris, clavier, lecteur d'écran -->
+      <button type="button" class="menu-item" (click)="refreshNow()" title="Relire les données de l'écran affiché"><app-icon class="sm" name="rotate-right"></app-icon>Actualiser</button>
       <button type="button" class="menu-item" (click)="openAccount()"><app-icon class="sm" name="user"></app-icon>Mon compte</button>
       <button type="button" class="menu-item" (click)="closeMenus(); nav.go('settings')"><app-icon class="sm" name="sliders"></app-icon>{{ nav.labelOf('settings') }}</button>
       <button type="button" class="menu-item" (click)="openAbout()"><app-icon class="sm" name="info"></app-icon>À propos</button>
       <button type="button" class="menu-item" *ngIf="state.canAddAccount" (click)="addAccount()"><app-icon class="sm" name="plus"></app-icon>{{ state.otherAccounts.length ? 'Ajouter un autre compte' : 'Ajouter un compte' }}</button>
       <button type="button" class="menu-item" (click)="logout()"><app-icon class="sm" name="logout"></app-icon>Se déconnecter</button>
     </div>
+    <!-- Écran tactile : tirer l'écran vers le bas l'actualise ; la pastille sort de sous cette barre, puis tourne pendant la lecture -->
+    <app-pull-refresh [busy]="refreshing" [status]="refreshStatus" (pulled)="refreshNow()"></app-pull-refresh>
   </header>
   <!-- Fond transparent : un clic en dehors ferme les menus ouverts -->
   <div class="menu-backdrop" *ngIf="state.showSeasonMenu || state.showUserMenu || showNotifications" (click)="closeMenus()"></div>

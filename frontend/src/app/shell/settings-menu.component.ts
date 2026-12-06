@@ -21,6 +21,7 @@ import { MembersAdminComponent } from './members-admin.component';
 import { AccountingExportComponent } from './accounting-export.component';
 import { NBSP } from '../utils/typography';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /**
  * Cartes de réglages intégrées aux pages Administration et Paramètres.
@@ -459,6 +460,13 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.backupStatusWaiters = [];
+    });
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : ce que ces cartes lisent elles-mêmes est relu
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.push.loadPreferences();
+      if (this.backupStatusRequested && !this.backupStatusLoading && !this.sharePointBackupInProgress) {
+        this.loadBackupStatus();
+      }
     });
     this.state.settingsApplied.pipe(takeUntilDestroyed()).subscribe(() => {
       const b = this.thresholdsBase;

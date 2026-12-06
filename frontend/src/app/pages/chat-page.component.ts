@@ -18,6 +18,8 @@ import { hueOf } from '../components/person.component';
 import { initialsOf, normalizeForSearch } from '../utils/text';
 import { resizePhoto } from '../utils/photo';
 import { DOCUMENT_FILE_TYPES } from '../utils/files';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /**
  * Échanges › Messagerie : liste des conversations et fil de messages (deux colonnes sur ordinateur ; sur smartphone, la
@@ -115,6 +117,11 @@ export class ChatPageComponent implements OnInit, AfterViewChecked, OnDestroy {
     this.viewportHeight = Math.round(vv?.height ?? window.innerHeight);
     this.viewportTop = Math.round(vv?.offsetTop ?? 0);
   };
+
+  constructor() {
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : conversations et participants relus
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.chat.enter());
+  }
 
   ngOnInit(): void {
     this.subscription = this.chat.scrolled.subscribe((kind) => {

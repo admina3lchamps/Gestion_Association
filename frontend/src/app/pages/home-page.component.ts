@@ -23,6 +23,8 @@ import { HOME_DEFAULT_LAYOUT, HOME_DEFAULT_ROWS, HOME_ROWS_MAX, HOME_ROWS_MIN, H
 import { guardTouchDrag, pointerDrag } from '../utils/pointer-drag';
 import { reducedMotion } from '../utils/motion';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /** Glisser en cours : le bloc saisi, sa hauteur (celle du repère d'insertion) et l'endroit où il se poserait */
 interface HomeDrop {
@@ -79,6 +81,11 @@ export class HomePageComponent implements OnInit, OnDestroy {
   private readonly zone = inject(NgZone);
   private readonly cdr = inject(ChangeDetectorRef);
 
+  constructor() {
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : ce que l'Accueil lit lui-même est relu
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.loadLists());
+  }
+
   /**
    * Blocs déplaçables de l'Accueil : nom (lu dans la poignée et les annonces) et condition d'affichage. Un identifiant
    * de `HOME_BLOCKS` sans entrée ici n'est pas affiché et garde sa place dans la disposition.
@@ -94,6 +101,16 @@ export class HomePageComponent implements OnInit, OnDestroy {
     activity: { label: 'Activité récente', shown: () => this.state.isAdmin && this.history.changes.length > 0 }
   };
   private readonly isShown = (id: HomeBlockId): boolean => !!this.blocks[id]?.shown();
+
+  /** Relu à chaque arrivée sur l'Accueil, comme « À faire » : « Activité récente » montre les dernières modifications. */
+  private loadLists(): void {
+    if (this.state.isAdmin) {
+      this.history.loadChanges();
+    }
+    if (this.showTodos) {
+      this.todos.loadTodos();
+    }
+  }
 
   /** Nom d'un bloc, lu dans ses poignées et dans les annonces */
   blockLabel(id: HomeBlockId): string {
@@ -111,13 +128,7 @@ export class HomePageComponent implements OnInit, OnDestroy {
   protected moveMessage = '';
 
   ngOnInit(): void {
-    // Relu à chaque arrivée sur l'Accueil, comme « À faire » : « Activité récente » montre les dernières modifications
-    if (this.state.isAdmin) {
-      this.history.loadChanges();
-    }
-    if (this.showTodos) {
-      this.todos.loadTodos();
-    }
+    this.loadLists();
     this.narrow.addEventListener('change', this.onNarrow);
     this.zone.runOutsideAngular(() => (this.releaseTouchGuard = guardTouchDrag(this.host)));
   }

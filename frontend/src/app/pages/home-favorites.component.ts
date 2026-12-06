@@ -18,6 +18,7 @@ import { formatDateFr, relativeDayLabel, todayIso } from '../utils/dates';
 import { scrollBehavior } from '../utils/motion';
 import { itemWritten } from '../utils/item-writes';
 import { HOME_DEFAULT_ROWS } from '../utils/home-layout';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /** Type d'élément favori : son nom dans le bloc, son icône, et l'onglet où il vit (absent : jamais masqué). */
 interface KindDef {
@@ -141,6 +142,8 @@ export class HomeFavoritesComponent implements OnInit {
     // Relu aussi dès qu'un élément change dans l'application pendant que le bloc est affiché (fiche ouverte depuis
     // l'Accueil : tâche passée à « Fait », libellé, date, suppression) : une lecture après la dernière écriture d'une rafale
     itemWritten.pipe(debounceTime(150), takeUntilDestroyed()).subscribe(() => this.favorites.load());
+    // … et quand l'écran est actualisé (tiré vers le bas, « Actualiser » du menu du compte)
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.favorites.refresh());
   }
 
   ngOnInit(): void {

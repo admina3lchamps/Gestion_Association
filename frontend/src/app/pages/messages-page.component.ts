@@ -10,6 +10,8 @@ import { IconComponent } from '../components/icon.component';
 import { DateInputComponent } from '../components/date-input.component';
 import { BureauEmailComponent } from '../components/bureau-email.component';
 import { AutoGrowDirective } from '../components/auto-grow.directive';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /**
  * Messages : historique personnel (Échanges › Messages), gestion des messages du bureau (Espace bureau › Messages) et
@@ -33,6 +35,11 @@ export class MessagesPageComponent implements OnChanges {
   protected readonly messages = inject(MessagesService);
   protected readonly chat = inject(ChatService);
   protected readonly nav = inject(NavService);
+
+  constructor() {
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : la liste affichée est relue, le brouillon gardé
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.messages.showMessagesView(this.view));
+  }
 
   ngOnChanges(): void {
     this.messages.messageDraft = undefined;

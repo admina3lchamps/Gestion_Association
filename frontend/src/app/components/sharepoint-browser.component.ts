@@ -5,6 +5,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from '../services/planning-api.service';
 import { SharePointConfig, SharePointItem } from '../models/planning.models';
 import { DOCUMENT_FILE_TYPES, formatFileSize } from '../utils/files';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { readRetrying, screenRefresh } from '../utils/screen-refresh';
 
 /**
  * Documents de l'association (bibliothèque SharePoint) : parcourir les dossiers, rechercher un fichier,
@@ -141,7 +143,25 @@ export class SharePointBrowserComponent implements OnInit {
   newFolderOpen = false;
   newFolderName = '';
 
-  constructor(private api: PlanningApiService) {}
+  constructor(private api: PlanningApiService) {
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : ce qui est affiché est relu
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.refresh());
+  }
+
+  /**
+   * Relit le dossier affiché, ou les résultats de la recherche en cours — pas pendant un dépôt, la création d'un dossier
+   * ni une lecture déjà en route. La liste reste affichée pendant la lecture (`quiet`) : elle ne disparaît pas pour revenir.
+   */
+  private refresh(): void {
+    if (this.uploading || this.newFolderOpen || this.loading) {
+      return;
+    }
+    if (this.searchResults !== null && this.lastQuery) {
+      this.runSearch(this.lastQuery, true);
+    } else {
+      this.open(this.path, true, false, true);
+    }
+  }
 
   /** Nombre de niveaux de retour possibles (sous-dossiers, recherche, formulaire de nouveau dossier). */
   @HostBinding('attr.data-back-depth')
@@ -179,10 +199,11 @@ export class SharePointBrowserComponent implements OnInit {
    * Contenu d'un dossier. Erreur réseau ou serveur (0, 502, 503 ; fréquent au réveil du téléphone ou de l'application
    * installée) : un second essai automatique est fait après une seconde avant d'afficher l'erreur.
    */
-  open(path: string, retry = true, keepError = false): void {
+  open(path: string, retry = true, keepError = false, quiet = false): void {
     // Numéro de la demande : une réponse (ou un nouvel essai) arrivée après l'ouverture d'un autre dossier est ignorée
     const request = ++this.openRequest;
-    this.loading = true;
+    // Relecture du dossier affiché (`quiet`) : sa liste reste à l'écran jusqu'à la réponse
+    this.loading = !quiet;
     if (!keepError) {
       this.error = '';
     }
@@ -201,7 +222,14 @@ export class SharePointBrowserComponent implements OnInit {
           return;
         }
         if (retry && [0, 502, 503, 504].includes(e.status)) {
-          setTimeout(() => request === this.openRequest && this.open(path, false), 1000);
+          // L'actualisation de l'écran, si c'est elle qui relit, attend ce second essai : un échec rattrapé n'est pas dit
+          const retried = readRetrying(e.status === 0);
+          setTimeout(() => {
+            if (request === this.openRequest) {
+              this.open(path, false, false, quiet);
+            }
+            retried();
+          }, 1000);
         } else {
           this.fail(e);
         }
@@ -226,11 +254,23 @@ export class SharePointBrowserComponent implements OnInit {
   search(): void {
     const q = this.query.trim();
     if (!q) return;
-    this.loading = true;
+    this.runSearch(q);
+  }
+
+  /** `quiet` : relecture des résultats affichés, qui restent à l'écran jusqu'à la réponse (ignorée si la recherche a été quittée). */
+  private runSearch(q: string, quiet = false): void {
+    this.loading = !quiet;
     this.error = '';
     this.info = '';
     this.api.searchSharePoint(q).subscribe({
-      next: (r) => { this.searchResults = r.items ?? []; this.lastQuery = q; this.loading = false; },
+      next: (r) => {
+        if (quiet && (this.searchResults === null || this.lastQuery !== q)) {
+          return;
+        }
+        this.searchResults = r.items ?? [];
+        this.lastQuery = q;
+        this.loading = false;
+      },
       error: (e) => this.fail(e)
     });
   }

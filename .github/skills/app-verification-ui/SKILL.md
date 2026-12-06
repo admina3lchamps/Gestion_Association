@@ -198,6 +198,22 @@ sur le serveur réel le code **et** l'absence d'effet.
   par pas de 2, à 100 et 150 %, et compter les lignes qu'occupe le libellé (`Range.getClientRects()` sur son
   texte) — une capture à 360 px ne le montre pas. Pour tous les écrans : relever dans la page tout texte où un
   chiffre est suivi d'une espace ordinaire puis d'une unité (parcours des nœuds de texte, par bloc).
+- **Gestes du doigt** (`page.touchscreen.touchStart`, `touchMove`, `touchEnd` ; émulation smartphone `hasTouch`) :
+  - Chrome, après un glissement **de côté** : la page voit un doigt « fantôme » resté posé dans tous les gestes
+    suivants (`e.touches.length` vaut 2 dès le `touchstart` ; le protocole, lui, n'a plus ce doigt — un
+    `Input.dispatchTouchEvent` sans point est refusé), jusqu'au rechargement de la page. Un geste qui exige un seul
+    doigt (tirer l'écran pour l'actualiser, changer d'onglet) ne part alors plus, sans aucune erreur. Recharger la
+    page après chaque glissement de côté, et relever dans la page le nombre de doigts à chaque `touchstart`
+    (`evaluateOnNewDocument`) pour ne pas chercher le défaut dans l'application ;
+  - Chrome donne l'appui à l'élément cliquable tout proche du point touché : un point de départ « libre » se choisit
+    à 14 px au moins de tout champ ou bouton (`elementFromPoint` autour du point), sinon le geste part du champ ;
+  - Firefox n'émet d'événements tactiles qu'avec la préférence `dom.w3c_touch_events.enabled: 1`
+    (`extraPrefsFirefox`) ; il ne fait pas défiler la page au doigt, et refuse un point hors de l'écran (« move
+    target out of bounds ») : garder tout le trajet dans la fenêtre ;
+  - retenir une réponse (`setRequestInterception`, Chrome) montre l'état « lecture en cours » aussi longtemps qu'il
+    faut pour le mesurer et le capturer.
+- Le texte des choix d'une liste native (`option`) n'est pas dans `innerText` sous Firefox (il l'est sous Chrome) :
+  pour savoir si un texte « est à l'écran », chercher aussi dans les `option`.
 - Les captures et scénarios restent hors du dépôt — sauf les captures du README (`docs/captures/`, section « Aperçu »),
   refaites par `scripts/dev/captures-readme.mjs` (marche à suivre en tête du script) quand l'interface qu'elles
   montrent change ; chacune se regarde avant d'être commitée.

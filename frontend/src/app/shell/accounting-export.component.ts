@@ -8,6 +8,7 @@ import { NavService } from '../services/nav.service';
 import { IconComponent } from '../components/icon.component';
 import { AccountingExportStatus } from '../models/planning.models';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /**
  * Administration › Sauvegarde, carte « Export de la comptabilité dans SharePoint » (administrateurs seulement ; le
@@ -45,6 +46,12 @@ export class AccountingExportComponent implements OnInit {
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => (this.destroyed = true));
     this.load();
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : l'état est relu, hors d'un dépôt en cours
+    screenRefresh.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (!this.busy) {
+        this.load();
+      }
+    });
   }
 
   /** GET /api/backup/accounting-export. */

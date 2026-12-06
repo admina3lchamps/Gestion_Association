@@ -17,6 +17,7 @@ import { LatestWrite } from '../utils/latest-write';
 import { shrinkReceipt } from '../utils/receipt-image';
 import { formatAmount, parseAmount } from '../utils/french-amount';
 import { MultiChoiceOption } from '../components/multi-choice.component';
+import { screenRefresh } from '../utils/screen-refresh';
 
 export type AccountingView = 'journal' | 'cheques' | 'scopes' | 'gym' | 'summary';
 
@@ -353,6 +354,14 @@ export class AccountingService {
   ) {
     // Action défaite par le bouton « Annuler » de la barre du haut : l'écran affiché est relu
     undo.undone.subscribe(() => this.refresh());
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : de même ; une lecture restée en échec est retentée
+    screenRefresh.subscribe(() => {
+      if (this.failed && !this.loading) {
+        this.load();
+      } else {
+        this.refresh();
+      }
+    });
   }
 
   get uploading(): boolean {

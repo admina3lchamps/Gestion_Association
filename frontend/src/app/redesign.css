@@ -2693,3 +2693,36 @@ app-multi-choice { display: contents; }
 }
 .app-shell select.filter-on :where(option, optgroup) { background-color: var(--surface); color: var(--text); }
 .app-shell .multi-choice-toggle.filter-on app-icon { color: inherit; }
+
+/* ===================== Actualiser l'écran en le tirant vers le bas (shell/pull-refresh) =====================
+   La pastille vit sous la barre du haut, dans une zone qui ne reçoit aucun appui et coupe ce qui la dépasse vers le
+   haut : cachée, elle est au-dessus de cette zone ; tirée, elle sort de sous la barre en suivant le doigt (place et
+   opacité posées par le composant), change de couleur quand lâcher suffit (armed), puis reste en place et tourne
+   pendant la lecture (busy). Rien d'autre ne bouge à l'écran. Sa taille ne suit pas celle du texte. */
+app-pull-refresh {
+  position: absolute; left: 0; right: 0; top: 100%; height: 96px; overflow: hidden; pointer-events: none;
+  display: flex; justify-content: center; align-items: flex-start;
+}
+.pull-refresh {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; box-sizing: border-box; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--surface); color: var(--primary-text); box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(-48px); transition: transform .2s var(--ease), opacity .2s var(--ease);
+}
+.pull-refresh.pulling { transition: none; }
+.pull-refresh.armed { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.pull-refresh.busy { opacity: 1; transform: translateY(14px); }
+.pull-refresh app-icon .icon-svg { width: 20px; height: 20px; }
+.pull-refresh app-icon { transform: rotate(calc(var(--pull-turn, 0) * 270deg)); }
+.pull-refresh.busy app-icon { animation: org-spin .8s linear infinite; }
+/* Animations réduites : la pastille ne tourne pas, elle bat doucement (fondu, sans mouvement) tant que la lecture dure */
+@keyframes pull-refresh-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) {
+  html:not(.motion-on) .pull-refresh.busy app-icon {
+    animation-name: pull-refresh-pulse; animation-duration: 1.2s !important; animation-iteration-count: infinite !important;
+    animation-timing-function: ease-in-out;
+  }
+}
+html.motion-reduce .pull-refresh.busy app-icon {
+  animation-name: pull-refresh-pulse; animation-duration: 1.2s !important; animation-iteration-count: infinite !important;
+  animation-timing-function: ease-in-out;
+}

@@ -11,6 +11,7 @@ import { UndoService } from '../services/undo.service';
 import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
 import { AdminMember, AdminMembers } from '../models/planning.models';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /** Une ligne de la liste : le membre, et ses textes déjà composés (rien n'est recalculé dans le gabarit). */
 interface MemberLine {
@@ -77,6 +78,12 @@ export class MembersAdminComponent implements OnInit {
     this.load();
     // Action annulée par la flèche « Annuler » : la liste affichée n'est plus celle du serveur
     this.undo.undone.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.load());
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : de même, hors d'un enregistrement en cours
+    screenRefresh.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (!this.saving) {
+        this.load();
+      }
+    });
   }
 
   /** GET /api/admin/members. */

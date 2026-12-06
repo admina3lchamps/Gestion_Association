@@ -48,6 +48,9 @@ alors dans la même demande, production et dev** (« Quand reconstruire », plus
   le serveur (`DeviceNotificationController`, `AuthController`, `FcmPushSender`), qui se mettent à jour séparément :
   en renommer un casserait les applications déjà installées. Un nouveau nom s'ajoute à côté de l'ancien, qui ne se
   retire que lorsque plus aucun téléphone n'a l'ancienne application.
+- **Tirer l'écran pour l'actualiser** : c'est la page qui le fait (`shell/pull-refresh.component.ts` : elle observe
+  le geste et relit ses données), pas l'application — ne pas ajouter de `SwipeRefreshLayout` ni recharger la WebView
+  (le geste serait pris deux fois, et toute l'application rechargée). Aucun APK à refaire pour ce geste.
 - Choix d'un fichier `<input type="file">` : `accept="image/*"` propose l'appareil photo **seulement si** une
   application du téléphone répond à `ACTION_IMAGE_CAPTURE` ; sinon la galerie s'ouvre directement. Un appareil photo
   intégré par `getUserMedia` a été essayé puis retiré à la demande de l'utilisateur : ne pas le réintroduire sans demande.

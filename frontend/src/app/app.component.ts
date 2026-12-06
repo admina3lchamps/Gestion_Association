@@ -1,6 +1,7 @@
 import { AfterViewChecked, Component, HostListener, NgZone, OnInit, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { Subscription } from 'rxjs';
 import { PlanningApiService } from './services/planning-api.service';
 import { AppStateService, TabId } from './services/app-state.service';
 import { AppearanceService } from './services/appearance.service';
@@ -29,6 +30,8 @@ import { UndoService } from './services/undo.service';
 import { AvatarsService } from './services/avatars.service';
 import { IconComponent } from './components/icon.component';
 import { SwipeDownDirective } from './components/swipe-down.directive';
+import { PullRefreshComponent } from './shell/pull-refresh.component';
+import { failedReads, pendingReads, readsIdle, screenRefresh } from './utils/screen-refresh';
 import { SettingsMenuComponent } from './shell/settings-menu.component';
 import { CommandPaletteComponent } from './shell/command-palette.component';
 import { HomePageComponent } from './pages/home-page.component';
@@ -122,7 +125,7 @@ interface BrowserCloseWatcher {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, IconComponent, SwipeDownDirective, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
+  imports: [CommonModule, IconComponent, SwipeDownDirective, PullRefreshComponent, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
     DocsPageComponent, PhotosTabComponent, PhotoViewerComponent, PhotoUploadDialogComponent, PhotoEditorComponent, PhotoCollageComponent, MessagesPageComponent, ChatPageComponent, BureauTeamComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
     PlanningTabComponent, UpcomingTabComponent, TodoTabComponent, MembersTabComponent, EventsTabComponent, AdminTabComponent,
     AdherentsTabComponent, CrTabComponent, NotesTabComponent, StocksTabComponent, PollsTabComponent, GymTabComponent, AccountingTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
@@ -320,12 +323,15 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.photos.resetFilters();
   }
 
-  /** Charge les données de la sous-rubrique affichée (celles qui ne font pas partie du tableau de bord). */
-  private loadFor(): void {
+  /**
+   * Charge les données de la sous-rubrique affichée (celles qui ne font pas partie du tableau de bord). `arriving`
+   * faux : l'écran, déjà affiché, est seulement relu (`refreshNow`) — rien n'y est replié.
+   */
+  private loadFor(arriving = true): void {
     const key = `${this.nav.page}:${this.nav.sub}`;
     const tab: TabId | undefined = this.nav.currentSub?.tab;
     // Planning › Liste et Chronologie : tout est replié à chaque arrivée sur l'écran (ordinateur et smartphone)
-    if (key === 'planning:list' || key === 'planning:timeline') {
+    if (arriving && (key === 'planning:list' || key === 'planning:timeline')) {
       this.tasks.collapseAllOnOpen();
     }
     switch (tab) {
@@ -340,7 +346,12 @@ export class AppComponent implements OnInit, AfterViewChecked {
       case 'adherents': this.adherents.loadAdherents(); break;
     }
     if (key === 'comms:photos') {
-      this.photos.open();
+      if (arriving) {
+        this.photos.open();
+      } else if (this.photos.refresh()) {
+        // Le fil repart de sa première tranche : l'écran remonte à son début
+        window.scrollTo({ top: 0, behavior: scrollBehavior() });
+      }
     }
     if (key === 'bureau:overview') {
       this.adherents.loadAdherents();
@@ -386,6 +397,85 @@ export class AppComponent implements OnInit, AfterViewChecked {
     // Les données de la Gym ne restent pas en mémoire pour un profil hors bureau
     this.gym.overview = undefined;
     this.loadFor();
+  }
+
+  // ===== Actualiser l'écran : tiré vers le bas (écran tactile), ou « Actualiser » du menu du compte =====
+
+  /** L'écran se relit : la pastille tourne sous la barre du haut (shell/pull-refresh) */
+  protected refreshing = false;
+  /** Ce qui en est dit aux lecteurs d'écran */
+  protected refreshStatus = '';
+  private refreshWatch?: Subscription;
+  private refreshSettle?: ReturnType<typeof setTimeout>;
+  private refreshLimit?: ReturnType<typeof setTimeout>;
+  /** La pastille tourne au moins ce temps (une lecture très rapide se voit quand même), et au plus celui-là */
+  private static readonly REFRESH_MIN_MS = 500;
+  private static readonly REFRESH_MAX_MS = 20_000;
+
+  /**
+   * Relit l'écran affiché sans recharger l'application : ce qu'une autre personne vient de modifier apparaît. Ce que la
+   * coquille charge elle-même — tableau de bord, réglages, saisons, verrous, messages du bureau, action annulable,
+   * images de profil, données de l'écran (`loadFor`) —, puis le signal `screenRefresh` pour ce que les écrans lisent
+   * eux-mêmes. Rien n'est remis à zéro : ni l'écran, ni les filtres, ni ce qui est déplié ; une saisie en cours dans la
+   * page est validée comme en quittant son champ (ce qui est relu la remplacerait). Sans effet tant qu'une fenêtre est
+   * ouverte (saisie en cours) ou qu'une actualisation est déjà en route. Actualisation incomplète — lecture en échec,
+   * serveur sans réponse — : UN message, le même sur tous les écrans ; l'écran garde ce qu'il montrait.
+   */
+  refreshNow(): void {
+    this.closeMenus();
+    if (this.refreshing || document.querySelector('.modal-backdrop')) {
+      return;
+    }
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.matches('input, textarea, select, [contenteditable="true"]') && active.closest('main')) {
+      active.blur();
+    }
+    this.refreshing = true;
+    this.refreshStatus = 'Actualisation…';
+    const started = Date.now();
+    const before = failedReads();
+    this.state.loadDashboard();
+    this.state.loadSettings();
+    this.state.loadSeasons();
+    this.state.refreshLocks();
+    this.messages.loadActiveMessages(false);
+    this.undo.refresh();
+    this.avatars.load();
+    this.loadFor(false);
+    screenRefresh.next();
+    const finish = (): void => {
+      this.refreshWatch?.unsubscribe();
+      clearTimeout(this.refreshSettle);
+      clearTimeout(this.refreshLimit);
+      this.refreshing = false;
+      const now = failedReads();
+      const offline = now.network !== before.network;
+      const failed = offline || now.server !== before.server;
+      const waiting = pendingReads() > 0;
+      this.refreshStatus = failed || waiting ? 'Actualisation incomplète' : 'Écran actualisé';
+      // Un seul message, quel que soit celui que la lecture en échec a pu afficher elle-même (chaque écran a le sien)
+      if (offline) {
+        this.state.showToast('Pas de connexion internet : données non actualisées', AppStateService.ERROR_TOAST_MS);
+      } else if (failed) {
+        this.state.showToast('Actualisation incomplète : des données n\'ont pas pu être relues', AppStateService.ERROR_TOAST_MS);
+      } else if (waiting) {
+        this.state.showToast('Actualisation incomplète : le serveur tarde à répondre', AppStateService.ERROR_TOAST_MS);
+      }
+    };
+    // Terminé quand plus aucune lecture n'est en route : celles-ci, et celles qu'elles font suivre
+    const settle = (): void => {
+      clearTimeout(this.refreshSettle);
+      this.refreshSettle = setTimeout(() => {
+        if (pendingReads() === 0) {
+          finish();
+        }
+      }, Math.max(100, AppComponent.REFRESH_MIN_MS - (Date.now() - started)));
+    };
+    this.refreshWatch = readsIdle.subscribe(settle);
+    this.refreshLimit = setTimeout(finish, AppComponent.REFRESH_MAX_MS);
+    if (pendingReads() === 0) {
+      settle();
+    }
   }
 
   /** Bouton « Haut de page », affiché après 600 px de défilement */

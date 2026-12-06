@@ -222,6 +222,20 @@ export class PhotosService {
     });
   }
 
+  /**
+   * Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : le fil est relu depuis le début, avec ses
+   * filtres — pas pendant une sélection ni un envoi en cours, qu'il déferait. Rend vrai si le fil repart du début alors
+   * que des tranches suivantes étaient affichées : l'écran remonte alors en haut (la suite du fil se relit en défilant).
+   */
+  refresh(): boolean {
+    if (!this.enabled || !this.loaded || this.selection.size > 0 || this.job?.running) {
+      return false;
+    }
+    const deep = this.items.length > PAGE;
+    this.load();
+    return deep;
+  }
+
   private ensureConfig(then: () => void = () => undefined): void {
     if (this.config) {
       then();

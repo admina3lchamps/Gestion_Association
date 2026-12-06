@@ -7,6 +7,8 @@ import { ChangeHistoryService } from '../services/change-history.service';
 import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
 import { AccountLink } from '../models/planning.models';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /**
  * Administration › Vue d'ensemble : comptes et dernière connexion de chacun (GET /api/member-links), avec le filtre
@@ -83,7 +85,16 @@ export class AdminOverviewComponent implements OnInit {
   never = 0;
   loading = true;
 
+  constructor() {
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : comptes et chiffres relus
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.load());
+  }
+
   ngOnInit(): void {
+    this.load();
+  }
+
+  private load(): void {
     this.api.getMemberLinks().subscribe({
       next: (links) => {
         const now = Date.now();

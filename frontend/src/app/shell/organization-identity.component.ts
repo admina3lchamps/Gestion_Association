@@ -7,6 +7,8 @@ import { AppStateService } from '../services/app-state.service';
 import { IconComponent } from '../components/icon.component';
 import { OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult } from '../models/planning.models';
 import { NBSP } from '../utils/typography';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /** Textes de l'identité saisis dans le formulaire. */
 type IdentityTexts = Pick<OrganizationCustom, 'name' | 'shortName' | 'appName' | 'since' | 'welcome'>;
@@ -44,6 +46,16 @@ export class OrganizationIdentityComponent implements OnInit {
   protected logoBusy = false;
   protected readonly currentYear = new Date().getFullYear();
 
+  constructor() {
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : ce qui est enregistré est relu — pas
+    // pendant une saisie, que la relecture remplacerait
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (!this.dirty && !this.saving && !this.logoBusy) {
+        this.load();
+      }
+    });
+  }
+
   ngOnInit(): void {
     this.load();
   }
@@ -53,8 +65,12 @@ export class OrganizationIdentityComponent implements OnInit {
     this.loadFailed = false;
     this.api.getOrganizationIdentity().subscribe({
       next: (identity) => {
+        // Texte saisi pendant la lecture : gardé
+        const typing = this.dirty;
         this.identity = identity;
-        this.draft = this.textsOf(identity);
+        if (!typing) {
+          this.draft = this.textsOf(identity);
+        }
       },
       error: () => (this.loadFailed = true)
     });
