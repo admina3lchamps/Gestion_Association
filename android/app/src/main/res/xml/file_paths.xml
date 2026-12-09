@@ -2,4 +2,5 @@
 <!-- Photos prises depuis l'application (champ « Photo » des Notes, des Documents et de l'e-mail groupé) : fichiers temporaires -->
 <paths>
     <cache-path name="photos" path="photos/" />
+    <external-path name="downloads" path="Download/" />
 </paths>

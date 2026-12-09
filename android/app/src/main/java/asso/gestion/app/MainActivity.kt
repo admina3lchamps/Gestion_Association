@@ -784,7 +784,7 @@ class MainActivity : AppCompatActivity() {
                     .replace(Regex("""[^\p{L}\p{N}._\- ()]"""), "_")
                     .ifBlank { "export.csv" }
 
-                runCatching {
+                val savedUri = runCatching {
                     val bytes = Base64.decode(base64Data, Base64.DEFAULT)
                     val safeMime = mimeType.ifBlank { "application/octet-stream" }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -796,24 +796,52 @@ class MainActivity : AppCompatActivity() {
                         val resolver = contentResolver
                         val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                             ?: error("insert failed")
-                        resolver.openOutputStream(itemUri)?.use { it.write(bytes) }
+                        (resolver.openOutputStream(itemUri) ?: error("open output stream failed"))
+                            .use { it.write(bytes) }
                         values.clear()
                         values.put(MediaStore.Downloads.IS_PENDING, 0)
                         resolver.update(itemUri, values, null, null)
+                        itemUri
                     } else {
                         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                         dir.mkdirs()
-                        FileOutputStream(File(dir, cleanName)).use { it.write(bytes) }
+                        val file = File(dir, cleanName)
+                        FileOutputStream(file).use { it.write(bytes) }
+                        androidx.core.content.FileProvider.getUriForFile(
+                            this@MainActivity,
+                            "$packageName.files",
+                            file
+                        )
                     }
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(R.string.download_saved, cleanName),
-                        Toast.LENGTH_LONG
-                    ).show()
                 }.onFailure {
                     Toast.makeText(this@MainActivity, R.string.download_failed, Toast.LENGTH_SHORT).show()
-                }
+                }.getOrNull() ?: return@runOnUiThread
+
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.download_saved, cleanName),
+                    Toast.LENGTH_LONG
+                ).show()
+                if (DownloadMime.isPdf(mimeType)) openDownloadedPdf(savedUri)
             }
+        }
+    }
+
+    private fun openDownloadedPdf(uri: Uri) {
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/pdf")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        if (viewIntent.resolveActivity(packageManager) == null) {
+            Toast.makeText(this, R.string.download_pdf_no_app, Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            startActivity(Intent.createChooser(viewIntent, getString(R.string.download_open_with)).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.download_pdf_no_app, Toast.LENGTH_LONG).show()
         }
     }
 }

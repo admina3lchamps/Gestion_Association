@@ -20,7 +20,8 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
 /**
  * Administration › Bureau : composition du bureau de la saison affichée — qui en fait partie et avec quelle fonction.
  * Ajout (un adhérent de la saison), changement de fonction, retrait : PUT /api/adherents/{id}/bureau (administrateurs).
- * Les droits comptables sont associés au compte dont l'adresse e-mail correspond sans ambiguïté à la fiche.
+ * Les droits comptables sont associés au compte relié par un administrateur; à défaut, l'adresse e-mail de la fiche
+ * reste utilisée si la correspondance est unique.
  * Affichage pour le bureau : Espace bureau › Suivi.
  * Smartphone : un bloc par membre — pastille, nom et corbeille sur une ligne, fonction puis droit comptable dessous.
  */
@@ -34,7 +35,7 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
       <div class="card-head"><h3>Composition du bureau</h3><span class="muted head-note">saison {{ state.seasonLabel }}</span></div>
       <div class="hint-box"><app-icon class="sm" name="briefcase"></app-icon><span>Les membres du bureau et leur fonction sont visibles du bureau
         (fiches adhérents, {{ nav.pathLabel('bureau', 'overview') }}). Le statut et la fonction ne donnent pas, à eux seuls, de droits dans l'application.
-        Les droits viennent des groupes Microsoft 365 ; le droit de modifier la comptabilité se règle ci-dessous pour le compte associé à chaque fiche.</span></div>
+        Les droits viennent des groupes Microsoft 365 ; le droit de modifier la comptabilité se règle ci-dessous pour le compte relié à chaque fiche.</span></div>
       <div class="hint-box warn" *ngIf="!canEdit"><app-icon class="sm" name="lock"></app-icon><span>Saison en consultation seule : la composition
         du bureau ne peut plus y être modifiée.</span></div>
       <div class="card-body">
@@ -183,6 +184,15 @@ export class BureauTeamComponent implements OnInit {
   }
 
   accountingEditorFor(member: Adherent): AccountingEditor | undefined {
+    const memberName = this.adherents.adherentName(member);
+    const memberKey = this.normalizedMemberName(memberName);
+    const linkedAccounts = this.editors.filter((account) => this.normalizedMemberName(account.memberName) === memberKey);
+    if (linkedAccounts.length) {
+      const matchingMembers = this.team.filter((candidate) =>
+        this.normalizedMemberName(this.adherents.adherentName(candidate)) === memberKey);
+      return matchingMembers.length === 1 && linkedAccounts.length === 1 ? linkedAccounts[0] : undefined;
+    }
+
     const email = this.normalizedEmail(member.email);
     if (!email) {
       return undefined;
@@ -191,14 +201,27 @@ export class BureauTeamComponent implements OnInit {
     if (matchingMembers.length !== 1) {
       return undefined;
     }
-    const matchingAccounts = this.editors.filter((account) => this.normalizedEmail(account.username) === email);
+    const matchingAccounts = this.editors.filter((account) =>
+      !account.memberName && this.normalizedEmail(account.username) === email);
     return matchingAccounts.length === 1 ? matchingAccounts[0] : undefined;
   }
 
   accountingMatchIssue(member: Adherent): string {
+    const memberName = this.adherents.adherentName(member);
+    const memberKey = this.normalizedMemberName(memberName);
+    const linkedAccounts = this.editors.filter((account) => this.normalizedMemberName(account.memberName) === memberKey);
+    if (linkedAccounts.length > 1) {
+      return 'Plusieurs comptes sont reliés à cette fiche. Corrigez le lien dans Administration › Comptes, onglet Membres.';
+    }
+    if (linkedAccounts.length === 1) {
+      const matchingMembers = this.team.filter((candidate) =>
+        this.normalizedMemberName(this.adherents.adherentName(candidate)) === memberKey);
+      return matchingMembers.length === 1 ? '' : 'Plusieurs fiches correspondent au membre relié. Vérifiez la composition du bureau.';
+    }
+
     const email = this.normalizedEmail(member.email);
     if (!email) {
-      return 'Aucune adresse e-mail n’est renseignée sur cette fiche.';
+      return 'Aucun compte Microsoft 365 n’est relié à cette fiche. Reliez-le dans Administration › Comptes, onglet Membres.';
     }
     const matchingMembers = this.team.filter((candidate) => this.normalizedEmail(candidate.email) === email);
     if (matchingMembers.length > 1) {
@@ -211,6 +234,9 @@ export class BureauTeamComponent implements OnInit {
     if (matchingAccounts.length > 1) {
       return 'Plusieurs comptes de l’application correspondent à cette adresse e-mail.';
     }
+    if (matchingAccounts.length === 1 && matchingAccounts[0].memberName) {
+      return 'Le compte correspondant par e-mail est déjà relié à un autre membre.';
+    }
     return 'Aucun compte de l’application ne correspond à cette adresse e-mail.';
   }
 
@@ -221,33 +247,18 @@ export class BureauTeamComponent implements OnInit {
     }
     this.orphanEditorsSource = this.editors;
     this.orphanEditorsTeam = team;
-    const memberCounts = new Map<string, number>();
-    for (const member of team) {
-      const email = this.normalizedEmail(member.email);
-      if (email) {
-        memberCounts.set(email, (memberCounts.get(email) ?? 0) + 1);
-      }
-    }
-    const accountCounts = new Map<string, number>();
-    for (const account of this.editors) {
-      const email = this.normalizedEmail(account.username);
-      if (email) {
-        accountCounts.set(email, (accountCounts.get(email) ?? 0) + 1);
-      }
-    }
-    this.orphanEditorsCache = this.editors.filter((account) => {
-      if (!account.editor) {
-        return false;
-      }
-      const email = this.normalizedEmail(account.username);
-      return !email || memberCounts.get(email) !== 1 || accountCounts.get(email) !== 1;
-    });
+    const matched = new Set(team.map((member) => this.accountingEditorFor(member)).filter((account) => account !== undefined));
+    this.orphanEditorsCache = this.editors.filter((account) => account.editor && !matched.has(account));
     return this.orphanEditorsCache;
   }
 
   private normalizedEmail(value: string | null | undefined): string | null {
     const email = value?.trim().toLowerCase();
     return email || null;
+  }
+
+  private normalizedMemberName(value: string | null | undefined): string {
+    return value ? normalizeForSearch(value.trim()) : '';
   }
 
   /** Composition modifiable : administrateur, saison en cours ou à venir. */

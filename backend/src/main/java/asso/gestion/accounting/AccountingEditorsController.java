@@ -22,7 +22,7 @@ import java.util.Locale;
 @RequestMapping("/api/accounting-editors")
 public class AccountingEditorsController {
 
-    public record Account(String username, String displayName, boolean editor) {}
+    public record Account(String username, String displayName, boolean editor, String memberName) {}
 
     public record EditorPayload(String username, Boolean editor) {}
 
@@ -39,9 +39,12 @@ public class AccountingEditorsController {
     /** Comptes connus de l'application (hors comptes retirés de la liste), désignés en tête. */
     @GetMapping
     public List<Account> list() {
-        return jdbc.query("SELECT username, COALESCE(custom_name, display_name, username) AS name, accounting_editor "
-                        + "FROM app_users WHERE hidden = FALSE OR accounting_editor = TRUE",
-                (rs, i) -> new Account(rs.getString("username"), rs.getString("name"), rs.getBoolean("accounting_editor"))).stream()
+        return jdbc.query("SELECT u.username, COALESCE(u.custom_name, u.display_name, u.username) AS name, "
+                        + "u.accounting_editor, CASE WHEN l.admin_confirmed = TRUE THEN l.member_name ELSE NULL END AS member_name "
+                        + "FROM app_users u LEFT JOIN user_member_links l ON l.username = u.username "
+                        + "WHERE u.hidden = FALSE OR u.accounting_editor = TRUE",
+                (rs, i) -> new Account(rs.getString("username"), rs.getString("name"),
+                        rs.getBoolean("accounting_editor"), rs.getString("member_name"))).stream()
                 .sorted((a, b) -> a.editor() != b.editor() ? (a.editor() ? -1 : 1)
                         : String.CASE_INSENSITIVE_ORDER.compare(a.displayName(), b.displayName()))
                 .toList();

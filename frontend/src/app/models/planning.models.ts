@@ -1230,6 +1230,8 @@ export interface AccountingEditor {
   username: string;
   displayName: string;
   editor: boolean;
+  /** Membre relié au compte par un administrateur; null en l'absence de lien confirmé. */
+  memberName: string | null;
 }
 
 export interface AccountingOverview {
