@@ -4,10 +4,11 @@
  * L'application s'annonce par son agent utilisateur (`OrgAppAndroid/<version>`), ajoute un pont à la page
  * (`window.OrgAndroid`) et la prévient par des événements (`org:resume`, `org:notifications`).
  *
- * Les méthodes de notification du pont n'existent qu'à partir de la version 1.2 de l'application : elles sont donc
- * toutes facultatives.
+ * Les méthodes du pont sont facultatives pour rester compatible avec les anciennes versions de l'application.
  */
 export interface AndroidBridge {
+  /** Enregistre un fichier dans les téléchargements de l'appareil. */
+  saveBase64File?(data: string, mimeType: string, fileName: string): void;
   /** « granted » (autorisées), « denied » (refusées) ou « prompt » (jamais demandé) */
   notificationsStatus?(): string;
   /** Demande l'autorisation Android ; la réponse arrive par l'événement « notifications » ({@link onAndroidEvent}) */
@@ -36,6 +37,38 @@ function androidBridge(): AndroidBridge | undefined {
     return undefined;
   }
   return (window as unknown as { OrgAndroid?: AndroidBridge }).OrgAndroid;
+}
+
+/** Transmet le fichier déjà reçu, sans relire une URL blob: que la CSP interdit à la WebView. */
+export function saveAndroidBlob(fileName: string, blob: Blob, stillCurrent: () => boolean): Promise<void> | undefined {
+  const bridge = androidBridge();
+  const save = bridge?.saveBase64File;
+  if (typeof save !== 'function') {
+    return undefined;
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (!stillCurrent()) {
+        resolve();
+        return;
+      }
+      const data = typeof reader.result === 'string' ? reader.result : '';
+      const comma = data.indexOf(',');
+      if (comma < 0) {
+        reject(new Error('Justificatif illisible'));
+        return;
+      }
+      try {
+        save.call(bridge, data.slice(comma + 1), blob.type || 'application/octet-stream', fileName);
+        resolve();
+      } catch (error) {
+        reject(error);
+      }
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }
 
 /** Pont de l'application Android si elle gère les notifications, sinon `undefined` (navigateur, ancienne version). */

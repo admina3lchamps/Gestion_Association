@@ -14,6 +14,7 @@ import { todayIso } from '../utils/dates';
 import { NBSP } from '../utils/typography';
 import { normalizeForSearch } from '../utils/text';
 import { downloadBlob } from '../utils/csv';
+import { saveAndroidBlob } from '../utils/android';
 import { LatestWrite } from '../utils/latest-write';
 import { shrinkReceipt } from '../utils/receipt-image';
 import { formatAmount, parseAmount } from '../utils/french-amount';
@@ -1733,7 +1734,7 @@ export class AccountingService {
           this.closeViewer();
           this.viewer = { attachment: a, url: URL.createObjectURL(blob), blob };
         } else {
-          downloadBlob(a.name, blob);
+          this.downloadReceipt(a.name, blob);
         }
       },
       error: (e: HttpErrorResponse) => {
@@ -1749,8 +1750,23 @@ export class AccountingService {
 
   downloadViewed(): void {
     if (this.viewer) {
-      downloadBlob(this.viewer.attachment.name, this.viewer.blob);
+      this.downloadReceipt(this.viewer.attachment.name, this.viewer.blob);
     }
+  }
+
+  private downloadReceipt(name: string, blob: Blob): void {
+    const visit = this.visit;
+    const stillCurrent = () => visit === this.visit;
+    const androidSave = saveAndroidBlob(name, blob, stillCurrent);
+    if (!androidSave) {
+      downloadBlob(name, blob);
+      return;
+    }
+    androidSave.catch(() => {
+      if (stillCurrent()) {
+        this.state.showToast('Le justificatif n’a pas pu être téléchargé : réessayez dans un instant', AppStateService.ERROR_TOAST_MS);
+      }
+    });
   }
 
   closeViewer(): void {

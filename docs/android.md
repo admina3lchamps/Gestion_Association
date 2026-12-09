@@ -6,7 +6,7 @@ Une application Android native (`android/`, paquet Kotlin `asso.gestion.app`) ac
 
 - **Authentification Microsoft 365 (Entra ID)** intégrée avec conservation des cookies de session entre les ouvertures.
 - **Ouverture directe des liens du mail récapitulatif** (`https://association.example/?ouvrir=presences`, `?ouvrir=a-venir`, etc.).
-- **Dépôt et téléchargement de fichiers** : ajout de photos/vidéos et documents SharePoint, import/export CSV des adhérents, sauvegarde JSON et photo de profil.
+- **Dépôt et téléchargement de fichiers** : ajout de photos/vidéos et documents SharePoint, import/export CSV des adhérents, sauvegarde JSON et photo de profil. Dans la comptabilité, « Télécharger » enregistre le justificatif PDF ou la photo dans le dossier Téléchargements d'Android.
 - **Actualiser l'écran** : tirer l'écran vers le bas, la page étant en haut, relit ce qui est affiché (ce qu'une autre personne vient de modifier apparaît) ; « Actualiser », dans le menu du compte, fait de même. C'est la page qui le fait : aucune mise à jour de l'application n'est nécessaire.
 - **Navigation adaptée au téléphone** : geste retour Android qui ferme d'abord les fenêtres modales (« Mes tâches à venir », fiches, menus) puis revient à l'écran précédent (à l'Accueil s'il n'y en a pas), sans quitter l'application, synchronisation automatique de la barre d'état avec le thème choisi (clair ou sombre) et écran hors-ligne avec bouton « Réessayer ».
 
