@@ -45,13 +45,19 @@ export class PlanningTabComponent {
     return personOptions(this.state.globalResponsibleOptions);
   }
 
+  /** Tâches de l'activité comptées dans l'avancement : la tâche « Jour J », sans statut, n'en fait pas partie. */
+  counted(group: EventTaskGroup): number {
+    return group.categories.reduce((n, c) => n + c.tasks.length, 0);
+  }
+
   /** Tâches faites de l'activité (barre d'avancement). */
   done(group: EventTaskGroup): number {
-    return group.tasks.filter((t) => t.status === 'Fait').length;
+    return group.categories.reduce((n, c) => n + c.tasks.filter((t) => t.status === 'Fait').length, 0);
   }
 
   pct(group: EventTaskGroup): number {
-    return group.tasks.length ? Math.round((this.done(group) / group.tasks.length) * 100) : 0;
+    const total = this.counted(group);
+    return total ? Math.round((this.done(group) / total) * 100) : 0;
   }
 
   /** « Dans 5 j », « Demain », « En retard de 3 j »… */

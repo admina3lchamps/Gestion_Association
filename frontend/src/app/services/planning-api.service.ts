@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { catchError, Observable, of, switchMap, throwError } from 'rxjs';
 import { FavoriteKind, Favorites, OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult, AvatarEntry, OwnChange } from '../models/planning.models';
-import { AccountingAt, AccountingMergePlan, AccountingOverview } from '../models/planning.models';
+import { AccountingEditor, AccountingAt, AccountingMergePlan, AccountingOverview } from '../models/planning.models';
 import { Photo, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoPage, PhotoTarget, PhotoUploadResult } from '../models/planning.models';
 import {
   AdminAccount,
@@ -1072,6 +1072,16 @@ export class PlanningApiService {
    */
   setAdherentBureau(id: number, member: boolean, fn: string): Observable<Adherent> {
     return this.http.put<Adherent>(`${this.baseUrl}/adherents/${id}/bureau`, { member, function: fn });
+  }
+
+  /** GET /api/accounting-editors — comptes, désignés en tête ; administrateurs. */
+  accountingEditors(): Observable<AccountingEditor[]> {
+    return this.http.get<AccountingEditor[]>(`${this.baseUrl}/accounting-editors`);
+  }
+
+  /** PUT /api/accounting-editors — autorise ou non un compte à modifier la comptabilité ; administrateurs. */
+  setAccountingEditor(username: string, editor: boolean): Observable<AccountingEditor[]> {
+    return this.http.put<AccountingEditor[]>(`${this.baseUrl}/accounting-editors`, { username, editor });
   }
 
   /** DELETE /api/adherents/{id} — bureau */

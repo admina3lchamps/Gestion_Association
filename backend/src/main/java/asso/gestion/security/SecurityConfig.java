@@ -122,6 +122,8 @@ public class SecurityConfig {
                 // (masqué sur ordinateur et sur smartphone : fermée), seuls les administrateurs y entrent (AccountingController)
                 .requestMatchers(HttpMethod.POST, "/api/accounting/exercises/*/reopen").hasRole(Roles.ADMIN)
                 .requestMatchers("/api/accounting", "/api/accounting/**").hasRole(Roles.BUREAU)
+                // Qui peut modifier la comptabilité (Administration › Bureau) : administrateurs uniquement
+                .requestMatchers("/api/accounting-editors", "/api/accounting-editors/**").hasRole(Roles.ADMIN)
                 // Galerie photos : relecture de SharePoint (aperçu compris) réservée aux administrateurs
                 .requestMatchers("/api/photos/rescan").hasRole(Roles.ADMIN)
                 .requestMatchers(HttpMethod.GET, "/api/**").hasRole(Roles.MEMBRE)

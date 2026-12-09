@@ -36,6 +36,8 @@ public class PlanningService {
     private static final String UNASSIGNED = "À définir";
     /** Statut d'une nouvelle tâche. */
     private static final String STATUS_TODO = "À faire";
+    private static final String STATUS_DONE = "Fait";
+    private static final String DAY_J_RESPONSIBLE = "All";
     /** Couleur des tâches d'un nouvel événement si aucune n'est choisie. */
     private static final String DEFAULT_TASK_COLOR = "#9DC3E6";
     /**
@@ -309,6 +311,7 @@ public class PlanningService {
         task.setDayJTask(t.getDayJTask());
         task.setDisplayOrder(t.getDisplayOrder());
         task.setCategory(t.getCategory());
+        normalizeDayJ(task);
         return task;
     }
 
@@ -375,6 +378,7 @@ public class PlanningService {
             input.setDisplayOrder(DEFAULT_TASK_ORDER);
         }
         input.setCategory(resolveCategory(input.getCategory(), event.getSeasonId()));
+        normalizeDayJ(input);
         PlanningTask saved = taskRepository.save(input);
         commentService.add(CommentService.Target.TASK, saved.getId(), initialComment);
         return PlanningTaskDto.fromEntity(saved, commentService.of(CommentService.Target.TASK, saved.getId()));
@@ -417,7 +421,19 @@ public class PlanningService {
         if (updated.getCategory() != null) {
             existing.setCategory(resolveCategory(updated.getCategory(), existing.getEvent().getSeasonId()));
         }
+        normalizeDayJ(existing);
         return PlanningTaskDto.fromEntity(taskRepository.save(existing), commentService.of(CommentService.Target.TASK, id));
+    }
+
+    /**
+     * La tâche « Jour J » n'a ni statut ni responsable : elle reste « Fait » et collective (« All »), ce qui la
+     * laisse hors des compteurs, des retards, des rappels et des tâches non attribuées.
+     */
+    private static void normalizeDayJ(PlanningTask task) {
+        if (Boolean.TRUE.equals(task.getDayJTask())) {
+            task.setStatus(STATUS_DONE);
+            task.setResponsible(DAY_J_RESPONSIBLE);
+        }
     }
 
     /**

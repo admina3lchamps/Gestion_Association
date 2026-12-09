@@ -422,7 +422,8 @@ class SecurityAndHistoryTests {
         assertEquals(24, next.get("memberMatrix").get("rows").size());
         assertEquals("2027-08-01", next.get("season").get("startDate").asText());
         next.get("tasks").forEach(t -> {
-            assertEquals("À faire", t.get("status").asText());
+            // La tâche Jour J n'a pas de statut : elle reste « Fait »
+            assertEquals(t.get("dayJTask").asBoolean() ? "Fait" : "À faire", t.get("status").asText());
             assertTrue(List.of("À définir", "All").contains(t.get("responsible").asText()));
         });
         next.get("memberMatrix").get("rows").forEach(r -> r.get("attendances").forEach(a -> assertEquals("", a.asText())));

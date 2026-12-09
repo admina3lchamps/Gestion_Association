@@ -488,7 +488,8 @@ export class HomePageComponent implements OnInit, OnDestroy {
   }
 
   private withProgress(event: AssociationEvent, d: DashboardResponse): UpcomingEvent {
-    const ts = d.tasks.filter((t) => t.eventId === event.id);
+    // La tâche « Jour J » n'a pas de statut : elle ne compte pas dans l'avancement
+    const ts = d.tasks.filter((t) => t.eventId === event.id && !this.tasks.isDayJ(t));
     return { event, total: ts.length, done: ts.filter((t) => t.status === 'Fait').length,
       days: Math.round((Date.parse(event.dateJ) - Date.parse(this.today)) / 86_400_000) };
   }

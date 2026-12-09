@@ -96,7 +96,7 @@
           </div>
         </div>
         </ng-container>
-        <div class="form-grid-2 keep-2">
+        <div class="form-grid-2 keep-2" *ngIf="!tasks.isDayJ(panel.draft)">
           <div class="form-row">
             <label>Statut</label>
             <select [(ngModel)]="panel.draft.status" [disabled]="!detail.detailEditable">

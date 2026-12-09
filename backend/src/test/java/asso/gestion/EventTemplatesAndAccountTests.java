@@ -85,7 +85,7 @@ class EventTemplatesAndAccountTests {
         List<String> copied = tasksOf(copy.get("id").asLong());
         assertEquals(11, copied.size());
         assertTrue(copied.contains("★ JOUR J - Tombola (copie)|0 jours|All"));
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM planning_tasks WHERE event_id = ? AND status <> 'À faire'",
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM planning_tasks WHERE event_id = ? AND status <> 'À faire' AND dayjtask = FALSE",
                 Integer.class, copy.get("id").asLong()));
     }
 

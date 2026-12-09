@@ -21,8 +21,8 @@
                        [inactive]="state.isInactiveMember(group.event.globalResponsible)"
                        [compact]="appearance.isMobile" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', group.event.id)"
                        (picked)="group.event.globalResponsible = $event; events.onEventChange(group.event)"></app-menu-select></span>
-    <span class="ev-progress" [attr.aria-label]="done(group) + ' tâches faites sur ' + group.tasks.length">
-      <span class="progress"><span [style.width.%]="pct(group)"></span></span><small>{{ done(group) }}/{{ group.tasks.length }}</small></span>
+    <span class="ev-progress" [attr.aria-label]="done(group) + ' tâches faites sur ' + counted(group)">
+      <span class="progress"><span [style.width.%]="pct(group)"></span></span><small>{{ done(group) }}/{{ counted(group) }}</small></span>
     <!-- Toutes les catégories de l'activité dépliées ou repliées d'un coup (sans objet quand un filtre les déplie déjà) -->
     <button type="button" class="ev-fold" *ngIf="group.categories.length > 0 && !tasks.taskFilterActive"
             (click)="$event.stopPropagation(); tasks.setEventExpanded(group, !tasks.isEventExpanded(group))"

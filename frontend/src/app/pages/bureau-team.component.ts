@@ -2,7 +2,7 @@ import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/cor
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Adherent } from '../models/planning.models';
+import { AccountingEditor, Adherent } from '../models/planning.models';
 import { PlanningApiService } from '../services/planning-api.service';
 import { AppStateService } from '../services/app-state.service';
 import { AdherentsService } from '../services/adherents.service';
@@ -69,6 +69,21 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
           <button type="button" class="link" (click)="nav.go('bureau', 'adherents')">Créez d'abord sa fiche dans {{ nav.pathLabel('bureau', 'adherents') }} <app-icon class="sm" name="arrow"></app-icon></button></p>
         <datalist id="bureau-functions"><option *ngFor="let f of functions" [value]="f"></option></datalist>
       </div>
+    </section>
+
+    <section class="card set-card bureau-team" *ngIf="state.isAdmin">
+      <div class="card-head"><h3>Modifier la comptabilité</h3></div>
+      <div class="hint-box"><app-icon class="sm" name="lock"></app-icon><span>Le bureau <b>consulte</b> la comptabilité (une fois son onglet affiché) ;
+        les administrateurs la modifient toujours. Cochez les comptes du bureau qui peuvent aussi la modifier — par exemple le ou la trésorier·e.
+        Un compte qui n'est pas du bureau n'y a de toute façon pas accès.</span></div>
+      <div class="card-body">
+        <div class="skeleton" style="height: 48px" *ngIf="editorsLoading"></div>
+        <p class="muted" *ngIf="!editorsLoading && editors.length === 0">Aucun compte connu pour le moment : ils apparaissent ici à leur première ouverture de l'application.</p>
+        <label class="check-row" *ngFor="let e of editors; trackBy: trackEditor">
+          <input type="checkbox" [checked]="e.editor" [disabled]="saving" (change)="setEditor(e, $any($event.target).checked, $any($event.target))" />
+          <span>{{ e.displayName }}</span>
+        </label>
+      </div>
     </section>`
 })
 export class BureauTeamComponent implements OnInit {
@@ -89,11 +104,50 @@ export class BureauTeamComponent implements OnInit {
 
   constructor() {
     // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : la liste est relue
-    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.adherents.loadAdherents());
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.adherents.loadAdherents();
+      this.loadEditors();
+    });
   }
 
   ngOnInit(): void {
     this.adherents.loadAdherents();
+    this.loadEditors();
+  }
+
+  editors: AccountingEditor[] = [];
+  editorsLoading = false;
+
+  trackEditor = (_: number, e: AccountingEditor): string => e.username;
+
+  private loadEditors(): void {
+    if (!this.state.isAdmin) {
+      return;
+    }
+    this.editorsLoading = true;
+    this.api.accountingEditors().subscribe({
+      next: (list) => {
+        this.editors = list;
+        this.editorsLoading = false;
+      },
+      error: () => (this.editorsLoading = false)
+    });
+  }
+
+  setEditor(e: AccountingEditor, editor: boolean, box: HTMLInputElement): void {
+    this.saving = true;
+    this.api.setAccountingEditor(e.username, editor).subscribe({
+      next: (list) => {
+        this.saving = false;
+        this.editors = list;
+        this.state.showToast(editor ? `${e.displayName} peut modifier la comptabilité` : `${e.displayName} ne fait plus que consulter la comptabilité`);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.saving = false;
+        box.checked = e.editor;
+        this.state.onWriteError(err);
+      }
+    });
   }
 
   /** Composition modifiable : administrateur, saison en cours ou à venir. */

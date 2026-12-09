@@ -132,4 +132,22 @@ class TaskCategoryTests {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertEquals("Animation", created.get("category").asText());
     }
+
+    @Test
+    void dayJTaskHasNeitherStatusNorResponsible() throws Exception {
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM planning_tasks WHERE dayjtask = TRUE AND (status <> 'Fait' OR responsible <> 'All')", Integer.class));
+        long eventId = jdbc.queryForObject("SELECT MIN(id) FROM association_events", Long.class);
+        var body = json.createObjectNode().put("eventId", eventId).put("description", "★ JOUR J - Essai").put("offsetValue", 0)
+                .put("offsetUnit", "jours").put("status", "À faire").put("responsible", "Quelqu'un").put("dayJTask", true);
+        long id = json.readTree(mvc.perform(post("/api/tasks").with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(body.toString())).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        assertEquals("Fait", jdbc.queryForObject("SELECT status FROM planning_tasks WHERE id = ?", String.class, id));
+        assertEquals("All", jdbc.queryForObject("SELECT responsible FROM planning_tasks WHERE id = ?", String.class, id));
+        body.put("status", "En cours").put("responsible", "Autre");
+        mvc.perform(put("/api/tasks/" + id).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().isOk());
+        assertEquals("Fait", jdbc.queryForObject("SELECT status FROM planning_tasks WHERE id = ?", String.class, id));
+        assertEquals("All", jdbc.queryForObject("SELECT responsible FROM planning_tasks WHERE id = ?", String.class, id));
+    }
 }

@@ -417,9 +417,12 @@ export class AccountingService {
 
   // ===== Droits =====
 
-  /** Bureau, hors « Vue comme une personne » et hors lecture seule : comptes, natures, exercices, pointage. */
+  /**
+   * Bureau, hors « Vue comme une personne » et hors lecture seule : comptes, natures, exercices, pointage. Le bureau
+   * ne modifie que si un administrateur l'y a autorisé (`overview.canWrite`, que le serveur impose de toute façon).
+   */
   get canEdit(): boolean {
-    return this.state.isBureau && !this.state.readOnlyView && !this.state.readOnlyBlocked;
+    return this.state.isBureau && !this.state.readOnlyView && !this.state.readOnlyBlocked && this.overview?.canWrite !== false;
   }
 
   /** L'exercice affiché est ouvert : on y saisit des écritures. */

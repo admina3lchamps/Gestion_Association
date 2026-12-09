@@ -1209,6 +1209,13 @@ export interface AccountingAt {
 }
 
 /** GET /api/accounting : tout l'écran d'un exercice d'une comptabilité, renvoyé aussi après chaque écriture. */
+/** Compte que l'administrateur peut autoriser à modifier la comptabilité (Administration › Bureau) */
+export interface AccountingEditor {
+  username: string;
+  displayName: string;
+  editor: boolean;
+}
+
 export interface AccountingOverview {
   /** Du plus récent au plus ancien */
   exercises: AccountingExercise[];
@@ -1258,6 +1265,8 @@ export interface AccountingOverview {
   paymentModes: AccountingPaymentModeInfo[];
   /** Prévision des salaires du professeur de Gym, là où la Gym est tenue (sa comptabilité, sinon la principale) ; ailleurs null */
   gymForecast?: AccountingGymForecast | null;
+  /** Le compte peut modifier la comptabilité (administrateur, ou désigné dans Administration › Bureau) ; faux : consultation seule */
+  canWrite?: boolean;
 }
 
 /**

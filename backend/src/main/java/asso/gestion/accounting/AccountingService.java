@@ -251,7 +251,7 @@ public class AccountingService {
                            List<CategoryDto> categories, List<EntryDto> entries, List<EntryDto> chequesToDeposit,
                            List<EntryDto> chequesIssued, Summary summary, Reminders reminders, List<EventRef> events,
                            Long bookId, List<BookDto> books, boolean gymSection, List<ScopeDto> scopes, ScopeDto gymScope,
-                           List<PaymentModeDto> paymentModes, GymForecast gymForecast) {}
+                           List<PaymentModeDto> paymentModes, GymForecast gymForecast, boolean canWrite) {}
 
     /** @param countedInId compte dans lequel celui-ci est compté ; 0 : aucun ; absent : inchangé (ignoré à la création) */
     public record AccountPayload(String name, String kind, BigDecimal openingBalance, Long countedInId) {}
@@ -381,6 +381,30 @@ public class AccountingService {
      */
     public boolean accessible() {
         return settings.accountingEnabled() || currentUser.current().admin();
+    }
+
+    /**
+     * Les administrateurs modifient toujours la comptabilité ; le bureau la consulte seulement, sauf les comptes qu'un
+     * administrateur a désignés (Administration › Bureau, colonne {@code app_users.accounting_editor}). En « Vue
+     * comme », le profil affiché n'a que les droits de la personne vue : aucune écriture n'est de toute façon permise.
+     */
+    public boolean canWrite() {
+        CurrentUserService.CurrentUser user = currentUser.current();
+        if (user.admin()) {
+            return true;
+        }
+        if (!user.bureau() || user.username() == null) {
+            return false;
+        }
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT COUNT(*) > 0 FROM app_users WHERE username = ? AND accounting_editor = TRUE",
+                Boolean.class, user.username().toLowerCase(java.util.Locale.ROOT)));
+    }
+
+    public void requireWrite() {
+        if (!canWrite()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La comptabilité est en consultation seule pour votre compte");
+        }
     }
 
     public void requireAccess() {
@@ -710,7 +734,7 @@ public class AccountingService {
                 canOpen ? suggestedLabel(nextStart == null ? today() : nextStart) : null, canOpen ? waiting : 0, receipts.enabled(),
                 accountDtos, categoryDtos, dtos(inside, with), dtos(toDeposit, with), dtos(issued, with),
                 summary, reminders(book, shown, gymSection), events(shown, List.of(inside, toDeposit, issued)), book.column(), bookDtos(),
-                gymSection, scopeDtos, gymScope, paymentModes(), gymForecast(book.gym() || gymSection));
+                gymSection, scopeDtos, gymScope, paymentModes(), gymForecast(book.gym() || gymSection), canWrite());
     }
 
     /**

@@ -77,6 +77,14 @@ abstract class AccountingTestSupport {
     void enable() throws Exception {
         mask("desktop", false);
         mask("mobile", false);
+        designateEditor("bureau", true);
+    }
+
+    /** Un administrateur désigne (ou retire) un compte qui peut modifier la comptabilité. */
+    void designateEditor(String username, boolean editor) {
+        if (jdbc.update("UPDATE app_users SET accounting_editor = ? WHERE username = ?", editor, username) == 0) {
+            jdbc.update("INSERT INTO app_users (username, display_name, accounting_editor) VALUES (?, ?, ?)", username, username, editor);
+        }
     }
 
     /** Un administrateur la ferme au bureau : onglet masqué sur ordinateur et sur smartphone. */

@@ -3,6 +3,10 @@
  * entre comptes, rattachements et soldes suivis, chèques et remises à la banque, justificatifs, section Gym, bilan
  * d'un exercice, son classeur Excel et celui de toutes les comptabilités.
  *
+ * <p><b>Modifier.</b> Les administrateurs modifient toujours ; le bureau consulte seulement, sauf les comptes que
+ * l'administrateur désigne (colonne {@code app_users.accounting_editor}, {@link AccountingEditorsController}) :
+ * {@link AccountingService#requireWrite()} refuse (403) toute écriture autre, l'export excepté.
+ *
  * <p><b>Qui.</b> Bureau seulement, lecture comprise (règle {@code /api/accounting/**} de SecurityConfig), et seulement
  * une fois qu'un administrateur la lui a ouverte en <b>affichant son onglet</b> dans « Menus et onglets », sur
  * ordinateur ou sur smartphone ({@code SettingsService.accountingEnabled} — il n'y a pas d'autre interrupteur). Elle

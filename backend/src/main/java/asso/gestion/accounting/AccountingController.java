@@ -77,11 +77,17 @@ public class AccountingController {
      * fermée au départ, et dès que l'onglet est masqué sur ordinateur et sur smartphone), la comptabilité n'est tenue
      * que par les administrateurs. Ce refus, attendu, ne compte pas dans les « refus répétés » signalés aux
      * administrateurs (RefusalMonitorFilter) : un écran resté ouvert au moment où elle est refermée en produit.
+     * Toute écriture demande en plus le droit de modifier la comptabilité (administrateur, ou compte désigné).
      */
     @ModelAttribute
     void gate(HttpServletRequest request) {
         try {
             accounting.requireAccess();
+            // Le classeur d'export est un POST qui ne modifie rien : le bureau le télécharge
+            boolean exporting = "POST".equals(request.getMethod()) && request.getRequestURI().endsWith("/api/accounting/export");
+            if (!"GET".equals(request.getMethod()) && !exporting) {
+                accounting.requireWrite();
+            }
         } catch (ResponseStatusException e) {
             request.setAttribute(ApiPaths.EXPECTED_REFUSAL, Boolean.TRUE);
             throw new Disabled(e.getReason());

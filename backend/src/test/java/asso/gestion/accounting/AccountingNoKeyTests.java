@@ -63,6 +63,7 @@ class AccountingNoKeyTests extends AccountingTestSupport {
 
         // Clé retirée du serveur après l'ouverture au bureau : ce qui porte un montant ou un texte ne s'enregistre plus
         jdbc.update("INSERT INTO app_settings (setting_key, setting_value) VALUES ('accounting_enabled', 'true')");
+        designateEditor("bureau", true);
         jdbc.update("INSERT INTO accounting_accounts (name, kind, display_order) VALUES ('Compte courant', 'BANK', 1)");
         long courant = accountId(overview(), "Compte courant");
         long first = openExercise(day(400));
