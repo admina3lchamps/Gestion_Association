@@ -20,9 +20,9 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
 /**
  * Administration › Bureau : composition du bureau de la saison affichée — qui en fait partie et avec quelle fonction.
  * Ajout (un adhérent de la saison), changement de fonction, retrait : PUT /api/adherents/{id}/bureau (administrateurs).
- * Les données sont celles des fiches adhérents (statut « Bureau » et fonction) ; elles ne donnent aucun droit dans
- * l'application. Affichage pour le bureau : Espace bureau › Suivi.
- * Smartphone : un bloc par membre — pastille, nom et corbeille sur une ligne, fonction dessous sur toute la largeur.
+ * Les droits comptables sont associés au compte dont l'adresse e-mail correspond sans ambiguïté à la fiche.
+ * Affichage pour le bureau : Espace bureau › Suivi.
+ * Smartphone : un bloc par membre — pastille, nom et corbeille sur une ligne, fonction puis droit comptable dessous.
  */
 @Component({
   selector: 'section[app-bureau-team]',
@@ -33,12 +33,14 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
     <section class="card set-card bureau-team">
       <div class="card-head"><h3>Composition du bureau</h3><span class="muted head-note">saison {{ state.seasonLabel }}</span></div>
       <div class="hint-box"><app-icon class="sm" name="briefcase"></app-icon><span>Les membres du bureau et leur fonction sont visibles du bureau
-        (fiches adhérents, {{ nav.pathLabel('bureau', 'overview') }}). Cette liste ne donne <b>aucun droit</b> dans l'application : les droits viennent des
-        groupes Microsoft 365.</span></div>
+        (fiches adhérents, {{ nav.pathLabel('bureau', 'overview') }}). Le statut et la fonction ne donnent pas, à eux seuls, de droits dans l'application.
+        Les droits viennent des groupes Microsoft 365 ; le droit de modifier la comptabilité se règle ci-dessous pour le compte associé à chaque fiche.</span></div>
       <div class="hint-box warn" *ngIf="!canEdit"><app-icon class="sm" name="lock"></app-icon><span>Saison en consultation seule : la composition
         du bureau ne peut plus y être modifiée.</span></div>
       <div class="card-body">
         <div class="skeleton" style="height: 48px" *ngIf="adherents.adherentsLoading && adherents.list.length === 0"></div>
+        <p class="muted" *ngIf="state.isAdmin && editorsLoading">Chargement des comptes autorisés…</p>
+        <p class="hint warn" *ngIf="state.isAdmin && editorsError">La liste des comptes n'a pas pu être actualisée ; leurs droits affichés peuvent être périmés.</p>
         <p class="muted" *ngIf="!adherents.adherentsLoading && team.length === 0">Personne ne fait encore partie du bureau pour cette saison.</p>
         <div class="team team-edit" *ngFor="let m of team; trackBy: state.trackById">
           <app-person [name]="adherents.adherentName(m)" [compact]="true"></app-person>
@@ -50,6 +52,17 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
                  placeholder="Fonction (ex. Président·e)" [attr.aria-label]="'Fonction de ' + adherents.adherentName(m)"
                  (change)="setFunction(m, fn)" (keydown.enter)="fn.blur()" />
           <ng-container *ngIf="canEdit && !appearance.isMobile" [ngTemplateOutlet]="removeButton" [ngTemplateOutletContext]="{ $implicit: m }"></ng-container>
+          <div class="team-accounting" *ngIf="state.isAdmin" [class.needs-match]="!accountingEditorFor(m)">
+            <label>
+              <input type="checkbox" class="switch accounting-switch" [checked]="accountingEditorFor(m)?.editor ?? false"
+                     [disabled]="saving || editorsLoading || editorsError || !canEdit || !accountingEditorFor(m)"
+                     [attr.aria-label]="'Autoriser ' + adherents.adherentName(m) + ' à modifier la comptabilité'"
+                     (change)="setMemberEditor(m, $any($event.target).checked, $any($event.target))" />
+              <span>Modifier la comptabilité</span>
+            </label>
+            <span class="team-accounting-hint" *ngIf="!editorsLoading && !editorsError && !accountingEditorFor(m)">
+              {{ accountingMatchIssue(m) }}</span>
+          </div>
         </div>
         <ng-template #removeButton let-m>
           <button type="button" class="icon-btn" (click)="remove(m)" [attr.aria-label]="'Retirer ' + adherents.adherentName(m) + ' du bureau'"
@@ -65,24 +78,20 @@ const FUNCTIONS = ['Président·e', 'Vice-président·e', 'Trésorier·e', 'Tré
                  aria-label="Fonction au bureau" (keydown.enter)="add()" />
           <button type="button" class="btn primary" [disabled]="newId === null || saving" (click)="add()"><app-icon class="sm" name="plus"></app-icon>Ajouter</button>
         </div>
+        <div class="accounting-orphans" *ngIf="state.isAdmin && orphanEditors.length">
+          <h4>Droits comptables sans association unique</h4>
+          <p class="hint">Les droits existants ne sont pas retirés automatiquement. Décochez un compte ici pour lui retirer le droit.</p>
+          <label class="accounting-orphan" *ngFor="let e of orphanEditors; trackBy: trackEditor">
+            <input type="checkbox" class="switch accounting-switch" [checked]="e.editor"
+                   [disabled]="saving || editorsLoading || editorsError || !canEdit"
+                   [attr.aria-label]="'Droit de modifier la comptabilité pour ' + e.displayName + ', sans association unique'"
+                   (change)="setEditor(e, $any($event.target).checked, $any($event.target))" />
+            <span>{{ e.displayName }} — sans membre du bureau correspondant de façon unique</span>
+          </label>
+        </div>
         <p class="hint" *ngIf="canEdit">La personne n'est pas dans la liste ?
           <button type="button" class="link" (click)="nav.go('bureau', 'adherents')">Créez d'abord sa fiche dans {{ nav.pathLabel('bureau', 'adherents') }} <app-icon class="sm" name="arrow"></app-icon></button></p>
         <datalist id="bureau-functions"><option *ngFor="let f of functions" [value]="f"></option></datalist>
-      </div>
-    </section>
-
-    <section class="card set-card bureau-team" *ngIf="state.isAdmin">
-      <div class="card-head"><h3>Modifier la comptabilité</h3></div>
-      <div class="hint-box"><app-icon class="sm" name="lock"></app-icon><span>Le bureau <b>consulte</b> la comptabilité (une fois son onglet affiché) ;
-        les administrateurs la modifient toujours. Cochez les comptes du bureau qui peuvent aussi la modifier — par exemple le ou la trésorier·e.
-        Un compte qui n'est pas du bureau n'y a de toute façon pas accès.</span></div>
-      <div class="card-body">
-        <div class="skeleton" style="height: 48px" *ngIf="editorsLoading"></div>
-        <p class="muted" *ngIf="!editorsLoading && editors.length === 0">Aucun compte connu pour le moment : ils apparaissent ici à leur première ouverture de l'application.</p>
-        <label class="check-row" *ngFor="let e of editors; trackBy: trackEditor">
-          <input type="checkbox" [checked]="e.editor" [disabled]="saving" (change)="setEditor(e, $any($event.target).checked, $any($event.target))" />
-          <span>{{ e.displayName }}</span>
-        </label>
       </div>
     </section>`
 })
@@ -117,6 +126,10 @@ export class BureauTeamComponent implements OnInit {
 
   editors: AccountingEditor[] = [];
   editorsLoading = false;
+  editorsError = false;
+  private orphanEditorsSource?: AccountingEditor[];
+  private orphanEditorsTeam?: Adherent[];
+  private orphanEditorsCache: AccountingEditor[] = [];
 
   trackEditor = (_: number, e: AccountingEditor): string => e.username;
 
@@ -125,16 +138,26 @@ export class BureauTeamComponent implements OnInit {
       return;
     }
     this.editorsLoading = true;
+    this.editorsError = false;
     this.api.accountingEditors().subscribe({
       next: (list) => {
         this.editors = list;
         this.editorsLoading = false;
+        this.editorsError = false;
       },
-      error: () => (this.editorsLoading = false)
+      error: (e: HttpErrorResponse) => {
+        this.editorsLoading = false;
+        this.editorsError = true;
+        this.state.onReadError(e);
+      }
     });
   }
 
   setEditor(e: AccountingEditor, editor: boolean, box: HTMLInputElement): void {
+    if (this.saving || this.editorsLoading || this.editorsError || !this.canEdit) {
+      box.checked = e.editor;
+      return;
+    }
     this.saving = true;
     this.api.setAccountingEditor(e.username, editor).subscribe({
       next: (list) => {
@@ -148,6 +171,83 @@ export class BureauTeamComponent implements OnInit {
         this.state.onWriteError(err);
       }
     });
+  }
+
+  setMemberEditor(member: Adherent, editor: boolean, box: HTMLInputElement): void {
+    const account = this.accountingEditorFor(member);
+    if (!account) {
+      box.checked = false;
+      return;
+    }
+    this.setEditor(account, editor, box);
+  }
+
+  accountingEditorFor(member: Adherent): AccountingEditor | undefined {
+    const email = this.normalizedEmail(member.email);
+    if (!email) {
+      return undefined;
+    }
+    const matchingMembers = this.team.filter((candidate) => this.normalizedEmail(candidate.email) === email);
+    if (matchingMembers.length !== 1) {
+      return undefined;
+    }
+    const matchingAccounts = this.editors.filter((account) => this.normalizedEmail(account.username) === email);
+    return matchingAccounts.length === 1 ? matchingAccounts[0] : undefined;
+  }
+
+  accountingMatchIssue(member: Adherent): string {
+    const email = this.normalizedEmail(member.email);
+    if (!email) {
+      return 'Aucune adresse e-mail n’est renseignée sur cette fiche.';
+    }
+    const matchingMembers = this.team.filter((candidate) => this.normalizedEmail(candidate.email) === email);
+    if (matchingMembers.length > 1) {
+      return 'Cette adresse e-mail figure sur plusieurs fiches du bureau.';
+    }
+    if (matchingMembers.length !== 1) {
+      return 'Aucune fiche du bureau ne correspond à cette adresse e-mail.';
+    }
+    const matchingAccounts = this.editors.filter((account) => this.normalizedEmail(account.username) === email);
+    if (matchingAccounts.length > 1) {
+      return 'Plusieurs comptes de l’application correspondent à cette adresse e-mail.';
+    }
+    return 'Aucun compte de l’application ne correspond à cette adresse e-mail.';
+  }
+
+  get orphanEditors(): AccountingEditor[] {
+    const team = this.team;
+    if (this.orphanEditorsSource === this.editors && this.orphanEditorsTeam === team) {
+      return this.orphanEditorsCache;
+    }
+    this.orphanEditorsSource = this.editors;
+    this.orphanEditorsTeam = team;
+    const memberCounts = new Map<string, number>();
+    for (const member of team) {
+      const email = this.normalizedEmail(member.email);
+      if (email) {
+        memberCounts.set(email, (memberCounts.get(email) ?? 0) + 1);
+      }
+    }
+    const accountCounts = new Map<string, number>();
+    for (const account of this.editors) {
+      const email = this.normalizedEmail(account.username);
+      if (email) {
+        accountCounts.set(email, (accountCounts.get(email) ?? 0) + 1);
+      }
+    }
+    this.orphanEditorsCache = this.editors.filter((account) => {
+      if (!account.editor) {
+        return false;
+      }
+      const email = this.normalizedEmail(account.username);
+      return !email || memberCounts.get(email) !== 1 || accountCounts.get(email) !== 1;
+    });
+    return this.orphanEditorsCache;
+  }
+
+  private normalizedEmail(value: string | null | undefined): string | null {
+    const email = value?.trim().toLowerCase();
+    return email || null;
   }
 
   /** Composition modifiable : administrateur, saison en cours ou à venir. */

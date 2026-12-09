@@ -698,20 +698,29 @@ html.has-overlay .scroll-top { display: none; }
 .last-seen-list .stale { color: var(--warning); }
 .last-seen-list .never { color: var(--danger); font-weight: 600; }
 /* Administration › Bureau : composition du bureau */
-/* Ordinateur : pastille, nom, fonction et corbeille sur une seule ligne, sans retour à la ligne (dans une fenêtre
-   étroite, le nom et le champ rétrécissent : la corbeille ne passe jamais seule à la ligne suivante). */
+/* Ordinateur : pastille, nom, fonction, corbeille et droit comptable sur une ligne quand la place le permet. */
 .team-edit .team-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .team-edit .input { flex: 2 1 200px; min-width: 0; }
+.team-edit .team-accounting { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-width: 0; font-size: 0.78rem; }
+.team-edit .team-accounting.needs-match { flex: 1 1 100%; flex-wrap: wrap; padding-left: 38px; }
+.team-accounting > label { display: inline-flex; align-items: center; gap: 7px; color: var(--text); white-space: nowrap; cursor: pointer; }
+.team-accounting-hint { min-width: 0; color: var(--muted); font-size: 0.76rem; overflow-wrap: anywhere; }
+.accounting-orphans { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.accounting-orphans h4 { margin: 0 0 4px; font-size: 0.84rem; }
+.accounting-orphans .hint { margin: 0 0 6px; }
+.accounting-orphan { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; color: var(--text); font-size: 0.8rem; }
+.accounting-orphan span { min-width: 0; overflow-wrap: anywhere; }
 .team-add { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 14px; }
 .team-add .input { flex: 1 1 180px; min-width: 0; }
 /* Smartphone (toute largeur jusqu'à 768 px, toute taille de texte) : un bloc par membre — pastille, nom et corbeille
-   sur une ligne (la corbeille précède le champ dans le modèle : BureauTeamComponent), fonction dessous sur toute la
-   largeur. Ligne d'ajout : la liste des adhérents sur toute la largeur (texte jamais coupé), puis fonction et bouton. */
+   sur une ligne (la corbeille précède le champ dans le modèle : BureauTeamComponent), fonction puis droit comptable
+   dessous. Ligne d'ajout : la liste des adhérents sur toute la largeur (texte jamais coupé), puis fonction et bouton. */
 @media (max-width: 768px) {
   .team.team-edit { flex-wrap: wrap; gap: 4px 10px; padding: 6px 0 12px; }
   .team-edit .team-name { flex: 1 1 0; }
   .team-edit .icon-btn { width: 44px; height: 44px; margin-right: -8px; }
   .team-edit .input, .team-add select.input { flex: 1 1 100%; }
+  .team-edit .team-accounting { flex: 1 1 100%; padding-left: 38px; }
 }
 .bureau-team .hint { margin: 10px 0 0; color: var(--muted); font-size: 0.8rem; }
 
