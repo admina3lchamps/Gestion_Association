@@ -71,7 +71,8 @@ public class ChangeLogService {
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
-            "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast");
+            "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast",
+            "accounting_gym_salary_rates");
 
     /** Tables dont la modification est réservée au groupe bureau. */
     static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
@@ -79,7 +80,8 @@ public class ChangeLogService {
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
-            "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast");
+            "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast",
+            "accounting_gym_salary_rates");
     /**
      * Tables dont les lignes citent un événement sans appartenir à sa saison : la comptabilité a ses propres exercices
      * (règle d'annulation : {@code accounting.AccountingUndoRule}).
@@ -88,7 +90,7 @@ public class ChangeLogService {
 
     private static final Set<String> DATE_COLUMNS = Set.of("datej", "start_date", "end_date", "meeting_date", "todo_date", "due_date",
             "fee_paid_at", "fixed_date", "borrowed_since", "option_date", "birth_date", "certificate_date", "paid_on",
-            "session_date", "entry_date");
+            "session_date", "entry_date", "effective_from");
     private static final Set<String> TIMESTAMP_COLUMNS = Set.of("updated_at", "created_at");
     /** Colonnes techniques non détaillées dans l'historique (mais bien restaurées par « Annuler »). */
     private static final Set<String> HIDDEN_COLUMNS = Set.of("updated_at", "created_at", "created_by", "name_key", "legacy_storage",
@@ -164,7 +166,8 @@ public class ChangeLogService {
             Map.entry("accounting_exercises", "Exercice comptable"),
             Map.entry("accounting_entries", "Écriture comptable"),
             Map.entry("accounting_attachments", "Justificatif"),
-            Map.entry("accounting_gym_forecast", "Prévision des salaires de la Gym"));
+            Map.entry("accounting_gym_forecast", "Prévision des salaires de la Gym"),
+            Map.entry("accounting_gym_salary_rates", "Tarif de séance Gym"));
 
     private static final Map<String, String> COLUMN_LABELS = Map.ofEntries(
             Map.entry("name", "nom"),
@@ -178,6 +181,7 @@ public class ChangeLogService {
             Map.entry("inactive", "désactivé"),
             Map.entry("category", "catégorie"),
             Map.entry("subcategory", "sous-catégorie"),
+            Map.entry("effective_from", "date d'effet"),
             Map.entry("category_id", "catégorie"),
             Map.entry("contact_person", "interlocuteur"),
             Map.entry("email", "email"),
@@ -1021,6 +1025,8 @@ public class ChangeLogService {
             case "accounting_entries" -> "du " + formatValue("entry_date", row.get("entry_date"), names);
             case "accounting_attachments" -> "« " + row.get("file_name") + " »";
             case "accounting_gym_forecast" -> "";
+            case "accounting_gym_salary_rates" -> "à partir du " + formatValue("effective_from", row.get("effective_from"), names)
+                    + " (activité " + formatValue("activity_id", row.get("activity_id"), names) + ")";
             case "poll_votes" -> "de « " + row.get("voter_name") + " »";
             case "gym_sessions" -> "du " + formatValue("session_date", row.get("session_date"), names);
             case "gym_payments" -> "de " + row.get("amount") + " €";

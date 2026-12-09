@@ -3,85 +3,149 @@ package asso.gestion.accounting;
 import asso.gestion.accounting.AccountingService.Book;
 import asso.gestion.accounting.AccountingService.ForecastPayload;
 import asso.gestion.crypto.PasswordCipher;
+import asso.gestion.gym.GymActivityService;
+import asso.gestion.gym.GymActivityService.ActivityDto;
 import asso.gestion.history.ChangeLogService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Objects;
 
 /**
- * Prévision des salaires du professeur de Gym : son <b>tarif par séance</b>, saisi une fois par le trésorier
- * ({@code accounting_gym_forecast} : une ligne au plus, créée à la première saisie). Les séances, elles, ne sont pas
- * saisies ici : ce sont celles du calendrier de l'onglet Gym ({@code gym_sessions}, non annulées), comptées mois par
- * mois à la lecture ({@link AccountingService#overview}, champ {@code gymForecast}). Rien n'est écrit dans les
- * comptes : la prévision est une estimation, qui n'entre dans aucune somme.
- * <p>
- * Le tarif est celui de la Gym, où qu'elle soit tenue : il se règle là où elle l'est — sa comptabilité, sinon la
- * principale ({@link AccountingService#keepsGym}) —, et la suit si elle change de place. Chiffré en base comme tout
- * montant de la comptabilité ; l'Historique ne le montre pas.
+ * Historique chiffré des taux par activité Gym. Les séances viennent du calendrier de l'activité correspondante ;
+ * l'ancienne ligne de tarif est synchronisée pour que les versions précédentes gardent leur estimation de Gym.
  */
 @Service
 public class AccountingForecastService {
 
     private static final String ELSEWHERE = "Le tarif par séance du professeur de Gym se règle là où la Gym est tenue : dans la "
             + "comptabilité de la Gym, sinon dans la principale";
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    /** Identifiant de la ligne unique de la table (une ligne déjà en place sous un autre identifiant est gardée telle quelle) */
-    private static final long SINGLE_ROW = 1;
+    private record StoredRate(long id, String encrypted) {}
 
-    private record Row(long id, BigDecimal rate) {}
+    private record LegacyRate(long id, String encrypted) {}
 
     private final AccountingService accounting;
+    private final GymActivityService activities;
     private final JdbcTemplate jdbc;
     private final ChangeLogService changeLog;
     private final PasswordCipher cipher;
 
-    public AccountingForecastService(AccountingService accounting, JdbcTemplate jdbc, ChangeLogService changeLog, PasswordCipher cipher) {
+    public AccountingForecastService(AccountingService accounting, GymActivityService activities, JdbcTemplate jdbc,
+                                     ChangeLogService changeLog, PasswordCipher cipher) {
         this.accounting = accounting;
+        this.activities = activities;
         this.jdbc = jdbc;
         this.changeLog = changeLog;
         this.cipher = cipher;
     }
 
-    /** Tarif par séance ; absent ou nul : aucun (la prévision ne montre alors que les séances). */
+    /** Enregistre ou remplace le taux applicable à partir de la date, sans exposer le montant à l'Historique. */
     public void setRate(Long bookId, ForecastPayload payload) {
+        if (payload == null || payload.effectiveFrom() == null) {
+            throw new IllegalArgumentException("La date d'effet du tarif est obligatoire");
+        }
         Book book = accounting.book(bookId);
-        BigDecimal rate = rate(payload == null ? null : payload.sessionRate());
-        changeLog.record(book.prefix() + "tarif par séance du professeur de Gym modifié", () -> {
-            if (!accounting.keepsGym(book)) {
-                throw new IllegalArgumentException(ELSEWHERE);
-            }
-            List<Row> rows = jdbc.query("SELECT id, session_rate_enc FROM accounting_gym_forecast ORDER BY id",
-                    (rs, i) -> new Row(rs.getLong("id"), rs.getString("session_rate_enc") == null ? null : accounting.money(rs.getString("session_rate_enc"))));
-            BigDecimal current = rows.isEmpty() ? null : rows.get(0).rate();
-            // Rechiffré seulement s'il change : un chiffrement donne chaque fois une autre valeur, que l'Historique
-            // prendrait pour une modification
-            if (current == null ? rate == null : rate != null && current.compareTo(rate) == 0) {
-                return;
-            }
-            String stored = rate == null ? null : cipher.encryptRequired(rate.toPlainString());
+        ActivityDto activity = activities.resolve(payload.activityId());
+        LocalDate effectiveFrom = payload.effectiveFrom();
+        BigDecimal rate = rate(payload.sessionRate());
+        if (effectiveFrom.isAfter(AccountingService.today())) {
+            throw new IllegalArgumentException("La date d'effet du tarif ne peut pas être dans le futur");
+        }
+        changeLog.record(book.prefix() + "tarif par séance de « " + activity.name() + " » modifié à partir du "
+                + effectiveFrom.format(DAY), () -> {
+            requireGymBook(book);
+            ActivityDto current = activities.resolve(activity.id());
+            requireActive(current);
+            List<StoredRate> rows = jdbc.query(
+                    "SELECT id, session_rate_enc FROM accounting_gym_salary_rates WHERE activity_id = ? AND effective_from = ?",
+                    (rs, i) -> new StoredRate(rs.getLong("id"), rs.getString("session_rate_enc")),
+                    current.id(), Date.valueOf(effectiveFrom));
+            String stored = cipher.encryptRequired(rate.toPlainString());
             if (rows.isEmpty()) {
-                // Toujours la même ligne : l'Historique compare les lignes par leur identifiant. Tarif saisi, saisie
-                // défaite par un administrateur (ligne supprimée), tarif saisi de nouveau : sous un autre identifiant,
-                // défaire cette annulation remettait la première ligne sans voir de conflit — deux lignes, et la plus
-                // ancienne l'emportait sans rien dire. Sous le même, le conflit est vu et dit.
-                jdbc.update("INSERT INTO accounting_gym_forecast (id, session_rate_enc, updated_at, updated_by) VALUES (?, ?, ?, ?)",
-                        SINGLE_ROW, stored, AccountingService.now(), accounting.actor());
+                jdbc.update("INSERT INTO accounting_gym_salary_rates "
+                                + "(activity_id, effective_from, session_rate_enc, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)",
+                        current.id(), Date.valueOf(effectiveFrom), stored, AccountingService.now(), accounting.actor());
             } else {
-                jdbc.update("UPDATE accounting_gym_forecast SET session_rate_enc = ?, updated_at = ?, updated_by = ? WHERE id = ?",
-                        stored, AccountingService.now(), accounting.actor(), rows.get(0).id());
+                StoredRate existing = rows.getFirst();
+                if (accounting.money(existing.encrypted()).compareTo(rate) == 0) {
+                    return;
+                }
+                jdbc.update("UPDATE accounting_gym_salary_rates SET session_rate_enc = ?, updated_at = ?, updated_by = ? WHERE id = ?",
+                        stored, AccountingService.now(), accounting.actor(), existing.id());
             }
+            synchronizeLegacyRate(current);
         });
     }
 
-    /** Tarif reçu : deux décimales au plus, jamais négatif ; absent ou nul : aucun tarif. */
-    private static BigDecimal rate(BigDecimal raw) {
-        if (raw == null || raw.signum() == 0) {
-            return null;
+    /** Supprime un taux daté ; les taux antérieurs continuent de s'appliquer après cette date. */
+    public void removeRate(Long bookId, long activityId, LocalDate effectiveFrom) {
+        if (effectiveFrom == null) {
+            throw new IllegalArgumentException("La date d'effet du tarif est obligatoire");
         }
-        if (raw.signum() < 0 || raw.stripTrailingZeros().scale() > 2 || raw.compareTo(AccountingService.MAX_AMOUNT) > 0) {
-            throw new IllegalArgumentException("Tarif par séance incorrect : deux décimales au plus, "
+        Book book = accounting.book(bookId);
+        ActivityDto activity = activities.resolve(activityId);
+        if (effectiveFrom.isAfter(AccountingService.today())) {
+            throw new IllegalArgumentException("La date d'effet du tarif ne peut pas être dans le futur");
+        }
+        changeLog.record(book.prefix() + "tarif par séance de « " + activity.name() + " » supprimé à partir du "
+                + effectiveFrom.format(DAY), () -> {
+            requireGymBook(book);
+            ActivityDto current = activities.resolve(activity.id());
+            requireActive(current);
+            jdbc.update("DELETE FROM accounting_gym_salary_rates WHERE activity_id = ? AND effective_from = ?",
+                    current.id(), Date.valueOf(effectiveFrom));
+            synchronizeLegacyRate(current);
+        });
+    }
+
+    private void requireGymBook(Book book) {
+        if (!accounting.keepsGym(book)) {
+            throw new IllegalArgumentException(ELSEWHERE);
+        }
+    }
+
+    private static void requireActive(ActivityDto activity) {
+        if (!activity.active()) {
+            throw new IllegalArgumentException("Une activité archivée est en consultation seule");
+        }
+    }
+
+    private void synchronizeLegacyRate(ActivityDto activity) {
+        if (!activity.legacyStorage()) {
+            return;
+        }
+        List<String> rates = jdbc.query(
+                "SELECT session_rate_enc FROM accounting_gym_salary_rates WHERE activity_id = ? AND effective_from <= ? "
+                        + "ORDER BY effective_from DESC",
+                (rs, i) -> rs.getString(1), activity.id(), Date.valueOf(AccountingService.today()));
+        String current = rates.isEmpty() ? null : rates.getFirst();
+        List<LegacyRate> legacyRows = jdbc.query("SELECT id, session_rate_enc FROM accounting_gym_forecast ORDER BY id",
+                (rs, i) -> new LegacyRate(rs.getLong("id"), rs.getString("session_rate_enc")));
+        if (legacyRows.isEmpty()) {
+            if (current != null) {
+                jdbc.update("INSERT INTO accounting_gym_forecast (id, session_rate_enc, updated_at, updated_by) VALUES (1, ?, ?, ?)",
+                        current, AccountingService.now(), accounting.actor());
+            }
+            return;
+        }
+        LegacyRate legacy = legacyRows.getFirst();
+        if (!Objects.equals(legacy.encrypted(), current)) {
+            jdbc.update("UPDATE accounting_gym_forecast SET session_rate_enc = ?, updated_at = ?, updated_by = ? WHERE id = ?",
+                    current, AccountingService.now(), accounting.actor(), legacy.id());
+        }
+    }
+
+    private static BigDecimal rate(BigDecimal raw) {
+        if (raw == null || raw.signum() <= 0 || raw.stripTrailingZeros().scale() > 2
+                || raw.compareTo(AccountingService.MAX_AMOUNT) > 0) {
+            throw new IllegalArgumentException("Tarif par séance incorrect : supérieur à zéro, deux décimales au plus, "
                     + AccountingService.MAX_AMOUNT.toPlainString() + " au plus");
         }
         return raw.setScale(2);

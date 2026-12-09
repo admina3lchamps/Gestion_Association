@@ -39,6 +39,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Map;
 
 /**
@@ -252,14 +253,20 @@ public class AccountingController {
 
     // ===== Prévision des salaires du professeur de Gym =====
 
-    /**
-     * Tarif par séance ({@code sessionRate} absent ou nul : aucun) : là où la Gym est tenue — sa comptabilité, sinon la
-     * principale. Une demande sans corps est refusée : elle ne retire pas le tarif.
-     */
+    /** Ajoute ou remplace un taux d'activité à compter de sa date d'effet. */
     @PutMapping("/gym-forecast")
     public Overview setGymForecast(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId,
                                    @RequestBody ForecastPayload payload) {
         forecasts.setRate(bookId, payload);
+        return accounting.overview(bookId, exerciseId);
+    }
+
+    /** Supprime un taux daté ; les taux antérieurs restent applicables. */
+    @DeleteMapping("/gym-forecast")
+    public Overview deleteGymForecastRate(@RequestParam(required = false) Long bookId,
+                                          @RequestParam(required = false) Long exerciseId,
+                                          @RequestParam long activityId, @RequestParam LocalDate effectiveFrom) {
+        forecasts.removeRate(bookId, activityId, effectiveFrom);
         return accounting.overview(bookId, exerciseId);
     }
 

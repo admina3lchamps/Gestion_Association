@@ -4,6 +4,7 @@ import asso.gestion.crypto.PasswordCipher;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.model.Season;
 import asso.gestion.security.CurrentUserService;
+import asso.gestion.service.SeasonService;
 import asso.gestion.settings.SettingsService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.ArgumentPreparedStatementSetter;
@@ -186,27 +187,28 @@ public class AccountingService {
      */
     public record Reminders(BigDecimal adherentFees, BigDecimal gymPayments) {}
 
-    /** La prévision des salaires du professeur de Gym va du mois en cours jusqu'à ce nombre de mois plus tard, au plus */
+    /** La prévision des salaires va du début de la saison courante au mois courant plus ce nombre de mois, au plus. */
     static final int FORECAST_MONTHS = 24;
 
     /**
-     * Prévision des salaires du professeur de Gym, là où la Gym est tenue (sa comptabilité, sinon la principale) : les
-     * séances prévues au calendrier de l'onglet Gym — non annulées —, mois par mois du mois en cours au dernier mois
-     * qui en a une ({@link #FORECAST_MONTHS} mois au plus), fois le tarif par séance. Rien n'est écrit dans les
-     * comptes : c'est une estimation, qui n'entre dans aucune somme.
-     *
-     * @param sessionRate tarif par séance ; null : pas encore saisi (aucun montant n'est alors rendu)
-     * @param months      un mois par ligne, mois sans séance compris
-     * @param sessions    séances prévues sur toute la période
-     * @param total       ce qu'elles coûteront ; null sans tarif
+     * Une activité et ses taux datés, séances et montants estimés. Un montant est absent si au moins une séance n'a
+     * aucun taux applicable.
      */
-    public record GymForecast(BigDecimal sessionRate, List<ForecastMonth> months, int sessions, BigDecimal total) {}
+    public record GymForecastActivity(long activityId, String name, List<ForecastRate> rates, List<ForecastMonth> months,
+                                      int sessions, int unknownRateSessions, BigDecimal total) {}
 
-    /** @param month mois (« 2027-01 ») ; {@code amount} : séances × tarif, null sans tarif */
-    public record ForecastMonth(String month, int sessions, BigDecimal amount) {}
+    /** @param effectiveFrom date d'effet inclusive */
+    public record ForecastRate(LocalDate effectiveFrom, BigDecimal sessionRate) {}
 
-    /** Tarif par séance du professeur de Gym ; absent ou nul : aucun. */
-    public record ForecastPayload(BigDecimal sessionRate) {}
+    /** @param month mois (« 2027-01 ») ; montant nul si une séance n'a pas de taux applicable */
+    public record ForecastMonth(String month, int sessions, BigDecimal amount, int unknownRateSessions) {}
+
+    /** Prévision totale : total nul si au moins une séance comptée n'a pas de taux applicable. */
+    public record GymForecast(LocalDate seasonStart, List<GymForecastActivity> activities, int sessions,
+                              int unknownRateSessions, BigDecimal total) {}
+
+    /** Taux par activité Gym et date d'effet inclusive. */
+    public record ForecastPayload(long activityId, LocalDate effectiveFrom, BigDecimal sessionRate) {}
 
     /**
      * Mode de paiement : un des six modes d'origine, ou un mode ajouté par le trésorier ({@code custom}, code « M » suivi
@@ -362,15 +364,17 @@ public class AccountingService {
     private final CurrentUserService currentUser;
     private final PasswordCipher cipher;
     private final ReceiptStore receipts;
+    private final SeasonService seasons;
 
     public AccountingService(JdbcTemplate jdbc, ChangeLogService changeLog, SettingsService settings,
-                             CurrentUserService currentUser, PasswordCipher cipher, ReceiptStore receipts) {
+                             CurrentUserService currentUser, PasswordCipher cipher, ReceiptStore receipts, SeasonService seasons) {
         this.jdbc = jdbc;
         this.changeLog = changeLog;
         this.settings = settings;
         this.currentUser = currentUser;
         this.cipher = cipher;
         this.receipts = receipts;
+        this.seasons = seasons;
     }
 
     /**
@@ -737,40 +741,99 @@ public class AccountingService {
                 gymSection, scopeDtos, gymScope, paymentModes(), gymForecast(book.gym() || gymSection), canWrite());
     }
 
+    private record GymActivityInfo(long id, String name, boolean legacyStorage) {}
+
+    private static final class ForecastMonthSums {
+        private int sessions;
+        private int unknownRateSessions;
+        private BigDecimal amount = BigDecimal.ZERO.setScale(2);
+    }
+
     /**
-     * Prévision des salaires du professeur de Gym, là où la Gym est tenue ({@code kept}, voir {@link #keepsGym} ;
-     * ailleurs : null). Le mois en cours compte en entier — ses séances déjà passées ne sont pas encore payées. Les
-     * séances se lisent par leur date, quelle que soit la saison qui les porte : la saison suivante, déjà préparée, y
-     * entre.
+     * Prévision des salaires, là où la Gym est tenue ({@code kept}, voir {@link #keepsGym} ; ailleurs : null). Elle
+     * couvre la saison courante jusqu'à l'horizon de vingt-quatre mois calculé depuis le mois actuel.
      */
     private GymForecast gymForecast(boolean kept) {
         if (!kept) {
             return null;
         }
-        BigDecimal rate = sessionRate();
-        YearMonth first = YearMonth.from(today());
-        TreeMap<YearMonth, Integer> planned = new TreeMap<>();
-        jdbc.query("SELECT session_date FROM gym_sessions WHERE cancelled = FALSE AND session_date >= ? AND session_date < ?",
-                rs -> {
-                    planned.merge(YearMonth.from(rs.getDate(1).toLocalDate()), 1, Integer::sum);
-                }, Date.valueOf(first.atDay(1)), Date.valueOf(first.plusMonths(FORECAST_MONTHS).atDay(1)));
-        List<ForecastMonth> months = new ArrayList<>();
-        int sessions = 0;
-        if (!planned.isEmpty()) {
-            for (YearMonth month = first; !month.isAfter(planned.lastKey()); month = month.plusMonths(1)) {
-                int count = planned.getOrDefault(month, 0);
-                sessions += count;
-                months.add(new ForecastMonth(month.toString(), count, rate == null ? null : rate.multiply(BigDecimal.valueOf(count))));
+        LocalDate seasonStart = LocalDate.of(seasons.resolve(null).getStartYear(), 8, 1);
+        YearMonth firstMonth = YearMonth.from(seasonStart);
+        LocalDate horizonEnd = YearMonth.from(today()).plusMonths(FORECAST_MONTHS).atDay(1);
+        List<GymActivityInfo> activities = jdbc.query(
+                "SELECT id, name, legacy_storage FROM gym_activities ORDER BY display_order, id",
+                (rs, i) -> new GymActivityInfo(rs.getLong("id"), rs.getString("name"), rs.getBoolean("legacy_storage")));
+        Map<Long, List<LocalDate>> sessionsByActivity = new LinkedHashMap<>();
+        YearMonth lastMonth = null;
+        int totalSessions = 0;
+        for (GymActivityInfo activity : activities) {
+            List<LocalDate> dates = forecastSessions(activity, seasonStart, horizonEnd);
+            sessionsByActivity.put(activity.id(), dates);
+            totalSessions += dates.size();
+            for (LocalDate date : dates) {
+                YearMonth month = YearMonth.from(date);
+                if (lastMonth == null || month.isAfter(lastMonth)) {
+                    lastMonth = month;
+                }
             }
         }
-        return new GymForecast(rate, months, sessions, rate == null ? null : rate.multiply(BigDecimal.valueOf(sessions)));
+
+        List<GymForecastActivity> forecasts = new ArrayList<>();
+        int unknownSessions = 0;
+        BigDecimal knownAmount = BigDecimal.ZERO.setScale(2);
+        for (GymActivityInfo activity : activities) {
+            List<ForecastRate> rates = jdbc.query(
+                    "SELECT effective_from, session_rate_enc FROM accounting_gym_salary_rates "
+                            + "WHERE activity_id = ? ORDER BY effective_from",
+                    (rs, i) -> new ForecastRate(rs.getDate("effective_from").toLocalDate(), money(rs.getString("session_rate_enc"))),
+                    activity.id());
+            Map<YearMonth, ForecastMonthSums> monthly = new TreeMap<>();
+            int activityUnknown = 0;
+            BigDecimal activityAmount = BigDecimal.ZERO.setScale(2);
+            int rateIndex = 0;
+            BigDecimal currentRate = null;
+            for (LocalDate date : sessionsByActivity.get(activity.id())) {
+                while (rateIndex < rates.size() && !rates.get(rateIndex).effectiveFrom().isAfter(date)) {
+                    currentRate = rates.get(rateIndex++).sessionRate();
+                }
+                ForecastMonthSums sums = monthly.computeIfAbsent(YearMonth.from(date), key -> new ForecastMonthSums());
+                sums.sessions++;
+                if (currentRate == null) {
+                    sums.unknownRateSessions++;
+                    activityUnknown++;
+                } else {
+                    sums.amount = sums.amount.add(currentRate);
+                    activityAmount = activityAmount.add(currentRate);
+                }
+            }
+            List<ForecastMonth> months = new ArrayList<>();
+            if (lastMonth != null) {
+                for (YearMonth month = firstMonth; !month.isAfter(lastMonth); month = month.plusMonths(1)) {
+                    ForecastMonthSums sums = monthly.getOrDefault(month, new ForecastMonthSums());
+                    months.add(new ForecastMonth(month.toString(), sums.sessions,
+                            sums.unknownRateSessions == 0 ? sums.amount : null, sums.unknownRateSessions));
+                }
+            }
+            unknownSessions += activityUnknown;
+            knownAmount = knownAmount.add(activityAmount);
+            forecasts.add(new GymForecastActivity(activity.id(), activity.name(), rates, months,
+                    sessionsByActivity.get(activity.id()).size(), activityUnknown,
+                    activityUnknown == 0 ? activityAmount : null));
+        }
+        return new GymForecast(seasonStart, forecasts, totalSessions, unknownSessions,
+                unknownSessions == 0 ? knownAmount : null);
     }
 
-    /** Tarif par séance du professeur de Gym — un seul, où que la Gym soit tenue ; null : aucun. */
-    BigDecimal sessionRate() {
-        List<String> stored = jdbc.query("SELECT session_rate_enc FROM accounting_gym_forecast ORDER BY id", (rs, i) -> rs.getString(1));
-        BigDecimal rate = stored.isEmpty() || stored.get(0) == null ? null : money(stored.get(0));
-        return rate == null || rate.signum() <= 0 ? null : rate;
+    private List<LocalDate> forecastSessions(GymActivityInfo activity, LocalDate start, LocalDate end) {
+        String table = activity.legacyStorage() ? "gym_sessions" : "gym_activity_sessions";
+        String activityFilter = activity.legacyStorage() ? "" : " AND activity_id = ?";
+        Object[] args = activity.legacyStorage()
+                ? new Object[]{Date.valueOf(start), Date.valueOf(end)}
+                : new Object[]{activity.id(), Date.valueOf(start), Date.valueOf(end)};
+        return jdbc.query("SELECT session_date FROM " + table
+                        + " WHERE cancelled = FALSE" + activityFilter + " AND session_date >= ? AND session_date < ? "
+                        + "ORDER BY session_date",
+                (rs, i) -> rs.getDate(1).toLocalDate(), args);
     }
 
     /**

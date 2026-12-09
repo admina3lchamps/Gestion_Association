@@ -101,15 +101,17 @@
  * {@link asso.gestion.accounting.AccountingService#overview} rend tout l'écran d'un exercice, et chaque écriture le
  * renvoie.
  *
- * <p><b>Prévision des salaires du professeur de Gym</b> ({@link asso.gestion.accounting.AccountingForecastService},
- * {@code accounting_gym_forecast}, V52 : une ligne au plus, toujours sous le même identifiant — l'Historique compare
- * les lignes par leur identifiant). Là où la Gym est tenue — sa comptabilité, sinon la
- * principale ({@code AccountingService.keepsGym}) —, l'écran porte {@code Overview.gymForecast} : les séances prévues
- * au calendrier de l'onglet Gym ({@code gym_sessions}, non annulées, quelle que soit leur saison), mois par mois du
- * mois en cours — compté en entier — au dernier mois qui en a une, vingt-quatre mois au plus, fois le <b>tarif par
- * séance</b>. Seul ce tarif est enregistré ({@code PUT /gym-forecast} ; absent ou nul : aucun, la prévision ne rend
- * alors que les séances) ; il est celui de la Gym, où qu'elle soit tenue, et la suit si elle change de comptabilité.
- * C'est une estimation : rien n'est écrit dans les comptes, et elle n'entre dans aucune somme, aucun classeur.
+ * <p><b>Prévision des salaires du professeur de Gym</b> ({@link asso.gestion.accounting.AccountingForecastService}) :
+ * {@code accounting_gym_salary_rates}, V57, garde un historique chiffré par activité et date d'effet inclusive
+ * (activité + date uniques). Pour chaque séance, le dernier taux de son activité à cette date s'applique ; un taux
+ * absent rend le montant inconnu. Là où la Gym est tenue — sa comptabilité, sinon la principale
+ * ({@code AccountingService.keepsGym}) —, {@code Overview.gymForecast} présente les mois depuis le début de la saison
+ * courante jusqu'au dernier mois planifié dans l'horizon de vingt-quatre mois, par activité. Un total est rendu
+ * seulement si tous les taux nécessaires sont connus. Les séances viennent du calendrier de chaque activité
+ * (stockage historique {@code gym_sessions} ou {@code gym_activity_sessions}), non annulées. L'ancienne table
+ * {@code accounting_gym_forecast} (V52) reste synchronisée avec le taux courant de l'activité historique : une version
+ * précédente garde son estimation, sans connaître l'historique ni les autres activités. La prévision reste une
+ * estimation : rien n'est écrit dans les comptes, et elle n'entre dans aucune somme ni aucun classeur.
  *
  * <p><b>Confidentialité.</b> Montant, libellé, tiers, référence, solde de départ et tarif par séance sont chiffrés en base (colonnes
  * {@code *_enc}, {@link asso.gestion.crypto.PasswordCipher}) — jamais en clair : sans clé de chiffrement sur le
@@ -133,8 +135,9 @@
  * comptabilité à part.
  *
  * <p><b>Retour à la version précédente.</b> Les tables et colonnes ajoutées depuis (V49 : rattachements, modes de
- * paiement, {@code scope_id}, {@code pending} ; V51 : {@code counted_in_id} ; V52 : {@code accounting_gym_forecast})
- * sont ignorées par une version plus ancienne, qui compterait donc une dépense en attente, montrerait comme deux
+ * paiement, {@code scope_id}, {@code pending} ; V51 : {@code counted_in_id} ; V52 : {@code accounting_gym_forecast} ;
+ * V57 : {@code accounting_gym_salary_rates}) sont ignorées par une version plus ancienne, qui garde le tarif courant
+ * de l'activité historique dans {@code accounting_gym_forecast}, compterait donc une dépense en attente, montrerait comme deux
  * comptes ordinaires — l'un ajouté au total — un compte et celui qui est compté en lui, et n'aurait pas la prévision
  * des salaires : voir {@code docs/deploiement-azure.md}, « Revenir à la version précédente ».
  */

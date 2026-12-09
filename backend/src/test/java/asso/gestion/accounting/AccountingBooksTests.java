@@ -246,8 +246,11 @@ class AccountingBooksTests extends AccountingTestSupport {
         send(in(put(URL + "/scopes/order"), gym), bureau(), Map.of("ids", List.of(buvette, gymStage))).andExpect(status().isOk());
         send(put(URL + "/scopes/order"), bureau(), Map.of("ids", List.of(gymStage, buvette))).andExpect(status().isOk());
         // Le tarif par séance du professeur ne se règle que là où la Gym est tenue (ici la principale : « Gym » n'est qu'un nom)
-        send(in(put(URL + "/gym-forecast"), gym), bureau(), Map.of("sessionRate", 30)).andExpect(status().isBadRequest());
-        send(in(put(URL + "/gym-forecast"), 999999), bureau(), Map.of("sessionRate", 30)).andExpect(status().isNotFound());
+        Map<String, Object> gymRate = Map.of("activityId", jdbc.queryForObject(
+                "SELECT id FROM gym_activities WHERE legacy_storage = TRUE", Long.class),
+                "effectiveFrom", today().toString(), "sessionRate", 30);
+        send(in(put(URL + "/gym-forecast"), gym), bureau(), gymRate).andExpect(status().isBadRequest());
+        send(in(put(URL + "/gym-forecast"), 999999), bureau(), gymRate).andExpect(status().isNotFound());
         assertEquals(before, accountingState(), "rien n'a changé");
 
         // Dans sa comptabilité, chacun de ces gestes aboutit

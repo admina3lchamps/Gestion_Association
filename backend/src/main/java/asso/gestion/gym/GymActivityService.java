@@ -120,7 +120,10 @@ public class GymActivityService {
                     "SELECT COUNT(*) FROM gym_activity_participants WHERE activity_id = ?", Integer.class, id);
             Integer sessions = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM gym_activity_sessions WHERE activity_id = ?", Integer.class, id);
-            if ((participants != null && participants > 0) || (sessions != null && sessions > 0)) {
+            Integer salaryRates = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM accounting_gym_salary_rates WHERE activity_id = ?", Integer.class, id);
+            if ((participants != null && participants > 0) || (sessions != null && sessions > 0)
+                    || (salaryRates != null && salaryRates > 0)) {
                 throw new IllegalArgumentException("Une activité contenant des données ne peut pas être supprimée");
             }
             jdbc.update("DELETE FROM gym_activities WHERE id = ?", id);

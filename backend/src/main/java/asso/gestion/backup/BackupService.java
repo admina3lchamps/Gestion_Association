@@ -14,6 +14,7 @@ import asso.gestion.favorite.FavoriteService;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.note.NoteHtmlSanitizer;
 import asso.gestion.security.CurrentUserService;
+import asso.gestion.service.SeasonService;
 import asso.gestion.settings.SettingsService;
 import asso.gestion.setup.InstallationReminders;
 import org.slf4j.Logger;
@@ -75,6 +76,7 @@ public class BackupService {
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
             "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast",
+            "accounting_gym_salary_rates",
             "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "app_users", "user_member_links", "app_settings", "org_logo");
 
@@ -86,6 +88,7 @@ public class BackupService {
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
             "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast",
+            "accounting_gym_salary_rates",
             "photos", "photo_comments", "photo_reactions", "photo_favorites", "favorites",
             "user_member_links", "adherents", "app_users", "admin_categories", "org_logo");
 
@@ -98,6 +101,7 @@ public class BackupService {
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
             "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast",
+            "accounting_gym_salary_rates",
             "photos", "photo_comments");
 
     /**
@@ -153,12 +157,15 @@ public class BackupService {
     private final OrganizationLogo organizationLogo;
     private final BackupName name;
     private final InstallationReminders reminders;
+    private final SeasonService seasons;
 
     public BackupService(JdbcTemplate jdbc, ObjectMapper json, ChangeLogService changeLog, CurrentUserService currentUser,
                          PasswordCipher cipher, Organization organization, OrganizationStore organizationStore,
-                         OrganizationLogo organizationLogo, BackupName name, InstallationReminders reminders) {
+                         OrganizationLogo organizationLogo, BackupName name, InstallationReminders reminders,
+                         SeasonService seasons) {
         this.reminders = reminders;
         this.name = name;
+        this.seasons = seasons;
         this.organization = organization;
         this.organizationStore = organizationStore;
         this.organizationLogo = organizationLogo;
@@ -230,11 +237,13 @@ public class BackupService {
         String label = "Import des données (sauvegarde du "
                 + Optional.ofNullable(file.get("exportedAt")).map(JsonValues::text).map(s -> s.replace('T', ' ')).orElse("?")
                 + ")";
+        JsonNode salaryRates = file.path("tables").get("accounting_gym_salary_rates");
+        boolean oldSalaryHistory = salaryRates == null || salaryRates.isNull();
         Map<String, Long> previousMaxIds = maxIds();
         ImportSummary summary;
         RuntimeException remindersFailure = null;
         try {
-            summary = changeLog.record(label, () -> replaceAll(data));
+            summary = changeLog.record(label, () -> replaceAll(data, oldSalaryHistory));
             // Transaction validée. Les compteurs d'identifiants sont recalés avant le rejeu : un rappel qui insère ne
             // reçoit pas l'identifiant d'une ligne importée
             resetIdentities(previousMaxIds);
@@ -312,7 +321,7 @@ public class BackupService {
      * Vide les tables puis insère les lignes du fichier. Une erreur SQL devient un message affichable ; la transaction
      * ouverte par {@code changeLog.record} est alors annulée (rien n'est modifié).
      */
-    private ImportSummary replaceAll(Map<String, List<JsonNode>> data) {
+    private ImportSummary replaceAll(Map<String, List<JsonNode>> data, boolean oldSalaryHistory) {
         try {
             // Galerie conservée : supprimer les activités détache ses photos (clé étrangère « SET NULL ») ; le lien est
             // rétabli pour les activités que le fichier ramène
@@ -320,6 +329,9 @@ public class BackupService {
                     : jdbc.queryForList("SELECT id, event_id FROM photos WHERE event_id IS NOT NULL");
             deleteAll(data.keySet());
             ImportSummary summary = new ImportSummary(insertAll(data));
+            if (oldSalaryHistory) {
+                restoreLegacySalaryRate();
+            }
             // Favoris personnels : pas de clé étrangère vers leurs éléments ; ceux dont l'élément n'est pas dans le
             // fichier sont retirés (les compteurs d'identifiants vont être recalés)
             FavoriteService.purgeOrphans(jdbc);
@@ -333,6 +345,30 @@ public class BackupService {
             throw new IllegalArgumentException("Import impossible, aucune donnée n'a été modifiée : "
                     + (root.getMessage() == null ? e.getMessage() : root.getMessage().lines().findFirst().orElse("")), e);
         }
+    }
+
+    /**
+     * Une sauvegarde antérieure à V57 ne contient que le taux courant de la Gym historique. Le reprendre dans
+     * l'historique évite qu'un import accepté rende la nouvelle prévision sans tarif.
+     */
+    private void restoreLegacySalaryRate() {
+        List<Map<String, Object>> rates = jdbc.queryForList(
+                "SELECT session_rate_enc, updated_at, updated_by FROM accounting_gym_forecast "
+                        + "WHERE session_rate_enc IS NOT NULL ORDER BY id");
+        if (rates.isEmpty()) {
+            return;
+        }
+        List<Long> activityIds = jdbc.query("SELECT id FROM gym_activities WHERE legacy_storage = TRUE",
+                (rs, i) -> rs.getLong(1));
+        if (activityIds.isEmpty()) {
+            return;
+        }
+        Map<String, Object> rate = rates.getFirst();
+        LocalDate seasonStart = seasons.resolve(null).getStartDate();
+        jdbc.update("INSERT INTO accounting_gym_salary_rates "
+                        + "(activity_id, effective_from, session_rate_enc, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)",
+                activityIds.getFirst(), java.sql.Date.valueOf(seasonStart), rate.get("session_rate_enc"),
+                rate.get("updated_at"), rate.get("updated_by"));
     }
 
     /**

@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -86,11 +87,17 @@ class AccountingNoKeyTests extends AccountingTestSupport {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
         assertNull(jdbc.queryForObject("SELECT opening_enc FROM accounting_scopes WHERE id = ?", String.class, buvette));
         assertFalse(scope(overview(), "Buvette").get("tracked").asBoolean(), "rien n'est enregistré à moitié");
-        // De même le tarif par séance du professeur de Gym (prévision des salaires) : le retirer, lui, ne demande pas de clé
-        send(put(URL + "/gym-forecast"), bureau(), Map.of("sessionRate", new BigDecimal("30.00")))
+        // De même le taux daté du professeur de Gym : l'enregistrer exige une clé, même si la comptabilité est fermée
+        long activity = jdbc.queryForObject("SELECT id FROM gym_activities WHERE legacy_storage = TRUE", Long.class);
+        Map<String, Object> rate = Map.of("activityId", activity, "effectiveFrom", today().toString(),
+                "sessionRate", new BigDecimal("30.00"));
+        send(put(URL + "/gym-forecast"), bureau(), rate)
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(containsString("clé de chiffrement")));
         assertEquals(0, count("accounting_gym_forecast"));
-        send(put(URL + "/gym-forecast"), bureau(), Map.of("sessionRate", 0)).andExpect(status().isOk());
+        assertEquals(0, count("accounting_gym_salary_rates"));
+        mvc.perform(delete(URL + "/gym-forecast").with(bureau()).with(csrf())
+                        .param("activityId", String.valueOf(activity)).param("effectiveFrom", today().toString()))
+                .andExpect(status().isOk());
 
         // Sauvegarde qui porte une comptabilité : import refusé, rien n'est modifié
         ObjectNode file = (ObjectNode) json.readTree(mvc.perform(post("/api/backup/export").with(admin()).with(csrf()))
