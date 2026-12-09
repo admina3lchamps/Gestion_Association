@@ -29,6 +29,23 @@
   </div>
 </div>
 
+<div class="gym-activity-bar" *ngIf="gym.overview">
+  <div class="form-row gym-activity-choice">
+    <label for="gym-activity-select">Activité</label>
+    <select id="gym-activity-select" [ngModel]="gym.selectedActivityId"
+            (ngModelChange)="gym.selectActivity($event)">
+      <option *ngFor="let activity of gym.activities; trackBy: trackById" [ngValue]="activity.id">
+        {{ activity.name }}{{ activity.active ? '' : ' (archivée)' }}
+      </option>
+    </select>
+  </div>
+  <button type="button" class="btn btn-outline-dark" *ngIf="gym.canManageActivities"
+          (click)="gym.openActivityManagement()">Gérer les activités</button>
+  <p class="hint gym-activity-archived" *ngIf="gym.selectedActivity && !gym.selectedActivity.active">
+    Activité archivée : consultation seule.
+  </p>
+</div>
+
 <div class="loading-box" *ngIf="gym.loading && !gym.overview">Chargement…</div>
 
 <!-- Remarques du dernier import -->
@@ -367,6 +384,59 @@
       <div class="form-row">
         <label>Dernière séance</label>
         <app-date-input ariaLabel="Dernière séance (JJ/MM/AAAA)" [(ngModel)]="gym.seriesDraft.to"></app-date-input>
+      </div>
+    </div>
+
+    <!-- ==================== Gestion des activités ==================== -->
+    <div class="modal-backdrop" *ngIf="gym.activityManagementOpen" (click)="gym.closeActivityManagement()">
+      <div class="modal-card gym-activities-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+           aria-labelledby="gym-activities-title">
+        <button type="button" class="modal-close" (click)="gym.closeActivityManagement()" title="Fermer" aria-label="Fermer">✕</button>
+        <h3 id="gym-activities-title"><app-icon class="win-icon" name="gym"></app-icon> Gérer les activités</h3>
+        <p class="hint">Les données sont conservées lors de l’archivage. Seule une activité vide peut être supprimée.</p>
+
+        <div class="gym-activity-create">
+          <label for="gym-new-activity">Nouvelle activité</label>
+          <input id="gym-new-activity" type="text" [(ngModel)]="gym.newActivityName" maxlength="80"
+                 [disabled]="gym.saving" />
+          <button type="button" class="btn btn-primary" [disabled]="gym.saving || !gym.newActivityName.trim()"
+                  (click)="gym.createActivity()">Ajouter</button>
+        </div>
+
+        <div class="gym-activity-list">
+          <div class="gym-activity-row" *ngFor="let activity of gym.activities; let i = index; trackBy: trackById">
+            <div class="gym-activity-name">
+              <label [for]="'gym-activity-name-' + activity.id">{{ activity.name }}</label>
+              <input [id]="'gym-activity-name-' + activity.id" type="text" maxlength="80"
+                     [ngModel]="gym.activityNameDraft(activity.id)"
+                     (ngModelChange)="gym.setActivityNameDraft(activity.id, $event)" [disabled]="gym.saving" />
+            </div>
+            <div class="gym-activity-actions">
+              <button type="button" class="btn btn-outline btn-sm" [disabled]="gym.saving || i === 0"
+                      (click)="gym.moveActivity(activity, -1)" [attr.aria-label]="'Monter ' + activity.name">Monter</button>
+              <button type="button" class="btn btn-outline btn-sm" [disabled]="gym.saving || i === gym.activities.length - 1"
+                      (click)="gym.moveActivity(activity, 1)" [attr.aria-label]="'Descendre ' + activity.name">Descendre</button>
+              <button type="button" class="btn btn-outline btn-sm" [disabled]="gym.saving || !gym.canManageActivities
+                        || !gym.activityNameDraft(activity.id).trim()
+                        || gym.activityNameDraft(activity.id).trim() === activity.name"
+                      (click)="gym.saveActivityName(activity)">Renommer</button>
+              <button type="button" class="btn btn-outline btn-sm" *ngIf="!activity.legacyStorage"
+                      [disabled]="gym.saving || !gym.canManageActivities"
+                      (click)="gym.setActivityActive(activity, !activity.active)">
+                {{ activity.active ? 'Archiver' : 'Réactiver' }}
+              </button>
+              <button type="button" class="btn-danger-sm" *ngIf="!activity.legacyStorage"
+                      [disabled]="gym.saving || !gym.canManageActivities"
+                      (click)="gym.deleteActivity(activity)" [attr.aria-label]="'Supprimer ' + activity.name">Supprimer</button>
+              <span class="gym-activity-legacy" *ngIf="activity.legacyStorage">Activité historique</span>
+              <span class="gym-activity-legacy" *ngIf="!activity.active">Archivée</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" (click)="gym.closeActivityManagement()">Fermer</button>
+        </div>
       </div>
     </div>
     <div class="form-row">

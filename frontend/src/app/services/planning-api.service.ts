@@ -47,6 +47,8 @@ import {
   NotePage,
   StockItem,
   StockItemPayload,
+  GymActivity,
+  GymActivityPayload,
   GymOverview,
   GymParticipantPayload,
   GymImportResult,
@@ -670,61 +672,115 @@ export class PlanningApiService {
 
   // ===== Onglet Gym (participants, paiements, séances, compte) — bureau uniquement =====
 
-  /** GET /api/gym — tout l'onglet pour la saison. Qui : bureau. */
-  getGym(seasonId?: number): Observable<GymOverview> {
-    return this.http.get<GymOverview>(`${this.baseUrl}/gym`, { params: seasonId ? { seasonId } : {} });
+  /** GET /api/gym/activities — activités et ordre d'affichage. Qui : bureau. */
+  getGymActivities(): Observable<GymActivity[]> {
+    return this.http.get<GymActivity[]>(`${this.baseUrl}/gym/activities`);
+  }
+
+  createGymActivity(payload: GymActivityPayload): Observable<GymActivity> {
+    return this.http.post<GymActivity>(`${this.baseUrl}/gym/activities`, payload);
+  }
+
+  updateGymActivity(id: number, payload: GymActivityPayload): Observable<GymActivity> {
+    return this.http.put<GymActivity>(`${this.baseUrl}/gym/activities/${id}`, payload);
+  }
+
+  deleteGymActivity(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/gym/activities/${id}`);
+  }
+
+  /** GET /api/gym — tout l'onglet pour la saison et l'activité. Qui : bureau. */
+  getGym(seasonId?: number, activityId?: number): Observable<GymOverview> {
+    return this.http.get<GymOverview>(`${this.baseUrl}/gym`, { params: this.gymParams(seasonId, activityId) });
   }
 
   /** GET /api/gym/export — classeur Excel de la saison (téléchargement direct). Qui : bureau. */
-  gymExportUrl(seasonId?: number): string {
-    return `${this.baseUrl}/gym/export${seasonId ? '?seasonId=' + seasonId : ''}`;
+  gymExportUrl(seasonId?: number, activityId?: number): string {
+    const query = new URLSearchParams(this.gymParams(seasonId, activityId)).toString();
+    return `${this.baseUrl}/gym/export${query ? `?${query}` : ''}`;
   }
 
-  createGymParticipant(payload: GymParticipantPayload): Observable<GymOverview> {
-    return this.http.post<GymOverview>(`${this.baseUrl}/gym/participants`, payload);
+  createGymParticipant(payload: GymParticipantPayload, activityId?: number): Observable<GymOverview> {
+    return this.http.post<GymOverview>(`${this.baseUrl}/gym/participants`, payload, {
+      params: this.gymParams(undefined, activityId)
+    });
   }
 
-  updateGymParticipant(id: number, payload: GymParticipantPayload): Observable<GymOverview> {
-    return this.http.put<GymOverview>(`${this.baseUrl}/gym/participants/${id}`, payload);
+  updateGymParticipant(id: number, payload: GymParticipantPayload, activityId?: number): Observable<GymOverview> {
+    return this.http.put<GymOverview>(`${this.baseUrl}/gym/participants/${id}`, payload, {
+      params: this.gymParams(undefined, activityId)
+    });
   }
 
-  deleteGymParticipant(id: number): Observable<GymOverview> {
-    return this.http.delete<GymOverview>(`${this.baseUrl}/gym/participants/${id}`);
+  deleteGymParticipant(id: number, activityId?: number): Observable<GymOverview> {
+    return this.http.delete<GymOverview>(`${this.baseUrl}/gym/participants/${id}`, {
+      params: this.gymParams(undefined, activityId)
+    });
   }
 
-  addGymPayment(participantId: number, payload: { paidOn: string | null; amount: number; mode: string; note: string }): Observable<GymOverview> {
-    return this.http.post<GymOverview>(`${this.baseUrl}/gym/participants/${participantId}/payments`, payload);
+  addGymPayment(participantId: number, payload: { paidOn: string | null; amount: number; mode: string; note: string },
+                activityId?: number): Observable<GymOverview> {
+    return this.http.post<GymOverview>(`${this.baseUrl}/gym/participants/${participantId}/payments`, payload, {
+      params: this.gymParams(undefined, activityId)
+    });
   }
 
-  deleteGymPayment(id: number): Observable<GymOverview> {
-    return this.http.delete<GymOverview>(`${this.baseUrl}/gym/payments/${id}`);
+  deleteGymPayment(id: number, activityId?: number): Observable<GymOverview> {
+    return this.http.delete<GymOverview>(`${this.baseUrl}/gym/payments/${id}`, {
+      params: this.gymParams(undefined, activityId)
+    });
   }
 
-  createGymSession(payload: { seasonId?: number; sessionDate: string; label: string; cancelled: boolean; note: string }): Observable<GymOverview> {
-    return this.http.post<GymOverview>(`${this.baseUrl}/gym/sessions`, payload);
+  createGymSession(payload: { seasonId?: number; sessionDate: string; label: string; cancelled: boolean; note: string },
+                   activityId?: number): Observable<GymOverview> {
+    return this.http.post<GymOverview>(`${this.baseUrl}/gym/sessions`, payload, {
+      params: this.gymParams(undefined, activityId)
+    });
   }
 
   /** POST /api/gym/sessions/series — une séance par semaine entre deux dates. */
-  createGymSessionSeries(payload: { seasonId?: number; from: string; to: string; label: string }): Observable<GymOverview> {
-    return this.http.post<GymOverview>(`${this.baseUrl}/gym/sessions/series`, payload);
+  createGymSessionSeries(payload: { seasonId?: number; from: string; to: string; label: string },
+                         activityId?: number): Observable<GymOverview> {
+    return this.http.post<GymOverview>(`${this.baseUrl}/gym/sessions/series`, payload, {
+      params: this.gymParams(undefined, activityId)
+    });
   }
 
-  updateGymSession(id: number, payload: { sessionDate: string; label: string; cancelled: boolean; note: string }): Observable<GymOverview> {
-    return this.http.put<GymOverview>(`${this.baseUrl}/gym/sessions/${id}`, payload);
+  updateGymSession(id: number, payload: { sessionDate: string; label: string; cancelled: boolean; note: string },
+                   activityId?: number): Observable<GymOverview> {
+    return this.http.put<GymOverview>(`${this.baseUrl}/gym/sessions/${id}`, payload, {
+      params: this.gymParams(undefined, activityId)
+    });
   }
 
-  deleteGymSession(id: number): Observable<GymOverview> {
-    return this.http.delete<GymOverview>(`${this.baseUrl}/gym/sessions/${id}`);
+  deleteGymSession(id: number, activityId?: number): Observable<GymOverview> {
+    return this.http.delete<GymOverview>(`${this.baseUrl}/gym/sessions/${id}`, {
+      params: this.gymParams(undefined, activityId)
+    });
   }
 
   /** POST /api/gym/import (multipart) — liste des participants (classeur Excel ou CSV). */
-  importGymFile(seasonId: number | undefined, file: File): Observable<GymImportResult> {
+  importGymFile(seasonId: number | undefined, activityId: number | undefined, file: File): Observable<GymImportResult> {
     const form = new FormData();
     form.append('file', file, file.name);
     if (seasonId) {
       form.append('seasonId', String(seasonId));
     }
+    if (activityId != null) {
+      form.append('activityId', String(activityId));
+    }
     return this.http.post<GymImportResult>(`${this.baseUrl}/gym/import`, form);
+  }
+
+  private gymParams(seasonId?: number, activityId?: number): Record<string, string> {
+    const params: Record<string, string> = {};
+    if (seasonId != null) {
+      params['seasonId'] = String(seasonId);
+    }
+    if (activityId != null) {
+      params['activityId'] = String(activityId);
+    }
+    return params;
   }
 
   // ===== Onglet Sondages (dates de réunion et votes rapides) =====

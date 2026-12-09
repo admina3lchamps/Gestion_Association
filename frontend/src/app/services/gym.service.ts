@@ -1,10 +1,10 @@
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { concatMap, Observable } from 'rxjs';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import {
-  GymOverview, GymParticipant, GymParticipantPayload, GymPayment, GymPaymentMode, GymSession
+  GymActivity, GymOverview, GymParticipant, GymParticipantPayload, GymPayment, GymPaymentMode, GymSession
 } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
 import { normalizeForSearch } from '../utils/text';
@@ -34,6 +34,10 @@ export class GymService {
   loading = false;
   saving = false;
   view: GymView = 'participants';
+  selectedActivityId?: number;
+  activityManagementOpen = false;
+  newActivityName = '';
+  activityNameDrafts: Record<number, string> = {};
 
   search = '';
   filter: GymParticipantFilter = 'all';
@@ -57,6 +61,7 @@ export class GymService {
   private cachedVisible: GymParticipant[] = [];
   private cachedMonths: { label: string; sessions: GymSession[] }[] = [];
   private dirty = true;
+  private loadSequence = 0;
 
   constructor(
     private api: PlanningApiService,
@@ -76,28 +81,225 @@ export class GymService {
   }
 
   get canEdit(): boolean {
-    return this.state.isBureau && !!this.overview?.editable && !this.state.readOnlyView && !this.state.readOnlyBlocked;
+    return this.canManageActivities && this.selectedActivity?.active === true;
+  }
+
+  get canManageActivities(): boolean {
+    return this.state.isBureau && !!this.overview?.editable && !this.loading
+      && !this.state.readOnlyView && !this.state.readOnlyBlocked;
+  }
+
+  get activities(): GymActivity[] {
+    return this.overview?.activities ?? [];
+  }
+
+  get selectedActivity(): GymActivity | undefined {
+    const id = this.selectedActivityId ?? this.overview?.activityId;
+    return this.activities.find((activity) => activity.id === id);
   }
 
   private get seasonId(): number | undefined {
     return this.state.selectedSeasonId ?? this.state.dashboard?.season?.id;
   }
 
-  load(seasonId = this.seasonId): void {
+  private get activityId(): number | undefined {
+    return this.selectedActivityId ?? this.overview?.activityId;
+  }
+
+  load(seasonId = this.seasonId, activityId = this.selectedActivityId): void {
     if (!this.state.isBureau) {
       return;
     }
+    const request = ++this.loadSequence;
     this.loading = true;
-    this.api.getGym(seasonId).subscribe({
+    this.api.getGym(seasonId, activityId).subscribe({
       next: (o) => {
+        if (request !== this.loadSequence) {
+          return;
+        }
         this.loading = false;
+        if (activityId != null && !o.activities.some((activity) => activity.id === activityId)) {
+          this.selectedActivityId = undefined;
+          this.clearActivityDialogs();
+          this.load(seasonId, undefined);
+          return;
+        }
         this.apply(o);
       },
       error: (e: HttpErrorResponse) => {
+        if (request !== this.loadSequence) {
+          return;
+        }
         this.loading = false;
+        if (activityId != null && e.status === 400 && e.error?.message === 'Activité introuvable') {
+          this.selectedActivityId = undefined;
+          this.clearActivityDialogs();
+          this.load(seasonId, undefined);
+          return;
+        }
         this.state.onReadError(e);
       }
     });
+  }
+
+  selectActivity(id: number): void {
+    if (id === this.selectedActivityId || !this.activities.some((activity) => activity.id === id)) {
+      return;
+    }
+    this.selectedActivityId = id;
+    this.clearActivityDialogs();
+    this.search = '';
+    this.filter = 'all';
+    this.importWarnings = [];
+    this.dirty = true;
+    this.load(this.seasonId, id);
+  }
+
+  openActivityManagement(): void {
+    if (!this.canManageActivities) {
+      return;
+    }
+    this.activityNameDrafts = Object.fromEntries(this.activities.map((activity) => [activity.id, activity.name]));
+    this.activityManagementOpen = true;
+  }
+
+  closeActivityManagement(): void {
+    this.activityManagementOpen = false;
+  }
+
+  activityNameDraft(id: number): string {
+    return this.activityNameDrafts[id] ?? this.activities.find((activity) => activity.id === id)?.name ?? '';
+  }
+
+  setActivityNameDraft(id: number, name: string): void {
+    this.activityNameDrafts[id] = name;
+  }
+
+  createActivity(): void {
+    const name = this.newActivityName.trim();
+    if (!this.canManageActivities || this.saving || !name) {
+      return;
+    }
+    this.saving = true;
+    this.api.createGymActivity({ name }).subscribe({
+      next: (activity) => {
+        this.saving = false;
+        this.newActivityName = '';
+        this.applyActivity(activity);
+        this.selectActivity(activity.id);
+        this.state.showToast('Activité ajoutée');
+      },
+      error: (e: HttpErrorResponse) => {
+        this.saving = false;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  saveActivityName(activity: GymActivity): void {
+    const name = this.activityNameDraft(activity.id).trim();
+    if (!this.canManageActivities || this.saving || !name || name === activity.name) {
+      return;
+    }
+    this.runActivityUpdate(activity, { name }, 'Activité renommée');
+  }
+
+  moveActivity(activity: GymActivity, delta: -1 | 1): void {
+    if (!this.canManageActivities || this.saving) {
+      return;
+    }
+    const index = this.activities.findIndex((item) => item.id === activity.id);
+    const neighbor = this.activities[index + delta];
+    if (!neighbor) {
+      return;
+    }
+    const temporaryOrder = Math.max(...this.activities.map((item) => item.displayOrder)) + 1;
+    this.saving = true;
+    this.api.updateGymActivity(activity.id, { displayOrder: temporaryOrder }).pipe(
+      concatMap(() => this.api.updateGymActivity(neighbor.id, { displayOrder: activity.displayOrder })),
+      concatMap(() => this.api.updateGymActivity(activity.id, { displayOrder: neighbor.displayOrder }))
+    ).subscribe({
+      next: () => {
+        this.saving = false;
+        this.load(this.seasonId, this.selectedActivityId);
+        this.state.showToast('Ordre des activités modifié');
+      },
+      error: (e: HttpErrorResponse) => {
+        this.saving = false;
+        this.load(this.seasonId, this.selectedActivityId);
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  setActivityActive(activity: GymActivity, active: boolean): void {
+    if (!this.canManageActivities || this.saving || activity.legacyStorage) {
+      return;
+    }
+    if (!active && !window.confirm(`Archiver « ${activity.name} » ? Ses données seront conservées en consultation seule.`)) {
+      return;
+    }
+    this.runActivityUpdate(activity, { active }, active ? 'Activité réactivée' : 'Activité archivée');
+  }
+
+  deleteActivity(activity: GymActivity): void {
+    if (!this.canManageActivities || this.saving || activity.legacyStorage
+        || !window.confirm(`Supprimer « ${activity.name} » ? Seule une activité sans données peut être supprimée.`)) {
+      return;
+    }
+    this.saving = true;
+    this.api.deleteGymActivity(activity.id).subscribe({
+      next: () => {
+        this.saving = false;
+        if (this.selectedActivityId === activity.id) {
+          this.selectedActivityId = this.activities.find((item) => item.legacyStorage)?.id;
+          this.clearActivityDialogs();
+        }
+        this.load(this.seasonId, this.selectedActivityId);
+        this.state.showToast('Activité supprimée');
+      },
+      error: (e: HttpErrorResponse) => {
+        this.saving = false;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  private runActivityUpdate(activity: GymActivity, payload: { name?: string; displayOrder?: number; active?: boolean },
+                            message: string): void {
+    this.saving = true;
+    this.api.updateGymActivity(activity.id, payload).subscribe({
+      next: (updated) => {
+        this.saving = false;
+        this.applyActivity(updated);
+        this.activityNameDrafts[updated.id] = updated.name;
+        this.state.showToast(message);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.saving = false;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  private applyActivity(activity: GymActivity): void {
+    if (!this.overview) {
+      return;
+    }
+    const activities = this.activities.filter((item) => item.id !== activity.id);
+    activities.push(activity);
+    this.overview = {
+      ...this.overview,
+      activities: activities.sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id)
+    };
+  }
+
+  private clearActivityDialogs(): void {
+    this.participantOpen = false;
+    this.editingParticipantId = undefined;
+    this.sessionOpen = false;
+    this.editingSessionId = undefined;
+    this.seriesOpen = false;
   }
 
   // ===== Montants et dates =====
@@ -251,7 +453,8 @@ export class GymService {
       feeDue: this.amount(d.feeDue), insuranceAmount: this.amount(d.insuranceAmount), coach: d.coach, comment: d.comment.trim()
     };
     const id = this.editingParticipantId;
-    this.run(id != null ? this.api.updateGymParticipant(id, payload) : this.api.createGymParticipant(payload),
+    this.run(id != null ? this.api.updateGymParticipant(id, payload, this.activityId)
+      : this.api.createGymParticipant(payload, this.activityId),
       id != null ? 'Participant enregistré' : 'Participant ajouté', () => this.closeParticipant());
   }
 
@@ -260,7 +463,7 @@ export class GymService {
     if (!p || !this.canEdit || !window.confirm(`Supprimer « ${this.fullName(p)} » de la Gym, avec ses paiements ?`)) {
       return;
     }
-    this.run(this.api.deleteGymParticipant(p.id), 'Participant supprimé', () => this.closeParticipant());
+    this.run(this.api.deleteGymParticipant(p.id, this.activityId), 'Participant supprimé', () => this.closeParticipant());
   }
 
   addPayment(): void {
@@ -271,20 +474,20 @@ export class GymService {
     }
     this.run(this.api.addGymPayment(p.id, {
       paidOn: this.paymentDraft.paidOn || null, amount, mode: this.paymentDraft.mode, note: this.paymentDraft.note.trim()
-    }), 'Paiement enregistré', () => (this.paymentDraft = this.emptyPayment(this.editingParticipant)));
+    }, this.activityId), 'Paiement enregistré', () => (this.paymentDraft = this.emptyPayment(this.editingParticipant)));
   }
 
   deletePayment(payment: GymPayment): void {
     if (!this.canEdit || !window.confirm(`Supprimer le paiement de ${this.money(payment.amount)} ?`)) {
       return;
     }
-    this.run(this.api.deleteGymPayment(payment.id), 'Paiement supprimé',
+    this.run(this.api.deleteGymPayment(payment.id, this.activityId), 'Paiement supprimé',
       () => (this.paymentDraft = this.emptyPayment(this.editingParticipant)));
   }
 
   /** Lien de téléchargement du classeur Excel de la saison (participants, paiements, séances, compte). */
   get exportUrl(): string {
-    return this.api.gymExportUrl(this.overview?.seasonId);
+    return this.api.gymExportUrl(this.overview?.seasonId, this.activityId);
   }
 
   importFile(input: HTMLInputElement): void {
@@ -298,7 +501,7 @@ export class GymService {
       return;
     }
     this.saving = true;
-    this.api.importGymFile(this.overview?.seasonId, file).subscribe({
+    this.api.importGymFile(this.overview?.seasonId, this.activityId, file).subscribe({
       next: (r) => {
         this.saving = false;
         this.apply(r.overview);
@@ -358,8 +561,8 @@ export class GymService {
     }
     const payload = { sessionDate: d.sessionDate, label: d.label.trim(), cancelled: d.cancelled, note: d.note.trim() };
     const id = this.editingSessionId;
-    this.run(id != null ? this.api.updateGymSession(id, payload)
-      : this.api.createGymSession({ ...payload, seasonId: this.overview?.seasonId }),
+    this.run(id != null ? this.api.updateGymSession(id, payload, this.activityId)
+      : this.api.createGymSession({ ...payload, seasonId: this.overview?.seasonId }, this.activityId),
       id != null ? 'Séance enregistrée' : 'Séance ajoutée', () => (this.sessionOpen = false));
   }
 
@@ -369,7 +572,7 @@ export class GymService {
     }
     this.run(this.api.updateGymSession(s.id, {
       sessionDate: s.sessionDate, label: s.label, cancelled: !s.cancelled, note: s.note ?? ''
-    }), s.cancelled ? 'Séance rétablie' : 'Séance annulée');
+    }, this.activityId), s.cancelled ? 'Séance rétablie' : 'Séance annulée');
   }
 
   deleteSession(): void {
@@ -377,7 +580,7 @@ export class GymService {
     if (id == null || !this.canEdit || !window.confirm('Supprimer cette séance du calendrier ?')) {
       return;
     }
-    this.run(this.api.deleteGymSession(id), 'Séance supprimée', () => (this.sessionOpen = false));
+    this.run(this.api.deleteGymSession(id, this.activityId), 'Séance supprimée', () => (this.sessionOpen = false));
   }
 
   openSeries(): void {
@@ -409,7 +612,7 @@ export class GymService {
     }
     this.run(this.api.createGymSessionSeries({
       seasonId: this.overview?.seasonId, from: this.seriesDraft.from, to: this.seriesDraft.to, label: this.seriesDraft.label.trim()
-    }), 'Séances ajoutées', () => (this.seriesOpen = false));
+    }, this.activityId), 'Séances ajoutées', () => (this.seriesOpen = false));
   }
 
   // ------------------------------------------------------------------------------------------------
@@ -432,6 +635,7 @@ export class GymService {
 
   private apply(o: GymOverview): void {
     this.overview = o;
+    this.selectedActivityId = o.activityId;
     this.dirty = true;
   }
 

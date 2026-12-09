@@ -2760,3 +2760,29 @@ html.motion-reduce .pull-refresh.busy app-icon {
   .acc-forecast-rate input { min-height: 44px; }
   .acc-forecast .acc-fig:first-child { min-width: 5.6rem; }
 }
+
+/* ===================== Gym : sélection et gestion des activités ===================== */
+.gym-activity-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 14px; }
+.gym-activity-choice { flex: 1 1 14rem; min-width: min(100%, 12rem); margin: 0; }
+.gym-activity-choice select { width: 100%; }
+.gym-activity-archived { flex: 1 1 100%; margin: 0; }
+.gym-activities-card { width: min(100%, 760px); max-height: calc(100dvh - 2rem); overflow: auto; }
+.gym-activity-create { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px 10px; margin: 0 0 12px; }
+.gym-activity-create label { grid-column: 1 / -1; font-weight: 600; }
+.gym-activity-create input, .gym-activity-name input {
+  min-width: 0; width: 100%; box-sizing: border-box; padding: 0.45rem 0.6rem; font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.gym-activity-list { display: grid; gap: 8px; }
+.gym-activity-row { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.gym-activity-name { min-width: 0; display: grid; gap: 4px; }
+.gym-activity-name label { font-size: 0.86rem; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
+.gym-activity-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gym-activity-legacy { color: var(--muted); font-size: 0.86rem; }
+@media (max-width: 768px) {
+  .gym-activity-choice { flex-basis: 100%; }
+  .gym-activity-bar > .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+  .gym-activities-card { width: min(100%, 560px); }
+  .gym-activity-create .btn { min-height: 44px; }
+  .gym-activity-actions > .btn, .gym-activity-actions > .btn-danger-sm { flex: 1 1 auto; min-height: 44px; }
+}

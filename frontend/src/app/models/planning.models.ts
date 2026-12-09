@@ -785,6 +785,20 @@ export interface PushPreferences {
 /** Mode de paiement d'une cotisation de la Gym */
 export type GymPaymentMode = 'CHEQUE' | 'VIREMENT' | 'CHEQUE_VACANCES' | 'ESPECES' | 'AUTRE';
 
+export interface GymActivity {
+  id: number;
+  name: string;
+  displayOrder: number;
+  active: boolean;
+  legacyStorage: boolean;
+}
+
+export interface GymActivityPayload {
+  name?: string;
+  displayOrder?: number;
+  active?: boolean;
+}
+
 export interface GymPayment {
   id: number;
   paidOn?: string | null;
@@ -848,6 +862,8 @@ export interface GymSession {
 
 export interface GymOverview {
   seasonId: number;
+  activityId: number;
+  activities: GymActivity[];
   editable: boolean;
   participants: GymParticipant[];
   sessions: GymSession[];
