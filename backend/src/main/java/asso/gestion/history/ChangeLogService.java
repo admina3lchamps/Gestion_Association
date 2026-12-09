@@ -68,14 +68,14 @@ public class ChangeLogService {
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
             "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
-            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "gym_activities", "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
             "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast");
 
     /** Tables dont la modification est réservée au groupe bureau. */
     static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
             "admin_categories", "admin_accounts", "user_messages", "cr_links",
-            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "gym_activities", "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
             "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast");
     /**
@@ -89,7 +89,7 @@ public class ChangeLogService {
             "session_date", "entry_date");
     private static final Set<String> TIMESTAMP_COLUMNS = Set.of("updated_at", "created_at");
     /** Colonnes techniques non détaillées dans l'historique (mais bien restaurées par « Annuler »). */
-    private static final Set<String> HIDDEN_COLUMNS = Set.of("updated_at", "created_at", "created_by",
+    private static final Set<String> HIDDEN_COLUMNS = Set.of("updated_at", "created_at", "created_by", "name_key", "legacy_storage",
             "created_by_username", "updated_by", "updated_by_username", "task_id", "todo_id", "admin_id",
             "poll_id", "option_id", "voter_username", "participant_id");
     /** Colonnes dont la valeur n'est jamais affichée dans l'historique (remplacée par « •••• »). */
@@ -145,6 +145,7 @@ public class ChangeLogService {
             Map.entry("polls", "Sondage"),
             Map.entry("poll_options", "Proposition de sondage"),
             Map.entry("poll_votes", "Vote de sondage"),
+            Map.entry("gym_activities", "Activité Gym"),
             Map.entry("gym_participants", "Participant Gym"),
             Map.entry("gym_payments", "Paiement Gym"),
             Map.entry("gym_sessions", "Séance de Gym"),
@@ -981,6 +982,7 @@ public class ChangeLogService {
     private static String displayName(String table, Map<String, Object> row, Map<String, Map<Long, String>> names) {
         if (row == null) return "";
         return switch (table) {
+            case "gym_activities" -> "« " + row.get("name") + " »";
             case "planning_tasks" -> "« " + row.get("description") + " » ("
                     + formatValue("event_id", row.get("event_id"), names).replace("« ", "").replace(" »", "") + ")";
             case "member_attendances" -> formatValue("member_id", row.get("member_id"), names)

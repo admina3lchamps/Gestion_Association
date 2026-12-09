@@ -111,6 +111,85 @@ class GymTests {
     }
 
     @Test
+    void activityListContainsLegacyGym() throws Exception {
+        JsonNode activities = json.readTree(mvc.perform(get("/api/gym/activities").with(bureau()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(1, activities.size());
+        JsonNode gym = activities.get(0);
+        assertEquals("Gym", gym.get("name").asText());
+        assertTrue(gym.get("active").asBoolean());
+        assertTrue(gym.get("legacyStorage").asBoolean());
+        long id = gym.get("id").asLong();
+
+        mvc.perform(put("/api/gym/activities/" + id).with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/gym/activities/" + id).with(bureau()).with(csrf()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void bureauCanCreateRenameAndArchiveActivity() throws Exception {
+        JsonNode created = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Pilates\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        long id = created.get("id").asLong();
+        assertEquals("Pilates", created.get("name").asText());
+        assertTrue(created.get("active").asBoolean());
+        assertFalse(created.get("legacyStorage").asBoolean());
+        mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"pIlAtEs\"}"))
+                .andExpect(status().isBadRequest());
+
+        JsonNode renamed = json.readTree(mvc.perform(put("/api/gym/activities/" + id).with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Yoga\",\"displayOrder\":1}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals("Yoga", renamed.get("name").asText());
+        assertEquals(1, renamed.get("displayOrder").asInt());
+
+        JsonNode archived = json.readTree(mvc.perform(put("/api/gym/activities/" + id).with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertFalse(archived.get("active").asBoolean());
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM change_log_row WHERE table_name = 'gym_activities'", Integer.class));
+
+        JsonNode backup = json.readTree(mvc.perform(post("/api/backup/export").with(admin()).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(2, backup.get("tables").get("gym_activities").size());
+        assertEquals("Yoga", backup.get("tables").get("gym_activities").get(1).get("name").asText());
+        mvc.perform(delete("/api/gym/activities/" + id).with(bureau()).with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/backup/import").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(backup)))
+                .andExpect(status().isOk());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM gym_activities WHERE name = 'Yoga'", Integer.class));
+    }
+
+    @Test
+    void memberCannotManageActivities() throws Exception {
+        mvc.perform(get("/api/gym/activities").with(membre())).andExpect(status().isForbidden());
+        mvc.perform(post("/api/gym/activities").with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Yoga\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/gym/activities/1").with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Yoga\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/gym/activities/1").with(membre()).with(csrf())).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void emptyActivityCanBeDeleted() throws Exception {
+        JsonNode created = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Yoga\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        long id = created.get("id").asLong();
+
+        mvc.perform(delete("/api/gym/activities/" + id).with(bureau()).with(csrf()))
+                .andExpect(status().isNoContent());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM gym_activities WHERE id = ?", Integer.class, id));
+    }
+
+    @Test
     void excelListIsImportedOnceWithPaymentsAndBirthDates() throws Exception {
         byte[] xls;
         try (Workbook wb = new HSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {

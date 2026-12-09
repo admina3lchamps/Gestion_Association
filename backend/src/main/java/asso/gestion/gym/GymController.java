@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.List;
 
 /**
  * API de l'onglet « Gym » (bureau et administrateurs uniquement, lecture comprise : SecurityConfig, {@code /api/gym/**}).
@@ -35,10 +36,34 @@ public class GymController {
 
     private final GymService gym;
     private final GymExportService exports;
+    private final GymActivityService activities;
 
-    public GymController(GymService gym, GymExportService exports) {
+    public GymController(GymService gym, GymExportService exports, GymActivityService activities) {
         this.gym = gym;
         this.exports = exports;
+        this.activities = activities;
+    }
+
+    @GetMapping("/activities")
+    public List<GymActivityService.ActivityDto> activities() {
+        return activities.list();
+    }
+
+    @PostMapping("/activities")
+    public GymActivityService.ActivityDto createActivity(@RequestBody GymActivityService.ActivityPayload payload) {
+        return activities.create(payload);
+    }
+
+    @PutMapping("/activities/{id}")
+    public GymActivityService.ActivityDto updateActivity(@PathVariable long id,
+                                                          @RequestBody GymActivityService.ActivityPayload payload) {
+        return activities.update(id, payload);
+    }
+
+    @DeleteMapping("/activities/{id}")
+    public ResponseEntity<Void> deleteActivity(@PathVariable long id) {
+        activities.delete(id);
+        return ResponseEntity.noContent().build();
     }
 
     /** Export Excel de la saison (participants, paiements, séances), téléchargé sur l'appareil. */

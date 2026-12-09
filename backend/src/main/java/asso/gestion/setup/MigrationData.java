@@ -127,6 +127,10 @@ final class MigrationData {
                     "SELECT name, category, subcategory, quantity, unit, min_quantity, location, borrowed_by, borrowed_since, "
                             + "notes, updated_by, display_order FROM stock_items",
                     4, "65b1c33f212fac95923524bcbf7546906fed7798b0631b2dfeb72c3bd5273b34"),
+            // V55 : activité historique nécessaire au routage vers le stockage Gym existant
+            new Seed("gym_activities", false,
+                    "SELECT name, name_key, display_order, active, legacy_storage FROM gym_activities",
+                    1, "af78a4446fe3dca3ad05a20832a33b66f333e7b71f8757457da11115e8c576e9"),
             // V21 : catégories de l'onglet Administratif (noms génériques ; « Administratif » reçoit les entrées sans catégorie)
             new Seed("admin_categories", false, "SELECT name, display_order FROM admin_categories",
                     4, "a2cb87a8dbcbb77a9281d54536370c7b8e907d90643482c18628787ede009ac8"),
