@@ -827,6 +827,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Intention VIEW lancée telle quelle (sans createChooser) : Android propose son propre choix avec
+     * « Toujours » / « Une seule fois », et ouvre directement l'application retenue les fois suivantes.
+     */
     private fun openDownloadedPdf(uri: Uri) {
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/pdf")
@@ -837,9 +841,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         try {
-            startActivity(Intent.createChooser(viewIntent, getString(R.string.download_open_with)).apply {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            })
+            startActivity(viewIntent)
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.download_pdf_no_app, Toast.LENGTH_LONG).show()
         }

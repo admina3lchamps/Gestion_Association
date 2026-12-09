@@ -1130,14 +1130,15 @@ export class PlanningApiService {
     return this.http.put<Adherent>(`${this.baseUrl}/adherents/${id}/bureau`, { member, function: fn });
   }
 
-  /** GET /api/accounting-editors — comptes, désignés en tête ; administrateurs. */
-  accountingEditors(): Observable<AccountingEditor[]> {
-    return this.http.get<AccountingEditor[]>(`${this.baseUrl}/accounting-editors`);
+  /** GET /api/accounting-editors?seasonId= — comptes, désignés en tête, rapprochés du bureau de la saison ; administrateurs. */
+  accountingEditors(seasonId?: number | null): Observable<AccountingEditor[]> {
+    return this.http.get<AccountingEditor[]>(`${this.baseUrl}/accounting-editors`, { params: seasonId ? { seasonId } : {} });
   }
 
   /** PUT /api/accounting-editors — autorise ou non un compte à modifier la comptabilité ; administrateurs. */
-  setAccountingEditor(username: string, editor: boolean): Observable<AccountingEditor[]> {
-    return this.http.put<AccountingEditor[]>(`${this.baseUrl}/accounting-editors`, { username, editor });
+  setAccountingEditor(username: string, editor: boolean, seasonId?: number | null): Observable<AccountingEditor[]> {
+    return this.http.put<AccountingEditor[]>(`${this.baseUrl}/accounting-editors`, { username, editor },
+      { params: seasonId ? { seasonId } : {} });
   }
 
   /** DELETE /api/adherents/{id} — bureau */

@@ -142,8 +142,8 @@ android {
         applicationId = fullApplicationId
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.5.3"
+        versionCode = 15
+        versionName = "1.5.4"
         buildConfigField("String", "PREFS_NAME", javaText(prefsName))
         buildConfigField("String", "CHANNEL_ID", javaText(channelId))
 

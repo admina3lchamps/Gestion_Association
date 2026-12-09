@@ -7,7 +7,6 @@
     <string name="download_started">Téléchargement lancé…</string>
     <string name="download_saved">Fichier enregistré dans Téléchargements : %1$s</string>
     <string name="download_failed">Impossible d\'enregistrer le fichier.</string>
-    <string name="download_open_with">Ouvrir le PDF avec</string>
     <string name="download_pdf_no_app">Le fichier est téléchargé, mais aucune application compatible avec les PDF n’est disponible.</string>
     <string name="no_app_found">Aucune application disponible pour ouvrir ce lien.</string>
     <string name="notification_channel_name">Rappels de l\'association</string>

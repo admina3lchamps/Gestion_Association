@@ -1232,6 +1232,8 @@ export interface AccountingEditor {
   editor: boolean;
   /** Membre relié au compte par un administrateur; null en l'absence de lien confirmé. */
   memberName: string | null;
+  /** Fiche du membre du bureau (saison demandée) rapprochée de ce compte par le serveur ; null : aucune ou plusieurs. */
+  adherentId: number | null;
 }
 
 export interface AccountingOverview {
