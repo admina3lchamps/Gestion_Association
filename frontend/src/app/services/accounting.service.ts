@@ -6,7 +6,8 @@ import { AppStateService } from './app-state.service';
 import { UndoService } from './undo.service';
 import {
   AccountingAccount, AccountingAccountKind, AccountingAt, AccountingAttachment, AccountingBook, AccountingCategory, AccountingEntry,
-  AccountingEntryKind, AccountingEntryPayload, AccountingEventRef, AccountingExercise, AccountingGymForecast, AccountingMergePlan, AccountingOverview,
+  AccountingEntryKind, AccountingEntryPayload, AccountingEventRef, AccountingExercise, AccountingGymForecast,
+  AccountingGymForecastActivity, AccountingMergePlan, AccountingOverview,
   AccountingPaymentMode, AccountingPaymentModeInfo, AccountingPending, AccountingScope, AccountingTotals
 } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
@@ -40,11 +41,36 @@ export interface EntryRow {
 export interface ForecastRow {
   key: string;
   label: string;
-  /** Sous le nom du mois : « mois en cours… » pour le premier, vide pour les autres */
+  /** Sous le nom du mois : repère de saison ou taux manquant */
   sub: string;
   sessions: number;
-  /** « 65,00 € », ou « — » tant que le tarif n'est pas saisi */
+  unknownRateSessions: number;
+  /** Montant formaté, ou état explicite si le montant est inconnu */
   amount: string;
+}
+
+export interface ForecastRateRow {
+  key: string;
+  effectiveFrom: string;
+  effectiveLabel: string;
+  sessionRate: string;
+}
+
+export interface ForecastActivityRow {
+  activityId: number;
+  activityName: string;
+  rates: ForecastRateRow[];
+  months: ForecastRow[];
+  sessions: number;
+  unknownRateSessions: number;
+  total: string;
+  effectiveFrom: string;
+  rateText: string;
+}
+
+interface ForecastRateDraft {
+  effectiveFrom: string;
+  rateText: string;
 }
 
 /** Recettes et dépenses d'un rattachement (fonctionnement général, Gym, rattachement ajouté, événement) ou d'une nature. */
@@ -285,11 +311,12 @@ export class AccountingService {
    */
   gymTab = false;
   gymTabLabel = 'Gym';
-  /** Prévision des salaires du professeur de Gym : une ligne par mois, puis le total (absent sans séance prévue) */
-  forecastRows: ForecastRow[] = [];
+  /** Prévision des salaires : historique et mois par activité */
+  forecastActivities: ForecastActivityRow[] = [];
   forecastTotal: ForecastRow | null = null;
-  /** Tarif par séance tel que son champ le montre (vide : pas encore saisi) */
-  sessionRateText = '';
+  /** La prévision se replie à chaque arrivée sur la rubrique de la Gym */
+  gymForecastOpen = false;
+  private readonly forecastRateDrafts = new Map<number, ForecastRateDraft>();
   scopeRows: TotalsRow[] = [];
   categoryRows: TotalsRow[] = [];
   eventGroups: { season: string; events: AccountingEventRef[] }[] = [];
@@ -453,7 +480,8 @@ export class AccountingService {
   open(): void {
     this.active = true;
     this.pendingCopy = undefined;
-    this.rateAsked = undefined;
+    this.gymForecastOpen = false;
+    this.forecastRateDrafts.clear();
     this.visit++;
     const profile = this.profile();
     if (profile !== this.seenProfile) {
@@ -476,7 +504,8 @@ export class AccountingService {
   leave(): void {
     this.active = false;
     this.pendingCopy = undefined;
-    this.rateAsked = undefined;
+    this.gymForecastOpen = false;
+    this.forecastRateDrafts.clear();
     this.visit++;
     this.reads++;
     this.loading = false;
@@ -674,6 +703,7 @@ export class AccountingService {
   setView(view: AccountingView): void {
     if (view !== this.view) {
       this.view = view;
+      this.gymForecastOpen = false;
       this.endSelecting();
     }
   }
@@ -923,71 +953,139 @@ export class AccountingService {
     return t ? round(t.income - t.expense) : 0;
   }
 
-  /** Lignes de la prévision des salaires du professeur de Gym, textes déjà composés (rien n'est recalculé dans le gabarit). */
+  /** Lignes de prévision composées pour l'écran, sans calculs dans le gabarit. */
   private buildForecast(f: AccountingGymForecast | null): void {
-    const amount = (value: number | null): string => value == null ? '—' : this.money(value);
-    // Le champ montre le dernier tarif demandé tant que son enregistrement est en route : sinon la réponse de
-    // l'enregistrement d'avant y remettrait un tarif que la saisie suivante a déjà remplacé
-    const shown = this.rateAsked ? this.rateAsked.value : f?.sessionRate ?? null;
-    this.sessionRateText = shown ? formatAmount(shown) : '';
-    this.forecastRows = (f?.months ?? []).map((m, i) => {
-      const [year, month] = m.month.split('-').map(Number);
-      const label = MONTH.format(new Date(year, month - 1, 1));
-      return { key: m.month, label: label.charAt(0).toUpperCase() + label.slice(1),
-        sub: i === 0 ? 'mois en cours, séances déjà passées comprises' : '', sessions: m.sessions, amount: amount(m.amount) };
+    const amount = (value: number | null, unknown: number): string =>
+      value == null ? (unknown > 0 ? 'Taux manquant' : '—') : this.money(value);
+    this.forecastActivities = (f?.activities ?? []).map((activity: AccountingGymForecastActivity) => {
+      const draft = this.forecastRateDraft(activity.activityId);
+      const months = activity.months.map((month, index) => {
+        const [year, monthNumber] = month.month.split('-').map(Number);
+        const label = MONTH.format(new Date(year, monthNumber - 1, 1));
+        return {
+          key: `${activity.activityId}-${month.month}`,
+          label: label.charAt(0).toUpperCase() + label.slice(1),
+          sub: month.unknownRateSessions > 0 ? `${month.unknownRateSessions}${NBSP}séance(s) sans taux applicable`
+            : index === 0 ? 'Mois en cours, séances déjà passées comprises' : '',
+          sessions: month.sessions,
+          unknownRateSessions: month.unknownRateSessions,
+          amount: amount(month.amount, month.unknownRateSessions)
+        };
+      });
+      return {
+        activityId: activity.activityId,
+        activityName: activity.name,
+        rates: activity.rates.map((rate) => ({
+          key: rate.effectiveFrom,
+          effectiveFrom: rate.effectiveFrom,
+          effectiveLabel: this.day(rate.effectiveFrom),
+          sessionRate: formatAmount(rate.sessionRate)
+        })),
+        months,
+        sessions: activity.sessions,
+        unknownRateSessions: activity.unknownRateSessions,
+        total: amount(activity.total, activity.unknownRateSessions),
+        effectiveFrom: draft.effectiveFrom,
+        rateText: draft.rateText
+      };
     });
-    this.forecastTotal = f && f.months.length > 0 ? { key: 'total', label: 'Total', sub: '', sessions: f.sessions, amount: amount(f.total) } : null;
+    this.forecastTotal = f && f.sessions > 0 ? {
+      key: 'total',
+      label: 'Total de toutes les activités',
+      sub: f.unknownRateSessions > 0 ? `${f.unknownRateSessions}${NBSP}séance(s) sans taux applicable` : '',
+      sessions: f.sessions,
+      unknownRateSessions: f.unknownRateSessions,
+      amount: amount(f.total, f.unknownRateSessions)
+    } : null;
   }
 
-  /**
-   * Tarif par séance dont l'enregistrement est en route (le dernier demandé). Tant qu'il l'est, c'est à lui que se
-   * compare la saisie suivante — pas au tarif de l'écran, qui retarde jusqu'à la réponse : sinon un tarif retapé
-   * pendant l'enregistrement du précédent serait pris pour « inchangé », et abandonné sans rien dire.
-   */
-  private rateAsked?: { value: number | null };
+  get latestForecastRateDate(): string {
+    return todayIso();
+  }
 
-  /**
-   * Tarif par séance du professeur de Gym, tapé dans son champ : enregistré s'il change (champ vidé, ou zéro : plus de
-   * tarif). Saisie non comprise : elle est dite, et le champ reprend le tarif en place. Dès la demande, le champ
-   * montre le tarif demandé, mis au propre — par le gabarit aussi (`sessionRateText`) : recréé avant la réponse
-   * (rubrique quittée puis rouverte), il montrerait sinon l'ancien tarif, qu'un simple passage dans le champ
-   * renverrait au serveur. Enregistré : le champ prend le tarif de la RÉPONSE — elle n'est pas toujours affichée
-   * (autre exercice choisi entre-temps : l'écran porte alors encore l'ancien tarif). Refusé : le tarif de l'écran À
-   * CET INSTANT — pas celui d'avant la saisie : un enregistrement précédent a pu aboutir entre-temps. Enregistré
-   * pendant qu'une nouvelle saisie est en cours (champ repris avant la réponse) : rien n'est récrit dessous — elle se
-   * comparera, à la sortie du champ, au tarif en place. Refusé dans ce même cas, le champ reprend le tarif en place
-   * (la liaison du gabarit le récrit) et le refus est dit. (Champ « sans modèle » : il ne revient pas de lui-même
-   * à ce qui est enregistré.)
-   */
-  setSessionRate(input: HTMLInputElement): void {
-    const current = this.rateAsked ? this.rateAsked.value : this.overview?.gymForecast?.sessionRate ?? null;
+  setForecastRateDate(activityId: number, effectiveFrom: string): void {
+    this.forecastRateDraft(activityId).effectiveFrom = effectiveFrom;
+    this.refreshForecastDraft(activityId);
+  }
+
+  setForecastRateText(activityId: number, rateText: string): void {
+    this.forecastRateDraft(activityId).rateText = rateText;
+    this.refreshForecastDraft(activityId);
+  }
+
+  saveForecastRate(activityId: number, effectiveFrom: string, input: HTMLInputElement): void {
     const parsed = parseAmount(input.value);
     if (parsed.error) {
       this.state.showToast(`Tarif par séance — ${lowerFirst(parsed.error)}`, AppStateService.ERROR_TOAST_MS);
-    }
-    const value = parsed.value ? parsed.value : null;
-    if (!this.canEdit || parsed.error || value === current) {
-      input.value = current == null ? '' : formatAmount(current);
       return;
     }
-    const asked = { value };
-    this.rateAsked = asked;
-    this.sessionRateText = value ? formatAmount(value) : '';
-    input.value = this.sessionRateText;
-    // Réponse (`saved` : l'écran rendu par le serveur) ou refus de CET enregistrement, s'il est toujours le dernier
-    // demandé : plus rien n'est en route
-    const settle = (saved?: AccountingOverview): void => {
-      if (this.rateAsked !== asked) {
-        return;
-      }
-      this.rateAsked = undefined;
-      const rate = (saved ?? this.overview)?.gymForecast?.sessionRate ?? null;
-      this.sessionRateText = rate ? formatAmount(rate) : '';
-      if (document.activeElement !== input) {
-        input.value = this.sessionRateText;
-      }
-    };
-    this.write(this.api.accounting('PUT', '/gym-forecast', this.at, { sessionRate: value }), (o) => settle(o), () => settle());
+    if (parsed.value == null || parsed.value <= 0) {
+      this.state.showToast('Saisissez un tarif supérieur à zéro.', AppStateService.ERROR_TOAST_MS);
+      return;
+    }
+    this.setSessionRate(activityId, effectiveFrom, parsed.value);
+  }
+
+  setSessionRate(activityId: number, effectiveFrom: string, rate: number): void {
+    if (!this.canEdit) {
+      return;
+    }
+    if (!effectiveFrom) {
+      this.state.showToast('La date d’effet du tarif est obligatoire.', AppStateService.ERROR_TOAST_MS);
+      return;
+    }
+    if (effectiveFrom > todayIso()) {
+      this.state.showToast('La date d’effet du tarif ne peut pas être dans le futur.', AppStateService.ERROR_TOAST_MS);
+      return;
+    }
+    if (!Number.isFinite(rate) || rate <= 0) {
+      this.state.showToast('Saisissez un tarif supérieur à zéro.', AppStateService.ERROR_TOAST_MS);
+      return;
+    }
+    const current = this.overview?.gymForecast?.activities
+      .find((activity) => activity.activityId === activityId)?.rates
+      .find((item) => item.effectiveFrom === effectiveFrom);
+    if (current?.sessionRate === rate) {
+      this.resetForecastRateDraft(activityId);
+      this.buildForecast(this.overview?.gymForecast ?? null);
+      return;
+    }
+    this.write(this.api.setAccountingGymRate(this.at, activityId, effectiveFrom, rate), (o) => {
+      this.resetForecastRateDraft(activityId);
+      this.buildForecast(o.gymForecast ?? null);
+      this.state.showToast('Tarif enregistré');
+    });
+  }
+
+  removeSessionRate(activityId: number, effectiveFrom: string): void {
+    const activity = this.overview?.gymForecast?.activities.find((item) => item.activityId === activityId);
+    const rate = activity?.rates.find((item) => item.effectiveFrom === effectiveFrom);
+    if (!this.canEdit || !activity || !rate
+        || !window.confirm(`Supprimer le taux de ${activity.name} du ${this.day(effectiveFrom)} ? Des séances peuvent alors ne plus avoir de montant estimé.`)) {
+      return;
+    }
+    this.write(this.api.removeAccountingGymRate(this.at, activityId, effectiveFrom), () => {
+      this.state.showToast('Taux supprimé');
+    });
+  }
+
+  private forecastRateDraft(activityId: number): ForecastRateDraft {
+    let draft = this.forecastRateDrafts.get(activityId);
+    if (!draft) {
+      draft = { effectiveFrom: todayIso(), rateText: '' };
+      this.forecastRateDrafts.set(activityId, draft);
+    }
+    return draft;
+  }
+
+  private refreshForecastDraft(activityId: number): void {
+    const draft = this.forecastRateDraft(activityId);
+    this.forecastActivities = this.forecastActivities.map((activity) => activity.activityId === activityId
+      ? { ...activity, effectiveFrom: draft.effectiveFrom, rateText: draft.rateText } : activity);
+  }
+
+  private resetForecastRateDraft(activityId: number): void {
+    this.forecastRateDrafts.set(activityId, { effectiveFrom: todayIso(), rateText: '' });
   }
 
   /** Montant en euros ; négatif : avec le signe « − » du Journal, pas un trait d'union. */

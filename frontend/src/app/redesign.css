@@ -2735,30 +2735,47 @@ html.motion-reduce .pull-refresh.busy app-icon {
   animation-timing-function: ease-in-out;
 }
 
-/* ===================== Comptabilité, rubrique « Gym » : prévision des salaires du professeur =====================
-   Le tarif par séance (un champ, saisi une fois), puis une carte par mois — séances prévues, montant — et le total.
-   Mêmes cartes à chiffres que le Bilan (acc-figs-card) : les chiffres passent sous le mois quand la place manque. */
-.acc-forecast { margin: 1.1rem 0 0.4rem; }
-/* (seule dans sa rubrique — comptabilité de la Gym — : son titre est sous les onglets comme celui des autres rubriques) */
-.acc-tabs + .acc-forecast { margin-top: 0.2rem; }
-.acc-forecast-rate { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 0.6rem; }
-.acc-forecast-rate label { font-size: 0.9rem; font-weight: 600; }
-.acc-forecast-rate input {
-  width: 9rem; max-width: 100%; box-sizing: border-box; padding: 0.35rem 0.5rem; font: inherit; text-align: right;
-  font-variant-numeric: tabular-nums; color: var(--text); background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+/* ===================== Comptabilité, rubrique « Gym » : prévision saisonnière repliable ===================== */
+.acc-forecast-shell { margin: 1.1rem 0 0.4rem; }
+.app-shell .acc-forecast-toggle {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; width: 100%;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); text-align: left;
+  color: var(--text); background: var(--surface-2); font: inherit; font-weight: 650; cursor: pointer;
 }
-.acc-forecast-rate input:disabled { color: var(--muted); background: var(--surface-2); }
-/* Phrase sous le champ du tarif : ses deux textes dans la même case, un seul montré — même hauteur avant et après la
-   saisie du tarif (rien ne bouge dessous quand il s'enregistre) */
-.acc-forecast-ratenote { display: grid; }
-.acc-forecast-ratenote > span { grid-area: 1 / 1; }
-.acc-forecast-ratenote > span.off { visibility: hidden; }
-/* (le nombre de séances n'a pas la largeur d'un montant) */
+.app-shell .acc-forecast-toggle:hover { border-color: var(--primary); }
+.app-shell .acc-forecast-toggle:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.acc-forecast-toggle small { color: var(--muted); font-size: 0.86rem; font-weight: 500; }
+.acc-forecast { margin: 0.9rem 0 0.4rem; }
+.acc-forecast[hidden] { display: none; }
+.acc-forecast-activities { display: grid; gap: 18px; }
+.acc-forecast-activity { min-width: 0; }
+.acc-forecast-activity h4 { margin: 0 0 8px; font-size: 1rem; }
+.acc-forecast-rate-entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px 12px; margin: 0 0 10px; }
+.acc-forecast-rate-entry .form-row { min-width: 0; margin: 0; }
+.acc-forecast-rate-entry input { width: 100%; min-width: 0; box-sizing: border-box; }
+.acc-forecast-rates { display: grid; gap: 4px; margin: 0 0 10px; }
+.acc-forecast-rate-history { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.acc-forecast-rate-history > span { flex: 1 1 auto; min-width: 0; }
+.acc-forecast-rate-history > strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.acc-forecast-rate-history .btn-link-reset { min-height: 36px; }
 .acc-forecast .acc-fig:first-child { min-width: 4.2rem; }
+.acc-forecast-activity-total, .acc-forecast-total {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 6px 12px;
+  margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.acc-forecast-activity-total > :last-child, .acc-forecast-total > :last-child { grid-column: 1 / -1; }
+.acc-forecast-activity-total > span:not(.hint), .acc-forecast-total > span:not(.hint) { color: var(--muted); }
+.acc-forecast-activity-total > strong:last-of-type, .acc-forecast-total > strong:last-of-type {
+  text-align: right; font-variant-numeric: tabular-nums;
+}
 @media (max-width: 768px) {
-  .acc-forecast-rate input { min-height: 44px; }
+  .acc-forecast-rate-entry { grid-template-columns: minmax(0, 1fr); }
+  .acc-forecast-rate-entry .btn { min-height: 44px; justify-content: center; }
   .acc-forecast .acc-fig:first-child { min-width: 5.6rem; }
+  .acc-forecast-activity-total, .acc-forecast-total { grid-template-columns: minmax(0, 1fr) auto; }
+  .acc-forecast-activity-total > strong:first-child, .acc-forecast-total > strong:first-child { grid-column: 1 / -1; }
+  .acc-forecast-activity-total > :last-child, .acc-forecast-total > :last-child { grid-column: 1 / -1; }
 }
 
 /* ===================== Gym : sélection et gestion des activités ===================== */

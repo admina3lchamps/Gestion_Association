@@ -404,50 +404,89 @@
       auparavant à la « Section Gym », restent ici ; les nouvelles se saisissent dans la comptabilité de la Gym.</p>
    </ng-container>
 
-    <!-- Prévision des salaires du professeur : séances prévues au calendrier de la Gym × tarif par séance, mois par mois.
-         Une estimation : rien n'en est écrit dans les comptes, elle n'entre dans aucune somme -->
-    <section class="acc-forecast" *ngIf="o.gymForecast as f" aria-labelledby="acc-forecast-title">
-      <h3 class="acc-title" id="acc-forecast-title">Prévision des salaires du professeur</h3>
-      <p class="hint acc-note">Ce qu'il faudra payer les mois à venir : les séances prévues dans
-        {{ nav.pathLabel('bureau', 'gym') }} (calendrier des séances, sans celles qui sont annulées), au tarif par séance.
-        C'est une estimation : rien n'est écrit dans les comptes.</p>
-      <div class="acc-forecast-rate">
-        <label for="acc-session-rate">Tarif par séance (€)</label>
-        <input #sessionRate id="acc-session-rate" type="text" inputmode="decimal" autocomplete="off" [value]="acc.sessionRateText"
-               [disabled]="!acc.canEdit" (blur)="acc.setSessionRate(sessionRate)" (keydown.enter)="sessionRate.blur()" />
-      </div>
-      <!-- Sous le champ, une phrase toujours à la même place et de la même hauteur (ses deux textes occupent la même
-           case) : elle change quand le tarif s'enregistre — donc souvent pendant un clic sur ce qui est dessous, qui ne
-           doit pas bouger sous le pointeur -->
-      <p class="hint acc-note acc-forecast-ratenote" *ngIf="acc.canEdit && acc.forecastRows.length > 0"
-         [class.acc-forecast-norate]="f.sessionRate == null">
-        <span [class.off]="f.sessionRate != null">Saisissez le tarif par séance pour voir les montants.</span>
-        <span [class.off]="f.sessionRate == null">Le tarif s'enregistre dès que vous quittez son champ.</span>
-      </p>
-      <p class="hint acc-note acc-forecast-norate" *ngIf="!acc.canEdit && f.sessionRate == null && acc.forecastRows.length > 0">
-        Le tarif par séance n'est pas encore saisi : les montants ne sont pas calculés.</p>
-      <p class="hint up-empty" *ngIf="acc.forecastRows.length === 0">Aucune séance prévue à partir de ce mois-ci dans
-        {{ nav.pathLabel('bureau', 'gym') }}.</p>
-      <div class="entry-card-list stock-card-list" *ngIf="acc.forecastRows.length > 0">
-        <div class="entry-card stock-card acc-figs-card acc-forecast-month" *ngFor="let m of acc.forecastRows; trackBy: trackByKey">
-          <div class="stock-card-main">
-            <div class="stock-card-title">{{ m.label }}</div>
-            <div class="acc-entry-sub" *ngIf="m.sub">{{ m.sub }}</div>
-          </div>
-          <div class="acc-figs">
-            <span class="acc-fig"><small>Séances</small>{{ m.sessions }}</span>
-            <span class="acc-fig strong"><small>Montant</small>{{ m.amount }}</span>
-          </div>
+    <!-- Prévision saisonnière : repliée à chaque entrée dans la rubrique de la Gym. -->
+    <div class="acc-forecast-shell" *ngIf="o.gymForecast as f">
+      <button type="button" class="acc-forecast-toggle" [attr.aria-expanded]="acc.gymForecastOpen"
+              aria-controls="acc-gym-forecast-content" (click)="acc.gymForecastOpen = !acc.gymForecastOpen">
+        <span>{{ acc.gymForecastOpen ? 'Masquer la prévision des salaires' : 'Afficher la prévision des salaires' }}</span>
+        <small>Depuis le {{ acc.day(f.seasonStart) }} · {{ f.sessions }}&nbsp;séance(s)</small>
+      </button>
+      <section class="acc-forecast" id="acc-gym-forecast-content" [hidden]="!acc.gymForecastOpen"
+               aria-labelledby="acc-forecast-title">
+        <h3 class="acc-title" id="acc-forecast-title">Prévision des salaires par activité</h3>
+        <p class="hint acc-note">Séances prévues dans {{ nav.pathLabel('bureau', 'gym') }} depuis le début de la saison
+          ({{ acc.day(f.seasonStart) }}), hors séances annulées. Cette estimation n'est pas une écriture comptable.</p>
+
+        <div class="acc-forecast-activities">
+          <article class="acc-forecast-activity" *ngFor="let activity of acc.forecastActivities; trackBy: trackByForecastActivity">
+            <h4>{{ activity.activityName }}</h4>
+            <div class="acc-forecast-rate-entry" *ngIf="acc.canEdit">
+              <div class="form-row">
+                <label [for]="'acc-session-rate-date-' + activity.activityId">Date d’effet</label>
+                <input [id]="'acc-session-rate-date-' + activity.activityId" type="date"
+                       [ngModel]="activity.effectiveFrom"
+                       (ngModelChange)="acc.setForecastRateDate(activity.activityId, $event)"
+                       [max]="acc.latestForecastRateDate" />
+              </div>
+              <div class="form-row">
+                <label [for]="'acc-session-rate-' + activity.activityId">Tarif par séance (€)</label>
+                <input #rateInput [id]="'acc-session-rate-' + activity.activityId" type="text" inputmode="decimal"
+                       autocomplete="off" [ngModel]="activity.rateText"
+                       (ngModelChange)="acc.setForecastRateText(activity.activityId, $event)" />
+              </div>
+              <button type="button" class="btn btn-outline-dark" [disabled]="acc.saving || !activity.effectiveFrom
+                        || activity.effectiveFrom > acc.latestForecastRateDate || !activity.rateText.trim()"
+                      (click)="acc.saveForecastRate(activity.activityId, activity.effectiveFrom, rateInput)">Enregistrer le taux</button>
+            </div>
+
+            <p class="hint up-empty" *ngIf="activity.rates.length === 0">Aucun taux enregistré pour cette activité.</p>
+            <div class="acc-forecast-rates" *ngIf="activity.rates.length > 0">
+              <div class="acc-forecast-rate-history" *ngFor="let rate of activity.rates; trackBy: trackByKey">
+                <span>À partir du {{ rate.effectiveLabel }}</span>
+                <strong>{{ rate.sessionRate }}&nbsp;€</strong>
+                <button type="button" class="btn-link-reset" *ngIf="acc.canEdit"
+                        (click)="acc.removeSessionRate(activity.activityId, rate.effectiveFrom)"
+                        [attr.aria-label]="'Supprimer le taux du ' + rate.effectiveLabel + ' pour ' + activity.activityName">
+                  Supprimer
+                </button>
+              </div>
+            </div>
+
+            <p class="hint up-empty" *ngIf="activity.months.length === 0">Aucune séance prévue dans l’horizon de prévision.</p>
+            <div class="entry-card-list stock-card-list" *ngIf="activity.months.length > 0">
+              <div class="entry-card stock-card acc-figs-card acc-forecast-month"
+                   *ngFor="let month of activity.months; trackBy: trackByKey">
+                <div class="stock-card-main">
+                  <div class="stock-card-title">{{ month.label }}</div>
+                  <div class="acc-entry-sub" *ngIf="month.sub">{{ month.sub }}</div>
+                </div>
+                <div class="acc-figs">
+                  <span class="acc-fig"><small>Séances</small>{{ month.sessions }}</span>
+                  <span class="acc-fig strong"><small>Montant</small>{{ month.amount }}</span>
+                </div>
+              </div>
+            </div>
+            <div class="acc-forecast-activity-total">
+              <strong>Total {{ activity.activityName }}</strong>
+              <span>{{ activity.sessions }}&nbsp;séance(s)</span>
+              <strong>{{ activity.total }}</strong>
+              <span class="hint" *ngIf="activity.unknownRateSessions > 0">
+                {{ activity.unknownRateSessions }}&nbsp;séance(s) sans taux applicable
+              </span>
+            </div>
+          </article>
         </div>
-        <div class="entry-card stock-card acc-figs-card acc-figs-total acc-forecast-total" *ngIf="acc.forecastTotal as t">
-          <div class="stock-card-main"><div class="stock-card-title">{{ t.label }}</div></div>
-          <div class="acc-figs">
-            <span class="acc-fig"><small>Séances</small>{{ t.sessions }}</span>
-            <span class="acc-fig strong"><small>Montant</small>{{ t.amount }}</span>
-          </div>
+
+        <div class="acc-forecast-total" *ngIf="acc.forecastTotal as total">
+          <strong>{{ total.label }}</strong>
+          <span>{{ total.sessions }}&nbsp;séance(s)</span>
+          <strong>{{ total.amount }}</strong>
+          <span class="hint" *ngIf="total.unknownRateSessions > 0">
+            {{ total.unknownRateSessions }}&nbsp;séance(s) sans taux applicable
+          </span>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
 
    <ng-container *ngIf="acc.showGym">
     <h3 class="acc-title" *ngIf="o.gymForecast">Écritures de la Gym</h3>

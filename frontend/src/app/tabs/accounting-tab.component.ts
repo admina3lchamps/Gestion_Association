@@ -2,7 +2,7 @@ import { AfterViewChecked, ChangeDetectionStrategy, Component, DoCheck, ElementR
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NavService } from '../services/nav.service';
-import { AccountingService, AccountingView, EntryRow } from '../services/accounting.service';
+import { AccountingService, AccountingView, EntryRow, ForecastActivityRow } from '../services/accounting.service';
 import { AppearanceService } from '../services/appearance.service';
 import { IconComponent } from '../components/icon.component';
 import { DateInputComponent } from '../components/date-input.component';
@@ -279,6 +279,10 @@ export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked
   /** Ligne d'un rattachement ou d'une nature, solde suivi : par sa clé. */
   trackByKey(_: number, row: { key: string }): string {
     return row.key;
+  }
+
+  trackByForecastActivity(_: number, activity: ForecastActivityRow): number {
+    return activity.activityId;
   }
 
   trackByCode(_: number, mode: { code: string }): string {

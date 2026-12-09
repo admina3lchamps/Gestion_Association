@@ -1297,6 +1297,17 @@ export class PlanningApiService {
     return this.http.request<AccountingOverview>(method, `${this.baseUrl}/accounting${path}`, { body, params: accountingParams(at) });
   }
 
+  /** Taux daté de la prévision Gym ; la date d'effet est inclusive. */
+  setAccountingGymRate(at: AccountingAt, activityId: number, effectiveFrom: string, sessionRate: number): Observable<AccountingOverview> {
+    return this.accounting('PUT', '/gym-forecast', at, { activityId, effectiveFrom, sessionRate });
+  }
+
+  /** Retire un taux daté, sans toucher aux taux antérieurs. */
+  removeAccountingGymRate(at: AccountingAt, activityId: number, effectiveFrom: string): Observable<AccountingOverview> {
+    const query = new URLSearchParams({ activityId: String(activityId), effectiveFrom }).toString();
+    return this.accounting('DELETE', `/gym-forecast?${query}`, at);
+  }
+
   /**
    * GET /api/accounting/books/{id}/merge — ce que ferait la réunion de cette comptabilité à part avec la principale,
    * et ce qui l'empêche ; rien n'est modifié. La réunion elle-même : POST de la même adresse, par `accounting(…)`.

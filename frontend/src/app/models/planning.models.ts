@@ -1285,19 +1285,27 @@ export interface AccountingOverview {
   canWrite?: boolean;
 }
 
-/**
- * Prévision des salaires du professeur de Gym : les séances prévues au calendrier de l'onglet Gym (non annulées), mois
- * par mois du mois en cours au dernier mois qui en a une (24 mois au plus), fois le tarif par séance. Une estimation :
- * rien n'en est écrit dans les comptes.
- */
-export interface AccountingGymForecast {
-  /** Tarif par séance ; null : pas encore saisi (aucun montant n'est alors rendu) */
-  sessionRate: number | null;
-  /** Un mois par ligne (« 2027-01 »), mois sans séance compris ; `amount` : séances × tarif, null sans tarif */
-  months: { month: string; sessions: number; amount: number | null }[];
-  /** Séances prévues sur toute la période, et ce qu'elles coûteront (null sans tarif) */
+/** Taux datés et prévision saisonnière d'une activité Gym. */
+export interface AccountingGymForecastActivity {
+  activityId: number;
+  name: string;
+  rates: { effectiveFrom: string; sessionRate: number }[];
+  months: { month: string; sessions: number; amount: number | null; unknownRateSessions: number }[];
   sessions: number;
   total: number | null;
+  unknownRateSessions: number;
+}
+
+/**
+ * Prévision des salaires par activité, du début de la saison aux séances futures. Un montant nul signifie qu'au moins
+ * une séance n'a pas de taux applicable ; rien n'entre dans les écritures comptables.
+ */
+export interface AccountingGymForecast {
+  seasonStart: string;
+  activities: AccountingGymForecastActivity[];
+  sessions: number;
+  total: number | null;
+  unknownRateSessions: number;
 }
 
 /**
