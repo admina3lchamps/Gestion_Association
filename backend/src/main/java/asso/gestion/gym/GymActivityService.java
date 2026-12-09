@@ -35,6 +35,17 @@ public class GymActivityService {
                         rs.getBoolean("active"), rs.getBoolean("legacy_storage")));
     }
 
+    public ActivityDto resolve(Long id) {
+        if (id != null) {
+            return require(id);
+        }
+        return jdbc.query("SELECT id, name, display_order, active, legacy_storage FROM gym_activities "
+                        + "WHERE legacy_storage = TRUE",
+                        (rs, row) -> new ActivityDto(rs.getLong("id"), rs.getString("name"), rs.getInt("display_order"),
+                                rs.getBoolean("active"), rs.getBoolean("legacy_storage")))
+                .stream().findFirst().orElseThrow(() -> new IllegalStateException("L'activité historique est absente"));
+    }
+
     public ActivityDto create(ActivityPayload payload) {
         if (payload == null) {
             throw new IllegalArgumentException("Activité manquante");
@@ -104,6 +115,13 @@ public class GymActivityService {
             ActivityDto current = require(id);
             if (current.legacyStorage()) {
                 throw new IllegalArgumentException("L'activité historique ne peut pas être supprimée");
+            }
+            Integer participants = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM gym_activity_participants WHERE activity_id = ?", Integer.class, id);
+            Integer sessions = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM gym_activity_sessions WHERE activity_id = ?", Integer.class, id);
+            if ((participants != null && participants > 0) || (sessions != null && sessions > 0)) {
+                throw new IllegalArgumentException("Une activité contenant des données ne peut pas être supprimée");
             }
             jdbc.update("DELETE FROM gym_activities WHERE id = ?", id);
         });

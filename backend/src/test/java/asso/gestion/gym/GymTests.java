@@ -190,6 +190,190 @@ class GymTests {
     }
 
     @Test
+    void activityWithDataCannotBeDeleted() throws Exception {
+        JsonNode created = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Pilates\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        long activityId = created.get("id").asLong();
+        send(post("/api/gym/participants").param("activityId", String.valueOf(activityId)), "{\"lastName\":\"Durand\"}");
+        send(post("/api/gym/sessions").param("activityId", String.valueOf(activityId)),
+                "{\"sessionDate\":\"2026-09-17\",\"label\":\"Cours\"}");
+
+        mvc.perform(delete("/api/gym/activities/" + activityId).with(bureau()).with(csrf()))
+                .andExpect(status().isBadRequest());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM gym_activity_participants WHERE activity_id = ?",
+                Integer.class, activityId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM gym_activity_sessions WHERE activity_id = ?",
+                Integer.class, activityId));
+    }
+
+    @Test
+    void activityDataIsIsolatedIncludingCollidingRowIds() throws Exception {
+        long activityId = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Pilates\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+
+        JsonNode legacy = send(post("/api/gym/participants"), "{\"lastName\":\"Legacy\"}");
+        JsonNode activity = send(post("/api/gym/participants").param("activityId", String.valueOf(activityId)),
+                "{\"lastName\":\"Pilates\"}");
+        long legacyParticipant = legacy.get("participants").get(0).get("id").asLong();
+        long activityParticipant = activity.get("participants").get(0).get("id").asLong();
+        assertEquals(legacyParticipant, activityParticipant, "les identifiants peuvent coïncider dans les deux stockages");
+        assertEquals(activityId, activity.get("activityId").asLong());
+
+        legacy = send(post("/api/gym/participants/" + legacyParticipant + "/payments"),
+                "{\"amount\":25,\"mode\":\"CHEQUE\"}");
+        activity = send(post("/api/gym/participants/" + activityParticipant + "/payments")
+                        .param("activityId", String.valueOf(activityId)),
+                "{\"amount\":40,\"mode\":\"VIREMENT\"}");
+        long legacyPayment = legacy.get("participants").get(0).get("payments").get(0).get("id").asLong();
+        long activityPayment = activity.get("participants").get(0).get("payments").get(0).get("id").asLong();
+        assertEquals(legacyPayment, activityPayment);
+
+        legacy = send(post("/api/gym/sessions"), "{\"sessionDate\":\"2026-09-17\",\"label\":\"Legacy\"}");
+        activity = send(post("/api/gym/sessions").param("activityId", String.valueOf(activityId)),
+                "{\"sessionDate\":\"2026-09-17\",\"label\":\"Pilates\"}");
+        long legacySession = legacy.get("sessions").get(0).get("id").asLong();
+        long activitySession = activity.get("sessions").get(0).get("id").asLong();
+        assertEquals(legacySession, activitySession);
+
+        send(delete("/api/gym/payments/" + activityPayment).param("activityId", String.valueOf(activityId)), null);
+        send(delete("/api/gym/participants/" + activityParticipant).param("activityId", String.valueOf(activityId)), null);
+        send(delete("/api/gym/sessions/" + activitySession).param("activityId", String.valueOf(activityId)), null);
+        JsonNode legacyOverview = send(get("/api/gym"), null);
+        JsonNode activityOverview = send(get("/api/gym").param("activityId", String.valueOf(activityId)), null);
+        assertEquals("Legacy", legacyOverview.get("participants").get(0).get("lastName").asText());
+        assertEquals(1, legacyOverview.get("participants").get(0).get("payments").size());
+        assertEquals(1, legacyOverview.get("sessions").size());
+        assertEquals(0, activityOverview.get("participants").size());
+        assertEquals(0, activityOverview.get("sessions").size());
+    }
+
+    @Test
+    void legacyRoutesWithoutActivityIdUseOnlyGym() throws Exception {
+        long activityId = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Pilates\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        JsonNode created = send(post("/api/gym/participants"), "{\"lastName\":\"Legacy\"}");
+        long legacyId = jdbc.queryForObject("SELECT id FROM gym_activities WHERE legacy_storage = TRUE", Long.class);
+
+        assertEquals(legacyId, created.get("activityId").asLong());
+        assertEquals("Legacy", send(get("/api/gym"), null).get("participants").get(0).get("lastName").asText());
+        assertEquals(0, send(get("/api/gym").param("activityId", String.valueOf(activityId)), null)
+                .get("participants").size());
+    }
+
+    @Test
+    void activityHistoryNamesTheActivityAndUndoStaysInItsStorage() throws Exception {
+        long activityId = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Pilates\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        long legacyParticipant = send(post("/api/gym/participants"), "{\"lastName\":\"Legacy\"}")
+                .get("participants").get(0).get("id").asLong();
+        long activityParticipant = send(post("/api/gym/participants").param("activityId", String.valueOf(activityId)),
+                "{\"lastName\":\"Pilates\"}").get("participants").get(0).get("id").asLong();
+        assertEquals(legacyParticipant, activityParticipant);
+
+        JsonNode history = json.readTree(mvc.perform(get("/api/changes").with(admin()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertTrue(history.toString().contains("Pilates"), history.toString());
+        long changeId = jdbc.queryForObject("SELECT MAX(change_id) FROM change_log_row "
+                + "WHERE table_name = 'gym_activity_participants' AND row_id = ?", Long.class, activityParticipant);
+        mvc.perform(post("/api/changes/" + changeId + "/undo").with(admin()).with(csrf()))
+                .andExpect(status().isOk());
+
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM gym_participants WHERE id = ?",
+                Integer.class, legacyParticipant));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM gym_activity_participants "
+                + "WHERE id = ? AND activity_id = ?", Integer.class, activityParticipant, activityId));
+    }
+
+    @Test
+    void activityImportAndExportStayScopedToTheSelectedActivity() throws Exception {
+        long activityId = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Pilates\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        send(post("/api/gym/participants"), "{\"lastName\":\"Legacy\"}");
+        MockMultipartFile csv = new MockMultipartFile("file", "liste.csv", "text/csv",
+                "Nom;Prénom\nPilates;Jean\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        JsonNode imported = json.readTree(mvc.perform(multipart("/api/gym/import").file(csv)
+                        .param("activityId", String.valueOf(activityId)).with(bureau()).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(1, imported.get("created").asInt());
+        assertEquals("Legacy", send(get("/api/gym"), null).get("participants").get(0).get("lastName").asText());
+        assertEquals("Pilates", send(get("/api/gym").param("activityId", String.valueOf(activityId)), null)
+                .get("participants").get(0).get("lastName").asText());
+
+        byte[] exported = mvc.perform(get("/api/gym/export").param("activityId", String.valueOf(activityId)).with(bureau()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (Workbook workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(exported))) {
+            Sheet participants = workbook.getSheet("Participants");
+            assertEquals(1, participants.getLastRowNum());
+            assertEquals("Pilates", participants.getRow(1).getCell(0).getStringCellValue());
+        }
+    }
+
+    @Test
+    void archivedActivityIsReadableButReadOnly() throws Exception {
+        long activityId = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Pilates\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        send(post("/api/gym/participants").param("activityId", String.valueOf(activityId)),
+                "{\"lastName\":\"Durand\"}");
+        mvc.perform(put("/api/gym/activities/" + activityId).with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+                .andExpect(status().isOk());
+
+        JsonNode archived = send(get("/api/gym").param("activityId", String.valueOf(activityId)), null);
+        assertEquals(1, archived.get("participants").size());
+        assertFalse(archived.get("activities").get(1).get("active").asBoolean());
+        mvc.perform(post("/api/gym/participants").param("activityId", String.valueOf(activityId))
+                        .with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"lastName\":\"Autre\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void backupRestoresEachActivityIndependently() throws Exception {
+        long activityId = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Pilates\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        long legacyParticipant = send(post("/api/gym/participants"), "{\"lastName\":\"Legacy\"}")
+                .get("participants").get(0).get("id").asLong();
+        long activityParticipant = send(post("/api/gym/participants").param("activityId", String.valueOf(activityId)),
+                "{\"lastName\":\"Pilates\"}").get("participants").get(0).get("id").asLong();
+        assertEquals(legacyParticipant, activityParticipant);
+        send(post("/api/gym/participants/" + legacyParticipant + "/payments"),
+                "{\"amount\":25,\"mode\":\"CHEQUE\"}");
+        send(post("/api/gym/participants/" + activityParticipant + "/payments").param("activityId", String.valueOf(activityId)),
+                "{\"amount\":40,\"mode\":\"VIREMENT\"}");
+        send(post("/api/gym/sessions"), "{\"sessionDate\":\"2026-09-17\",\"label\":\"Legacy\"}");
+        send(post("/api/gym/sessions").param("activityId", String.valueOf(activityId)),
+                "{\"sessionDate\":\"2026-09-18\",\"label\":\"Pilates\"}");
+        JsonNode backup = json.readTree(mvc.perform(post("/api/backup/export").with(admin()).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+        for (String table : List.of("gym_activity_payments", "gym_activity_sessions", "gym_activity_participants",
+                "gym_activities", "gym_payments", "gym_sessions", "gym_participants")) {
+            jdbc.update("DELETE FROM " + table);
+        }
+        mvc.perform(post("/api/backup/import").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(backup)))
+                .andExpect(status().isOk());
+
+        assertEquals("Legacy", send(get("/api/gym"), null).get("participants").get(0).get("lastName").asText());
+        JsonNode restored = send(get("/api/gym").param("activityId", String.valueOf(activityId)), null);
+        assertEquals("Pilates", restored.get("participants").get(0).get("lastName").asText());
+        assertEquals(activityId, restored.get("activityId").asLong());
+        assertEquals(1, restored.get("participants").get(0).get("payments").size());
+        assertEquals(1, restored.get("sessions").size());
+        assertEquals("Pilates", restored.get("sessions").get(0).get("label").asText());
+        JsonNode legacy = send(get("/api/gym"), null);
+        assertEquals(1, legacy.get("participants").get(0).get("payments").size());
+        assertEquals(1, legacy.get("sessions").size());
+        assertEquals("Legacy", legacy.get("sessions").get(0).get("label").asText());
+    }
+
+    @Test
     void excelListIsImportedOnceWithPaymentsAndBirthDates() throws Exception {
         byte[] xls;
         try (Workbook wb = new HSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {

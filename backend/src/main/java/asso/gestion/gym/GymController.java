@@ -68,73 +68,82 @@ public class GymController {
 
     /** Export Excel de la saison (participants, paiements, séances), téléchargé sur l'appareil. */
     @GetMapping("/export")
-    public ResponseEntity<byte[]> export(@RequestParam(required = false) Long seasonId) {
+    public ResponseEntity<byte[]> export(@RequestParam(required = false) Long seasonId,
+                                         @RequestParam(required = false) Long activityId) {
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + exports.fileName(seasonId) + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\""
+                        + exports.fileName(seasonId, activityId) + "\"")
                 .contentType(MediaType.parseMediaType(GymExportService.CONTENT_TYPE))
-                .body(exports.workbook(seasonId));
+                .body(exports.workbook(seasonId, activityId));
     }
 
     @GetMapping
-    public Overview overview(@RequestParam(required = false) Long seasonId) {
-        return gym.overview(seasonId);
+    public Overview overview(@RequestParam(required = false) Long seasonId,
+                             @RequestParam(required = false) Long activityId) {
+        return gym.overview(seasonId, activityId);
     }
 
     @PostMapping("/participants")
-    public Overview createParticipant(@RequestBody ParticipantPayload payload) {
-        return gym.createParticipant(payload);
+    public Overview createParticipant(@RequestParam(required = false) Long activityId,
+                                      @RequestBody ParticipantPayload payload) {
+        return gym.createParticipant(activityId, payload);
     }
 
     @PutMapping("/participants/{id}")
-    public Overview updateParticipant(@PathVariable long id, @RequestBody ParticipantPayload payload) {
-        return gym.updateParticipant(id, payload);
+    public Overview updateParticipant(@PathVariable long id, @RequestParam(required = false) Long activityId,
+                                      @RequestBody ParticipantPayload payload) {
+        return gym.updateParticipant(activityId, id, payload);
     }
 
     @DeleteMapping("/participants/{id}")
-    public Overview deleteParticipant(@PathVariable long id) {
-        return gym.deleteParticipant(id);
+    public Overview deleteParticipant(@PathVariable long id, @RequestParam(required = false) Long activityId) {
+        return gym.deleteParticipant(activityId, id);
     }
 
     @PostMapping("/participants/{id}/payments")
-    public Overview addPayment(@PathVariable long id, @RequestBody PaymentPayload payload) {
-        return gym.addPayment(id, payload);
+    public Overview addPayment(@PathVariable long id, @RequestParam(required = false) Long activityId,
+                               @RequestBody PaymentPayload payload) {
+        return gym.addPayment(activityId, id, payload);
     }
 
     @DeleteMapping("/payments/{id}")
-    public Overview deletePayment(@PathVariable long id) {
-        return gym.deletePayment(id);
+    public Overview deletePayment(@PathVariable long id, @RequestParam(required = false) Long activityId) {
+        return gym.deletePayment(activityId, id);
     }
 
     @PostMapping("/sessions")
-    public Overview createSession(@RequestBody SessionPayload payload) {
-        return gym.createSession(payload);
+    public Overview createSession(@RequestParam(required = false) Long activityId, @RequestBody SessionPayload payload) {
+        return gym.createSession(activityId, payload);
     }
 
     @PostMapping("/sessions/series")
-    public Overview createSessionSeries(@RequestBody SessionSeriesPayload payload) {
-        return gym.createSessionSeries(payload);
+    public Overview createSessionSeries(@RequestParam(required = false) Long activityId,
+                                        @RequestBody SessionSeriesPayload payload) {
+        return gym.createSessionSeries(activityId, payload);
     }
 
     @PutMapping("/sessions/{id}")
-    public Overview updateSession(@PathVariable long id, @RequestBody SessionPayload payload) {
-        return gym.updateSession(id, payload);
+    public Overview updateSession(@PathVariable long id, @RequestParam(required = false) Long activityId,
+                                  @RequestBody SessionPayload payload) {
+        return gym.updateSession(activityId, id, payload);
     }
 
     @DeleteMapping("/sessions/{id}")
-    public Overview deleteSession(@PathVariable long id) {
-        return gym.deleteSession(id);
+    public Overview deleteSession(@PathVariable long id, @RequestParam(required = false) Long activityId) {
+        return gym.deleteSession(activityId, id);
     }
 
     /** Import de la liste des participants (classeur Excel .xls / .xlsx ou fichier CSV). */
     @PostMapping("/import")
     public ImportResult importFile(@RequestParam("file") MultipartFile file,
-                                   @RequestParam(required = false) Long seasonId) throws IOException {
+                                   @RequestParam(required = false) Long seasonId,
+                                   @RequestParam(required = false) Long activityId) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Aucun fichier reçu");
         }
         if (file.getSize() > MAX_IMPORT_BYTES) {
             throw new IllegalArgumentException("Fichier trop volumineux (2 Mo au maximum)");
         }
-        return gym.importRows(seasonId, GymImportParser.parse(file.getOriginalFilename(), file.getBytes()));
+        return gym.importRows(activityId, seasonId, GymImportParser.parse(file.getOriginalFilename(), file.getBytes()));
     }
 }

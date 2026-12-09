@@ -68,14 +68,16 @@ public class ChangeLogService {
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
             "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
-            "gym_activities", "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
+            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
             "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast");
 
     /** Tables dont la modification est réservée au groupe bureau. */
     static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
             "admin_categories", "admin_accounts", "user_messages", "cr_links",
-            "gym_activities", "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
+            "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
+            "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
             "accounting_exercises", "accounting_entries", "accounting_attachments", "accounting_gym_forecast");
     /**
@@ -90,6 +92,7 @@ public class ChangeLogService {
     private static final Set<String> TIMESTAMP_COLUMNS = Set.of("updated_at", "created_at");
     /** Colonnes techniques non détaillées dans l'historique (mais bien restaurées par « Annuler »). */
     private static final Set<String> HIDDEN_COLUMNS = Set.of("updated_at", "created_at", "created_by", "name_key", "legacy_storage",
+            "activity_id",
             "created_by_username", "updated_by", "updated_by_username", "task_id", "todo_id", "admin_id",
             "poll_id", "option_id", "voter_username", "participant_id");
     /** Colonnes dont la valeur n'est jamais affichée dans l'historique (remplacée par « •••• »). */
@@ -146,6 +149,9 @@ public class ChangeLogService {
             Map.entry("poll_options", "Proposition de sondage"),
             Map.entry("poll_votes", "Vote de sondage"),
             Map.entry("gym_activities", "Activité Gym"),
+            Map.entry("gym_activity_participants", "Participant d'activité Gym"),
+            Map.entry("gym_activity_payments", "Paiement d'activité Gym"),
+            Map.entry("gym_activity_sessions", "Séance d'activité Gym"),
             Map.entry("gym_participants", "Participant Gym"),
             Map.entry("gym_payments", "Paiement Gym"),
             Map.entry("gym_sessions", "Séance de Gym"),
@@ -919,6 +925,17 @@ public class ChangeLogService {
             int y = rs.getInt("start_year");
             seasons.put(rs.getLong("id"), y + "–" + (y + 1));
         });
+        Map<Long, String> activities = new HashMap<>();
+        jdbc.query("SELECT id, name FROM gym_activities", rs -> {
+            activities.put(rs.getLong("id"), rs.getString("name"));
+        });
+        Map<Long, String> activityParticipants = new HashMap<>();
+        jdbc.query("SELECT p.id, p.last_name, p.first_name, a.name AS activity_name "
+                        + "FROM gym_activity_participants p JOIN gym_activities a ON a.id = p.activity_id",
+                rs -> {
+                    activityParticipants.put(rs.getLong("id"), (rs.getString("last_name") + " "
+                            + rs.getString("first_name")).strip() + " — " + rs.getString("activity_name"));
+                });
         Map<Long, String> accounts = new HashMap<>();
         jdbc.query("SELECT id, name FROM accounting_accounts", rs -> {
             accounts.put(rs.getLong("id"), rs.getString("name"));
@@ -930,6 +947,8 @@ public class ChangeLogService {
         names.put("event_id", events);
         names.put("member_id", members);
         names.put("season_id", seasons);
+        names.put("activity_id", activities);
+        names.put("gym_activity_participant_id", activityParticipants);
         Map<Long, String> books = new HashMap<>();
         jdbc.query("SELECT id, name FROM accounting_books", rs -> {
             books.put(rs.getLong("id"), rs.getString("name"));
@@ -983,6 +1002,13 @@ public class ChangeLogService {
         if (row == null) return "";
         return switch (table) {
             case "gym_activities" -> "« " + row.get("name") + " »";
+            case "gym_activity_participants" -> "« " + row.get("last_name")
+                    + (row.get("first_name") == null ? "" : " " + row.get("first_name")) + " » ("
+                    + formatValue("activity_id", row.get("activity_id"), names) + ")";
+            case "gym_activity_payments" -> "de " + row.get("amount") + " € pour "
+                    + formatValue("gym_activity_participant_id", row.get("participant_id"), names);
+            case "gym_activity_sessions" -> "du " + formatValue("session_date", row.get("session_date"), names)
+                    + " (activité " + formatValue("activity_id", row.get("activity_id"), names) + ")";
             case "planning_tasks" -> "« " + row.get("description") + " » ("
                     + formatValue("event_id", row.get("event_id"), names).replace("« ", "").replace(" »", "") + ")";
             case "member_attendances" -> formatValue("member_id", row.get("member_id"), names)

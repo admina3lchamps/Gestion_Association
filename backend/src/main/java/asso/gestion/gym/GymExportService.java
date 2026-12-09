@@ -22,6 +22,7 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -41,19 +42,28 @@ public class GymExportService {
 
     private final GymService gym;
     private final SeasonService seasons;
+    private final GymActivityService activities;
 
-    public GymExportService(GymService gym, SeasonService seasons) {
+    public GymExportService(GymService gym, SeasonService seasons, GymActivityService activities) {
         this.gym = gym;
         this.seasons = seasons;
+        this.activities = activities;
     }
 
     /** « gym-2026-2027.xlsx » */
-    public String fileName(Long seasonId) {
-        return "gym-" + seasons.resolve(seasonId).getLabel().replaceAll("[^0-9A-Za-z]+", "-") + ".xlsx";
+    public String fileName(Long seasonId, Long activityId) {
+        GymActivityService.ActivityDto activity = activities.resolve(activityId);
+        String prefix = "gym";
+        if (!activity.legacyStorage()) {
+            String slug = activity.name().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
+                    .replaceAll("^-|-$", "");
+            prefix += "-" + (slug.isEmpty() ? "activite-" + activity.id() : slug);
+        }
+        return prefix + "-" + seasons.resolve(seasonId).getLabel().replaceAll("[^0-9A-Za-z]+", "-") + ".xlsx";
     }
 
-    public byte[] workbook(Long seasonId) {
-        Overview overview = gym.overview(seasonId);
+    public byte[] workbook(Long seasonId, Long activityId) {
+        Overview overview = gym.overview(seasonId, activityId);
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Font bold = workbook.createFont();
             bold.setBold(true);
