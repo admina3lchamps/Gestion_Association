@@ -40,6 +40,7 @@ android/keystore.properties
 .pnpm-store/
 
 # Copies de travail (clones et essais d'une demande en cours) et outils locaux
+.worktrees/
 .wt/
 .outils/
 
