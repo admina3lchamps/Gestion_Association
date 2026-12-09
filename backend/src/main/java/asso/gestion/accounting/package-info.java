@@ -108,7 +108,9 @@
  * ({@code AccountingService.keepsGym}) —, {@code Overview.gymForecast} présente les mois depuis le début de la saison
  * courante jusqu'au dernier mois planifié dans l'horizon de vingt-quatre mois, par activité. Un total est rendu
  * seulement si tous les taux nécessaires sont connus. Les séances viennent du calendrier de chaque activité
- * (stockage historique {@code gym_sessions} ou {@code gym_activity_sessions}), non annulées. L'ancienne table
+ * (stockage historique {@code gym_sessions} ou {@code gym_activity_sessions}), non annulées ; le catalogue et les
+ * données de chaque activité sont isolés par identifiant, et l'archivage conserve les données en lecture seule.
+ * L'ancienne table
  * {@code accounting_gym_forecast} (V52) reste synchronisée avec le taux courant de l'activité historique : une version
  * précédente garde son estimation, sans connaître l'historique ni les autres activités. La prévision reste une
  * estimation : rien n'est écrit dans les comptes, et elle n'entre dans aucune somme ni aucun classeur.
