@@ -82,8 +82,9 @@ class FirstStartEmptyTests {
 
     @Test
     void aNewBaseStartsEmptyAndUsable(CapturedOutput output) throws Exception {
-        // (a) Il ne reste que le paramétrage et la saison en cours, vide
-        assertEquals(Map.of("seasons", 1, "admin_categories", 4, "app_settings", 5, "chat_conversations", 1), rows());
+        // (a) Le socle nécessaire, le paramétrage et la saison en cours, vide
+        assertEquals(Map.of("seasons", 1, "admin_categories", 4, "app_settings", 5, "chat_conversations", 1,
+                "gym_activities", 1), rows());
         LocalDate today = LocalDate.now(ZoneId.of("Europe/Paris"));
         int year = today.getMonthValue() >= 8 ? today.getYear() : today.getYear() - 1;
         assertEquals(year, jdbc.queryForObject("SELECT start_year FROM seasons", Integer.class));
@@ -181,12 +182,13 @@ class FirstStartEmptyTests {
         }
         jdbc.update("DELETE FROM app_settings WHERE setting_key = 'first_start'");
         Map<String, Integer> emptied = rows();
-        assertEquals(Map.of("seasons", 1, "admin_categories", 4, "app_settings", 4, "chat_conversations", 1), emptied);
+        assertEquals(Map.of("seasons", 1, "admin_categories", 4, "app_settings", 4, "chat_conversations", 1,
+                "gym_activities", 1), emptied);
         FirstStart.Result unused = firstStart.run(true);
         assertEquals(Outcome.REFUSED, unused.outcome());
         assertTrue(unused.detail().startsWith("admin_accounts : 0 ligne(s) au lieu de 18 ; association_events : 0 ligne(s) au lieu de 13"),
                 unused.detail());
         emptied.merge("app_settings", 1, Integer::sum);
-        assertEquals(emptied, rows(), "la saison en cours et le paramétrage restent");
+        assertEquals(emptied, rows(), "le socle nécessaire, la saison en cours et le paramétrage restent");
     }
 }
