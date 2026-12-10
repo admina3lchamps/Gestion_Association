@@ -1,19 +1,22 @@
 package asso.gestion.festival;
 
 import asso.gestion.history.ChangeLogService;
+import asso.gestion.service.SeasonService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.text.Collator;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 
 /**
  * Associations et rôles proposés pour les participants de la fête (table {@code festival_references}), sur le modèle
- * des lieux et unités du stock ({@code StockReferenceService}). La liste réunit le catalogue et les valeurs déjà
- * portées par un participant, toutes saisons confondues. Un renommage se répercute sur les participants de toutes les
- * saisons, terminées comprises (comme le renommage d'une catégorie) ; une valeur encore portée ne se supprime pas.
+ * des lieux et unités du stock ({@code StockReferenceService}). Seules comptent les saisons modifiables
+ * ({@link SeasonService#isEditable}) : la liste réunit le catalogue et les valeurs portées par leurs participants, un
+ * renommage ne se répercute que sur eux, et une valeur qu'ils portent encore ne se supprime pas. Les saisons terminées,
+ * en consultation seule, gardent leur texte d'origine : un renommage reste ainsi annulable par son auteur.
  */
 @Service
 public class FestivalReferenceService {
@@ -50,17 +53,23 @@ public class FestivalReferenceService {
 
     private final JdbcTemplate jdbc;
     private final ChangeLogService history;
+    private final SeasonService seasons;
 
-    public FestivalReferenceService(JdbcTemplate jdbc, ChangeLogService history) {
+    public FestivalReferenceService(JdbcTemplate jdbc, ChangeLogService history, SeasonService seasons) {
         this.jdbc = jdbc;
         this.history = history;
+        this.seasons = seasons;
     }
 
     public List<String> list(Kind kind) {
         var names = new LinkedHashSet<>(jdbc.queryForList(
                 "SELECT name FROM festival_references WHERE kind = ?", String.class, kind.key));
-        names.addAll(jdbc.queryForList("SELECT DISTINCT " + kind.column + " FROM festival_participants WHERE "
-                + kind.column + " IS NOT NULL", String.class));
+        List<Long> editable = editableSeasons();
+        if (!editable.isEmpty()) {
+            names.addAll(jdbc.queryForList("SELECT DISTINCT " + kind.column + " FROM festival_participants WHERE "
+                    + kind.column + " IS NOT NULL AND season_id IN (" + placeholders(editable) + ")",
+                    String.class, editable.toArray()));
+        }
         return names.stream().filter(name -> !name.isBlank()).sorted(Collator.getInstance(Locale.FRENCH)).toList();
     }
 
@@ -82,7 +91,11 @@ public class FestivalReferenceService {
                 if (jdbc.update("UPDATE festival_references SET name = ? WHERE kind = ? AND name = ?", to, kind.key, from) == 0) {
                     jdbc.update("INSERT INTO festival_references(kind, name) VALUES (?, ?)", kind.key, to);
                 }
-                jdbc.update("UPDATE festival_participants SET " + kind.column + " = ? WHERE " + kind.column + " = ?", to, from);
+                List<Long> editable = editableSeasons();
+                if (!editable.isEmpty()) {
+                    jdbc.update("UPDATE festival_participants SET " + kind.column + " = ? WHERE " + kind.column
+                            + " = ? AND season_id IN (" + placeholders(editable) + ")", withSeasons(editable, to, from));
+                }
             }
             return list(kind);
         });
@@ -91,13 +104,30 @@ public class FestivalReferenceService {
     public void delete(Kind kind, String name) {
         history.record(kind.deleteLabel + " « " + name + " »", () -> {
             requireExisting(kind, name);
-            Long count = jdbc.queryForObject("SELECT COUNT(*) FROM festival_participants WHERE " + kind.column + " = ?",
-                    Long.class, name);
+            List<Long> editable = editableSeasons();
+            Long count = editable.isEmpty() ? 0L : jdbc.queryForObject("SELECT COUNT(*) FROM festival_participants WHERE "
+                    + kind.column + " = ? AND season_id IN (" + placeholders(editable) + ")",
+                    Long.class, withSeasons(editable, name));
             if (count != null && count > 0) {
                 throw new IllegalArgumentException("Ce choix est porté par des participants. Réaffectez-les avant de le supprimer.");
             }
             jdbc.update("DELETE FROM festival_references WHERE kind = ? AND name = ?", kind.key, name);
         });
+    }
+
+    private List<Long> editableSeasons() {
+        return seasons.list().stream().filter(SeasonService.SeasonDto::editable).map(SeasonService.SeasonDto::id).toList();
+    }
+
+    private static String placeholders(List<Long> ids) {
+        return String.join(", ", Collections.nCopies(ids.size(), "?"));
+    }
+
+    private static Object[] withSeasons(List<Long> ids, Object... first) {
+        Object[] args = new Object[first.length + ids.size()];
+        System.arraycopy(first, 0, args, 0, first.length);
+        for (int i = 0; i < ids.size(); i++) args[first.length + i] = ids.get(i);
+        return args;
     }
 
     private void requireAvailable(Kind kind, String name, String except) {

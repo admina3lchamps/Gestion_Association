@@ -100,44 +100,65 @@ class FestivalAccessReferenceTests {
         send(post(FESTIVAL + "/roles"), bureau, "{\"name\":\"" + "r".repeat(161) + "\"}").andExpect(status().isBadRequest());
 
         // Liste : catalogue et valeurs déjà saisies sur un participant, triées, sans vide
-        send(post(FESTIVAL + "/participants"), bureau,
-                "{\"name\":\"Camille Exemple\",\"organization\":\"Amicale\",\"role\":\"Accueil\"}").andExpect(status().isOk());
+        long camille = read(send(post(FESTIVAL + "/participants"), bureau,
+                "{\"name\":\"Camille Exemple\",\"organization\":\"Amicale\",\"role\":\"Accueil\"}")).get("id").longValue();
         send(post(FESTIVAL + "/participants"), bureau, "{\"name\":\"Dominique Exemple\"}").andExpect(status().isOk());
         assertEquals(List.of("Amicale", "Comité partenaire"), names(mvc.perform(get(FESTIVAL + "/organizations").with(member))));
         assertEquals(List.of("Accueil"), names(mvc.perform(get(FESTIVAL + "/roles").with(member))));
 
-        // Renommage répercuté sur les participants de toutes les saisons, y compris une saison terminée
+        // Saison terminée : ses participants gardent leur texte et n'alimentent pas la liste
         long past = jdbc.queryForObject("SELECT MIN(start_year) FROM seasons", Integer.class) - 1;
         jdbc.update("INSERT INTO seasons (start_year) VALUES (?)", past);
         long pastSeason = jdbc.queryForObject("SELECT id FROM seasons WHERE start_year = ?", Long.class, past);
         jdbc.update("INSERT INTO festival_participants (season_id, name, organization, role_label) VALUES (?, ?, ?, ?)",
-                pastSeason, "Ancien participant", "Amicale", "Accueil");
+                pastSeason, "Ancien participant", "Amicale", "Ancien rôle");
+        assertEquals(List.of("Accueil"), names(mvc.perform(get(FESTIVAL + "/roles").with(member))));
+
+        // Renommage : saisons modifiables seulement
         send(put(FESTIVAL + "/organizations/rename"), member, "{\"from\":\"Amicale\",\"to\":\"Amicale laïque\"}")
                 .andExpect(status().isForbidden());
         send(put(FESTIVAL + "/organizations/rename"), bureau, "{\"from\":\"Amicale\",\"to\":\"Comité Partenaire\"}")
                 .andExpect(status().isBadRequest());
         assertEquals(List.of("Amicale laïque", "Comité partenaire"), names(send(put(FESTIVAL + "/organizations/rename"),
                 bureau, "{\"from\":\"Amicale\",\"to\":\"Amicale laïque\"}")));
-        assertEquals(List.of("Amicale laïque", "Amicale laïque"), jdbc.queryForList(
-                "SELECT organization FROM festival_participants WHERE organization <> '' ORDER BY id", String.class));
-        assertEquals(2L, jdbc.queryForObject(
-                "SELECT COUNT(DISTINCT season_id) FROM festival_participants WHERE organization = 'Amicale laïque'", Long.class));
-        names(send(put(FESTIVAL + "/roles/rename"), bureau, "{\"from\":\"Accueil\",\"to\":\"Buvette\"}"));
-        assertEquals(2L, jdbc.queryForObject("SELECT COUNT(*) FROM festival_participants WHERE role_label = 'Buvette'", Long.class));
+        assertEquals("Amicale laïque", column("organization", camille));
+        assertEquals("Amicale", jdbc.queryForObject(
+                "SELECT organization FROM festival_participants WHERE season_id = ?", String.class, pastSeason));
 
-        // Suppression refusée tant qu'un participant porte la valeur, acceptée après réaffectation
+        // L'auteur annule lui-même son renommage
+        long change = read(mvc.perform(get("/api/my-changes/last").with(bureau))).get("id").longValue();
+        mvc.perform(post("/api/my-changes/{id}/undo", change).with(bureau).with(csrf())).andExpect(status().isOk());
+        assertEquals("Amicale", column("organization", camille));
+        assertEquals(List.of("Amicale", "Comité partenaire"), names(mvc.perform(get(FESTIVAL + "/organizations").with(member))));
+
+        // Suppression refusée tant qu'un participant d'une saison modifiable porte la valeur
+        names(send(put(FESTIVAL + "/roles/rename"), bureau, "{\"from\":\"Accueil\",\"to\":\"Buvette\"}"));
+        assertEquals("Buvette", column("role_label", camille));
         mvc.perform(delete(FESTIVAL + "/roles").param("name", "Buvette").with(member).with(csrf()))
                 .andExpect(status().isForbidden());
         mvc.perform(delete(FESTIVAL + "/roles").param("name", "Buvette").with(bureau).with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Ce choix est porté par des participants. Réaffectez-les avant de le supprimer."));
-        jdbc.update("UPDATE festival_participants SET role_label = '' WHERE role_label = 'Buvette'");
+        send(put(FESTIVAL + "/participants/{id}", camille), bureau, "{\"name\":\"Camille Exemple\",\"organization\":\"Amicale\"}")
+                .andExpect(status().isOk());
         mvc.perform(delete(FESTIVAL + "/roles").param("name", "Buvette").with(bureau).with(csrf()))
                 .andExpect(status().isNoContent());
         assertEquals(List.of(), names(mvc.perform(get(FESTIVAL + "/roles").with(member))));
+
+        // Valeur portée seulement dans une saison terminée : absente de la liste, elle se retire du catalogue
+        assertEquals(List.of("Ancien rôle"), names(send(post(FESTIVAL + "/roles"), bureau, "{\"name\":\"Ancien rôle\"}")));
+        mvc.perform(delete(FESTIVAL + "/roles").param("name", "Ancien rôle").with(bureau).with(csrf()))
+                .andExpect(status().isNoContent());
+        assertEquals(List.of(), names(mvc.perform(get(FESTIVAL + "/roles").with(member))));
+        assertEquals("Ancien rôle", jdbc.queryForObject(
+                "SELECT role_label FROM festival_participants WHERE season_id = ?", String.class, pastSeason));
         mvc.perform(delete(FESTIVAL + "/organizations").param("name", "Comité partenaire").with(bureau).with(csrf()))
                 .andExpect(status().isNoContent());
-        assertEquals(List.of("Amicale laïque"), names(mvc.perform(get(FESTIVAL + "/organizations").with(member))));
+        assertEquals(List.of("Amicale"), names(mvc.perform(get(FESTIVAL + "/organizations").with(member))));
+    }
+
+    private String column(String column, long participant) {
+        return jdbc.queryForObject("SELECT " + column + " FROM festival_participants WHERE id = ?", String.class, participant);
     }
 
     private void enable() throws Exception {
