@@ -6,7 +6,7 @@ import java.util.Locale;
 /**
  * Verrou temporaire d'une ligne en cours d'édition (fiche détaillée ouverte).
  *
- * @param type        type de ligne (task, event, member, admin, todo, adherent)
+ * @param type        type de ligne (task, event, member, admin, todo, adherent, festival_admin)
  * @param id          identifiant de la ligne
  * @param username    identifiant de connexion de la personne qui édite
  * @param displayName nom affiché (« Prénom Nom » de Microsoft 365)
@@ -16,7 +16,9 @@ public record EditLock(String type, long id, String username, String displayName
 
     /** Types de lignes verrouillables. */
     public enum Type {
-        TASK, EVENT, MEMBER, ADMIN, TODO, ADHERENT;
+        TASK, EVENT, MEMBER, ADMIN, TODO, ADHERENT,
+        /** Fiche de l'Administratif de la fête (clé « festival_admin »). */
+        FESTIVAL_ADMIN;
 
         public static Type parse(String value) {
             try {

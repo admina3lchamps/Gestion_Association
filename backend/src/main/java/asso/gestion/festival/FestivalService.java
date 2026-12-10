@@ -1,6 +1,5 @@
 package asso.gestion.festival;
 
-import asso.gestion.crypto.PasswordCipher;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.model.Member;
 import asso.gestion.repository.MemberRepository;
@@ -15,15 +14,15 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * Participants de la fête, par saison. Le stock ({@link FestivalStockController}) et l'Administratif
+ * ({@link FestivalAdminService}) de la fête ont leurs propres services.
+ */
 @Service
 public class FestivalService {
     public record Participant(Long id, Long memberId, String name, String organization, String role) {}
     public record MemberChoice(Long id, String name) {}
     public record Edition(long seasonId, boolean editable, List<Participant> participants, List<MemberChoice> members) {}
-    public record Administrative(Long id, String name, String contact, String notes) {}
-
-    /** Catégories d'origine de l'Administratif de la fête (V62), dans leur ordre. */
-    public static final List<String> DEFAULT_ADMIN_CATEGORIES = List.of("Contacts", "Administratif");
 
     private static final String PARTICIPANTS = """
             SELECT p.id, p.member_id, COALESCE(m.name, p.name) AS name, p.organization, p.role_label
@@ -35,23 +34,12 @@ public class FestivalService {
     private final ChangeLogService history;
     private final SeasonService seasons;
     private final MemberRepository members;
-    private final PasswordCipher cipher;
 
-    public FestivalService(JdbcTemplate jdbc, ChangeLogService history, SeasonService seasons, MemberRepository members,
-                           PasswordCipher cipher) {
+    public FestivalService(JdbcTemplate jdbc, ChangeLogService history, SeasonService seasons, MemberRepository members) {
         this.jdbc = jdbc;
         this.history = history;
         this.seasons = seasons;
         this.members = members;
-        this.cipher = cipher;
-    }
-
-    /** Recrée les catégories d'origine de l'Administratif de la fête (import d'une sauvegarde qui n'en contient pas). */
-    public static void insertDefaultAdminCategories(JdbcTemplate jdbc) {
-        for (int i = 0; i < DEFAULT_ADMIN_CATEGORIES.size(); i++) {
-            jdbc.update("INSERT INTO festival_admin_categories (name, display_order) VALUES (?, ?)",
-                    DEFAULT_ADMIN_CATEGORIES.get(i), i + 1);
-        }
     }
 
     public Edition edition(Long requestedSeason, boolean bureau) {
@@ -114,46 +102,6 @@ public class FestivalService {
     private Participant participant(long season, long id) {
         return jdbc.query(PARTICIPANTS + " WHERE p.season_id = ? AND p.id = ?", PERSON, season, id)
                 .stream().findFirst().orElseThrow(FestivalService::notFound);
-    }
-
-    public List<Administrative> administrativeEntries() {
-        return jdbc.query("""
-                SELECT id, name, contact_enc, notes_enc FROM festival_admin_entries ORDER BY LOWER(name), id
-                """, (rs, row) -> new Administrative(rs.getLong("id"), rs.getString("name"),
-                clear(rs.getString("contact_enc")), clear(rs.getString("notes_enc"))));
-    }
-
-    public Administrative saveAdministrative(Long id, Administrative payload) {
-        String name = required(payload.name(), 160, "Le titre de la fiche est obligatoire");
-        String contact = text(payload.contact(), 160);
-        String notes = text(payload.notes(), 2000);
-        return history.record(id == null ? "Fête : ajout d'une fiche administrative" : "Fête : modification d'une fiche administrative", () -> {
-            if (id == null) {
-                long inserted = insert("INSERT INTO festival_admin_entries(name, contact_enc, notes_enc) VALUES (?, ?, ?)",
-                        name, secured(null, contact), secured(null, notes));
-                return new Administrative(inserted, name, contact, notes);
-            }
-            String[] previous = jdbc.query("SELECT contact_enc, notes_enc FROM festival_admin_entries WHERE id = ?",
-                    (rs, row) -> new String[]{rs.getString(1), rs.getString(2)}, id)
-                    .stream().findFirst().orElseThrow(FestivalService::notFound);
-            jdbc.update("UPDATE festival_admin_entries SET name = ?, contact_enc = ?, notes_enc = ? WHERE id = ?",
-                    name, secured(previous[0], contact), secured(previous[1], notes), id);
-            return new Administrative(id, name, contact, notes);
-        });
-    }
-
-    private String clear(String value) {
-        return value == null ? "" : cipher.decrypt(value);
-    }
-
-    private String secured(String previous, String next) {
-        return next.isEmpty() ? null : next.equals(clear(previous)) ? previous : cipher.encryptRequired(next);
-    }
-
-    public void deleteAdministrative(long id) {
-        history.record("Fête : suppression d'une fiche administrative", () -> {
-            if (jdbc.update("DELETE FROM festival_admin_entries WHERE id = ?", id) == 0) throw notFound();
-        });
     }
 
     private long insert(String statement, Object... args) {

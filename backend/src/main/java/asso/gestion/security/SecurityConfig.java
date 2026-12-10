@@ -110,6 +110,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/members", "/api/admin/members/**").hasRole(Roles.ADMIN)
                 // Administratif : changement de propriétaire par les administrateurs
                 .requestMatchers("/api/admin-accounts/owners", "/api/admin-accounts/*/owner").hasRole(Roles.ADMIN)
+                .requestMatchers("/api/festival/administrative/owners", "/api/festival/administrative/*/owner").hasRole(Roles.ADMIN)
                 // Messages aux utilisateurs : gestion par le bureau (lecture des messages actifs par tous)
                 .requestMatchers(HttpMethod.GET, "/api/messages").hasRole(Roles.BUREAU)
                 // Mail du bureau à tous les membres (destinataires et envoi) : bureau uniquement
@@ -117,7 +118,6 @@ public class SecurityConfig {
                 // Stocks (général et fête) : export Excel (appareil ou SharePoint) réservé au bureau
                 .requestMatchers("/api/stocks/export", "/api/stocks/export/**").hasRole(Roles.BUREAU)
                 .requestMatchers("/api/festival/stocks/export", "/api/festival/stocks/export/**").hasRole(Roles.BUREAU)
-                .requestMatchers("/api/festival/administrative", "/api/festival/administrative/**").hasRole(Roles.BUREAU)
                 // Gym : participants (données personnelles) et paiements réservés au bureau, lecture comprise
                 .requestMatchers("/api/gym", "/api/gym/**").hasRole(Roles.BUREAU)
                 // Comptabilité : réservée au bureau, lecture comprise (données confidentielles) ; rouvrir un exercice
@@ -137,6 +137,10 @@ public class SecurityConfig {
                 // (vérifiée par AdminEntryService) ; suppression réservée au bureau (règle générale ci-dessous)
                 .requestMatchers(HttpMethod.POST, "/api/admin-accounts").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.PUT, "/api/admin-accounts/*").hasRole(Roles.MEMBRE)
+                // Administratif de la fête : mêmes droits (FestivalAdminService) ; catégories en écriture et
+                // suppression réservées au bureau (règle générale ci-dessous)
+                .requestMatchers(HttpMethod.POST, "/api/festival/administrative").hasRole(Roles.MEMBRE)
+                .requestMatchers(HttpMethod.PUT, "/api/festival/administrative/*").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.POST, "/api/messages/*/dismiss").hasRole(Roles.MEMBRE)
                 // Historique personnel des messages : chacun efface les siens
                 .requestMatchers(HttpMethod.DELETE, "/api/messages/inbox", "/api/messages/inbox/*").hasRole(Roles.MEMBRE)
@@ -149,7 +153,7 @@ public class SecurityConfig {
                 // Catégories (fenêtre « Catégories… ») : de même, ajout, renommage et ordre par tous les membres
                 .requestMatchers(HttpMethod.POST, "/api/stocks", "/api/stocks/categories").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.PUT, "/api/stocks/*", "/api/stocks/categories/*").hasRole(Roles.MEMBRE)
-                // Stock de la fête : mêmes droits que le stock général (participants et fiches administratives : bureau)
+                // Stock de la fête : mêmes droits que le stock général (participants : bureau)
                 .requestMatchers(HttpMethod.POST, "/api/festival/stocks", "/api/festival/stocks/categories").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.PUT, "/api/festival/stocks/*", "/api/festival/stocks/categories/*").hasRole(Roles.MEMBRE)
                 // Sondages : création et vote par tous les membres ; modification / clôture / e-mail / suppression vérifiées par PollService (auteur ou bureau)

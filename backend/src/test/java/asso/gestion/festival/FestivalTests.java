@@ -62,7 +62,7 @@ class FestivalTests {
     }
 
     @Test
-    void isolatesStockAndRestrictsAdministrativeEntries() throws Exception {
+    void isolatesStockAndAdministrativeEntries() throws Exception {
         enable();
         String article = "{\"name\":\"Banderole de test\",\"category\":\"Matériel\",\"quantity\":2}";
         // Comme le stock général, celui de la fête s'alimente par les membres (FestivalStockTests)
@@ -71,21 +71,21 @@ class FestivalTests {
                 .andExpect(jsonPath("$[0].name").value("Banderole de test"));
         mvc.perform(get("/api/stocks").with(member)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].name", not(hasItem("Banderole de test"))));
-        send(post(FESTIVAL + "/administrative"), bureau, "{\"name\":\"Convention\",\"notes\":\"À préparer\"}")
+        // Fiches administratives : droits et sauvegarde détaillés dans FestivalAdminTests
+        send(post(FESTIVAL + "/administrative"), bureau, "{\"name\":\"Convention\",\"comment\":\"À préparer\"}")
                 .andExpect(status().isOk());
         assertFalse(jdbc.queryForMap("SELECT * FROM festival_admin_entries").containsValue("À préparer"));
         assertTrue(jdbc.queryForObject("SELECT notes_enc FROM festival_admin_entries", String.class).startsWith("enc:v1:"));
-        mvc.perform(get(FESTIVAL + "/administrative").with(member)).andExpect(status().isForbidden());
-        mvc.perform(get(FESTIVAL + "/administrative").with(bureau)).andExpect(status().isOk())
+        mvc.perform(get(FESTIVAL + "/administrative").with(member)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Convention"))
-                .andExpect(jsonPath("$[0].notes").value("À préparer"));
+                .andExpect(jsonPath("$[0].comment").value("À préparer"));
         // Comme les mots de passe et la comptabilité : en clair dans le fichier, qui se relit avec une autre clé
         var backup = read(send(post("/api/backup/export"), admin, ""));
         assertEquals("À préparer", backup.path("tables").path("festival_admin_entries").get(0).path("notes_enc").stringValue());
         send(post("/api/backup/import"), admin, backup.toString()).andExpect(status().isOk());
         assertTrue(jdbc.queryForObject("SELECT notes_enc FROM festival_admin_entries", String.class).startsWith("enc:v1:"));
         mvc.perform(get(FESTIVAL + "/administrative").with(bureau)).andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].notes").value("À préparer"));
+                .andExpect(jsonPath("$[0].comment").value("À préparer"));
         mvc.perform(get("/api/admin-accounts").with(bureau)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].name", not(hasItem("Convention"))));
         send(put("/api/settings"), admin, "{\"festivalEnabled\":false}").andExpect(status().isOk());

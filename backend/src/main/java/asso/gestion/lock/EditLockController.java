@@ -2,6 +2,7 @@ package asso.gestion.lock;
 
 import asso.gestion.safety.ActivityMonitor;
 import asso.gestion.admin.AdminEntryService;
+import asso.gestion.festival.FestivalAdminService;
 import asso.gestion.lock.EditLock.Type;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.security.CurrentUserService.CurrentUser;
@@ -34,12 +35,15 @@ public class EditLockController {
     private final EditLockService locks;
     private final CurrentUserService currentUser;
     private final AdminEntryService adminEntries;
+    private final FestivalAdminService festivalAdminEntries;
     private final ActivityMonitor monitor;
     private final SeasonService seasons;
     private final JdbcTemplate jdbc;
 
     public EditLockController(EditLockService locks, CurrentUserService currentUser, AdminEntryService adminEntries,
-                              ActivityMonitor monitor, SeasonService seasons, JdbcTemplate jdbc) {
+                              FestivalAdminService festivalAdminEntries, ActivityMonitor monitor, SeasonService seasons,
+                              JdbcTemplate jdbc) {
+        this.festivalAdminEntries = festivalAdminEntries;
         this.seasons = seasons;
         this.jdbc = jdbc;
         this.monitor = monitor;
@@ -61,12 +65,15 @@ public class EditLockController {
         Type t = Type.parse(type);
         CurrentUser user = currentUser.current();
         // Mêmes droits que pour la modification : événements et adhérents réservés au bureau,
-        // entrées administratives au bureau et à leur propriétaire
+        // entrées administratives (générales et de la fête) au bureau et à leur propriétaire
         if ((t == Type.EVENT || t == Type.ADHERENT) && !user.bureau()) {
             throw new AccessDeniedException("Modification réservée aux membres du bureau");
         }
         if (t == Type.ADMIN && !adminEntries.canEdit(id)) {
             throw new AccessDeniedException("Seuls le propriétaire de l'entrée, le bureau et les administrateurs peuvent la modifier");
+        }
+        if (t == Type.FESTIVAL_ADMIN && !festivalAdminEntries.canEdit(id)) {
+            throw new AccessDeniedException("Seuls le propriétaire de la fiche, le bureau et les administrateurs peuvent la modifier");
         }
         // … et saison non terminée (SeasonReadOnlyException → 409, sans « lockedBy » : personne n'édite la ligne)
         seasonOf(t, id).ifPresent(seasons::requireEditable);
@@ -86,14 +93,14 @@ public class EditLockController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Saison de la ligne ; vide pour un type commun à toutes les saisons (« À faire », Administratif) ou une ligne inconnue. */
+    /** Saison de la ligne ; vide pour un type commun à toutes les saisons (« À faire », Administratif, celui de la fête) ou une ligne inconnue. */
     private Optional<Long> seasonOf(Type type, long id) {
         String sql = switch (type) {
             case TASK -> "SELECT e.season_id FROM planning_tasks t JOIN association_events e ON e.id = t.event_id WHERE t.id = ?";
             case EVENT -> "SELECT season_id FROM association_events WHERE id = ?";
             case MEMBER -> "SELECT season_id FROM members WHERE id = ?";
             case ADHERENT -> "SELECT season_id FROM adherents WHERE id = ?";
-            case ADMIN, TODO -> null;
+            case ADMIN, TODO, FESTIVAL_ADMIN -> null;
         };
         return sql == null ? Optional.empty() : jdbc.queryForList(sql, Long.class, id).stream().findFirst();
     }

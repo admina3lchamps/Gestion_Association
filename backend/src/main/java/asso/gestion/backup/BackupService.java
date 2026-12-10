@@ -11,7 +11,7 @@ import tools.jackson.databind.node.ObjectNode;
 import asso.gestion.admin.AdminCategoryService;
 import asso.gestion.crypto.PasswordCipher;
 import asso.gestion.favorite.FavoriteService;
-import asso.gestion.festival.FestivalService;
+import asso.gestion.festival.FestivalAdminCategoryService;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.note.NoteHtmlSanitizer;
 import asso.gestion.security.CurrentUserService;
@@ -429,7 +429,7 @@ public class BackupService {
             }
             // De même pour l'Administratif de la fête (sauvegarde d'avant V62) : ses fiches vont dans « Administratif »
             if (table.equals("festival_admin_categories") && count == 0) {
-                FestivalService.insertDefaultAdminCategories(jdbc);
+                FestivalAdminCategoryService.insertDefaults(jdbc);
             }
             counts.put(table, count);
         }
@@ -476,7 +476,8 @@ public class BackupService {
                 }
                 if (encryptedColumn(table, column) && value instanceof String plain) {
                     value = table.startsWith(ACCOUNTING) ? accountingValue(table, column, plain)
-                            : table.equals(FESTIVAL_ADMIN) ? festivalValue(plain) : cipher.encryptIfNeeded(plain);
+                            : table.equals(FESTIVAL_ADMIN) && column.endsWith("_enc") ? festivalValue(plain)
+                            : cipher.encryptIfNeeded(plain);
                 }
                 // Anciennes colonnes en clair de la fête (V60) : jamais écrites, rien n'y est repris d'un fichier
                 if (table.equals(FESTIVAL_ADMIN) && (column.equals("contact") || column.equals("notes"))) {
@@ -496,12 +497,12 @@ public class BackupService {
     private static final String FESTIVAL_ADMIN = "festival_admin_entries";
 
     /**
-     * Colonne chiffrée en base (voir PasswordCipher), en clair dans le fichier : mot de passe de l'onglet Administratif,
-     * colonnes « *_enc » de la comptabilité (montant, libellé, tiers, référence, solde de départ, tarif par séance) et
-     * des fiches administratives de la fête (contact, notes).
+     * Colonne chiffrée en base (voir PasswordCipher), en clair dans le fichier : mot de passe de l'Administratif
+     * (général et de la fête), colonnes « *_enc » de la comptabilité (montant, libellé, tiers, référence, solde de
+     * départ, tarif par séance) et des fiches administratives de la fête (interlocuteur, commentaire).
      */
     private static boolean encryptedColumn(String table, String column) {
-        return (table.equals("admin_accounts") && column.equals("password"))
+        return ((table.equals("admin_accounts") || table.equals(FESTIVAL_ADMIN)) && column.equals("password"))
                 || ((table.startsWith(ACCOUNTING) || table.equals(FESTIVAL_ADMIN)) && column.endsWith("_enc"));
     }
 

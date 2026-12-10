@@ -1,6 +1,5 @@
 package asso.gestion.festival;
 
-import asso.gestion.festival.FestivalService.Administrative;
 import asso.gestion.festival.FestivalService.Edition;
 import asso.gestion.festival.FestivalService.Participant;
 import asso.gestion.security.CurrentUserService;
@@ -19,9 +18,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
-
-/** Participants et fiches administratives de la fête ; le stock a son contrôleur ({@link FestivalStockController}). */
+/**
+ * Participants de la fête ; le stock ({@link FestivalStockController}) et l'Administratif
+ * ({@link FestivalAdminController}) ont leurs contrôleurs.
+ */
 @RestController
 @RequestMapping("/api/festival")
 public class FestivalController {
@@ -60,26 +60,5 @@ public class FestivalController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteParticipant(@RequestParam(required = false) Long seasonId, @PathVariable long id) {
         festival.deleteParticipant(seasonId, id);
-    }
-
-    @GetMapping("/administrative")
-    public List<Administrative> administrative() {
-        return festival.administrativeEntries();
-    }
-
-    @PostMapping("/administrative")
-    public Administrative addAdministrative(@RequestBody Administrative payload) {
-        return festival.saveAdministrative(null, payload);
-    }
-
-    @PutMapping("/administrative/{id}")
-    public Administrative updateAdministrative(@PathVariable long id, @RequestBody Administrative payload) {
-        return festival.saveAdministrative(id, payload);
-    }
-
-    @DeleteMapping("/administrative/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteAdministrative(@PathVariable long id) {
-        festival.deleteAdministrative(id);
     }
 }
