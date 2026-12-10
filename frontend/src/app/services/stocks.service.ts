@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import { AppearanceService } from './appearance.service';
-import { StockItem, StockItemPayload } from '../models/planning.models';
+import { StockItem, StockItemPayload, StockReferenceKind } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
 import { STOCK_CATEGORIES } from '../utils/stock-categories';
 import { mergeVisibleOrder } from '../utils/reorder';
@@ -47,6 +47,12 @@ export class StocksService {
   saving = false;
 
   filterMode: StockFilterMode = 'all';
+  locationFilter: string | null = null;
+  references: Record<StockReferenceKind, string[]> = { locations: [], units: ['unités'] };
+  referenceDialog: StockReferenceKind | null = null;
+  referenceDraft = '';
+  referenceSaving = false;
+  private referenceRequests = { locations: 0, units: 0 };
   /** Sous-catégorie affichée dans la catégorie choisie (null : toutes) */
   subFilter: string | null = null;
   searchQuery = '';
@@ -311,6 +317,71 @@ export class StocksService {
       }
     });
     this.loadCategories();
+    this.loadReferences('locations');
+    this.loadReferences('units');
+  }
+
+  openReferences(kind: StockReferenceKind): void {
+    if (!this.canDelete) return;
+    this.referenceDraft = '';
+    this.referenceDialog = kind;
+    this.loadReferences(kind);
+  }
+
+  loadReferences(kind: StockReferenceKind): void {
+    const request = ++this.referenceRequests[kind];
+    this.api.getStockReferences(kind).subscribe({
+      next: (names) => {
+        if (request === this.referenceRequests[kind]) this.references[kind] = names;
+      },
+      error: (e: HttpErrorResponse) => this.state.onReadError(e)
+    });
+  }
+
+  changeReference(kind: StockReferenceKind, name: string, input?: HTMLInputElement): void {
+    const to = (input?.value ?? this.referenceDraft).trim();
+    if (!this.canDelete || this.referenceSaving || !to || to === name) {
+      if (input) input.value = name;
+      return;
+    }
+    this.referenceSaving = true;
+    this.api.saveStockReference(kind, to, input ? name : undefined).subscribe({
+      next: (names) => {
+        this.referenceSaving = false;
+        this.referenceRequests[kind]++;
+        this.references[kind] = names;
+        if (!input) this.referenceDraft = '';
+        const field = kind === 'locations' ? 'location' : 'unit';
+        if (input) {
+          if (this.draft[field] === name) this.draft[field] = to;
+          if (kind === 'locations' && this.locationFilter === name) this.locationFilter = to;
+          this.items = this.items.map((item) => item[field] === name ? { ...item, [field]: to } : item);
+          this.invalidate();
+        }
+      },
+      error: (e: HttpErrorResponse) => {
+        this.referenceSaving = false;
+        if (input) input.value = name;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  removeReference(kind: StockReferenceKind, name: string): void {
+    if (!this.canDelete || this.referenceSaving || !window.confirm(`Supprimer « ${name} » de la liste ?`)) return;
+    this.referenceSaving = true;
+    this.api.deleteStockReference(kind, name).subscribe({
+      next: () => {
+        this.referenceSaving = false;
+        this.references[kind] = this.references[kind].filter((value) => value !== name);
+        if (kind === 'locations' && this.locationFilter === name) this.setLocationFilter(null);
+        this.loadReferences(kind);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.referenceSaving = false;
+        this.state.onWriteError(e);
+      }
+    });
   }
 
   /** Relit les catégories (ordre choisi, catégories sans article) ; seule la réponse de la dernière demande s'applique. */
@@ -441,6 +512,7 @@ export class StocksService {
   /** Arrivée sur l'écran : tous les articles, recherche vide. */
   resetFilters(): void {
     this.filterMode = 'all';
+    this.locationFilter = null;
     this.subFilter = null;
     this.searchQuery = '';
     this.invalidate();
@@ -448,6 +520,11 @@ export class StocksService {
 
   setSubFilter(sub: string | null): void {
     this.subFilter = sub;
+    this.invalidate();
+  }
+
+  setLocationFilter(location: string | null): void {
+    this.locationFilter = location;
     this.invalidate();
   }
 
@@ -489,6 +566,7 @@ export class StocksService {
     this.draft = this.categoryFilterActive
       ? { ...this.emptyDraft(), category: this.filterMode, subcategory: this.subFilter ?? '' }
       : { ...this.emptyDraft(), category: this.categories[0] ?? '' };
+    this.draft.location = this.locationFilter ?? '';
     // Aucune catégorie encore : la fiche demande d'en saisir une (les noms d'origine sont proposés)
     this.customCategory = !this.draft.category;
     this.customSubcategory = this.customCategory;
@@ -729,6 +807,7 @@ export class StocksService {
 
     const q = this.searchQuery.trim().toLowerCase();
     this.cachedVisible = this.items.filter((it) => {
+      if (this.locationFilter !== null && (it.location ?? '') !== this.locationFilter) return false;
       if (this.filterMode === 'low' && !it.lowStock) return false;
       if (this.filterMode === 'borrowed' && !it.borrowedBy?.trim()) return false;
       if (this.categoryFilterActive && it.category !== this.filterMode) {

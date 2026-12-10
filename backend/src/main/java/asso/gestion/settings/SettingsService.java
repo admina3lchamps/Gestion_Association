@@ -100,6 +100,7 @@ public class SettingsService {
             BACKUP_LAST_ERROR, BACKUP_RUN_DAY);
     /** Export hebdomadaire de la comptabilité dans SharePoint activé (par défaut) */
     static final String ACCOUNTING_EXPORT = "accounting_export_sharepoint_enabled";
+    private static final String FESTIVAL_ENABLED = "festival_enabled";
     /**
      * État de l'export hebdomadaire de la comptabilité dans SharePoint, tenu par l'application comme celui de la
      * sauvegarde quotidienne : ni exporté, ni remplacé par l'import d'une sauvegarde ({@code BackupService}).
@@ -150,7 +151,7 @@ public class SettingsService {
                            String photosFolder, String photoLayout, String photoThumbsMobile,
                            boolean backupSharepointEnabled, Organization.View organization,
                            Map<String, String> navLabels, Map<String, String> navMenus, Map<String, String> navMenusMobile,
-                           boolean accountingEnabled, boolean accountingExportEnabled) {}
+                           boolean accountingEnabled, boolean accountingExportEnabled, boolean festivalEnabled) {}
 
     /**
      * Dernier dépôt réussi dans SharePoint et dernière erreur (valeurs absentes : null) : sauvegarde quotidienne
@@ -206,7 +207,17 @@ public class SettingsService {
                 navMenus(false),
                 navMenus(true),
                 accountingEnabled(),
-                accountingExportEnabled());
+                accountingExportEnabled(),
+                festivalEnabled());
+    }
+
+    public boolean festivalEnabled() {
+        return Boolean.parseBoolean(read(FESTIVAL_ENABLED, "false"));
+    }
+
+    @Transactional
+    public void updateFestivalEnabled(boolean enabled) {
+        write(FESTIVAL_ENABLED, String.valueOf(enabled));
     }
 
     /**

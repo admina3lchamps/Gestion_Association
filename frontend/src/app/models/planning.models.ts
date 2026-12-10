@@ -514,6 +514,7 @@ export interface AppSettings {
   backupSharepointEnabled?: boolean;
   /** Export hebdomadaire de la comptabilité dans SharePoint activé (Administration › Sauvegarde) */
   accountingExportEnabled?: boolean;
+  festivalEnabled?: boolean;
   /**
    * Lecture seulement : comptabilité (Espace bureau › Comptabilité) ouverte au bureau — son onglet est affiché sur un
    * appareil au moins ; fermée : administrateurs seuls. Elle se règle par `navMask` sur l'onglet « bureau:accounting ».
@@ -745,6 +746,30 @@ export interface Adherent {
 export type AdherentRole = 'ADHERENT' | 'MEMBRE' | 'BUREAU';
 
 /** Article de l'onglet « Stocks » (quantités, seuil d'alerte et suivi des prêts). */
+export type StockReferenceKind = 'locations' | 'units';
+
+export interface FestivalParticipant {
+  id: number;
+  memberId: number | null;
+  name: string;
+  organization: string;
+  role: string;
+}
+
+export interface FestivalEdition {
+  seasonId: number;
+  editable: boolean;
+  participants: FestivalParticipant[];
+  members: { id: number; name: string }[];
+}
+
+export interface FestivalAdministrative {
+  id: number;
+  name: string;
+  contact: string;
+  notes: string;
+}
+
 export interface StockItem {
   id: number;
   name: string;

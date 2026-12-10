@@ -29,12 +29,9 @@
   </div>
 </div>
 
-<!-- Filtre sur smartphone : listes déroulantes (catégorie, puis sous-catégorie s'il y en a) ; à droite de la première,
-     le bouton de la fenêtre « Catégories… », réduit à une icône -->
-<div class="stock-filter-selects" *ngIf="appearance.isMobile">
-  <div class="stock-filter-row">
+<div class="stock-filter-selects stock-filter-bar">
     <select class="stock-filter-select" [class.filter-on]="stocks.filterMode !== 'all'" [ngModel]="stocks.filterMode"
-            (ngModelChange)="stocks.setFilter($event)" aria-label="Filtrer les stocks">
+            (ngModelChange)="stocks.setFilter($event)" aria-label="Filtrer par catégorie ou état du stock">
       <option value="all">Tous les articles ({{ stocks.items.length }})</option>
       <option value="low">À racheter ({{ stocks.lowStockCount }})</option>
       <option value="borrowed">Empruntés ({{ stocks.borrowedCount }})</option>
@@ -42,59 +39,25 @@
         <option *ngFor="let cat of stocks.categories" [value]="cat">{{ cat }} ({{ stocks.categoryCount(cat) }})</option>
       </optgroup>
     </select>
-    <button type="button" class="btn btn-outline-dark stock-cat-manage" *ngIf="stocks.canEdit" (click)="stocks.openCategories()"
-            aria-label="Catégories : ajouter, renommer, ordonner, supprimer"
-            title="Ajouter, renommer, ordonner ou supprimer les catégories"><app-icon name="sliders"></app-icon></button>
-  </div>
   <select class="stock-filter-select" [class.filter-on]="!!stocks.subFilter" *ngIf="stocks.activeSubcategories.length > 0"
           [ngModel]="stocks.subFilter ?? ''" (ngModelChange)="stocks.setSubFilter($event || null)"
           aria-label="Filtrer par sous-catégorie">
     <option value="">Toutes les sous-catégories</option>
     <option *ngFor="let sub of stocks.activeSubcategories" [value]="sub.name">{{ sub.name }} ({{ sub.count }})</option>
   </select>
+  <select class="stock-filter-select" [class.filter-on]="stocks.locationFilter !== null"
+          [ngModel]="stocks.locationFilter" (ngModelChange)="stocks.setLocationFilter($event)" aria-label="Filtrer par lieu">
+    <option [ngValue]="null">Tous les lieux</option>
+    <option [ngValue]="''">Sans lieu</option>
+    <option *ngFor="let place of stocks.references.locations; trackBy: trackByName" [ngValue]="place">{{ place }}</option>
+  </select>
 </div>
-
-<!-- Filtre sur ordinateur : onglets des catégories (bouton « Catégories… » à droite, comme « Sections… » des Notes),
-     puis sous-catégories de la catégorie choisie -->
-<div class="notes-sections-left stock-cats-row" *ngIf="!appearance.isMobile">
-<div class="admin-cats" role="tablist" aria-label="Filtrer les stocks">
-  <button type="button" role="tab" class="admin-cat"
-          [class.active]="stocks.filterMode === 'all'" [attr.aria-selected]="stocks.filterMode === 'all'"
-          (click)="stocks.setFilter('all')">
-    <span class="admin-cat-label">Tous</span>
-    <span class="admin-cat-count">{{ stocks.items.length }}</span>
-  </button>
-  <button type="button" role="tab" class="admin-cat"
-          [class.active]="stocks.filterMode === 'low'" [attr.aria-selected]="stocks.filterMode === 'low'"
-          [class.stock-cat-alert]="stocks.lowStockCount > 0 && stocks.filterMode !== 'low'"
-          (click)="stocks.setFilter('low')">
-    <span class="admin-cat-label">À racheter</span>
-    <span class="admin-cat-count">{{ stocks.lowStockCount }}</span>
-  </button>
-  <button type="button" role="tab" class="admin-cat"
-          [class.active]="stocks.filterMode === 'borrowed'" [attr.aria-selected]="stocks.filterMode === 'borrowed'"
-          (click)="stocks.setFilter('borrowed')">
-    <span class="admin-cat-label">Empruntés</span>
-    <span class="admin-cat-count">{{ stocks.borrowedCount }}</span>
-  </button>
-  <button type="button" role="tab" class="admin-cat" *ngFor="let cat of stocks.categories"
-          [class.active]="stocks.filterMode === cat" [attr.aria-selected]="stocks.filterMode === cat"
-          (click)="stocks.setFilter(cat)">
-    <span class="admin-cat-label">{{ cat }}</span>
-    <span class="admin-cat-count">{{ stocks.categoryCount(cat) }}</span>
-  </button>
-</div>
-  <button type="button" class="btn btn-outline-dark" *ngIf="stocks.canEdit" (click)="stocks.openCategories()"
-          title="Ajouter, renommer, ordonner ou supprimer les catégories">Catégories…</button>
-</div>
-
-<div class="stock-pills stock-subcats" *ngIf="!appearance.isMobile && stocks.activeSubcategories.length > 0" role="group"
-     aria-label="Filtrer par sous-catégorie">
-  <button type="button" class="stock-pill" [class.active]="stocks.subFilter === null"
-          [attr.aria-pressed]="stocks.subFilter === null" (click)="stocks.setSubFilter(null)">Toutes</button>
-  <button type="button" class="stock-pill" *ngFor="let sub of stocks.activeSubcategories"
-          [class.active]="stocks.subFilter === sub.name" [attr.aria-pressed]="stocks.subFilter === sub.name"
-          (click)="stocks.setSubFilter(sub.name)">{{ sub.name }} ({{ sub.count }})</button>
+<div class="stocks-header-actions stock-management" *ngIf="stocks.canEdit">
+  <button type="button" class="btn btn-outline-dark" (click)="stocks.openCategories()">Catégories…</button>
+  <ng-container *ngIf="stocks.canDelete">
+    <button type="button" class="btn btn-outline-dark" (click)="stocks.openReferences('locations')">Lieux…</button>
+    <button type="button" class="btn btn-outline-dark" (click)="stocks.openReferences('units')">Unités…</button>
+  </ng-container>
 </div>
 
 <div class="toolbar stocks-toolbar">
@@ -201,8 +164,12 @@
 
     <div class="form-row">
       <label for="stock-loc-input">Où c'est rangé</label>
-      <input id="stock-loc-input" type="text" [(ngModel)]="stocks.draft.location" [readonly]="!stocks.canEdit"
-             maxlength="160" placeholder="Ex. : Local mairie, Armoire école…" />
+      <select id="stock-loc-input" [(ngModel)]="stocks.draft.location" [disabled]="!stocks.canEdit">
+        <option value="">Sans lieu</option>
+        <option *ngIf="stocks.draft.location && !stocks.references.locations.includes(stocks.draft.location)"
+                [value]="stocks.draft.location">{{ stocks.draft.location }}</option>
+        <option *ngFor="let place of stocks.references.locations; trackBy: trackByName" [value]="place">{{ place }}</option>
+      </select>
     </div>
 
     <div class="form-grid-3">
@@ -220,8 +187,10 @@
       </div>
       <div class="form-row">
         <label for="stock-unit-input">Unité</label>
-        <input id="stock-unit-input" type="text" [(ngModel)]="stocks.draft.unit" [readonly]="!stocks.canEdit"
-               maxlength="40" placeholder="unités, paquets, bouteilles…" />
+        <select id="stock-unit-input" [(ngModel)]="stocks.draft.unit" [disabled]="!stocks.canEdit">
+          <option *ngIf="!stocks.references.units.includes(stocks.draft.unit)" [value]="stocks.draft.unit">{{ stocks.draft.unit }}</option>
+          <option *ngFor="let unit of stocks.references.units; trackBy: trackByName" [value]="unit">{{ unit }}</option>
+        </select>
       </div>
       <div class="form-row">
         <label for="stock-min-input">Seuil « à racheter »</label>
@@ -301,6 +270,30 @@
     <div class="modal-actions">
       <button class="btn btn-outline" (click)="stocks.showCategoriesModal = false">Fermer</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" *ngIf="stocks.referenceDialog as kind" (click)="stocks.referenceDialog = null">
+  <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+       aria-labelledby="stock-reference-title">
+    <button type="button" class="modal-close" (click)="stocks.referenceDialog = null" aria-label="Fermer">✕</button>
+    <h3 id="stock-reference-title">{{ kind === 'locations' ? 'Lieux de rangement' : 'Unités de stock' }}</h3>
+    <p class="hint">Un choix utilisé ne peut être supprimé qu'après réaffectation des articles concernés.</p>
+    <div class="tile-row admin-cat-row" *ngFor="let name of stocks.references[kind]; trackBy: trackByName">
+      <ng-container *ngIf="kind !== 'units' || name !== 'unités'; else defaultUnit">
+        <input #referenceInput type="text" [value]="name" [attr.maxlength]="kind === 'locations' ? 160 : 40"
+               [attr.aria-label]="'Renommer ' + name" [readOnly]="stocks.referenceSaving"
+               (blur)="stocks.changeReference(kind, name, referenceInput)" (keydown.enter)="referenceInput.blur()" />
+        <button type="button" class="tile-move" [disabled]="stocks.referenceSaving" (click)="stocks.removeReference(kind, name)"
+                [attr.aria-label]="'Supprimer ' + name" title="Supprimer">✕</button>
+      </ng-container>
+      <ng-template #defaultUnit><span>{{ name }} (par défaut)</span></ng-template>
+    </div>
+    <form class="admin-cat-add" (ngSubmit)="stocks.changeReference(kind, '')">
+      <input type="text" [(ngModel)]="stocks.referenceDraft" name="referenceName" autocomplete="off"
+             [attr.maxlength]="kind === 'locations' ? 160 : 40" [attr.aria-label]="kind === 'locations' ? 'Nouveau lieu' : 'Nouvelle unité'" />
+      <button type="submit" class="btn btn-primary" [disabled]="stocks.referenceSaving || !stocks.referenceDraft.trim()">Ajouter</button>
+    </form>
   </div>
 </div>
 

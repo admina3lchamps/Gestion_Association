@@ -24,6 +24,17 @@ import java.util.List;
  */
 @Service
 public class StockService {
+    public enum Inventory {
+        GENERAL("stock_items", "Stocks"), FESTIVAL("festival_stock_items", "Stock de la fête");
+
+        final String table;
+        final String label;
+
+        Inventory(String table, String label) {
+            this.table = table;
+            this.label = label;
+        }
+    }
 
     public record StockItemDto(Long id, String name, String category, String subcategory, int quantity, String unit, int minQuantity,
                                String location, String borrowedBy, LocalDate borrowedSince, String notes,
@@ -58,7 +69,7 @@ public class StockService {
     private static final String SELECT_COLUMNS = """
             SELECT id, name, category, subcategory, quantity, unit, min_quantity, location,
                    borrowed_by, borrowed_since, notes, updated_at, updated_by, display_order
-            FROM stock_items
+            FROM
             """;
 
     private final JdbcTemplate jdbc;
@@ -72,7 +83,11 @@ public class StockService {
     }
 
     public List<StockItemDto> listAll() {
-        return jdbc.query(SELECT_COLUMNS + " ORDER BY CASE WHEN display_order IS NULL THEN 1 ELSE 0 END, display_order, "
+        return listAll(Inventory.GENERAL);
+    }
+
+    public List<StockItemDto> listAll(Inventory scope) {
+        return jdbc.query(SELECT_COLUMNS + scope.table + " ORDER BY CASE WHEN display_order IS NULL THEN 1 ELSE 0 END, display_order, "
                 + "LOWER(category), LOWER(subcategory), LOWER(name), id", ITEM_MAPPER);
     }
 
@@ -95,14 +110,22 @@ public class StockService {
     }
 
     public StockItemDto getById(long id) {
+        return getById(Inventory.GENERAL, id);
+    }
+
+    private StockItemDto getById(Inventory scope, long id) {
         try {
-            return jdbc.queryForObject(SELECT_COLUMNS + " WHERE id = ?", ITEM_MAPPER, id);
+            return jdbc.queryForObject(SELECT_COLUMNS + scope.table + " WHERE id = ?", ITEM_MAPPER, id);
         } catch (EmptyResultDataAccessException e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Article introuvable");
         }
     }
 
     public StockItemDto create(StockItemPayload payload) {
+        return create(Inventory.GENERAL, payload);
+    }
+
+    public StockItemDto create(Inventory scope, StockItemPayload payload) {
         String name = cleanRequired(payload != null ? payload.name() : null, 160, "Le nom de l'article est obligatoire");
         String category = cleanDefault(payload.category(), 80, "Autre");
         String subcategory = cleanOptional(payload.subcategory(), 80);
@@ -116,14 +139,14 @@ public class StockService {
         String notes = cleanOptional(payload.notes(), 1000);
         String actor = currentUser.current().displayName();
 
-        Long id = changeLog.record("Stocks : ajout de « " + name + " »", () -> {
+        long id = changeLog.record(scope.label + " : ajout de « " + name + " »", () -> {
             KeyHolder kh = new GeneratedKeyHolder();
             jdbc.update(con -> {
                 PreparedStatement ps = con.prepareStatement("""
-                        INSERT INTO stock_items
+                        INSERT INTO %s
                             (name, category, subcategory, quantity, unit, min_quantity, location, borrowed_by, borrowed_since, notes, updated_at, updated_by)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)
-                        """, new String[]{"id"});
+                        """.formatted(scope.table), new String[]{"id"});
                 ps.setString(1, name);
                 ps.setString(2, category);
                 ps.setString(3, subcategory);
@@ -137,13 +160,21 @@ public class StockService {
                 ps.setString(11, actor);
                 return ps;
             }, kh);
-            return kh.getKey() != null ? kh.getKey().longValue() : null;
+            return java.util.Objects.requireNonNull(kh.getKey(), "Identifiant d'article absent").longValue();
         });
-        return id != null ? getById(id) : listAll().getLast();
+        return getById(scope, id);
     }
 
     public StockItemDto update(long id, StockItemPayload payload) {
-        StockItemDto existing = getById(id);
+        return update(Inventory.GENERAL, id, payload);
+    }
+
+    public StockItemDto update(Inventory scope, long id, StockItemPayload payload) {
+        return changeLog.record(scope.label + " : modification d'un article", () -> updateItem(scope, id, payload));
+    }
+
+    private StockItemDto updateItem(Inventory scope, long id, StockItemPayload payload) {
+        StockItemDto existing = getById(scope, id);
         String name = payload != null && payload.name() != null
                 ? cleanRequired(payload.name(), 160, "Le nom de l'article est obligatoire")
                 : existing.name();
@@ -173,23 +204,24 @@ public class StockService {
                 ? cleanOptional(payload.notes(), 1000) : existing.notes();
         String actor = currentUser.current().displayName();
 
-        changeLog.record("Stocks : modification de « " + name + " »", () -> {
-            jdbc.update("""
-                    UPDATE stock_items
+        jdbc.update("""
+                    UPDATE %s
                     SET name = ?, category = ?, subcategory = ?, quantity = ?, unit = ?, min_quantity = ?, location = ?,
                         borrowed_by = ?, borrowed_since = ?, notes = ?, updated_at = CURRENT_TIMESTAMP, updated_by = ?
                     WHERE id = ?
-                    """, name, category, subcategory, quantity, unit, minQuantity, location,
-                    borrowedBy, borrowedSince != null ? Date.valueOf(borrowedSince) : null, notes, actor, id);
-            return null;
-        });
-        return getById(id);
+                    """.formatted(scope.table), name, category, subcategory, quantity, unit, minQuantity, location,
+                borrowedBy, borrowedSince != null ? Date.valueOf(borrowedSince) : null, notes, actor, id);
+        return getById(scope, id);
     }
 
     public void delete(long id) {
-        StockItemDto existing = getById(id);
-        changeLog.record("Stocks : suppression de « " + existing.name() + " »", () -> {
-            jdbc.update("DELETE FROM stock_items WHERE id = ?", id);
+        delete(Inventory.GENERAL, id);
+    }
+
+    public void delete(Inventory scope, long id) {
+        StockItemDto existing = getById(scope, id);
+        changeLog.record(scope.label + " : suppression de « " + existing.name() + " »", () -> {
+            jdbc.update("DELETE FROM " + scope.table + " WHERE id = ?", id);
             return null;
         });
     }

@@ -49,6 +49,10 @@ import {
   NotePage,
   StockItem,
   StockItemPayload,
+  StockReferenceKind,
+  FestivalEdition,
+  FestivalParticipant,
+  FestivalAdministrative,
   GymActivity,
   GymActivityPayload,
   GymOverview,
@@ -603,6 +607,54 @@ export class PlanningApiService {
    * GET /api/stocks/categories — catégories du stock dans l'ordre affiché : celles de la fenêtre « Catégories… », puis
    * celles que des articles portent sans y figurer. Qui : membres. Les trois écritures suivantes rendent cette liste.
    */
+  getStockReferences(kind: StockReferenceKind): Observable<string[]> {
+    return this.http.get<string[]>(`${this.baseUrl}/stocks/${kind}`);
+  }
+
+  saveStockReference(kind: StockReferenceKind, name: string, from?: string): Observable<string[]> {
+    const url = `${this.baseUrl}/stocks/${kind}`;
+    return from === undefined ? this.http.post<string[]>(url, { name })
+      : this.http.put<string[]>(`${url}/rename`, { from, to: name });
+  }
+
+  deleteStockReference(kind: StockReferenceKind, name: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/stocks/${kind}`, { params: { name } });
+  }
+
+  festivalParticipants(seasonId: number): Observable<FestivalEdition> {
+    return this.http.get<FestivalEdition>(`${this.baseUrl}/festival/participants`, { params: { seasonId } });
+  }
+
+  festivalStocks(): Observable<StockItem[]> {
+    return this.http.get<StockItem[]>(`${this.baseUrl}/festival/stocks`);
+  }
+
+  festivalAdministrative(): Observable<FestivalAdministrative[]> {
+    return this.http.get<FestivalAdministrative[]>(`${this.baseUrl}/festival/administrative`);
+  }
+
+  saveFestivalParticipant(seasonId: number, entry: Omit<FestivalParticipant, 'id'>, id?: number): Observable<FestivalParticipant> {
+    return this.saveFestivalRow('participants', entry, id, { seasonId });
+  }
+
+  saveFestivalStock(entry: StockItemPayload, id?: number): Observable<StockItem> {
+    return this.saveFestivalRow('stocks', entry, id);
+  }
+
+  saveFestivalAdministrative(entry: Omit<FestivalAdministrative, 'id'>, id?: number): Observable<FestivalAdministrative> {
+    return this.saveFestivalRow('administrative', entry, id);
+  }
+
+  deleteFestivalRow(section: 'participants' | 'stocks' | 'administrative', id: number, seasonId?: number): Observable<void> {
+    const url = `${this.baseUrl}/festival/${section}/${id}`;
+    return this.http.delete<void>(url, seasonId == null ? {} : { params: { seasonId } });
+  }
+
+  private saveFestivalRow<T>(section: string, entry: object, id?: number, params?: { seasonId: number }): Observable<T> {
+    const url = `${this.baseUrl}/festival/${section}`;
+    return id == null ? this.http.post<T>(url, entry, { params }) : this.http.put<T>(`${url}/${id}`, entry, { params });
+  }
+
   getStockCategories(): Observable<string[]> {
     return this.http.get<string[]>(`${this.baseUrl}/stocks/categories`);
   }

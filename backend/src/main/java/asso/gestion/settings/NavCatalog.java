@@ -56,6 +56,8 @@ final class NavCatalog {
             menu("resources", "Ressources", false, true,
                     "stocks", "Stocks", "docs", "Documents", "cr", "Comptes rendus", "admin", "Administratif", "notes", "Notes"),
             menu("comms", "Échanges", false, true, "chat", "Messagerie", "polls", "Sondages", "messages", "Messages", "photos", "Photos"),
+            menu("festival", "Fête patronale", false, true,
+                    "participants", "Participants", "stocks", "Stocks", "administrative", "Administratif"),
             menu("bureau", "Espace bureau", true, true,
                     "overview", "Suivi", "events", "Événements", "adherents", "Adhérents", "gym", "Gym", "accounting", "Comptabilité",
                     "messages", "Messages", "email", "E-mail groupé"),

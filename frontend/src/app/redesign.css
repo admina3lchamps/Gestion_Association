@@ -2834,3 +2834,18 @@ html.motion-reduce .pull-refresh.busy app-icon {
 @media (pointer: coarse) {
   .presence-slider input[type='range'], .app-shell select.presence-event-select, .app-shell .presence-settings-actions .btn { min-height: 44px; }
 }
+.stock-filter-selects.stock-filter-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  max-width: 46rem;
+}
+.stock-filter-bar select { min-width: 0; }
+.stock-management { margin-bottom: .6rem; }
+
+.festival-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.festival-entry, .festival-form { padding: .8rem 1rem; margin-block: .6rem; overflow-wrap: anywhere; }
+.festival-entry { display: grid; gap: .4rem; }
+.festival-entry p { margin: 0; white-space: pre-wrap; }
+.festival-form fieldset { display: grid; gap: .5rem; min-width: 0; border: 0; padding: 0; margin: 0; }
+.festival-form input, .festival-form select, .festival-form textarea { width: 100%; min-width: 0; }
+.festival-form textarea { resize: vertical; }

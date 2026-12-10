@@ -48,16 +48,19 @@ public class HiddenNavFilter extends OncePerRequestFilter {
     private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");
 
     /** Sous-rubrique masquée → préfixes des routes qui lui sont propres. */
-    static final Map<String, List<String>> ROUTES = Map.of(
-            "comms:polls", List.of("/api/polls"),
-            "resources:stocks", List.of("/api/stocks"),
-            "resources:notes", List.of("/api/notes"),
-            "resources:admin", List.of("/api/admin-accounts", "/api/admin-categories"),
-            "resources:cr", List.of("/api/cr-links"),
-            "resources:docs", List.of("/api/sharepoint"),
-            "comms:photos", List.of("/api/photos"),
-            "bureau:gym", List.of("/api/gym"),
-            "bureau:email", List.of("/api/messages/email"));
+    static final Map<String, List<String>> ROUTES = Map.ofEntries(
+            Map.entry("comms:polls", List.of("/api/polls")),
+            Map.entry("resources:stocks", List.of("/api/stocks")),
+            Map.entry("resources:notes", List.of("/api/notes")),
+            Map.entry("resources:admin", List.of("/api/admin-accounts", "/api/admin-categories")),
+            Map.entry("resources:cr", List.of("/api/cr-links")),
+            Map.entry("resources:docs", List.of("/api/sharepoint")),
+            Map.entry("comms:photos", List.of("/api/photos")),
+            Map.entry("bureau:gym", List.of("/api/gym")),
+            Map.entry("bureau:email", List.of("/api/messages/email")),
+            Map.entry("festival:participants", List.of("/api/festival/participants")),
+            Map.entry("festival:stocks", List.of("/api/festival/stocks")),
+            Map.entry("festival:administrative", List.of("/api/festival/administrative")));
 
     /**
      * Dossier de la racine de la bibliothèque où un autre écran que Documents dépose ses fichiers → sous-rubrique de cet

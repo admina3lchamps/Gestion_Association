@@ -29,7 +29,7 @@ class NavLayoutTests {
     void savedOrdersAreHonouredAndOneChangeAtATimeKeepsEveryTabExactlyOnce() {
         // Sans réglage : l'organisation d'origine, rien d'enregistré comme déplacé
         NavLayout origin = NavLayout.of(List.of(), Map.of());
-        assertEquals(List.of("home", "planning", "people", "resources", "comms"), origin.menus(false));
+        assertEquals(List.of("home", "planning", "people", "resources", "comms", "festival"), origin.menus(false));
         assertEquals(List.of("bureau", "admin"), origin.menus(true));
         assertEquals(List.of("planning:list", "planning:timeline", "planning:board", "planning:upcoming", "planning:todo"),
                 origin.tabs("planning"));
@@ -41,7 +41,7 @@ class NavLayoutTests {
         // Ordre enregistré par l'ancienne interface (flèches) : éléments cités d'abord, les autres dans leur ordre d'origine ;
         // une clé inconnue (rubrique retirée) est sans effet
         NavLayout old = NavLayout.of(List.of("comms", "planning:todo", "resources:notes", "ancien:onglet", "admin", "planning"), Map.of());
-        assertEquals(List.of("comms", "planning", "home", "people", "resources"), old.menus(false));
+        assertEquals(List.of("comms", "planning", "home", "people", "resources", "festival"), old.menus(false));
         assertEquals(List.of("admin", "bureau"), old.menus(true));
         assertEquals(List.of("planning:todo", "planning:list", "planning:timeline", "planning:board", "planning:upcoming"), old.tabs("planning"));
         assertEquals("resources:notes", old.tabs("resources").get(0));
@@ -75,9 +75,9 @@ class NavLayoutTests {
         layout.move("planning:todo", "planning", "planning:list");
         assertEquals("planning:todo", layout.tabs("planning").get(0));
         layout.move("comms", null, "planning");
-        assertEquals(List.of("home", "comms", "planning", "people", "resources"), layout.menus(false));
+        assertEquals(List.of("home", "comms", "planning", "people", "resources", "festival"), layout.menus(false));
         layout.move("home", null, null);
-        assertEquals(List.of("comms", "planning", "people", "resources", "home"), layout.menus(false));
+        assertEquals(List.of("comms", "planning", "people", "resources", "festival", "home"), layout.menus(false));
         layout.move("admin", null, "bureau");
         assertEquals(List.of("admin", "bureau"), layout.menus(true));
         // Un onglet réservé peut être affiché dans un menu ouvert à tous (ses droits ne changent pas), et inversement
@@ -192,12 +192,13 @@ class NavLayoutTests {
         // Le nouvel onglet, que cet ordre ne cite pas, vient à la fin d'Administration ; tout le reste est à sa place
         assertEquals(List.of("admin:backup", "admin:overview", "comms:polls", "admin:accounts", "admin:bureau", "admin:access",
                 "admin:mail", "admin:season", identity), layout.tabs("admin"));
-        assertEquals(List.of("home", "comms", "planning", "people", "resources"), layout.menus(false));
+        assertEquals(List.of("home", "comms", "planning", "people", "resources", "festival"), layout.menus(false));
         assertEquals(List.of("admin", "bureau"), layout.menus(true));
         assertEquals(moved, layout.moves());
         assertEquals(List.of("bureau:overview", "bureau:events", "bureau:adherents", "bureau:gym", "bureau:messages", "bureau:email",
                 accounting), layout.tabs("bureau"));
-        assertEquals(saved, without(layout.order(), identity, accounting), "aucun menu ni aucun autre onglet n'a changé de place");
+        String[] added = {identity, accounting, "festival", "festival:participants", "festival:stocks", "festival:administrative"};
+        assertEquals(saved, without(layout.order(), added), "aucun menu ni aucun autre onglet n'a changé de place");
         assertEquals(1, java.util.Collections.frequency(layout.order(), identity));
         assertEquals(1, java.util.Collections.frequency(layout.order(), accounting));
 
@@ -210,12 +211,12 @@ class NavLayoutTests {
         // Premier changement après la mise à jour : seul l'onglet déplacé bouge, il est cité une seule fois
         layout.move(identity, "admin", "admin:overview");
         assertEquals(List.of("admin:backup", identity, "admin:overview"), layout.tabs("admin").subList(0, 3));
-        assertEquals(saved, without(layout.order(), identity, accounting));
+        assertEquals(saved, without(layout.order(), added));
         assertEquals(moved, layout.moves());
         // Il se range dans un autre menu comme les autres onglets d'Administration, et en revient
         layout.move(identity, "resources", "resources:docs");
         assertEquals(Map.of("admin:history", "planning", "comms:polls", "admin", identity, "resources"), layout.moves());
-        assertEquals(saved, without(layout.order(), identity, accounting));
+        assertEquals(saved, without(layout.order(), added));
         NavLayout reread = NavLayout.of(layout.order(), layout.moves());
         assertEquals(layout.order(), reread.order());
         assertEquals("resources", reread.menuOf(identity));

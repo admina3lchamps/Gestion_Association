@@ -31,7 +31,7 @@ public class SettingsController {
                                   Boolean myTasksStartup, List<String> navOrderMobile, List<String> hiddenNavMobile,
                                   String photosFolder, String photoLayout, String photoThumbsMobile, NavMask navMask,
                                   Boolean backupSharepointEnabled, NavLabel navLabel, NavMove navMove, NavReset navReset,
-                                  Boolean accountingEnabled, Boolean accountingExportEnabled) {}
+                                  Boolean accountingEnabled, Boolean accountingExportEnabled, Boolean festivalEnabled) {}
 
     /** Un onglet masqué ou réaffiché sur un appareil (« desktop » ou « mobile »). */
     public record NavMask(String device, String key, Boolean hidden) {}
@@ -134,6 +134,10 @@ public class SettingsController {
         }
         if (payload.accountingExportEnabled() != null) {
             settings.updateAccountingExportEnabled(payload.accountingExportEnabled());
+        }
+        if (payload.festivalEnabled() != null && payload.festivalEnabled() != settings.festivalEnabled()) {
+            settings.updateFestivalEnabled(payload.festivalEnabled());
+            changeLog.note(payload.festivalEnabled() ? "Espace fête ouvert aux membres" : "Espace fête fermé");
         }
         settings.updateFlags(payload.readOnlyMode(), payload.mailEnabled(), payload.adminReportEnabled());
         return settings.update(payload.membersWarnPct(), payload.membersAlertPct(), payload.fdfWarnPct(), payload.fdfAlertPct());

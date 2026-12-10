@@ -199,6 +199,11 @@
       ouvert directement ; les autres conversations sont conservées mais inaccessibles.</small></div>
     <div class="ctl"><input type="checkbox" class="switch" [checked]="state.chatPrivateEnabled" (change)="setFlag('chatPrivateEnabled', $any($event.target).checked)" aria-label="Conversations entre membres" /></div>
   </div>
+  <div class="set-row">
+    <div><strong>Fête patronale</strong><p class="hint">Affiche aux membres l’espace Participants et Stocks. Le bureau gère les inscriptions et les ressources.</p></div>
+    <div class="ctl"><input type="checkbox" class="switch" [checked]="state.festivalEnabled"
+      (change)="setFlag('festivalEnabled', $any($event.target).checked)" aria-label="Ouvrir la Fête patronale aux membres" /></div>
+  </div>
 </section>
 
 <!-- Administration › Accès et affichage : dossier de la galerie photos -->
@@ -359,7 +364,7 @@
         <button id="presence-event-save" type="button" class="btn primary" (click)="saveEventThresholds()"
                 [disabled]="!canEditEventThresholds || values.alert > values.warn">Enregistrer pour cet événement</button>
         <button id="presence-event-reset" type="button" class="btn" (click)="saveEventThresholds(true)"
-                [disabled]="!canResetEventThresholds">Rétablir les seuils par défaut</button>
+                [disabled]="!canResetEventThresholds">Supprimer les seuils personnalisés</button>
       </div>
     </ng-container>
   </div>

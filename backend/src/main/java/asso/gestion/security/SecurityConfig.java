@@ -116,6 +116,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/messages/email", "/api/messages/email/**").hasRole(Roles.BUREAU)
                 // Stocks : export Excel (appareil ou SharePoint) réservé au bureau
                 .requestMatchers("/api/stocks/export", "/api/stocks/export/**").hasRole(Roles.BUREAU)
+                .requestMatchers("/api/festival/administrative", "/api/festival/administrative/**").hasRole(Roles.BUREAU)
                 // Gym : participants (données personnelles) et paiements réservés au bureau, lecture comprise
                 .requestMatchers("/api/gym", "/api/gym/**").hasRole(Roles.BUREAU)
                 // Comptabilité : réservée au bureau, lecture comprise (données confidentielles) ; rouvrir un exercice

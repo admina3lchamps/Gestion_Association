@@ -274,6 +274,24 @@
           </ng-container>
           <!-- Ressources -->
           <section *ngSwitchCase="'resources:stocks'" class="panel" app-stocks-tab></section>
+          <ng-container *ngSwitchCase="'festival:participants'">
+            @defer (on immediate) {
+              <section class="panel" app-festival-tab section="participants"></section>
+            } @placeholder { <p class="hint">Chargement…</p> }
+            @error { <p class="hint">L’espace de la fête n’a pas pu être chargé.</p> }
+          </ng-container>
+          <ng-container *ngSwitchCase="'festival:stocks'">
+            @defer (on immediate) {
+              <section class="panel" app-festival-tab section="stocks"></section>
+            } @placeholder { <p class="hint">Chargement…</p> }
+            @error { <p class="hint">L’espace de la fête n’a pas pu être chargé.</p> }
+          </ng-container>
+          <ng-container *ngSwitchCase="'festival:administrative'">
+            @defer (on immediate) {
+              <section class="panel" app-festival-tab section="administrative"></section>
+            } @placeholder { <p class="hint">Chargement…</p> }
+            @error { <p class="hint">L’espace de la fête n’a pas pu être chargé.</p> }
+          </ng-container>
           <section *ngSwitchCase="'resources:docs'" class="panel" app-docs-page></section>
           <section *ngSwitchCase="'resources:cr'" class="panel" app-cr-tab></section>
           <section *ngSwitchCase="'resources:admin'" class="panel" app-admin-tab></section>

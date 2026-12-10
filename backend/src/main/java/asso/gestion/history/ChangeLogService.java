@@ -67,7 +67,8 @@ public class ChangeLogService {
     static final List<String> TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
-            "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
+            "stock_categories", "stock_references", "stock_items", "festival_participants", "festival_stock_items",
+            "festival_admin_entries", "polls", "poll_options", "poll_votes",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
@@ -76,7 +77,8 @@ public class ChangeLogService {
 
     /** Tables dont la modification est réservée au groupe bureau. */
     static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
-            "admin_categories", "admin_accounts", "user_messages", "cr_links",
+            "admin_categories", "admin_accounts", "user_messages", "cr_links", "stock_references",
+            "festival_participants", "festival_stock_items", "festival_admin_entries",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
@@ -101,7 +103,8 @@ public class ChangeLogService {
     /** Colonnes dont la valeur n'est jamais affichée dans l'historique (remplacée par « •••• »). */
     private static final Set<String> SECRET_COLUMNS = Set.of("password_note", "password",
             // Comptabilité : valeurs chiffrées en base, dont l'Historique ne montre rien
-            "amount_enc", "label_enc", "party_enc", "reference_enc", "opening_enc", "session_rate_enc");
+            "amount_enc", "label_enc", "party_enc", "reference_enc", "opening_enc", "session_rate_enc",
+            "contact_enc", "notes_enc");
     /** Nombre maximal de lignes détaillées par modification dans la liste (les suivantes sont résumées). */
     private static final int MAX_DETAILS = 40;
     /** Nombre maximal de modifications renvoyées par {@link #list(int)}. */
@@ -147,6 +150,10 @@ public class ChangeLogService {
             Map.entry("note_sections", "Section de notes"),
             Map.entry("note_pages", "Page de notes"),
             Map.entry("stock_categories", "Catégorie des stocks"),
+            Map.entry("stock_references", "Lieu ou unité des stocks"),
+            Map.entry("festival_participants", "Participant à la fête"),
+            Map.entry("festival_stock_items", "Article de stock de la fête"),
+            Map.entry("festival_admin_entries", "Fiche administrative de la fête"),
             Map.entry("stock_items", "Article de stock"),
             Map.entry("polls", "Sondage"),
             Map.entry("poll_options", "Proposition de sondage"),

@@ -71,7 +71,8 @@ public class BackupService {
     static final List<String> TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "user_message_dismissals", "cr_links", "todo_items", "comments",
-            "note_sections", "note_pages", "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
+            "note_sections", "note_pages", "stock_categories", "stock_references", "stock_items",
+            "festival_participants", "festival_stock_items", "festival_admin_entries", "polls", "poll_options", "poll_votes",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
@@ -82,7 +83,8 @@ public class BackupService {
 
     /** Tables apparues après les premières versions : absentes d'un ancien fichier = vides. */
     private static final Set<String> OPTIONAL_TABLES = Set.of("user_messages", "user_message_dismissals", "cr_links",
-            "todo_items", "comments", "note_sections", "note_pages", "stock_categories", "stock_items",
+            "todo_items", "comments", "note_sections", "note_pages", "stock_categories", "stock_references", "stock_items",
+            "festival_participants", "festival_stock_items", "festival_admin_entries",
             "polls", "poll_options", "poll_votes",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
@@ -96,7 +98,8 @@ public class BackupService {
     private static final List<String> IDENTITY_TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
-            "stock_categories", "stock_items", "polls", "poll_options", "poll_votes",
+            "stock_categories", "stock_references", "stock_items", "festival_participants", "festival_stock_items",
+            "festival_admin_entries", "polls", "poll_options", "poll_votes",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
@@ -464,7 +467,12 @@ public class BackupService {
                     value = NoteHtmlSanitizer.sanitize(html);
                 }
                 if (encryptedColumn(table, column) && value instanceof String plain) {
-                    value = table.startsWith(ACCOUNTING) ? accountingValue(table, column, plain) : cipher.encryptIfNeeded(plain);
+                    value = table.startsWith(ACCOUNTING) ? accountingValue(table, column, plain)
+                            : table.equals(FESTIVAL_ADMIN) ? festivalValue(plain) : cipher.encryptIfNeeded(plain);
+                }
+                // Anciennes colonnes en clair de la fête (V60) : jamais écrites, rien n'y est repris d'un fichier
+                if (table.equals(FESTIVAL_ADMIN) && (column.equals("contact") || column.equals("notes"))) {
+                    value = "";
                 }
                 values.add(value);
             }
@@ -477,13 +485,30 @@ public class BackupService {
     }
 
     private static final String ACCOUNTING = "accounting_";
+    private static final String FESTIVAL_ADMIN = "festival_admin_entries";
 
     /**
      * Colonne chiffrée en base (voir PasswordCipher), en clair dans le fichier : mot de passe de l'onglet Administratif,
-     * colonnes « *_enc » de la comptabilité (montant, libellé, tiers, référence, solde de départ, tarif par séance).
+     * colonnes « *_enc » de la comptabilité (montant, libellé, tiers, référence, solde de départ, tarif par séance) et
+     * des fiches administratives de la fête (contact, notes).
      */
     private static boolean encryptedColumn(String table, String column) {
-        return (table.equals("admin_accounts") && column.equals("password")) || (table.startsWith(ACCOUNTING) && column.endsWith("_enc"));
+        return (table.equals("admin_accounts") && column.equals("password"))
+                || ((table.startsWith(ACCOUNTING) || table.equals(FESTIVAL_ADMIN)) && column.endsWith("_enc"));
+    }
+
+    /** Fiche de la fête : texte du fichier rechiffré, jamais enregistré en clair ; une valeur chiffrée illisible est refusée. */
+    private String festivalValue(String text) {
+        String clear;
+        try {
+            clear = cipher.decrypt(text);
+        } catch (IllegalStateException e) {
+            clear = null;
+        }
+        if (clear == null || PasswordCipher.isEncrypted(clear)) {
+            throw new IllegalArgumentException("Sauvegarde invalide : fiche administrative de la fête illisible");
+        }
+        return cipher.encryptRequired(clear);
     }
 
     /**

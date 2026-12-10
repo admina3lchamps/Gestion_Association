@@ -281,6 +281,7 @@ export class AppStateService {
   backupSharepointEnabled = true;
   /** Export hebdomadaire de la comptabilité dans SharePoint activé (Administration › Sauvegarde) */
   accountingExportEnabled = true;
+  festivalEnabled = false;
   /**
    * Comptabilité ouverte au bureau : un administrateur a affiché son onglet sur un appareil au moins (« Menus et
    * onglets »). Fermée au départ, et dès que l'onglet est masqué partout : seuls les administrateurs y accèdent.
@@ -420,6 +421,7 @@ export class AppStateService {
     this.myTasksStartup = settings.myTasksStartup !== false;
     this.backupSharepointEnabled = settings.backupSharepointEnabled !== false;
     this.accountingExportEnabled = settings.accountingExportEnabled !== false;
+    this.festivalEnabled = settings.festivalEnabled === true;
     this.accountingEnabled = !!settings.accountingEnabled;
     this.photosFolder = settings.photosFolder || 'Photos';
     this.photoLayout = settings.photoLayout === 'google' ? 'google' : 'immich';

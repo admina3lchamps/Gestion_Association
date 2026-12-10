@@ -6,7 +6,7 @@ import { AppearanceService } from './appearance.service';
 import { NavLayoutData, NavMenuSeed, NavMoves, buildNavLayout, moveInNavLayout, navLayoutMoves, navLayoutOrder } from '../utils/nav-layout';
 import { PersonalNavLayout, mergePersonalNav } from '../utils/nav-personal';
 
-export type PageId = 'home' | 'planning' | 'people' | 'resources' | 'comms' | 'bureau' | 'admin' | 'settings';
+export type PageId = 'home' | 'planning' | 'people' | 'resources' | 'comms' | 'festival' | 'bureau' | 'admin' | 'settings';
 
 /** Sous-rubrique telle qu'elle est déclarée ci-dessous ; {@link SubDef} y ajoute sa rubrique d'origine et sa clé. */
 interface SubSeed {
@@ -162,6 +162,13 @@ export class NavService {
           { id: 'polls', label: 'Sondages', icon: 'poll', tab: 'polls' },
           { id: 'messages', label: 'Messages', icon: 'msg' },
           { id: 'photos', label: 'Photos', icon: 'image' }
+        ]
+      },
+      {
+        id: 'festival', label: 'Fête patronale', icon: 'calendar', allowed: () => this.state.festivalEnabled, subs: [
+          { id: 'participants', label: 'Participants', icon: 'users' },
+          { id: 'stocks', label: 'Stocks', icon: 'box' },
+          { id: 'administrative', label: 'Administratif', icon: 'key', allowed: bureau }
         ]
       },
       {

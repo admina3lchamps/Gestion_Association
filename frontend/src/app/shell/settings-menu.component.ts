@@ -66,7 +66,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
 
   /** Administration (Accès et affichage, E-mails, Sauvegarde) : active ou désactive une option pour tous (PUT /api/settings). */
   setFlag(flag: 'readOnlyMode' | 'mailEnabled' | 'adminReportEnabled' | 'chatEnabled' | 'chatPrivateEnabled' | 'myTasksStartup'
-    | 'backupSharepointEnabled', value: boolean): void {
+    | 'backupSharepointEnabled' | 'festivalEnabled', value: boolean): void {
     this.state.saveSettings({ [flag]: value }).subscribe({
       next: (settings) => {
         this.state.applySettings(settings);
@@ -82,6 +82,8 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
             ? (value ? 'Rapport hebdomadaire activé' : 'Rapport hebdomadaire désactivé')
           : flag === 'backupSharepointEnabled'
             ? (value ? 'Sauvegarde quotidienne dans SharePoint activée' : 'Sauvegarde quotidienne dans SharePoint désactivée')
+          : flag === 'festivalEnabled'
+            ? (value ? 'Espace fête ouvert aux membres' : 'Espace fête fermé')
             : (value ? 'Envoi des e-mails activé' : 'Envoi des e-mails désactivé'));
       },
       error: (e: HttpErrorResponse) => this.state.onWriteError(e)
