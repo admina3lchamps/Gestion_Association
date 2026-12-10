@@ -1,21 +1,25 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, DoCheck, Input, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, DoCheck, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Observable, forkJoin } from 'rxjs';
+import { Observable } from 'rxjs';
 import { PersonComponent } from '../components/person.component';
-import { FestivalAdministrative, FestivalEdition, FestivalParticipant, StockItem, StockItemPayload } from '../models/planning.models';
+import { FestivalEdition, FestivalParticipant, FestivalReferenceKind } from '../models/planning.models';
 import { AppStateService } from '../services/app-state.service';
-import { NavService } from '../services/nav.service';
 import { PlanningApiService } from '../services/planning-api.service';
 import { UndoService } from '../services/undo.service';
 import { screenRefresh } from '../utils/screen-refresh';
 
-type FestivalSection = 'participants' | 'stocks' | 'administrative';
 type PersonDraft = Omit<FestivalParticipant, 'id'>;
-type AdminDraft = Omit<FestivalAdministrative, 'id'>;
 
+/**
+ * Fête patronale › Participants : inscrits de l'édition de la saison affichée (membres ou personnes externes), avec
+ * leur association et leur rôle choisis dans deux listes gérées par le bureau (fenêtres « Associations… » et
+ * « Rôles… » : ajout, renommage répercuté sur les participants des saisons modifiables, suppression d'un choix
+ * inutilisé — copie de la fenêtre « Lieux… » des Stocks). Une valeur portée qui n'est plus dans la liste reste proposée
+ * (option de secours). Chargé à la demande (`@defer`). Posé sur <section class="panel" app-festival-tab>.
+ */
 @Component({
   selector: 'section[app-festival-tab]',
   standalone: true,
@@ -24,17 +28,11 @@ type AdminDraft = Omit<FestivalAdministrative, 'id'>;
   templateUrl: './festival-tab.component.html'
 })
 export class FestivalTabComponent implements DoCheck {
-  @Input({ required: true }) section!: FestivalSection;
   readonly state = inject(AppStateService);
-  readonly nav = inject(NavService);
   private readonly api = inject(PlanningApiService);
   private readonly destroy = inject(DestroyRef);
 
   edition?: FestivalEdition;
-  stock: StockItem[] = [];
-  entries: FestivalAdministrative[] = [];
-  locations: string[] = [];
-  units: string[] = [];
   loading = false;
   failed = false;
   loaded = false;
@@ -42,8 +40,15 @@ export class FestivalTabComponent implements DoCheck {
   editing = false;
   id?: number;
   person: PersonDraft = this.emptyPerson();
-  item: StockItemPayload = this.emptyStock();
-  record: AdminDraft = this.emptyAdmin();
+
+  /** Choix proposés : associations et rôles (listes communes à toutes les éditions) */
+  references: Record<FestivalReferenceKind, string[]> = { organizations: [], roles: [] };
+  /** Fenêtre « Associations… » ou « Rôles… » ouverte (bureau) */
+  referenceDialog: FestivalReferenceKind | null = null;
+  referenceDraft = '';
+  referenceSaving = false;
+  readonly referenceTitles: Record<FestivalReferenceKind, string> = { organizations: 'Associations', roles: 'Rôles' };
+  private referenceRequests: Record<FestivalReferenceKind, number> = { organizations: 0, roles: 0 };
 
   private key?: string;
   private request = 0;
@@ -54,9 +59,15 @@ export class FestivalTabComponent implements DoCheck {
     inject(UndoService).undone.pipe(takeUntilDestroyed()).subscribe(() => this.reload());
   }
 
+  /** Inscriptions : bureau, saison modifiable. */
   get canEdit(): boolean {
     return this.state.isBureau && !this.state.readOnlyBlocked && !this.state.readOnlyView
-      && this.loaded && (this.section !== 'participants' || this.edition?.editable === true);
+      && this.loaded && this.edition?.editable === true;
+  }
+
+  /** Listes d'associations et de rôles : bureau, quelle que soit la saison (elles servent à toutes les éditions). */
+  get canManageLists(): boolean {
+    return this.state.isBureau && !this.state.readOnlyBlocked && !this.state.readOnlyView && this.loaded;
   }
 
   get existingMemberUnavailable(): boolean {
@@ -69,107 +80,144 @@ export class FestivalTabComponent implements DoCheck {
 
   ngDoCheck(): void {
     const user = this.state.me;
-    const accessible = user && this.state.festivalEnabled && !this.state.accountLeft
-      && (this.section !== 'administrative' || this.state.isBureau)
-      && (this.section !== 'participants' || this.seasonId != null);
-    const key = accessible ? JSON.stringify([user.username, this.state.isBureau, user.viewAsUser,
-      this.section, this.section === 'participants' ? this.seasonId : null]) : undefined;
+    const accessible = user && (this.state.festivalEnabled || this.state.isAdmin) && !this.state.accountLeft
+      && this.seasonId != null;
+    const key = accessible ? JSON.stringify([user.username, this.state.isBureau, this.state.isAdmin, user.viewAsUser,
+      this.seasonId]) : undefined;
     if (key === this.key) return;
     this.key = key;
     this.visit++;
     this.request++;
     this.loading = this.loaded = this.failed = this.saving = false;
     this.edition = undefined;
-    this.stock = [];
-    this.entries = [];
-    this.locations = [];
-    this.units = [];
+    this.referenceDialog = null;
     this.cancel();
     this.reload();
   }
 
   reload(): void {
     if (!this.key || this.saving) return;
+    const season = this.seasonId;
+    if (season == null) return;
     const request = ++this.request;
     this.loading = true;
     this.failed = false;
-    const show = <T>(source: Observable<T>, apply: (data: T) => void) => {
-      source.pipe(takeUntilDestroyed(this.destroy)).subscribe({
-        next: (data) => {
-          if (request !== this.request) return;
-          apply(data);
-          this.loaded = true;
-          this.loading = false;
-        },
-        error: (e: HttpErrorResponse) => {
-          if (request !== this.request) return;
-          this.loading = false;
-          this.failed = true;
-          this.state.onReadError(e);
-        }
-      });
-    };
-    const season = this.seasonId;
-    if (this.section === 'participants' && season != null) {
-      show(this.api.festivalParticipants(season), (edition) => { this.edition = edition; });
-    } else if (this.section === 'stocks') {
-      show(forkJoin({ stock: this.api.festivalStocks(), locations: this.api.getStockReferences('locations'),
-        units: this.api.getStockReferences('units') }), ({ stock, locations, units }) => {
-        this.stock = stock;
-        this.locations = locations;
-        this.units = units;
-      });
-    } else if (this.section === 'administrative') {
-      show(this.api.festivalAdministrative(), (entries) => { this.entries = entries; });
-    }
+    this.api.festivalParticipants(season).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: (edition) => {
+        if (request !== this.request) return;
+        this.edition = edition;
+        this.loaded = true;
+        this.loading = false;
+      },
+      error: (e: HttpErrorResponse) => {
+        if (request !== this.request) return;
+        this.loading = false;
+        this.failed = true;
+        this.state.onReadError(e);
+      }
+    });
+    this.loadReferences('organizations');
+    this.loadReferences('roles');
+  }
+
+  /** Associations ou rôles ; seule la réponse de la dernière demande s'applique. */
+  private loadReferences(kind: FestivalReferenceKind): void {
+    const request = ++this.referenceRequests[kind];
+    this.api.getFestivalReferences(kind).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: (names) => {
+        if (request === this.referenceRequests[kind]) this.references[kind] = names ?? [];
+      },
+      error: (e: HttpErrorResponse) => {
+        if (request === this.referenceRequests[kind]) this.state.onReadError(e);
+      }
+    });
   }
 
   openPerson(entry?: FestivalParticipant): void {
-    this.open(entry?.id);
-    this.person = entry ? { ...entry } : this.emptyPerson();
-  }
-
-  openStock(entry?: StockItem): void {
-    this.open(entry?.id);
-    this.item = entry ? { ...entry } : this.emptyStock();
-  }
-
-  openAdministrative(entry?: FestivalAdministrative): void {
-    this.open(entry?.id);
-    this.record = entry ? { ...entry } : this.emptyAdmin();
-  }
-
-  private open(id?: number): void {
-    this.id = id;
+    this.id = entry?.id;
     this.editing = true;
+    this.person = entry ? { memberId: entry.memberId, name: entry.name, organization: entry.organization ?? '', role: entry.role ?? '' }
+      : this.emptyPerson();
   }
 
   cancel(): void {
     this.editing = false;
     this.id = undefined;
     this.person = this.emptyPerson();
-    this.item = this.emptyStock();
-    this.record = this.emptyAdmin();
   }
 
   save(): void {
-    if (!this.canEdit || this.saving) return;
     const season = this.edition?.seasonId;
-    if (this.section === 'participants' && season != null) {
-      this.write(this.api.saveFestivalParticipant(season, this.person, this.id));
-    } else if (this.section === 'stocks') {
-      this.write(this.api.saveFestivalStock(this.item, this.id));
-    } else if (this.section === 'administrative') {
-      this.write(this.api.saveFestivalAdministrative(this.record, this.id));
-    }
+    if (!this.canEdit || this.saving || season == null) return;
+    this.write(this.api.saveFestivalParticipant(season, this.person, this.id));
   }
 
   remove(id: number, name: string): void {
-    if (!this.canEdit || this.saving || !window.confirm(`Retirer « ${name} » de cet espace ?`)) return;
-    this.write(this.api.deleteFestivalRow(this.section, id, this.edition?.seasonId), 'Élément retiré');
+    const season = this.edition?.seasonId;
+    if (!this.canEdit || this.saving || season == null || !window.confirm(`Retirer « ${name} » des participants ?`)) return;
+    this.write(this.api.deleteFestivalParticipant(id, season), 'Participant retiré');
+  }
+
+  // ===== Fenêtres « Associations… » et « Rôles… » (bureau) =====
+
+  openReferences(kind: FestivalReferenceKind): void {
+    if (!this.canManageLists) return;
+    this.referenceDraft = '';
+    this.referenceDialog = kind;
+    this.loadReferences(kind);
+  }
+
+  /**
+   * Ajout (sans `input`) ou renommage (à la sortie du champ de la ligne) ; un renommage est répercuté par le serveur
+   * sur les participants des saisons modifiables : la liste des participants est relue. Refus : l'ancien nom revient.
+   */
+  changeReference(kind: FestivalReferenceKind, name: string, input?: HTMLInputElement): void {
+    const to = (input?.value ?? this.referenceDraft).trim();
+    if (!this.canManageLists || this.referenceSaving || !to || to === name) {
+      if (input) input.value = name;
+      return;
+    }
+    this.referenceSaving = true;
+    this.api.saveFestivalReference(kind, to, input ? name : undefined).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: (names) => {
+        this.referenceSaving = false;
+        this.referenceRequests[kind]++;
+        this.references[kind] = names ?? [];
+        if (!input) {
+          this.referenceDraft = '';
+          return;
+        }
+        const field = kind === 'organizations' ? 'organization' : 'role';
+        if (this.person[field] === name) this.person[field] = to;
+        this.reload();
+      },
+      error: (e: HttpErrorResponse) => {
+        this.referenceSaving = false;
+        if (input) input.value = name;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  /** Suppression d'un choix, après confirmation ; refusée par le serveur tant qu'un participant le porte. */
+  removeReference(kind: FestivalReferenceKind, name: string): void {
+    if (!this.canManageLists || this.referenceSaving || !window.confirm(`Supprimer « ${name} » de la liste ?`)) return;
+    this.referenceSaving = true;
+    this.api.deleteFestivalReference(kind, name).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next: () => {
+        this.referenceSaving = false;
+        this.references[kind] = this.references[kind].filter((value) => value !== name);
+        this.loadReferences(kind);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.referenceSaving = false;
+        this.state.onWriteError(e);
+      }
+    });
   }
 
   readonly trackById = (_index: number, item: { id: number }): number => item.id;
+  readonly trackByName = (_index: number, name: string): string => name;
 
   private write(source: Observable<unknown>, message = 'Enregistré'): void {
     const visit = this.visit;
@@ -192,13 +240,5 @@ export class FestivalTabComponent implements DoCheck {
 
   private emptyPerson(): PersonDraft {
     return { memberId: null, name: '', organization: '', role: '' };
-  }
-
-  private emptyStock(): StockItemPayload {
-    return { name: '', category: '', quantity: 0, unit: 'unités', location: '', notes: '' };
-  }
-
-  private emptyAdmin(): AdminDraft {
-    return { name: '', contact: '', notes: '' };
   }
 }

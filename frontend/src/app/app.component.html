@@ -274,23 +274,33 @@
           </ng-container>
           <!-- Ressources -->
           <section *ngSwitchCase="'resources:stocks'" class="panel" app-stocks-tab></section>
+          <!-- Fête patronale : écrans chargés à la demande (copies des Stocks et de l'Administratif, hors du bundle initial) -->
           <ng-container *ngSwitchCase="'festival:participants'">
             @defer (on immediate) {
-              <section class="panel" app-festival-tab section="participants"></section>
-            } @placeholder { <p class="hint">Chargement…</p> }
-            @error { <p class="hint">L’espace de la fête n’a pas pu être chargé.</p> }
+              <section class="panel" app-festival-tab></section>
+            } @placeholder {
+              <section class="panel"><div class="loading-box">Chargement…</div></section>
+            } @error {
+              <section class="panel"><p class="photo-more" role="alert">L'espace de la fête n'a pas pu être chargé : rechargez la page.</p></section>
+            }
           </ng-container>
           <ng-container *ngSwitchCase="'festival:stocks'">
             @defer (on immediate) {
-              <section class="panel" app-festival-tab section="stocks"></section>
-            } @placeholder { <p class="hint">Chargement…</p> }
-            @error { <p class="hint">L’espace de la fête n’a pas pu être chargé.</p> }
+              <section class="panel" app-festival-stocks-tab></section>
+            } @placeholder {
+              <section class="panel"><div class="loading-box">Chargement…</div></section>
+            } @error {
+              <section class="panel"><p class="photo-more" role="alert">Le stock de la fête n'a pas pu être chargé : rechargez la page.</p></section>
+            }
           </ng-container>
           <ng-container *ngSwitchCase="'festival:administrative'">
             @defer (on immediate) {
-              <section class="panel" app-festival-tab section="administrative"></section>
-            } @placeholder { <p class="hint">Chargement…</p> }
-            @error { <p class="hint">L’espace de la fête n’a pas pu être chargé.</p> }
+              <section class="panel" app-festival-admin-tab></section>
+            } @placeholder {
+              <section class="panel"><div class="loading-box">Chargement…</div></section>
+            } @error {
+              <section class="panel"><p class="photo-more" role="alert">L'Administratif de la fête n'a pas pu être chargé : rechargez la page.</p></section>
+            }
           </ng-container>
           <section *ngSwitchCase="'resources:docs'" class="panel" app-docs-page></section>
           <section *ngSwitchCase="'resources:cr'" class="panel" app-cr-tab></section>

@@ -1,0 +1,27 @@
+<div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Catégories de l'Administratif de la fête">
+  <button type="button" class="modal-close" (click)="fadmin.showCategoriesModal = false" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="admin"></app-icon> Catégories</h3>
+  <p class="hint">Pour tous. Glissez la poignée pour changer l'ordre. Seule une catégorie sans entrée se supprime.</p>
+  <div [appRowSort]="fadmin.categoryIds" [sortLabel]="categoryLabel" (sorted)="fadmin.reorderCategories($event)">
+    <div class="tile-row admin-cat-row" *ngFor="let c of fadmin.categories; trackBy: trackById" [attr.data-sort-id]="c.id">
+      <button type="button" class="row-grip" data-sort-grip [attr.aria-label]="'Déplacer la catégorie ' + c.name"
+              title="Glisser pour déplacer (ou flèches haut / bas)"><app-icon class="sm" name="grip"></app-icon></button>
+      <app-icon [name]="fadmin.categoryIcon(c)"></app-icon>
+      <input #nameInput type="text" [value]="c.name" maxlength="100" aria-label="Nom de la catégorie"
+             (blur)="fadmin.renameCategory(c, nameInput)" (keydown.enter)="nameInput.blur()" />
+      <span class="admin-cat-count" [title]="fadmin.categoryCount(c.id) + ' entrée(s)'">{{ fadmin.categoryCount(c.id) }}</span>
+      <button type="button" class="tile-move" [disabled]="fadmin.categoryCount(c.id) > 0 || fadmin.categories.length <= 1"
+              (click)="fadmin.deleteCategory(c)"
+              [title]="fadmin.categoryCount(c.id) > 0 ? 'Catégorie non vide : suppression impossible' : 'Supprimer'"
+              [attr.aria-label]="'Supprimer la catégorie ' + c.name">✕</button>
+    </div>
+  </div>
+  <div class="admin-cat-add">
+    <input type="text" [(ngModel)]="fadmin.newCategoryName" maxlength="100" placeholder="Nouvelle catégorie"
+           aria-label="Nom de la nouvelle catégorie" (keydown.enter)="fadmin.addCategory()" />
+    <button type="button" class="btn btn-primary" [disabled]="!fadmin.newCategoryName.trim()" (click)="fadmin.addCategory()">Ajouter</button>
+  </div>
+  <div class="modal-actions">
+    <button class="btn btn-outline" (click)="fadmin.showCategoriesModal = false">Fermer</button>
+  </div>
+</div>

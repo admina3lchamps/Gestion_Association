@@ -6,110 +6,82 @@
 
 <ng-container *ngIf="loaded">
   <div class="stocks-header-actions festival-actions">
-    <ng-container *ngIf="canEdit && !editing">
-      <button *ngIf="section === 'participants'" type="button" class="btn btn-primary" (click)="openPerson()">Ajouter un participant</button>
-      <button *ngIf="section === 'stocks'" type="button" class="btn btn-primary" (click)="openStock()">Ajouter un article</button>
-      <button *ngIf="section === 'administrative'" type="button" class="btn btn-primary" (click)="openAdministrative()">Ajouter une fiche</button>
+    <button *ngIf="canEdit && !editing" type="button" class="btn btn-primary" (click)="openPerson()">Ajouter un participant</button>
+    <!-- Bureau : listes de choix communes à toutes les éditions (même fenêtre que « Lieux… » des Stocks) -->
+    <ng-container *ngIf="canManageLists">
+      <button type="button" class="btn btn-outline-dark festival-organizations-btn" (click)="openReferences('organizations')">Associations…</button>
+      <button type="button" class="btn btn-outline-dark festival-roles-btn" (click)="openReferences('roles')">Rôles…</button>
     </ng-container>
-    <button *ngIf="section === 'administrative' && state.accountingAccess" type="button" class="btn btn-outline-dark"
-            (click)="nav.go('bureau', 'accounting')">Ouvrir la comptabilité</button>
   </div>
 
   <form *ngIf="editing && canEdit" class="card festival-form" (ngSubmit)="save()">
     <fieldset [disabled]="saving">
       <legend>{{ id == null ? 'Ajout' : 'Modification' }}</legend>
-      <ng-container [ngSwitch]="section">
-        <ng-container *ngSwitchCase="'participants'">
-          <label for="festival-member">Participant</label>
-          <select id="festival-member" name="member" [(ngModel)]="person.memberId">
-            <option [ngValue]="null">Personne externe</option>
-            <option *ngIf="existingMemberUnavailable" [ngValue]="person.memberId">{{ person.name }} (désactivé)</option>
-            <option *ngFor="let member of edition?.members; trackBy: trackById" [ngValue]="member.id">{{ member.name }}</option>
-          </select>
-          <ng-container *ngIf="person.memberId == null">
-            <label for="festival-person-name">Nom</label>
-            <input id="festival-person-name" name="personName" [(ngModel)]="person.name" maxlength="160" required />
-          </ng-container>
-          <label for="festival-organization">Association (facultatif)</label>
-          <input id="festival-organization" name="organization" [(ngModel)]="person.organization" maxlength="160" />
-          <label for="festival-role">Rôle (facultatif)</label>
-          <input id="festival-role" name="role" [(ngModel)]="person.role" maxlength="160" />
-        </ng-container>
-        <ng-container *ngSwitchCase="'stocks'">
-          <label for="festival-item-name">Article</label>
-          <input id="festival-item-name" name="itemName" [(ngModel)]="item.name" maxlength="160" required />
-          <label for="festival-item-category">Catégorie</label>
-          <input id="festival-item-category" name="itemCategory" [(ngModel)]="item.category" maxlength="80" />
-          <label for="festival-item-place">Lieu</label>
-          <select id="festival-item-place" name="location" [(ngModel)]="item.location">
-            <option value="">Sans lieu</option>
-            <option *ngFor="let place of locations" [value]="place">{{ place }}</option>
-          </select>
-          <label for="festival-item-qty">Quantité</label>
-          <input id="festival-item-qty" name="quantity" type="number" min="0" inputmode="numeric" [(ngModel)]="item.quantity" />
-          <label for="festival-item-unit">Unité</label>
-          <select id="festival-item-unit" name="unit" [(ngModel)]="item.unit">
-            <option *ngFor="let unit of units" [value]="unit">{{ unit }}</option>
-          </select>
-          <label for="festival-item-notes">Notes (facultatif)</label>
-          <textarea id="festival-item-notes" name="stockNotes" [(ngModel)]="item.notes" maxlength="1000"></textarea>
-        </ng-container>
-        <ng-container *ngSwitchCase="'administrative'">
-          <label for="festival-record">Titre</label>
-          <input id="festival-record" name="adminName" [(ngModel)]="record.name" maxlength="160" required />
-          <label for="festival-contact">Contact (facultatif)</label>
-          <input id="festival-contact" name="contact" [(ngModel)]="record.contact" maxlength="160" />
-          <label for="festival-notes">Notes (facultatif)</label>
-          <textarea id="festival-notes" name="adminNotes" [(ngModel)]="record.notes" maxlength="2000"
-                    aria-describedby="festival-notes-help"></textarea>
-          <small id="festival-notes-help">Ne saisissez pas de mot de passe dans ces notes.</small>
-        </ng-container>
+      <label for="festival-member">Participant</label>
+      <select id="festival-member" name="member" [(ngModel)]="person.memberId">
+        <option [ngValue]="null">Personne externe</option>
+        <option *ngIf="existingMemberUnavailable" [ngValue]="person.memberId">{{ person.name }} (désactivé)</option>
+        <option *ngFor="let member of edition?.members; trackBy: trackById" [ngValue]="member.id">{{ member.name }}</option>
+      </select>
+      <ng-container *ngIf="person.memberId == null">
+        <label for="festival-person-name">Nom</label>
+        <input id="festival-person-name" name="personName" [(ngModel)]="person.name" maxlength="160" required />
       </ng-container>
+      <label for="festival-organization">Association</label>
+      <select id="festival-organization" name="organization" [(ngModel)]="person.organization">
+        <option value="">Aucune</option>
+        <!-- Valeur portée qui n'est plus dans la liste : gardée telle quelle -->
+        <option *ngIf="person.organization && !references.organizations.includes(person.organization)"
+                [value]="person.organization">{{ person.organization }}</option>
+        <option *ngFor="let name of references.organizations; trackBy: trackByName" [value]="name">{{ name }}</option>
+      </select>
+      <label for="festival-role">Rôle</label>
+      <select id="festival-role" name="role" [(ngModel)]="person.role">
+        <option value="">Aucun</option>
+        <option *ngIf="person.role && !references.roles.includes(person.role)" [value]="person.role">{{ person.role }}</option>
+        <option *ngFor="let name of references.roles; trackBy: trackByName" [value]="name">{{ name }}</option>
+      </select>
       <div class="festival-actions">
         <button type="button" class="btn btn-outline-dark" (click)="cancel()">Annuler</button>
-        <button type="submit" class="btn btn-primary"
-                [disabled]="section === 'participants' ? person.memberId == null && !person.name.trim()
-                  : section === 'stocks' ? !item.name?.trim() : !record.name.trim()">Enregistrer</button>
+        <button type="submit" class="btn btn-primary" [disabled]="person.memberId == null && !person.name.trim()">Enregistrer</button>
       </div>
     </fieldset>
   </form>
 
-  <ng-container [ngSwitch]="section">
-    <ng-container *ngSwitchCase="'participants'">
-      <p *ngIf="edition?.editable === false" class="hint">Saison close : les inscriptions sont en consultation seule.</p>
-      <p *ngIf="edition?.participants?.length === 0" class="hint">Aucun participant pour cette édition.</p>
-      <article class="card festival-entry" *ngFor="let entry of edition?.participants; trackBy: trackById">
-        <app-person [name]="entry.name"></app-person>
-        <span>{{ entry.organization }}<ng-container *ngIf="entry.organization && entry.role"> · </ng-container>{{ entry.role }}</span>
-        <ng-container *ngTemplateOutlet="actions; context: { entry: entry }"></ng-container>
-      </article>
-    </ng-container>
-    <ng-container *ngSwitchCase="'stocks'">
-      <p *ngIf="stock.length === 0" class="hint">Aucun article dans le stock de la fête.</p>
-      <article class="card festival-entry" *ngFor="let entry of stock; trackBy: trackById">
-        <strong>{{ entry.name }}</strong>
-        <span>{{ entry.quantity }}&nbsp;{{ entry.unit }} · {{ entry.category }} · {{ entry.location || 'Sans lieu' }}</span>
-        <p *ngIf="entry.notes">{{ entry.notes }}</p>
-        <ng-container *ngTemplateOutlet="actions; context: { entry: entry }"></ng-container>
-      </article>
-    </ng-container>
-    <ng-container *ngSwitchCase="'administrative'">
-      <p *ngIf="entries.length === 0" class="hint">Aucune fiche administrative pour la fête.</p>
-      <article class="card festival-entry" *ngFor="let entry of entries; trackBy: trackById">
-        <strong>{{ entry.name }}</strong>
-        <span *ngIf="entry.contact">{{ entry.contact }}</span>
-        <p *ngIf="entry.notes">{{ entry.notes }}</p>
-        <ng-container *ngTemplateOutlet="actions; context: { entry: entry }"></ng-container>
-      </article>
-    </ng-container>
-  </ng-container>
+  <p *ngIf="edition?.editable === false" class="hint">Saison close : les inscriptions sont en consultation seule.</p>
+  <p *ngIf="edition?.participants?.length === 0" class="hint">Aucun participant pour cette édition.</p>
+  <article class="card festival-entry" *ngFor="let entry of edition?.participants; trackBy: trackById" [attr.data-festival-participant-id]="entry.id">
+    <app-person [name]="entry.name"></app-person>
+    <span>{{ entry.organization }}<ng-container *ngIf="entry.organization && entry.role"> · </ng-container>{{ entry.role }}</span>
+    <div class="festival-actions" *ngIf="canEdit && !editing">
+      <button type="button" class="btn btn-outline-dark" [attr.aria-label]="'Modifier ' + entry.name" (click)="openPerson(entry)">Modifier</button>
+      <button type="button" class="btn btn-outline-dark" [attr.aria-label]="'Supprimer ' + entry.name"
+              [disabled]="saving" (click)="remove(entry.id, entry.name)">Supprimer</button>
+    </div>
+  </article>
 </ng-container>
 
-<ng-template #actions let-entry="entry">
-  <div class="festival-actions" *ngIf="canEdit && !editing">
-    <button type="button" class="btn btn-outline-dark" [attr.aria-label]="'Modifier ' + entry.name"
-            (click)="section === 'participants' ? openPerson(entry) : section === 'stocks' ? openStock(entry) : openAdministrative(entry)">Modifier</button>
-    <button type="button" class="btn btn-outline-dark" [attr.aria-label]="'Supprimer ' + entry.name"
-            [disabled]="saving" (click)="remove(entry.id, entry.name)">Supprimer</button>
+<!-- Fenêtre « Associations » / « Rôles » (bureau) : copie de « Lieux de rangement » des Stocks — ajout, renommage en
+     quittant le champ, suppression d'un choix qu'aucun participant d'une saison modifiable ne porte -->
+<div class="modal-backdrop" *ngIf="referenceDialog as kind" (click)="referenceDialog = null">
+  <div class="modal-card admin-cat-card festival-reference-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+       aria-labelledby="festival-reference-title">
+    <button type="button" class="modal-close" (click)="referenceDialog = null" aria-label="Fermer">✕</button>
+    <h3 id="festival-reference-title">{{ referenceTitles[kind] }}</h3>
+    <p class="hint">Choix proposés pour les participants de toutes les éditions. Un renommage s'applique aux participants
+      des saisons en cours ; un choix utilisé ne peut être supprimé qu'après réaffectation des participants concernés.</p>
+    <div class="tile-row admin-cat-row" *ngFor="let name of references[kind]; trackBy: trackByName">
+      <input #referenceInput type="text" [value]="name" maxlength="160"
+             [attr.aria-label]="'Renommer ' + name" [readOnly]="referenceSaving"
+             (blur)="changeReference(kind, name, referenceInput)" (keydown.enter)="referenceInput.blur()" />
+      <button type="button" class="tile-move" [disabled]="referenceSaving" (click)="removeReference(kind, name)"
+              [attr.aria-label]="'Supprimer ' + name" title="Supprimer">✕</button>
+    </div>
+    <p class="hint" *ngIf="references[kind].length === 0">Aucun choix pour le moment.</p>
+    <form class="admin-cat-add" (ngSubmit)="changeReference(kind, '')">
+      <input type="text" [(ngModel)]="referenceDraft" name="referenceName" autocomplete="off" maxlength="160"
+             [attr.aria-label]="kind === 'organizations' ? 'Nouvelle association' : 'Nouveau rôle'" />
+      <button type="submit" class="btn btn-primary" [disabled]="referenceSaving || !referenceDraft.trim()">Ajouter</button>
+    </form>
   </div>
-</ng-template>
+</div>

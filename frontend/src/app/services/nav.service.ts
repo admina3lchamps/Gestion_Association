@@ -164,11 +164,12 @@ export class NavService {
           { id: 'photos', label: 'Photos', icon: 'image' }
         ]
       },
+      // Fête patronale : toujours visible des administrateurs (profil affiché), pour préparer l'espace avant de l'ouvrir
       {
-        id: 'festival', label: 'Fête patronale', icon: 'calendar', allowed: () => this.state.festivalEnabled, subs: [
+        id: 'festival', label: 'Fête patronale', icon: 'calendar', allowed: () => this.state.festivalEnabled || this.state.isAdmin, subs: [
           { id: 'participants', label: 'Participants', icon: 'users' },
           { id: 'stocks', label: 'Stocks', icon: 'box' },
-          { id: 'administrative', label: 'Administratif', icon: 'key', allowed: bureau }
+          { id: 'administrative', label: 'Administratif', icon: 'key' }
         ]
       },
       {

@@ -62,6 +62,8 @@ import { CrTabComponent } from './tabs/cr-tab.component';
 import { NotesTabComponent } from './tabs/notes-tab.component';
 import { StocksTabComponent } from './tabs/stocks-tab.component';
 import { FestivalTabComponent } from './tabs/festival-tab.component';
+import { FestivalStocksTabComponent } from './tabs/festival-stocks-tab.component';
+import { FestivalAdminTabComponent } from './tabs/festival-admin-tab.component';
 import { PollsTabComponent } from './tabs/polls-tab.component';
 import { GymTabComponent } from './tabs/gym-tab.component';
 import { AccountingTabComponent } from './tabs/accounting-tab.component';
@@ -129,7 +131,7 @@ interface BrowserCloseWatcher {
   imports: [CommonModule, IconComponent, SwipeDownDirective, PullRefreshComponent, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
     DocsPageComponent, PhotosTabComponent, PhotoViewerComponent, PhotoUploadDialogComponent, PhotoEditorComponent, PhotoCollageComponent, MessagesPageComponent, ChatPageComponent, BureauTeamComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
     PlanningTabComponent, UpcomingTabComponent, TodoTabComponent, MembersTabComponent, EventsTabComponent, AdminTabComponent,
-    AdherentsTabComponent, CrTabComponent, NotesTabComponent, StocksTabComponent, FestivalTabComponent, PollsTabComponent, GymTabComponent, AccountingTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
+    AdherentsTabComponent, CrTabComponent, NotesTabComponent, StocksTabComponent, FestivalTabComponent, FestivalStocksTabComponent, FestivalAdminTabComponent, PollsTabComponent, GymTabComponent, AccountingTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
     AddAdminDialogComponent, DetailDialogComponent, PopupMessageDialogComponent, MemberLinksDialogComponent,
     AboutDialogComponent, AccountDialogComponent, AddMemberDialogComponent, AdherentDialogComponent,
     AddCrDialogComponent, MyTasksDialogComponent, ChatShareDialogComponent, PollEditDialogComponent],

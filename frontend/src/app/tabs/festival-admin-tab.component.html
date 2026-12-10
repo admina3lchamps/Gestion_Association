@@ -1,0 +1,95 @@
+<!-- Copie de admin-tab.component.html (Ressources › Administratif) pour les fiches de la fête : mêmes classes, sans
+     étoile de favori ni compteur de commentaires ; « Ouvrir la comptabilité » pour qui y a accès. -->
+<div class="panel-header stocks-header">
+  <div class="stocks-header-actions">
+    <button type="button" class="btn btn-primary" *ngIf="!state.readOnlyView && !state.readOnlyBlocked" (click)="fadmin.openAddModal()">+ Nouvelle entrée</button>
+    <!-- Bureau : gestion des catégories (fenêtre ci-dessous) -->
+    <button type="button" class="btn btn-outline-dark" *ngIf="state.isBureau && !state.readOnlyView && !state.readOnlyBlocked" (click)="fadmin.showCategoriesModal = true">Catégories…</button>
+    <button type="button" class="btn btn-outline-dark" *ngIf="state.accountingAccess" (click)="nav.go('bureau', 'accounting')">Ouvrir la comptabilité</button>
+  </div>
+</div>
+<app-dismissible-hint key="fete-administratif" *ngIf="!state.isBureau">Vous pouvez ajouter une entrée et modifier les vôtres ; la suppression et les mots de passe sont réservés au bureau.</app-dismissible-hint>
+
+<!-- Filtre sur smartphone : liste déroulante des catégories -->
+<div class="stock-filter-selects" *ngIf="appearance.isMobile && fadmin.categories.length">
+  <select class="stock-filter-select" [class.filter-on]="fadmin.selectedCategoryId !== null"
+          [ngModel]="fadmin.selectedCategoryId === null ? '' : fadmin.selectedCategoryId"
+          (ngModelChange)="fadmin.selectCategory($event === '' ? null : +$event)" aria-label="Filtrer par catégorie">
+    <option value="">Toutes les entrées ({{ fadmin.entries.length }})</option>
+    <option *ngFor="let c of fadmin.categories; trackBy: trackById" [value]="c.id">{{ c.name }} ({{ fadmin.categoryCount(c.id) }})</option>
+  </select>
+</div>
+
+<!-- Filtre sur ordinateur : une puce par catégorie ; « Toutes » en premier -->
+<div class="admin-cats" *ngIf="!appearance.isMobile && fadmin.categories.length" role="tablist" aria-label="Catégories">
+  <button type="button" role="tab" class="admin-cat" [class.active]="fadmin.selectedCategoryId === null"
+          [attr.aria-selected]="fadmin.selectedCategoryId === null" (click)="fadmin.selectCategory(null)">
+    <span class="admin-cat-label">Toutes</span>
+    <span class="admin-cat-count">{{ fadmin.entries.length }}</span>
+  </button>
+  <button type="button" role="tab" class="admin-cat" *ngFor="let c of fadmin.categories; trackBy: trackById"
+          [class.active]="fadmin.selectedCategoryId === c.id" [attr.aria-selected]="fadmin.selectedCategoryId === c.id"
+          (click)="fadmin.selectCategory(c.id)">
+    <span class="admin-cat-label">{{ c.name }}</span>
+    <span class="admin-cat-count">{{ fadmin.categoryCount(c.id) }}</span>
+  </button>
+</div>
+
+<div class="toolbar stocks-toolbar admin-toolbar">
+  <div class="stock-search-wrap">
+    <input type="search" class="stock-search-input" [(ngModel)]="fadmin.searchQuery"
+           placeholder="Rechercher un nom, un interlocuteur, un identifiant…" aria-label="Rechercher une entrée de la fête" />
+  </div>
+  <select class="stock-filter-select admin-sort-select" [(ngModel)]="fadmin.sortValue" aria-label="Trier les entrées">
+    <option value="name-asc">Nom (A → Z)</option>
+    <option value="name-desc">Nom (Z → A)</option>
+    <option value="updatedAt-desc">Mise à jour (récentes d'abord)</option>
+    <option value="updatedAt-asc">Mise à jour (anciennes d'abord)</option>
+  </select>
+</div>
+
+<div class="loading-box" *ngIf="fadmin.loading && !fadmin.loaded">Chargement…</div>
+<div class="hint" *ngIf="fadmin.failed && !fadmin.loading">
+  Ces données n'ont pas pu être relues.
+  <button type="button" class="btn btn-outline-dark" (click)="fadmin.load()">Réessayer</button>
+</div>
+<p class="hint up-empty" *ngIf="fadmin.loaded && fadmin.sortedEntries.length === 0">
+  {{ fadmin.entries.length === 0 ? 'Aucune entrée enregistrée pour la fête.'
+     : fadmin.searchQuery.trim() ? 'Aucune entrée ne correspond à cette recherche.' : 'Aucune entrée dans cette catégorie.' }}
+</p>
+
+<!-- Une carte par fiche ; un clic ouvre la fiche (modification, mot de passe, suppression). Ordinateur : nom, coordonnées
+     utiles, référent. Smartphone : le nom seul (et la catégorie sous « Toutes »), le reste est dans la fiche. -->
+<div class="entry-card-list stock-card-list" *ngIf="fadmin.sortedEntries.length > 0">
+  <div class="entry-card stock-card admin-entry tappable" *ngFor="let a of fadmin.sortedEntries; trackBy: trackById"
+       [attr.data-festival-admin-id]="a.id"
+       [class.locked-row]="state.lockedBy('festival_admin', a.id)" (click)="fadmin.onRowClick($event, a)"
+       [title]="a.editable ? 'Ouvrir et modifier la fiche' : 'Ouvrir la fiche'">
+    <div class="stock-card-main">
+      <div class="stock-card-title">{{ a.name }}
+        <span class="admin-entry-cat" *ngIf="fadmin.selectedCategoryId === null && fadmin.categoryName(a.categoryId) as cat">{{ cat }}</span>
+        <span class="lock-badge" *ngIf="state.lockedBy('festival_admin', a.id) as who"><app-icon class="sm" name="lock"></app-icon>{{ who }} modifie</span>
+      </div>
+      <div class="admin-entry-meta" *ngIf="!appearance.isMobile && (a.contactPerson || a.email || a.phone || a.website || a.identifier)">
+        <span *ngIf="a.contactPerson"><app-icon class="sm" name="user"></app-icon>{{ a.contactPerson }}</span>
+        <a *ngIf="a.email" [href]="'mailto:' + a.email"><app-icon class="sm" name="mail"></app-icon>{{ a.email }}</a>
+        <span *ngIf="a.phone"><app-icon class="sm" name="phone"></app-icon>{{ a.phone }}</span>
+        <ng-container *ngIf="a.website">
+          <a *ngIf="state.formatUrl(a.website) as url; else plainSite" [href]="url" target="_blank" rel="noopener noreferrer"><app-icon class="sm" name="globe"></app-icon>{{ a.website }}</a>
+          <ng-template #plainSite><span><app-icon class="sm" name="globe"></app-icon>{{ a.website }}</span></ng-template>
+        </ng-container>
+        <span *ngIf="a.identifier"><app-icon class="sm" name="key"></app-icon>{{ a.identifier }}</span>
+      </div>
+    </div>
+    <div class="admin-entry-side" *ngIf="!appearance.isMobile && (a.administrator || a.updatedAt)">
+      <span class="admin-entry-admin" *ngIf="a.administrator" title="Administrateur"><app-person [name]="a.administrator" [inline]="true" [inactive]="state.isInactiveMember(a.administrator)"></app-person></span>
+      <small *ngIf="a.updatedAt">Mis à jour le {{ a.updatedAt | date:'dd/MM/yyyy' }}</small>
+    </div>
+    <app-icon class="sm admin-entry-chev" name="chev-right"></app-icon>
+  </div>
+</div>
+
+<!-- Fenêtres de l'écran : catégories (bureau), nouvelle entrée, fiche -->
+<div class="modal-backdrop" *ngIf="fadmin.showCategoriesModal" app-festival-admin-categories-dialog></div>
+<div class="modal-backdrop" *ngIf="fadmin.showAddModal" app-festival-admin-add-dialog></div>
+<div class="modal-backdrop" *ngIf="fadmin.panel" app-festival-admin-detail-dialog></div>

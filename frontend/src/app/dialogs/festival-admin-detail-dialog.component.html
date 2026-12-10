@@ -1,0 +1,43 @@
+<!-- Disposition « côtés » : grandes flèches semi-transparentes de part et d'autre de la fiche -->
+<ng-container *ngIf="appearance.detailNav === 'sides' && fadmin.detailIndex >= 0 && fadmin.detailCount > 1">
+  <button type="button" class="detail-side prev" [disabled]="fadmin.detailIndex === 0" (click)="fadmin.openSibling(-1)" aria-label="Élément précédent">‹</button>
+  <button type="button" class="detail-side next" [disabled]="fadmin.detailIndex === fadmin.detailCount - 1" (click)="fadmin.openSibling(1)" aria-label="Élément suivant">›</button>
+</ng-container>
+<div class="modal-card detail-card admin-wide festival-admin-detail" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+     aria-label="Entrée administrative de la fête"
+     (touchstart)="fadmin.onSwipeStart($event)" (touchend)="fadmin.onSwipeEnd($event)">
+  <button type="button" class="modal-close" (click)="fadmin.closeDetail()" title="Fermer" aria-label="Fermer">✕</button>
+  <div class="detail-nav" *ngIf="appearance.detailNav === 'top' && fadmin.detailIndex >= 0 && fadmin.detailCount > 1">
+    <button type="button" [disabled]="fadmin.detailIndex === 0" (click)="fadmin.openSibling(-1)" title="Précédent" aria-label="Élément précédent">‹</button>
+    <span class="detail-pos">{{ fadmin.detailIndex + 1 }} / {{ fadmin.detailCount }}</span>
+    <button type="button" [disabled]="fadmin.detailIndex === fadmin.detailCount - 1" (click)="fadmin.openSibling(1)" title="Suivant" aria-label="Élément suivant">›</button>
+  </div>
+  <div class="lock-banner" *ngIf="fadmin.lockedBy">
+    🔒 En cours d'édition par <strong>{{ fadmin.lockedBy }}</strong> : consultation seule pour le moment.
+  </div>
+
+  <h3><app-icon class="win-icon" name="admin"></app-icon> Entrée administrative</h3>
+  <div class="admin-fields" app-festival-admin-fields [entry]="panel" [editable]="fadmin.detailEditable"></div>
+  <div class="form-row">
+    <label>Propriétaire</label>
+    <select *ngIf="state.isAdmin; else ownerText" [ngModel]="panel.ownerUsername || ''" (ngModelChange)="fadmin.changeOwner($event)"
+            aria-label="Propriétaire de l'entrée">
+      <option value="">— Aucun (bureau et administrateurs uniquement) —</option>
+      <option *ngIf="panel.ownerUsername && !fadmin.hasOwnerOption(panel.ownerUsername)" [value]="panel.ownerUsername">
+        {{ panel.ownerName || panel.ownerUsername }}</option>
+      <option *ngFor="let o of fadmin.ownerOptions" [value]="o.username">{{ o.displayName }} ({{ o.username }})</option>
+    </select>
+    <ng-template #ownerText>
+      <span class="owner-text"><app-person *ngIf="panel.ownerName; else noOwner" [name]="panel.ownerName" [inline]="true"></app-person>
+        <ng-template #noOwner>Aucun — modifiable par le bureau et les administrateurs uniquement</ng-template></span>
+    </ng-template>
+  </div>
+
+  <div class="modal-actions">
+    <span class="detail-left-actions">
+      <button class="btn-danger-sm detail-delete" *ngIf="fadmin.detailCanDelete" [disabled]="fadmin.saving" (click)="fadmin.deleteDetail()">Supprimer</button>
+    </span>
+    <button class="btn btn-outline" (click)="fadmin.closeDetail()">{{ fadmin.detailEditable ? 'Annuler' : 'Fermer' }}</button>
+    <button class="btn btn-primary" *ngIf="fadmin.detailEditable" [disabled]="fadmin.saving || !panel.name.trim()" (click)="fadmin.saveDetail()">Enregistrer</button>
+  </div>
+</div>

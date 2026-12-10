@@ -643,7 +643,7 @@ export type UiCloseMode = 'both' | 'cross' | 'swipe';
 export type UiSubNav = 'tabs' | 'menu';
 
 /** Ligne verrouillable (fiche détaillée ouverte). */
-export type LockType = 'task' | 'event' | 'member' | 'admin' | 'todo' | 'adherent';
+export type LockType = 'task' | 'event' | 'member' | 'admin' | 'todo' | 'adherent' | 'festival_admin';
 
 /** Verrou d'édition : « En cours d'édition par … ». */
 export interface EditLock {
@@ -763,11 +763,40 @@ export interface FestivalEdition {
   members: { id: number; name: string }[];
 }
 
-export interface FestivalAdministrative {
+/** Listes de choix des participants de la fête (Fête patronale › Participants), gérées par le bureau. */
+export type FestivalReferenceKind = 'organizations' | 'roles';
+
+/**
+ * Fiche de l'Administratif de la fête (mêmes champs que l'Administratif, `comment` simple au lieu des commentaires) ;
+ * `password` n'est transmis qu'au bureau et aux administrateurs.
+ */
+export interface FestivalAdminEntry {
+  id?: number;
+  name: string;
+  contactPerson?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  identifier?: string | null;
+  password?: string | null;
+  administrator?: string | null;
+  comment?: string | null;
+  displayOrder?: number | null;
+  ownerUsername?: string | null;
+  ownerName?: string | null;
+  updatedAt?: string | null;
+  /** L'utilisateur courant peut modifier la fiche (calculé par le serveur) */
+  editable?: boolean;
+  categoryId?: number | null;
+  categoryName?: string | null;
+}
+
+/** Catégorie de l'Administratif de la fête (nombre de fiches calculé par le serveur). */
+export interface FestivalAdminCategory {
   id: number;
   name: string;
-  contact: string;
-  notes: string;
+  displayOrder?: number;
+  entryCount?: number;
 }
 
 export interface StockItem {

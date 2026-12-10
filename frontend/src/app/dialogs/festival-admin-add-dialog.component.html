@@ -1,0 +1,11 @@
+<div class="modal-card detail-card admin-wide" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+     aria-label="Nouvelle entrée administrative de la fête">
+  <button type="button" class="modal-close" (click)="fadmin.showAddModal = false" title="Fermer" aria-label="Fermer">✕</button>
+  <h3><app-icon class="win-icon" name="admin"></app-icon> Nouvelle entrée administrative</h3>
+  <div class="admin-fields" app-festival-admin-fields [entry]="fadmin.newEntry" [editable]="true"></div>
+  <p class="hint">Vous serez propriétaire de cette entrée : vous pourrez la modifier par la suite.</p>
+  <div class="modal-actions">
+    <button class="btn btn-outline" (click)="fadmin.showAddModal = false">Annuler</button>
+    <button class="btn btn-primary" (click)="fadmin.submitNew()" [disabled]="fadmin.newEntrySaving || !fadmin.newEntry.name?.trim()">Enregistrer</button>
+  </div>
+</div>

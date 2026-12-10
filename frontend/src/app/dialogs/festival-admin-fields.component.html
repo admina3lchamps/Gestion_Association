@@ -1,0 +1,60 @@
+  <div class="form-row">
+    <label>Nom / Organisme</label>
+    <input type="text" [(ngModel)]="entry.name" [disabled]="!editable" maxlength="160" />
+  </div>
+  <div class="form-row">
+    <label>Interlocuteur</label>
+    <input type="text" [(ngModel)]="entry.contactPerson" [disabled]="!editable" maxlength="160" />
+  </div>
+  <div class="form-grid-2">
+    <div class="form-row">
+      <label>E-mail <a *ngIf="entry.email" [href]="'mailto:' + entry.email" class="detail-link">Écrire ↗</a></label>
+      <input type="email" [(ngModel)]="entry.email" [disabled]="!editable" maxlength="255" />
+    </div>
+    <div class="form-row">
+      <label>Téléphone <a *ngIf="entry.phone" [href]="'tel:' + entry.phone" class="detail-link">Appeler ↗</a></label>
+      <input type="tel" [(ngModel)]="entry.phone" [disabled]="!editable" maxlength="100" />
+    </div>
+  </div>
+  <div class="form-row">
+    <label>Site internet <a *ngIf="state.formatUrl(entry.website)" [href]="state.formatUrl(entry.website)" target="_blank" rel="noopener" class="detail-link">Ouvrir ↗</a></label>
+    <textarea appAutoGrow rows="1" class="identifier-input" [(ngModel)]="entry.website" [disabled]="!editable" maxlength="255"
+              (keydown.enter)="$event.preventDefault()"></textarea>
+  </div>
+  <!-- Catégorie : modifiable par les personnes qui peuvent modifier la fiche -->
+  <div class="form-row" *ngIf="fadmin.categories.length">
+    <label>Catégorie</label>
+    <select [(ngModel)]="entry.categoryId" [disabled]="!editable">
+      <option *ngFor="let c of fadmin.categories; trackBy: trackById" [ngValue]="c.id">{{ c.name }}</option>
+    </select>
+  </div>
+  <div class="form-grid-2">
+    <div class="form-row">
+      <label>Identifiant / Rattachement</label>
+      <textarea appAutoGrow rows="1" class="identifier-input" [(ngModel)]="entry.identifier" [disabled]="!editable" maxlength="255"></textarea>
+    </div>
+    <!-- Mot de passe : bureau et administrateurs uniquement (jamais transmis aux membres) -->
+    <div class="form-row" *ngIf="state.isBureau">
+      <label>Mot de passe</label>
+      <div class="pwd-cell">
+        <input [type]="fadmin.passwordVisible ? 'text' : 'password'" [(ngModel)]="entry.password" [disabled]="!editable"
+               maxlength="200" autocomplete="new-password" />
+        <button type="button" *ngIf="entry.password" class="btn-eye"
+                [attr.aria-label]="fadmin.passwordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+                (click)="fadmin.passwordVisible = !fadmin.passwordVisible">{{ fadmin.passwordVisible ? '🙈' : '👁️' }}</button>
+      </div>
+    </div>
+  </div>
+  <div class="form-row">
+    <label>Administrateur (référent)</label>
+    <select [(ngModel)]="entry.administrator" [disabled]="!editable">
+      <option value="">—</option>
+      <option *ngIf="entry.administrator && !state.globalResponsibleOptions.includes(entry.administrator)" [value]="entry.administrator">{{ state.personLabel(entry.administrator) }}</option>
+      <option *ngFor="let r of state.globalResponsibleOptions" [value]="r">{{ r }}</option>
+    </select>
+  </div>
+  <!-- Commentaire simple (un seul texte, chiffré par le serveur) : pas de fil de commentaires dans l'espace de la fête -->
+  <div class="form-row">
+    <label>Commentaire (facultatif) <span class="char-count">{{ (entry.comment || '').length }} / {{ maxComment }}</span></label>
+    <textarea appAutoGrow rows="3" [(ngModel)]="entry.comment" [disabled]="!editable" [maxlength]="maxComment"></textarea>
+  </div>

@@ -52,7 +52,9 @@ import {
   StockReferenceKind,
   FestivalEdition,
   FestivalParticipant,
-  FestivalAdministrative,
+  FestivalAdminCategory,
+  FestivalAdminEntry,
+  FestivalReferenceKind,
   GymActivity,
   GymActivityPayload,
   GymOverview,
@@ -621,38 +623,149 @@ export class PlanningApiService {
     return this.http.delete<void>(`${this.baseUrl}/stocks/${kind}`, { params: { name } });
   }
 
+  // ===== Fête patronale (404 si l'espace n'est pas ouvert, sauf aux administrateurs) =====
+
+  /** GET /api/festival/participants?seasonId=… — participants de l'édition et membres proposés. Qui : membres. */
   festivalParticipants(seasonId: number): Observable<FestivalEdition> {
     return this.http.get<FestivalEdition>(`${this.baseUrl}/festival/participants`, { params: { seasonId } });
   }
 
-  festivalStocks(): Observable<StockItem[]> {
+  /** POST /api/festival/participants (PUT …/{id} pour une modification). Qui : bureau. */
+  saveFestivalParticipant(seasonId: number, entry: Omit<FestivalParticipant, 'id'>, id?: number): Observable<FestivalParticipant> {
+    const url = `${this.baseUrl}/festival/participants`;
+    const params = { seasonId };
+    return id == null ? this.http.post<FestivalParticipant>(url, entry, { params })
+      : this.http.put<FestivalParticipant>(`${url}/${id}`, entry, { params });
+  }
+
+  /** DELETE /api/festival/participants/{id}. Qui : bureau. */
+  deleteFestivalParticipant(id: number, seasonId: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/festival/participants/${id}`, { params: { seasonId } });
+  }
+
+  /** GET /api/festival/organizations|roles — choix proposés aux participants, triés. Qui : membres. */
+  getFestivalReferences(kind: FestivalReferenceKind): Observable<string[]> {
+    return this.http.get<string[]>(`${this.baseUrl}/festival/${kind}`);
+  }
+
+  /** POST /api/festival/{kind} (ajout) ou PUT …/rename (renommage, répercuté sur les participants). Qui : bureau. */
+  saveFestivalReference(kind: FestivalReferenceKind, name: string, from?: string): Observable<string[]> {
+    const url = `${this.baseUrl}/festival/${kind}`;
+    return from === undefined ? this.http.post<string[]>(url, { name })
+      : this.http.put<string[]>(`${url}/rename`, { from, to: name });
+  }
+
+  /** DELETE /api/festival/{kind}?name=… — refusé (400) tant qu'un participant porte ce choix. Qui : bureau. */
+  deleteFestivalReference(kind: FestivalReferenceKind, name: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/festival/${kind}`, { params: { name } });
+  }
+
+  /** GET /api/festival/stocks — articles du stock de la fête. Qui : membres. */
+  getFestivalStocks(): Observable<StockItem[]> {
     return this.http.get<StockItem[]>(`${this.baseUrl}/festival/stocks`);
   }
 
-  festivalAdministrative(): Observable<FestivalAdministrative[]> {
-    return this.http.get<FestivalAdministrative[]>(`${this.baseUrl}/festival/administrative`);
+  /** POST /api/festival/stocks — ajoute un article. Qui : membres. */
+  createFestivalStockItem(payload: StockItemPayload): Observable<StockItem> {
+    return this.http.post<StockItem>(`${this.baseUrl}/festival/stocks`, payload);
   }
 
-  saveFestivalParticipant(seasonId: number, entry: Omit<FestivalParticipant, 'id'>, id?: number): Observable<FestivalParticipant> {
-    return this.saveFestivalRow('participants', entry, id, { seasonId });
+  /** PUT /api/festival/stocks/{id} — modifie un article. Qui : membres. */
+  updateFestivalStockItem(id: number, payload: StockItemPayload): Observable<StockItem> {
+    return this.http.put<StockItem>(`${this.baseUrl}/festival/stocks/${id}`, payload);
   }
 
-  saveFestivalStock(entry: StockItemPayload, id?: number): Observable<StockItem> {
-    return this.saveFestivalRow('stocks', entry, id);
+  /** DELETE /api/festival/stocks/{id}. Qui : bureau. */
+  deleteFestivalStockItem(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/festival/stocks/${id}`);
   }
 
-  saveFestivalAdministrative(entry: Omit<FestivalAdministrative, 'id'>, id?: number): Observable<FestivalAdministrative> {
-    return this.saveFestivalRow('administrative', entry, id);
+  /** PUT /api/festival/stocks/order — ordre choisi par glisser-déposer. Qui : membres. */
+  reorderFestivalStocks(ids: number[]): Observable<StockItem[]> {
+    return this.http.put<StockItem[]>(`${this.baseUrl}/festival/stocks/order`, { ids });
   }
 
-  deleteFestivalRow(section: 'participants' | 'stocks' | 'administrative', id: number, seasonId?: number): Observable<void> {
-    const url = `${this.baseUrl}/festival/${section}/${id}`;
-    return this.http.delete<void>(url, seasonId == null ? {} : { params: { seasonId } });
+  /** GET /api/festival/stocks/export — classeur Excel du stock de la fête (téléchargement direct). Qui : bureau. */
+  readonly festivalStocksExportUrl = `${this.baseUrl}/festival/stocks/export`;
+
+  /** GET /api/festival/stocks/categories — catégories du stock de la fête, dans l'ordre affiché. Qui : membres. */
+  getFestivalStockCategories(): Observable<string[]> {
+    return this.http.get<string[]>(`${this.baseUrl}/festival/stocks/categories`);
   }
 
-  private saveFestivalRow<T>(section: string, entry: object, id?: number, params?: { seasonId: number }): Observable<T> {
-    const url = `${this.baseUrl}/festival/${section}`;
-    return id == null ? this.http.post<T>(url, entry, { params }) : this.http.put<T>(`${url}/${id}`, entry, { params });
+  /** POST /api/festival/stocks/categories — ajoute une catégorie, à la fin. Qui : membres. */
+  addFestivalStockCategory(name: string): Observable<string[]> {
+    return this.http.post<string[]>(`${this.baseUrl}/festival/stocks/categories`, { name });
+  }
+
+  /** PUT /api/festival/stocks/categories/rename — ses articles suivent. Qui : membres. */
+  renameFestivalStockCategory(from: string, to: string): Observable<string[]> {
+    return this.http.put<string[]>(`${this.baseUrl}/festival/stocks/categories/rename`, { from, to });
+  }
+
+  /** PUT /api/festival/stocks/categories/order. Qui : membres. */
+  reorderFestivalStockCategories(names: string[]): Observable<string[]> {
+    return this.http.put<string[]>(`${this.baseUrl}/festival/stocks/categories/order`, { names });
+  }
+
+  /** DELETE /api/festival/stocks/categories?name=… — catégorie sans article. Qui : bureau. */
+  deleteFestivalStockCategory(name: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/festival/stocks/categories`, { params: { name } });
+  }
+
+  /** GET /api/festival/administrative — fiches de l'Administratif de la fête. Qui : membres. */
+  getFestivalAdminEntries(): Observable<FestivalAdminEntry[]> {
+    return this.http.get<FestivalAdminEntry[]>(`${this.baseUrl}/festival/administrative`);
+  }
+
+  /** POST /api/festival/administrative — la personne devient propriétaire de la fiche. Qui : membres. */
+  createFestivalAdminEntry(entry: Partial<FestivalAdminEntry>): Observable<FestivalAdminEntry> {
+    return this.http.post<FestivalAdminEntry>(`${this.baseUrl}/festival/administrative`, entry);
+  }
+
+  /** PUT /api/festival/administrative/{id}. Qui : propriétaire, bureau et administrateurs (409 si verrouillée). */
+  updateFestivalAdminEntry(id: number, entry: Partial<FestivalAdminEntry>): Observable<FestivalAdminEntry> {
+    return this.http.put<FestivalAdminEntry>(`${this.baseUrl}/festival/administrative/${id}`, entry);
+  }
+
+  /** DELETE /api/festival/administrative/{id}. Qui : bureau. */
+  deleteFestivalAdminEntry(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/festival/administrative/${id}`);
+  }
+
+  /** PUT /api/festival/administrative/{id}/owner — username vide : aucun propriétaire. Qui : administrateurs. */
+  changeFestivalAdminOwner(id: number, owner: { username: string; displayName: string }): Observable<FestivalAdminEntry> {
+    return this.http.put<FestivalAdminEntry>(`${this.baseUrl}/festival/administrative/${id}/owner`, owner);
+  }
+
+  /** GET /api/festival/administrative/owners — propriétaires possibles. Qui : administrateurs. */
+  getFestivalAdminOwners(): Observable<OwnerOption[]> {
+    return this.http.get<OwnerOption[]>(`${this.baseUrl}/festival/administrative/owners`);
+  }
+
+  /** GET /api/festival/administrative/categories — dans l'ordre choisi par le bureau. Qui : membres. */
+  getFestivalAdminCategories(): Observable<FestivalAdminCategory[]> {
+    return this.http.get<FestivalAdminCategory[]>(`${this.baseUrl}/festival/administrative/categories`);
+  }
+
+  /** POST /api/festival/administrative/categories. Qui : bureau. */
+  createFestivalAdminCategory(name: string): Observable<FestivalAdminCategory> {
+    return this.http.post<FestivalAdminCategory>(`${this.baseUrl}/festival/administrative/categories`, { name });
+  }
+
+  /** PUT /api/festival/administrative/categories/{id} — renommage. Qui : bureau. */
+  updateFestivalAdminCategory(id: number, change: { name?: string; displayOrder?: number }): Observable<FestivalAdminCategory> {
+    return this.http.put<FestivalAdminCategory>(`${this.baseUrl}/festival/administrative/categories/${id}`, change);
+  }
+
+  /** PUT /api/festival/administrative/categories/order. Qui : bureau. */
+  reorderFestivalAdminCategories(ids: number[]): Observable<FestivalAdminCategory[]> {
+    return this.http.put<FestivalAdminCategory[]>(`${this.baseUrl}/festival/administrative/categories/order`, { ids });
+  }
+
+  /** DELETE /api/festival/administrative/categories/{id} — catégorie vide, jamais la dernière. Qui : bureau. */
+  deleteFestivalAdminCategory(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/festival/administrative/categories/${id}`);
   }
 
   getStockCategories(): Observable<string[]> {
