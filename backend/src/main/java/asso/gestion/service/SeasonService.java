@@ -1,5 +1,6 @@
 package asso.gestion.service;
 
+import asso.gestion.member.MemberIdentity;
 import asso.gestion.model.AssociationEvent;
 import asso.gestion.model.Member;
 import asso.gestion.model.PlanningTask;
@@ -176,6 +177,10 @@ public class SeasonService {
             }
             Member copy = new Member(m.getName(), m.getCategory(), m.getDisplayOrder());
             copy.setSeasonId(to.getId());
+            // La même personne, avec son poste au bureau (un compte relié le reste dans la nouvelle saison)
+            copy.setPersonId(MemberIdentity.personOf(m));
+            copy.setBureau(m.isBureau());
+            copy.setBureauFunction(m.getBureauFunction());
             memberRepository.save(copy);
         }
     }

@@ -34,7 +34,7 @@ Cette partie aide à prendre en main le code.
 | ↳ `controller/`, `service/`, `model/`, `repository/`, `dto/` | Planning, événements, tâches, membres et présences : cœur de l'application |
 | ↳ `admin/`, `todo/`, `cr/`, `message/`, `comment/`, `lock/` | Onglets Administratif, À faire, CR ; messages ; commentaires ; verrous d'édition |
 | ↳ `adherent/`, `gym/`, `stock/`, `poll/`, `note/`, `chat/`, `mytasks/`, `notification/` | Adhérents, Gym, Stocks, Sondages, Notes, messagerie instantanée, « Mes tâches » et liens entre comptes et membres, notifications de l'application Android |
-| ↳ `member/` | Membres d'une saison : nom tel qu'il se compare (`MemberNames`), membre désactivé qui ne se désigne plus (`InactiveMembers`), et ce qu'un administrateur fait d'un membre qui part — désactiver, transférer ce dont il a la charge, remplacer, supprimer (`MemberAdminService`, `/api/admin/members`) |
+| ↳ `member/` | Membres d'une saison : identité de la personne d'une saison à l'autre, `COALESCE(person_id, id)` (`MemberIdentity`), nom tel qu'il se compare (`MemberNames`), membre désactivé qui ne se désigne plus (`InactiveMembers`), et ce qu'un administrateur fait d'un membre qui part — désactiver, transférer ce dont il a la charge, remplacer, supprimer (`MemberAdminService`, `/api/admin/members`) |
 | ↳ `history/` | Historique des modifications et annulation |
 | ↳ `safety/` | Sûreté : compteurs d'activité par compte, limites, alerte par e-mail aux administrateurs, refus des écritures d'une rubrique masquée |
 | ↳ `mail/` | E-mails : récapitulatif, e-mail du bureau, rapport hebdomadaire (Microsoft Graph) |

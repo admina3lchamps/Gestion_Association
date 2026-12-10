@@ -504,10 +504,17 @@ public class PlanningService {
         input.setCategory(input.getCategory() == null || input.getCategory().isBlank() ? CATEGORY_MEMBER : checkedCategory(input.getCategory()));
         // Toujours actif : désactiver un membre est réservé aux administrateurs, jamais lu dans la fiche reçue
         input.setInactive(false);
+        // Poste au bureau (administrateurs) et identité (posée par le serveur) : jamais lus dans la fiche reçue
+        input.setBureau(false);
+        input.setBureauFunction(null);
+        input.setPersonId(null);
         if (input.getDisplayOrder() == null || input.getDisplayOrder() == 0) {
             input.setDisplayOrder(memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(season.getId()).size() + 1);
         }
-        return memberRepository.save(input);
+        Member saved = memberRepository.save(input);
+        // Nouveau membre : une nouvelle personne (MemberIdentity)
+        saved.setPersonId(saved.getId());
+        return memberRepository.save(saved);
     }
 
     /**

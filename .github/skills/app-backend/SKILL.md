@@ -550,6 +550,13 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   passe par `MemberNames` (`key`, `same` : sans la casse ni les espaces de bord, **en Java**, jamais `LOWER` en SQL).
   Un nom ne se porte qu'une fois dans la saison, membres et participants confondus (`MemberNames.checked`), et ne
   peut pas être « À définir », « All » ni « Non attribué ».
+- **Identité d'une personne** (`members.person_id`, V63) : la même d'une saison à l'autre ; valeur effective
+  `COALESCE(person_id, id)` (une ligne d'avant V63 n'est jamais récrite), lue **uniquement** par
+  `member/MemberIdentity` (`PERSON` en SQL, alias `m` ; `person(alias)` ; `personOf(Member)` en Java). Tout nouveau
+  membre pose `person_id = id` (`PlanningService.createMember`, `MemberAdminService.replace`) ; la saison suivante
+  recopie l'identité, `bureau` et `bureau_function` (`SeasonService.copyMembers`). Les routes du bureau ne lisent
+  jamais `personId`, `bureau` ni `bureauFunction` dans la fiche reçue. Aucun rapprochement par le nom entre un compte
+  et un membre. Test : `member/PersonIdentityTests`.
 - **Le bureau ne retire plus un membre** : `DELETE /api/members/{id}` ne vaut que pour un participant ; la catégorie
   d'un membre ne redevient pas `BENEVOLE` ; `POST` / `PUT /api/members` ne lisent jamais `inactive` dans la fiche
   reçue. Ne pas rouvrir un de ces chemins : chacun viderait le planning d'un membre (`MemberRulesTests`).

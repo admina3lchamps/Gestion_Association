@@ -8,9 +8,11 @@ import asso.gestion.mytasks.MyTasksService;
 import asso.gestion.service.SeasonService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -19,6 +21,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Administration › Comptes, « Membres » : ce qu'un administrateur fait d'un membre de la saison d'aujourd'hui.
@@ -214,8 +217,19 @@ public class MemberAdminService {
             Row source = editable(id);
             String name = MemberNames.checked(newcomer, names(source.seasonId()));
             Charge charge = charges(source.seasonId()).getOrDefault(MemberNames.key(source.name()), new Charge());
-            jdbc.update("INSERT INTO members (season_id, name, category, display_order, inactive) VALUES (?, ?, ?, ?, FALSE)",
-                    source.seasonId(), name, CATEGORY_MEMBER, source.displayOrder());
+            GeneratedKeyHolder keys = new GeneratedKeyHolder();
+            jdbc.update(con -> {
+                PreparedStatement insert = con.prepareStatement("INSERT INTO members (season_id, name, category, display_order, "
+                        + "inactive) VALUES (?, ?, ?, ?, FALSE)", new String[]{"id"});
+                insert.setLong(1, source.seasonId());
+                insert.setString(2, name);
+                insert.setString(3, CATEGORY_MEMBER);
+                insert.setInt(4, source.displayOrder());
+                return insert;
+            }, keys);
+            // Le nouvel arrivant est une nouvelle personne (MemberIdentity) : rien de l'ancien, ni compte ni poste au bureau
+            long created = Objects.requireNonNull(keys.getKey()).longValue();
+            jdbc.update("UPDATE members SET person_id = ? WHERE id = ?", created, created);
             move(charge, name);
             jdbc.update("UPDATE members SET inactive = TRUE WHERE id = ?", id);
         });

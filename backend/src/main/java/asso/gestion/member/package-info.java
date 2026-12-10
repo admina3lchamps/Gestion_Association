@@ -7,6 +7,11 @@
  * sans la casse ni les espaces de bord, en Java). Ajout, renommage, présences et retrait d'un participant
  * supplémentaire restent à {@code PlanningService} (bureau) ; le bureau ne retire plus un membre.
  * <ul>
+ *   <li><b>Personne</b> ({@code members.person_id}, V63) : la même d'une saison à l'autre, quel que soit son nom ;
+ *       identité effective {@code COALESCE(person_id, id)}, lue par {@link asso.gestion.member.MemberIdentity} seul.
+ *       Nouveau membre (ajout par le bureau, nouvel arrivant d'un remplacement) : {@code person_id = id} ; saison
+ *       suivante : l'identité est recopiée, avec le poste au bureau ({@code members.bureau},
+ *       {@code members.bureau_function}). Jamais de rapprochement de deux lignes par leur nom.</li>
  *   <li><b>Désactivé</b> ({@code members.inactive}, V50) : il garde tout — tâches, événements, « À faire », présences
  *       passées, compte relié — mais ne se désigne plus ({@link asso.gestion.member.InactiveMembers}, appliqué par le
  *       serveur partout où un responsable se choisit), ne compte plus dans les présences, ne se modifie plus dans

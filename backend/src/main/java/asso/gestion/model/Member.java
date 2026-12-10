@@ -36,6 +36,24 @@ public class Member {
     @Column(nullable = false)
     private boolean inactive;
 
+    /**
+     * Personne qu'est ce membre, la même d'une saison à l'autre ; absente sur une ligne d'avant V63 : la personne est
+     * alors désignée par {@link #id}. Toujours lire l'identité par {@link asso.gestion.member.MemberIdentity}. Posée par
+     * le serveur (nouveau membre, saison suivante), jamais lue dans une fiche reçue.
+     */
+    @Column(name = "person_id")
+    private Long personId;
+
+    /**
+     * Membre du bureau de la saison, et sa fonction (facultative). Réglés par les administrateurs seulement : les
+     * routes du bureau ne les lisent jamais dans la fiche reçue. Recopiés à la saison suivante.
+     */
+    @Column(nullable = false)
+    private boolean bureau;
+
+    @Column(name = "bureau_function", length = 100)
+    private String bureauFunction;
+
     public Member() {
     }
 
@@ -62,4 +80,13 @@ public class Member {
 
     public boolean isInactive() { return inactive; }
     public void setInactive(boolean inactive) { this.inactive = inactive; }
+
+    public Long getPersonId() { return personId; }
+    public void setPersonId(Long personId) { this.personId = personId; }
+
+    public boolean isBureau() { return bureau; }
+    public void setBureau(boolean bureau) { this.bureau = bureau; }
+
+    public String getBureauFunction() { return bureauFunction; }
+    public void setBureauFunction(String bureauFunction) { this.bureauFunction = bureauFunction; }
 }
