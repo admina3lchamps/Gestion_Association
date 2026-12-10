@@ -142,8 +142,8 @@ class FestivalAdminTests {
 
     @Test
     void categoriesAndEntriesStaySeparateFromTheGeneralAdministrative() throws Exception {
-        mvc.perform(get(ENTRIES).with(admin)).andExpect(status().isNotFound());
-        mvc.perform(get(CATEGORIES).with(admin)).andExpect(status().isNotFound());
+        mvc.perform(get(ENTRIES).with(bureau)).andExpect(status().isNotFound());
+        mvc.perform(get(CATEGORIES).with(bureau)).andExpect(status().isNotFound());
         enable();
         JsonNode categories = read(mvc.perform(get(CATEGORIES).with(marie)));
         assertEquals(List.of("Contacts", "Administratif"), names(categories));

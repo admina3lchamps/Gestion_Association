@@ -1,6 +1,5 @@
 package asso.gestion.festival;
 
-import asso.gestion.settings.SettingsService;
 import asso.gestion.stock.StockCategoryService.NamePayload;
 import asso.gestion.stock.StockCategoryService.OrderPayload;
 import asso.gestion.stock.StockCategoryService.RenamePayload;
@@ -24,7 +23,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -34,27 +32,27 @@ import static asso.gestion.stock.StockService.Inventory.FESTIVAL;
  * Stock de la fête : les mêmes routes et les mêmes droits que le stock général ({@link StockController}), sur les
  * tables {@code festival_stock_items} et {@code festival_stock_categories}. Ajout, modification, ajustement rapide,
  * ordre et catégories : membres ; suppression et export : bureau (SecurityConfig). Introuvable (404) tant que
- * l'espace « Fête patronale » n'est pas activé.
+ * l'espace « Fête patronale » n'est pas activé, sauf aux administrateurs ({@link FestivalAccess}).
  */
 @RestController
 @RequestMapping("/api/festival/stocks")
 public class FestivalStockController {
-    private final SettingsService settings;
+    private final FestivalAccess access;
     private final StockService stocks;
     private final StockExportService exports;
     private final FestivalStockCategoryService categories;
 
-    public FestivalStockController(SettingsService settings, StockService stocks, StockExportService exports,
+    public FestivalStockController(FestivalAccess access, StockService stocks, StockExportService exports,
                                    FestivalStockCategoryService categories) {
-        this.settings = settings;
+        this.access = access;
         this.stocks = stocks;
         this.exports = exports;
         this.categories = categories;
     }
 
     @ModelAttribute
-    void requireEnabled() {
-        if (!settings.festivalEnabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    void requireOpen() {
+        access.requireOpen();
     }
 
     @GetMapping

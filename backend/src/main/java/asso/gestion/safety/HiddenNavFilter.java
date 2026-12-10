@@ -58,7 +58,8 @@ public class HiddenNavFilter extends OncePerRequestFilter {
             Map.entry("comms:photos", List.of("/api/photos")),
             Map.entry("bureau:gym", List.of("/api/gym")),
             Map.entry("bureau:email", List.of("/api/messages/email")),
-            Map.entry("festival:participants", List.of("/api/festival/participants")),
+            Map.entry("festival:participants",
+                    List.of("/api/festival/participants", "/api/festival/organizations", "/api/festival/roles")),
             Map.entry("festival:stocks", List.of("/api/festival/stocks")),
             Map.entry("festival:administrative", List.of("/api/festival/administrative")));
 

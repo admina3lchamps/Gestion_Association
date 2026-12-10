@@ -5,8 +5,6 @@ import asso.gestion.admin.AdminCategoryController.OrderPayload;
 import asso.gestion.admin.AdminCategoryService.CategoryDto;
 import asso.gestion.admin.AdminCategoryService.CategoryPayload;
 import asso.gestion.history.ChangeLogService;
-import asso.gestion.settings.SettingsService;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,7 +15,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -25,26 +22,26 @@ import java.util.List;
  * Catégories (sous-onglets) de l'Administratif de la fête : même contrat que {@link AdminCategoryController}, sur la
  * table {@code festival_admin_categories} (lecture : membres ; écritures : bureau, règle générale /api/** de
  * SecurityConfig). Chaque écriture est enregistrée dans l'historique. Introuvable (404) tant que l'espace « Fête
- * patronale » n'est pas activé.
+ * patronale » n'est pas activé, sauf aux administrateurs ({@link FestivalAccess}).
  */
 @RestController
 @RequestMapping("/api/festival/administrative/categories")
 public class FestivalAdminCategoryController {
 
-    private final SettingsService settings;
+    private final FestivalAccess access;
     private final FestivalAdminCategoryService categories;
     private final ChangeLogService changeLog;
 
-    public FestivalAdminCategoryController(SettingsService settings, FestivalAdminCategoryService categories,
+    public FestivalAdminCategoryController(FestivalAccess access, FestivalAdminCategoryService categories,
                                            ChangeLogService changeLog) {
-        this.settings = settings;
+        this.access = access;
         this.categories = categories;
         this.changeLog = changeLog;
     }
 
     @ModelAttribute
-    void requireEnabled() {
-        if (!settings.festivalEnabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    void requireOpen() {
+        access.requireOpen();
     }
 
     @GetMapping
