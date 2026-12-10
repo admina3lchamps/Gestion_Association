@@ -237,8 +237,6 @@ button.status:not(:disabled):hover { outline: 1px solid var(--border-strong); }
 /* Aide de dev de la sauvegarde : elle cite le nom de sauvegarde, sans point de césure (40 caractères au plus) */
 .set-row .txt small.backup-dev-help { overflow-wrap: anywhere; }
 .set-row .ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-.threshold-ctl label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.81rem; }
-.threshold-ctl .input { width: 76px; text-align: center; }
 .font-scale-value { min-width: 3.5rem; text-align: center; font-weight: 700; }
 .app-shell .switch {
   appearance: none; -webkit-appearance: none; width: 42px; height: 24px; min-height: 24px; border-radius: var(--radius-full); background: var(--border-strong);
@@ -2811,4 +2809,28 @@ html.motion-reduce .pull-refresh.busy app-icon {
   .gym-activities-card { width: min(100%, 560px); }
   .gym-activity-create .btn { min-height: 44px; }
   .gym-activity-actions > .btn, .gym-activity-actions > .btn-danger-sm { flex: 1 1 auto; min-height: 44px; }
+}
+
+/* ===================== Administration : seuils de présence ===================== */
+.presence-settings {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 18px; border-top: 1px solid var(--border);
+}
+.presence-settings h4, .presence-settings .hint { margin: 0; }
+.presence-settings-groups {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 10px 16px;
+}
+.presence-settings-pair {
+  min-width: 0; margin: 0; padding: 6px 12px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 0 16px;
+}
+.presence-settings-pair legend { padding: 0 4px; font-weight: 600; }
+.presence-slider { min-width: 0; display: grid; color: var(--text); }
+.presence-slider > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+.presence-slider input[type='range'] { width: 100%; min-width: 0; height: 32px; margin: 0; accent-color: var(--primary); }
+.presence-slider input[type='range']:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+.app-shell select.presence-event-select { box-sizing: border-box; width: min(100%, 32rem); min-width: 0; }
+.presence-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.presence-settings-actions .btn { max-width: 100%; white-space: normal; }
+@media (pointer: coarse) {
+  .presence-slider input[type='range'], .app-shell select.presence-event-select, .app-shell .presence-settings-actions .btn { min-height: 44px; }
 }

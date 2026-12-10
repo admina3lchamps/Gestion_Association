@@ -15,7 +15,7 @@ class AttendanceLinesTests {
     @Test
     void aDeactivatedMemberIsNotCountedAmongTheAnswersAwaited() {
         LocalDate today = LocalDate.of(2026, 3, 2);
-        var event = new MemberMatrixDto.EventColumnDto(7L, "Loto", today.plusDays(10).toString());
+        var event = new MemberMatrixDto.EventColumnDto(7L, "Loto", today.plusDays(10).toString(), null, null);
         var rows = List.of(
                 new MemberMatrixDto.MemberRowDto(1L, "Alix", "MEMBRE", 1, false, Map.of(7L, "Présent")),
                 new MemberMatrixDto.MemberRowDto(2L, "Bertille", "MEMBRE", 2, false, Map.of()),

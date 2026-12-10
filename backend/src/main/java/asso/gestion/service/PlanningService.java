@@ -138,8 +138,7 @@ public class PlanningService {
                 .toList();
 
         List<MemberMatrixDto.EventColumnDto> eventCols = attendanceEvents.stream()
-                .map(e -> new MemberMatrixDto.EventColumnDto(e.getId(), e.getName(),
-                        e.getDateJ() != null ? e.getDateJ().toString() : ""))
+                .map(PlanningService::eventColumn)
                 .toList();
 
         Map<Long, Map<Long, String>> attendanceByMember = new HashMap<>();
@@ -213,6 +212,7 @@ public class PlanningService {
         seasonService.requireEditable(season.getId());
         input.setId(null);
         input.setSeasonId(season.getId());
+        input.setPresenceThresholds(null, null);
         if (input.getDateJ() == null) {
             input.setDateJ(season.getStartDate());
         }
@@ -337,6 +337,21 @@ public class PlanningService {
             existing.setTrackAttendance(updated.getTrackAttendance());
         }
         return eventRepository.save(existing);
+    }
+
+    private static MemberMatrixDto.EventColumnDto eventColumn(AssociationEvent event) {
+        return new MemberMatrixDto.EventColumnDto(event.getId(), event.getName(),
+                event.getDateJ() != null ? event.getDateJ().toString() : "",
+                event.getPresenceWarnPct(), event.getPresenceAlertPct());
+    }
+
+    @Transactional
+    public MemberMatrixDto.EventColumnDto updateEventPresenceThresholds(Long id, Integer warn, Integer alert) {
+        AssociationEvent existing = eventRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Événement introuvable: " + id));
+        seasonService.requireEditable(existing.getSeasonId());
+        existing.setPresenceThresholds(warn, alert);
+        return eventColumn(existing);
     }
 
     /** Supprime l'événement avec ses tâches et ses présences. */

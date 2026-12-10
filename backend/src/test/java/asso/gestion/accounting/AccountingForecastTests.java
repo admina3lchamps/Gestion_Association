@@ -127,7 +127,8 @@ class AccountingForecastTests extends AccountingTestSupport {
                     + "VALUES (1, ?, CURRENT_TIMESTAMP, 'Trésorier')", encryptedRate);
 
             Flyway.configure().dataSource(source).locations("classpath:db/migration")
-                    .baselineVersion(MigrationVersion.fromVersion("56")).baselineOnMigrate(true).load().migrate();
+                    .baselineVersion(MigrationVersion.fromVersion("56")).baselineOnMigrate(true)
+                    .target(MigrationVersion.fromVersion("57")).load().migrate();
 
             LocalDate start = seasonStart();
             assertEquals(1, database.queryForObject("SELECT COUNT(*) FROM accounting_gym_salary_rates WHERE activity_id = 41",

@@ -83,11 +83,12 @@ final class MigrationData {
             // V2 : saison 2026–2027 d'exemple
             new Seed("seasons", true, "SELECT start_year FROM seasons",
                     1, "14b2be9615f1af340a9657347e0589dfcb6f46d2b70d997fcce3726284206ccc"),
-            // V2 (couleurs normalisées par V9) : les 13 activités de la saison
+            // V2 (couleurs normalisées par V9, seuils hérités depuis V58) : les 13 activités de la saison
             new Seed("association_events", true,
                     "SELECT s.start_year, e.name, e.datej, e.period_label, e.task_color, e.dayjcolor, e.global_responsible, "
-                            + "e.display_order, e.track_attendance FROM association_events e JOIN seasons s ON s.id = e.season_id",
-                    13, "c885b7059a8659e2a90550cd742a4bbaf4655b94ef893b3d2de634d2df47aea5"),
+                            + "e.display_order, e.track_attendance, e.presence_warn_pct, e.presence_alert_pct "
+                            + "FROM association_events e JOIN seasons s ON s.id = e.season_id",
+                    13, "d4f11fec29cf22a2d530109875e7c7723875cf366616f564d47d87fb409e9b63"),
             // V2 : les 143 tâches (V53 : Jour J fait, pour tous) de ces activités (catégorie de V32 non comparée)
             new Seed("planning_tasks", true,
                     "SELECT e.name, t.description, t.offset_value, t.offset_unit, t.status, t.responsible, t.dayjtask, "

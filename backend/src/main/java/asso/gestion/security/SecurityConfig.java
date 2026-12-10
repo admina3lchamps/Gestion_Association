@@ -100,6 +100,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/backup/**").hasRole(Roles.ADMIN)
                 // Paramètres (lien SharePoint) : lecture par tous, modification par les administrateurs
                 .requestMatchers(HttpMethod.PUT, "/api/settings").hasRole(Roles.ADMIN)
+                .requestMatchers(HttpMethod.PUT, "/api/events/*/presence-thresholds").hasRole(Roles.ADMIN)
                 // Identité de l'association (nom, sigle, logo…) : administrateurs uniquement, lecture du formulaire comprise
                 .requestMatchers("/api/settings/organization", "/api/settings/organization/**").hasRole(Roles.ADMIN)
                 // Administration › Comptes : administrateurs uniquement

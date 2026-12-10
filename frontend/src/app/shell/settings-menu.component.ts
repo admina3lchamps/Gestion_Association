@@ -12,7 +12,7 @@ import { MessagesService } from '../services/messages.service';
 import { IconComponent } from '../components/icon.component';
 import { NavService } from '../services/nav.service';
 import { NavEditorComponent } from './nav-editor.component';
-import { AppSettings, Season, SharePointBackupStatus } from '../models/planning.models';
+import { AppSettings, AssociationEvent, Season, SharePointBackupStatus } from '../models/planning.models';
 import { androidNotificationBridge } from '../utils/android';
 import { downloadBlob } from '../utils/csv';
 import { localPrefs } from '../utils/storage';
@@ -22,6 +22,13 @@ import { AccountingExportComponent } from './accounting-export.component';
 import { NBSP } from '../utils/typography';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
 import { screenRefresh } from '../utils/screen-refresh';
+import { formatDateFr } from '../utils/dates';
+
+interface PresenceEventSelection {
+  id: number;
+  seasonId: number;
+  draft?: { warn: number; alert: number };
+}
 
 /**
  * Cartes de réglages intégrées aux pages Administration et Paramètres.
@@ -455,6 +462,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
   thresholdsDraft = { ...this.state.thresholds };
   /** Seuils dont la copie a été tirée : tant que le formulaire n'a pas été touché, il suit les réglages relus */
   private thresholdsBase = this.state.thresholds;
+  private presenceEventSelection?: PresenceEventSelection;
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -478,6 +486,11 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
         this.thresholdsDraft = { ...this.state.thresholds };
       }
     });
+    this.state.dashboardApplied.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (!this.presenceEvent) {
+        this.presenceEventSelection = undefined;
+      }
+    });
   }
 
   /** Seuils modifiés dans le formulaire (bouton « Enregistrer » actif). */
@@ -486,6 +499,84 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     const d = this.thresholdsDraft;
     return t.membersWarnPct !== d.membersWarnPct || t.membersAlertPct !== d.membersAlertPct
       || t.fdfWarnPct !== d.fdfWarnPct || t.fdfAlertPct !== d.fdfAlertPct;
+  }
+
+  get presenceEvent(): AssociationEvent | undefined {
+    const selection = this.presenceEventSelection;
+    return selection && selection.seasonId === this.state.season?.id
+      ? this.state.dashboard?.events.find((event) => event.id === selection.id)
+      : undefined;
+  }
+
+  get presenceEventValue(): string {
+    return String(this.presenceEvent?.id ?? '');
+  }
+
+  presenceEventLabel(event: AssociationEvent): string {
+    return `${event.name} — ${event.dateJ ? formatDateFr(event.dateJ) : 'sans date'} (n°${NBSP}${event.id})`;
+  }
+
+  selectPresenceEvent(value: string): void {
+    if (this.state.dashboardSeasonChanging) return;
+    const id = Number(value);
+    const season = this.state.season;
+    this.presenceEventSelection = season && this.state.dashboard?.events.some((event) => event.id === id)
+      ? { id, seasonId: season.id }
+      : undefined;
+  }
+
+  get eventThresholds() {
+    const event = this.presenceEvent;
+    if (!event) return undefined;
+    const effective = this.state.effectivePresenceThresholds(event);
+    const draft = this.presenceEventSelection?.draft;
+    return draft ? { ...effective, ...draft } : effective;
+  }
+
+  get canEditEventThresholds(): boolean {
+    const id = this.presenceEvent?.id;
+    return id != null && this.state.canEditEventPresenceThresholds(id);
+  }
+
+  get canResetEventThresholds(): boolean {
+    return this.canEditEventThresholds && (this.eventThresholds?.source === 'event' || !!this.presenceEventSelection?.draft);
+  }
+
+  updateEventThreshold(field: 'warn' | 'alert', value: number): void {
+    const selection = this.presenceEventSelection;
+    const thresholds = this.eventThresholds;
+    if (!selection || !thresholds || !this.canEditEventThresholds) return;
+    selection.draft = { warn: thresholds.warn, alert: thresholds.alert, [field]: value };
+  }
+
+  saveEventThresholds(reset = false): void {
+    const selection = this.presenceEventSelection;
+    const thresholds = this.eventThresholds;
+    if (!selection || !thresholds || !this.canEditEventThresholds) return;
+    if (reset && thresholds.source !== 'event') {
+      selection.draft = undefined;
+      return;
+    }
+    const { warn, alert } = thresholds;
+    if (!reset && (![warn, alert].every((v) => Number.isInteger(v) && 0 <= v && v <= 100) || alert > warn)) return;
+    const username = this.state.me?.username;
+    const sameAdmin = () => !this.state.accountLeft && this.state.me?.username === username
+      && this.state.isAdmin && !this.state.readOnlyView;
+    this.state.saveEventPresenceThresholds(selection.id, {
+      presenceWarnPct: reset ? null : warn,
+      presenceAlertPct: reset ? null : alert
+    })?.subscribe({
+      next: () => {
+        // Ne pas intervenir dans un formulaire ouvert depuis le départ de cette demande.
+        if (this.presenceEventSelection === selection) selection.draft = undefined;
+        if (sameAdmin() && !this.destroyed && this.presenceEventSelection === selection && !this.state.dashboardSeasonChanging) {
+          this.state.showToast(reset ? 'Seuils par défaut rétablis' : "Seuils de l'événement enregistrés");
+        }
+      },
+      error: (e: HttpErrorResponse) => {
+        if (sameAdmin()) this.state.onWriteError(e);
+      }
+    });
   }
 
   /** Saisie en cours du dossier des photos ; null : le champ montre le réglage (même arrivé après l'ouverture de l'écran) */

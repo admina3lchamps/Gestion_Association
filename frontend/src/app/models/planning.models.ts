@@ -23,8 +23,14 @@ export interface ItemComment {
 /** Type d'élément commenté : tâche du planning, élément « À faire » ou entrée « Administratif ». */
 export type CommentTarget = 'task' | 'todo' | 'admin';
 
+/** Seuils propres à un événement : deux valeurs nulles héritent des réglages globaux. */
+export interface PresenceThresholdOverride {
+  presenceWarnPct: number | null;
+  presenceAlertPct: number | null;
+}
+
 /** Activité de l'association (« événement ») : regroupe des tâches datées par rapport à son Jour J. */
-export interface AssociationEvent {
+export interface AssociationEvent extends PresenceThresholdOverride {
   id?: number;
   name: string;
   /** Jour J de l'activité ; les dates des tâches en sont déduites (décalage) */
@@ -73,7 +79,7 @@ export interface PlanningTask {
 }
 
 /** Colonne du tableau des présences (activité suivie). */
-export interface EventColumn {
+export interface EventColumn extends PresenceThresholdOverride {
   id: number;
   name: string;
   dateJ: string;

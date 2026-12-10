@@ -291,22 +291,78 @@
 </section>
 <section class="card set-card" *ngIf="showSection('thresholds')">
   <div class="card-head"><h3>Seuils de présence</h3></div>
-  <div class="hint-box"><app-icon class="sm" name="alert"></app-icon><span>% du nombre de membres en dessous duquel le total des présences passe en orange, puis en rouge.</span></div>
-  <div class="set-row">
-    <div class="txt"><b>Événements</b></div>
-    <div class="ctl threshold-ctl">
-      <label>Orange &lt; <input class="input" type="number" min="0" max="100" [(ngModel)]="thresholdsDraft.membersWarnPct" aria-label="Seuil orange événements" /></label>
-      <label>Rouge &lt; <input class="input" type="number" min="0" max="100" [(ngModel)]="thresholdsDraft.membersAlertPct" aria-label="Seuil rouge événements" /></label>
+  <div class="hint-box"><app-icon class="sm" name="alert"></app-icon><span>En dessous de ces pourcentages, le total des présences passe en orange, puis en rouge. Le seuil rouge doit être inférieur ou égal au seuil orange.</span></div>
+  <div class="presence-settings">
+    <h4>Seuils par défaut</h4>
+    <div class="presence-settings-groups">
+      <fieldset class="presence-settings-pair">
+        <legend>Événements</legend>
+        <label class="presence-slider">
+          <span>Orange <b aria-hidden="true">{{ thresholdsDraft.membersWarnPct }}&nbsp;%</b></span>
+          <input type="range" min="0" max="100" step="1" [(ngModel)]="thresholdsDraft.membersWarnPct"
+                 aria-label="Seuil orange événements" [attr.aria-valuetext]="thresholdsDraft.membersWarnPct + '&nbsp;%'" />
+        </label>
+        <label class="presence-slider">
+          <span>Rouge <b aria-hidden="true">{{ thresholdsDraft.membersAlertPct }}&nbsp;%</b></span>
+          <input type="range" min="0" max="100" step="1" [(ngModel)]="thresholdsDraft.membersAlertPct"
+                 aria-label="Seuil rouge événements" [attr.aria-valuetext]="thresholdsDraft.membersAlertPct + '&nbsp;%'" />
+        </label>
+      </fieldset>
+      <fieldset class="presence-settings-pair">
+        <legend>FDF</legend>
+        <label class="presence-slider">
+          <span>Orange <b aria-hidden="true">{{ thresholdsDraft.fdfWarnPct }}&nbsp;%</b></span>
+          <input type="range" min="0" max="100" step="1" [(ngModel)]="thresholdsDraft.fdfWarnPct"
+                 aria-label="Seuil orange FDF" [attr.aria-valuetext]="thresholdsDraft.fdfWarnPct + '&nbsp;%'" />
+        </label>
+        <label class="presence-slider">
+          <span>Rouge <b aria-hidden="true">{{ thresholdsDraft.fdfAlertPct }}&nbsp;%</b></span>
+          <input type="range" min="0" max="100" step="1" [(ngModel)]="thresholdsDraft.fdfAlertPct"
+                 aria-label="Seuil rouge FDF" [attr.aria-valuetext]="thresholdsDraft.fdfAlertPct + '&nbsp;%'" />
+        </label>
+      </fieldset>
+    </div>
+    <div class="presence-settings-actions">
+      <button type="button" class="btn primary" (click)="saveThresholds()" [disabled]="!thresholdsChanged">Enregistrer les seuils</button>
     </div>
   </div>
-  <div class="set-row">
-    <div class="txt"><b>FDF</b></div>
-    <div class="ctl threshold-ctl">
-      <label>Orange &lt; <input class="input" type="number" min="0" max="100" [(ngModel)]="thresholdsDraft.fdfWarnPct" aria-label="Seuil orange FDF" /></label>
-      <label>Rouge &lt; <input class="input" type="number" min="0" max="100" [(ngModel)]="thresholdsDraft.fdfAlertPct" aria-label="Seuil rouge FDF" /></label>
-    </div>
+  <div class="presence-settings">
+    <h4>Seuils par événement</h4>
+    <label for="presence-threshold-event">Événement de la saison {{ state.seasonLabel }}</label>
+    <select id="presence-threshold-event" class="input presence-event-select" [ngModel]="presenceEventValue"
+            (ngModelChange)="selectPresenceEvent($event)" [disabled]="state.dashboardSeasonChanging || !state.dashboard?.events?.length">
+      <option value="">{{ state.dashboard?.events?.length ? 'Choisir un événement' : 'Aucun événement' }}</option>
+      <option *ngFor="let event of state.dashboard?.events; trackBy: state.trackById" [value]="event.id">{{ presenceEventLabel(event) }}</option>
+    </select>
+    <p class="hint" *ngIf="state.dashboardSeasonChanging">Changement de saison en cours.</p>
+    <p class="hint" *ngIf="!state.dashboardSeasonChanging && state.season?.editable === false">Saison close : les seuils propres aux événements sont en lecture seule.</p>
+    <ng-container *ngIf="eventThresholds as values">
+      <p class="hint" id="presence-event-source">{{ values.source === 'event' ? 'Seuils personnalisés enregistrés'
+        : values.source === 'fdf' ? 'Seuils par défaut : FDF' : 'Seuils par défaut : événements' }}</p>
+      <fieldset class="presence-settings-pair" aria-describedby="presence-event-source">
+        <legend class="visually-hidden">Seuils de l'événement sélectionné</legend>
+        <label class="presence-slider">
+          <span>Orange <b aria-hidden="true">{{ values.warn }}&nbsp;%</b></span>
+          <input id="presence-event-warn" type="range" min="0" max="100" step="1" [ngModel]="values.warn"
+                 (ngModelChange)="updateEventThreshold('warn', $event)" [disabled]="!canEditEventThresholds" aria-label="Seuil orange de l'événement"
+                 [attr.aria-valuetext]="values.warn + '&nbsp;%'" />
+        </label>
+        <label class="presence-slider">
+          <span>Rouge <b aria-hidden="true">{{ values.alert }}&nbsp;%</b></span>
+          <input id="presence-event-alert" type="range" min="0" max="100" step="1" [ngModel]="values.alert"
+                 (ngModelChange)="updateEventThreshold('alert', $event)" [disabled]="!canEditEventThresholds" aria-label="Seuil rouge de l'événement"
+                 [attr.aria-valuetext]="values.alert + '&nbsp;%'" />
+        </label>
+      </fieldset>
+      <p class="hint" role="status" *ngIf="values.alert > values.warn">Le seuil rouge doit être inférieur ou égal au seuil orange.</p>
+      <div class="presence-settings-actions">
+        <button id="presence-event-save" type="button" class="btn primary" (click)="saveEventThresholds()"
+                [disabled]="!canEditEventThresholds || values.alert > values.warn">Enregistrer pour cet événement</button>
+        <button id="presence-event-reset" type="button" class="btn" (click)="saveEventThresholds(true)"
+                [disabled]="!canResetEventThresholds">Rétablir les seuils par défaut</button>
+      </div>
+    </ng-container>
   </div>
-  <div class="set-row"><div class="txt"></div><div class="ctl"><button class="btn primary" (click)="saveThresholds()" [disabled]="!thresholdsChanged">Enregistrer les seuils</button></div></div>
 </section>
 
 <!-- Administration › Sauvegarde -->

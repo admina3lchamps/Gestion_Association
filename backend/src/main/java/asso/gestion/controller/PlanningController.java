@@ -1,6 +1,7 @@
 package asso.gestion.controller;
 
 import asso.gestion.dto.DashboardResponseDto;
+import asso.gestion.dto.MemberMatrixDto.EventColumnDto;
 import asso.gestion.dto.PlanningTaskDto;
 import asso.gestion.history.ChangeEntryDto;
 import asso.gestion.history.ChangeLogService;
@@ -14,6 +15,7 @@ import asso.gestion.service.PlanningService;
 import asso.gestion.service.SeasonService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import tools.jackson.databind.JsonNode;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -114,6 +116,34 @@ public class PlanningController {
         locks.checkNotLockedByOther(Type.EVENT, id);
         return changeLog.record("Modification de l'événement « " + planningService.eventName(id) + " »",
                 () -> planningService.updateEvent(id, event));
+    }
+
+    /** Seuils propres à l'événement (administrateurs) ; deux valeurs null rétablissent l'héritage. */
+    @PutMapping("/events/{id}/presence-thresholds")
+    public EventColumnDto updateEventPresenceThresholds(@PathVariable Long id, @RequestBody JsonNode payload) {
+        Integer warn = presencePercentage(payload.get("presenceWarnPct"));
+        Integer alert = presencePercentage(payload.get("presenceAlertPct"));
+        if ((warn == null) != (alert == null)) {
+            throw new IllegalArgumentException("Renseignez les deux seuils de présence ou réinitialisez-les ensemble.");
+        }
+        if (alert != null && alert > warn) {
+            throw new IllegalArgumentException("Le seuil rouge doit être inférieur ou égal au seuil orange.");
+        }
+        locks.checkNotLockedByOther(Type.EVENT, id);
+        return changeLog.record("Modification des seuils de présence de l'événement « " + planningService.eventName(id) + " »",
+                () -> planningService.updateEventPresenceThresholds(id, warn, alert));
+    }
+
+    private static Integer presencePercentage(JsonNode value) {
+        if (value != null && value.isNull()) {
+            return null;
+        }
+        if (value == null || !value.isIntegralNumber() || !value.canConvertToInt()
+                || value.intValue() < 0 || value.intValue() > 100) {
+            throw new IllegalArgumentException(
+                    "Les seuils de présence doivent tous deux être indiqués : des entiers de 0 à 100 % ou deux valeurs nulles.");
+        }
+        return value.intValue();
     }
 
     @DeleteMapping("/events/{id}")

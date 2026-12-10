@@ -17,7 +17,8 @@ public record MemberMatrixDto(
     Map<Long, Integer> totalMembersPresentByEvent,
     Map<Long, Integer> totalAllPresentByEvent
 ) {
-    public record EventColumnDto(Long id, String name, String dateJ) {}
+    /** Deux seuils nuls signifient que l'activité hérite des seuils globaux. */
+    public record EventColumnDto(Long id, String name, String dateJ, Integer presenceWarnPct, Integer presenceAlertPct) {}
 
     /**
      * @param inactive    membre désactivé : plus désigné, plus compté, présences lisibles mais plus modifiables

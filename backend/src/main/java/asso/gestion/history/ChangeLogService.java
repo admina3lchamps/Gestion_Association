@@ -87,6 +87,7 @@ public class ChangeLogService {
      * (règle d'annulation : {@code accounting.AccountingUndoRule}).
      */
     private static final Set<String> OWN_CALENDAR_TABLES = Set.of("accounting_entries");
+    private static final List<String> EVENT_THRESHOLD_COLUMNS = List.of("presence_warn_pct", "presence_alert_pct");
 
     private static final Set<String> DATE_COLUMNS = Set.of("datej", "start_date", "end_date", "meeting_date", "todo_date", "due_date",
             "fee_paid_at", "fixed_date", "borrowed_since", "option_date", "birth_date", "certificate_date", "paid_on",
@@ -178,6 +179,8 @@ public class ChangeLogService {
             Map.entry("global_responsible", "responsable global"),
             Map.entry("display_order", "ordre"),
             Map.entry("track_attendance", "suivi présence"),
+            Map.entry("presence_warn_pct", "Seuil orange de présence (%)"),
+            Map.entry("presence_alert_pct", "Seuil rouge de présence (%)"),
             Map.entry("inactive", "désactivé"),
             Map.entry("category", "catégorie"),
             Map.entry("subcategory", "sous-catégorie"),
@@ -415,7 +418,7 @@ public class ChangeLogService {
         }
     }
 
-    /** Refuse l'annulation des anciennes modifications « Contacts » et, hors bureau, des modifications « bureau ». */
+    /** Refuse l'annulation des anciennes modifications « Contacts » ou une annulation sans le rôle nécessaire. */
     private void checkUndoAllowed(List<RowChange> rows) {
         if (rows.stream().anyMatch(r -> !TABLES.contains(r.table()))) {
             throw new ChangeConflictException("Cette modification concerne l'ancien onglet Contacts, fusionné dans "
@@ -425,6 +428,17 @@ public class ChangeLogService {
             throw new AccessDeniedException(
                     "L'annulation de cette modification est réservée aux membres du bureau.");
         }
+        if (!currentUserService.current().admin() && rows.stream().anyMatch(ChangeLogService::changesEventThresholds)) {
+            throw new AccessDeniedException(
+                    "L'annulation d'une modification des seuils de présence est réservée aux administrateurs.");
+        }
+    }
+
+    private static boolean changesEventThresholds(RowChange row) {
+        // Restaurer un événement supprimé restaure sa fiche entière, sans éditer les seuils d'un événement existant.
+        return "association_events".equals(row.table()) && row.before() != null && row.after() != null
+                && EVENT_THRESHOLD_COLUMNS.stream().anyMatch(column ->
+                        !Objects.equals(row.before().get(column), row.after().get(column)));
     }
 
     /** Lignes modifiées depuis (état actuel ≠ état « après » enregistré), décrites pour l'utilisateur. */
@@ -433,7 +447,15 @@ public class ChangeLogService {
         List<String> conflicts = new ArrayList<>();
         for (RowChange row : rows) {
             Map<String, Object> current = snapshotRow(row.table(), row.rowId());
-            if (!Objects.equals(current, row.after())) {
+            Map<String, Object> after = row.after();
+            if ("association_events".equals(row.table()) && after != null) {
+                // Avant V58, l'absence des colonnes signifie aussi l'héritage des seuils.
+                after = new TreeMap<>(after);
+                for (String column : EVENT_THRESHOLD_COLUMNS) {
+                    after.putIfAbsent(column, null);
+                }
+            }
+            if (!Objects.equals(current, after)) {
                 conflicts.add(describe(new RowChange(row.table(), row.rowId(), row.after(), current), names));
             }
         }

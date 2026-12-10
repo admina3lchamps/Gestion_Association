@@ -50,7 +50,7 @@
         <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center presence-total"
             [class.presence-warn]="state.presenceLevels[ev.id] === 'warn'"
             [class.presence-alert]="state.presenceLevels[ev.id] === 'alert'"
-            [title]="state.presenceTitle(ev.id, ev.name)">
+            [title]="state.presenceTitle(ev)">
           <strong>{{ dashboard.memberMatrix.totalMembersPresentByEvent[ev.id] || 0 }}</strong>
         </td>
         <td></td>

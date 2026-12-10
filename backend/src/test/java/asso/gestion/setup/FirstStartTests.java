@@ -351,6 +351,10 @@ class FirstStartTests {
             // Un commentaire porte sur un seul élément : il passe d'une entrée de l'Administratif à une tâche
             return List.of("UPDATE comments SET admin_id = NULL, task_id = (SELECT MIN(id) FROM planning_tasks)" + row);
         }
+        if (column.label().equals("association_events.presence_warn_pct")
+                || column.label().equals("association_events.presence_alert_pct")) {
+            return List.of("UPDATE association_events SET presence_warn_pct = 80, presence_alert_pct = 60" + row);
+        }
         if (column.parent() != null) {
             Long current = jdbc.queryForObject("SELECT " + name + " FROM " + table + row, Long.class);
             return jdbc.queryForList("SELECT id FROM " + column.parent() + " WHERE id <> ? ORDER BY id DESC", Long.class,

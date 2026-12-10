@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Title } from '@angular/platform-browser';
-import { Observable, Subject } from 'rxjs';
+import { Observable, Subject, finalize, tap } from 'rxjs';
 import { PlanningApiService } from './planning-api.service';
 import { AppearanceService } from './appearance.service';
 import {
@@ -9,12 +9,14 @@ import {
   CurrentUser,
   DashboardResponse,
   EditLock,
+  EventColumn,
   ItemComment,
   LockType,
   MailNotifications,
   MemberRow,
   Organization,
   PlanningTask,
+  PresenceThresholdOverride,
   AssociationEvent,
   Season,
   SharePointConfig,
@@ -516,7 +518,7 @@ export class AppStateService {
   /** Affiche une autre saison (mémorisée sur l'appareil) ; le filtre « Événement » est vidé. */
   selectSeason(season: Season): void {
     this.showSeasonMenu = false;
-    if (season.id === this.dashboard?.season?.id) {
+    if (season.id === this.season?.id && !this.dashboardSeasonChanging) {
       return;
     }
     this.selectedSeasonId = season.id;
@@ -641,6 +643,13 @@ export class AppStateService {
   private globalResponsibleOptionsCache: string[] = ['À définir'];
 
   private dashboardRequest = 0;
+  private displayedSeasonRequest?: number;
+
+  /** Ce qui est encore affiché ne correspond pas à la saison demandée. */
+  get dashboardSeasonChanging(): boolean {
+    return this.selectedSeasonId !== this.displayedSeasonRequest
+      || (this.selectedSeasonId != null && this.selectedSeasonId !== this.season?.id);
+  }
 
   /**
    * GET /api/dashboard pour la saison choisie ; appelé au démarrage et après chaque modification.
@@ -654,11 +663,13 @@ export class AppStateService {
     // Numéro de la demande : seule la dernière partie compte (une réponse plus ancienne, arrivée après, n'écrase rien —
     // présences saisies à la suite, changement de saison)
     const request = ++this.dashboardRequest;
-    this.api.getDashboard(this.selectedSeasonId).subscribe({
+    const seasonId = this.selectedSeasonId;
+    this.api.getDashboard(seasonId).subscribe({
       next: (data) => {
         if (request !== this.dashboardRequest) {
           return;
         }
+        this.displayedSeasonRequest = seasonId;
         this.applyDashboard(data);
         this.dashboardLoaded.next();
       },
@@ -775,6 +786,56 @@ export class AppStateService {
   thresholds = { membersWarnPct: 75, membersAlertPct: 50, fdfWarnPct: 85, fdfAlertPct: 75 };
   /** Niveau de couleur de « Total Membres présents » par événement : '' | 'warn' | 'alert' */
   presenceLevels: { [eventId: number]: '' | 'warn' | 'alert' } = {};
+  private readonly eventThresholdWrites = new Set<number>();
+
+  /**
+   * Même règle pour le tableau des présences et les réglages : une surcharge complète prime, sinon la FDF
+   * se reconnaît à son nom seul, sans tenir compte de la casse ni des espaces de bord.
+   */
+  effectivePresenceThresholds(event: Pick<EventColumn, 'name' | keyof PresenceThresholdOverride>):
+    { warn: number; alert: number; source: 'event' | 'fdf' | 'default' } {
+    if (event.presenceWarnPct != null && event.presenceAlertPct != null) {
+      return { warn: event.presenceWarnPct, alert: event.presenceAlertPct, source: 'event' };
+    }
+    return event.name.trim().toUpperCase() === 'FDF'
+      ? { warn: this.thresholds.fdfWarnPct, alert: this.thresholds.fdfAlertPct, source: 'fdf' }
+      : { warn: this.thresholds.membersWarnPct, alert: this.thresholds.membersAlertPct, source: 'default' };
+  }
+
+  canEditEventPresenceThresholds(eventId: number): boolean {
+    return this.isAdmin && !this.accountLeft && this.canEditSeason && !this.dashboardSeasonChanging
+      && !this.eventThresholdWrites.has(eventId);
+  }
+
+  saveEventPresenceThresholds(eventId: number, thresholds: PresenceThresholdOverride): Observable<EventColumn> | undefined {
+    const seasonId = this.season?.id;
+    if (!this.canEditEventPresenceThresholds(eventId) || !this.dashboard?.events.some((event) => event.id === eventId)) {
+      return;
+    }
+    const username = this.me?.username;
+    this.eventThresholdWrites.add(eventId);
+    return this.api.updateEventPresenceThresholds(eventId, thresholds).pipe(
+      tap((event) => {
+        if (this.accountLeft || this.me?.username !== username || this.readOnlyView) {
+          return;
+        }
+        const dashboard = this.dashboard;
+        if (!this.dashboardSeasonChanging && dashboard?.season?.id === seasonId && dashboard) {
+          const apply = <T extends PresenceThresholdOverride & { id?: number }>(entry: T): T => entry.id === event.id
+            ? { ...entry, presenceWarnPct: event.presenceWarnPct, presenceAlertPct: event.presenceAlertPct }
+            : entry;
+          this.applyDashboard({
+            ...dashboard,
+            events: dashboard.events.map(apply),
+            memberMatrix: { ...dashboard.memberMatrix, events: dashboard.memberMatrix.events.map(apply) }
+          });
+        }
+        // Relit la saison demandée (pas forcément celle de l'écriture) et périme les lectures parties avant le PUT.
+        this.loadDashboard();
+      }),
+      finalize(() => this.eventThresholdWrites.delete(eventId))
+    );
+  }
 
   /** Membres actifs de l'association (lignes du haut du tableau des présences) : eux seuls font l'effectif des seuils. */
   get regularMembers(): MemberRow[] {
@@ -814,20 +875,20 @@ export class AppStateService {
         continue;
       }
       const pct = ((this.dashboard!.memberMatrix.totalMembersPresentByEvent[ev.id] || 0) / total) * 100;
-      const fdf = ev.name.trim().toUpperCase() === 'FDF';
-      const warn = fdf ? this.thresholds.fdfWarnPct : this.thresholds.membersWarnPct;
-      const alert = fdf ? this.thresholds.fdfAlertPct : this.thresholds.membersAlertPct;
+      const { warn, alert } = this.effectivePresenceThresholds(ev);
       levels[ev.id] = pct < alert ? 'alert' : pct < warn ? 'warn' : '';
     }
     this.presenceLevels = levels;
   }
 
   /** Infobulle du total des présences : « 12 / 20 membres (60 %) ». */
-  presenceTitle(eventId: number, eventName: string): string {
+  presenceTitle(event: EventColumn): string {
     const total = this.regularMembersCache.length;
-    const present = this.dashboard?.memberMatrix.totalMembersPresentByEvent[eventId] || 0;
+    const present = this.dashboard?.memberMatrix.totalMembersPresentByEvent[event.id] || 0;
     const pct = total ? Math.round((present / total) * 100) : 0;
-    return `${present} / ${total} membres (${pct}${NBSP}%)` + (eventName.trim().toUpperCase() === 'FDF' ? ' — seuils FDF' : '');
+    const { source } = this.effectivePresenceThresholds(event);
+    return `${present} / ${total} membres (${pct}${NBSP}%)`
+      + (source === 'event' ? ' — seuils personnalisés' : source === 'fdf' ? ' — seuils FDF' : '');
   }
 
   /** Lien cliquable vers le site d'une entrée (voir utils/text.ts). */

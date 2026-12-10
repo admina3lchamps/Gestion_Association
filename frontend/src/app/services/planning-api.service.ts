@@ -37,6 +37,8 @@ import {
   Profile,
   Season,
   DashboardResponse,
+  EventColumn,
+  PresenceThresholdOverride,
   MemberRow,
   PlanningTask,
   SharePointConfig,
@@ -395,6 +397,11 @@ export class PlanningApiService {
   /** PUT /api/events/{id} — modifie l'activité (les dates des tâches sont recalculées). Qui : bureau. */
   updateEvent(id: number, event: Partial<AssociationEvent>): Observable<AssociationEvent> {
     return this.http.put<AssociationEvent>(`${this.baseUrl}/events/${id}`, event);
+  }
+
+  /** PUT /api/events/{id}/presence-thresholds — surcharge les seuils ou les réinitialise. Qui : administrateurs. */
+  updateEventPresenceThresholds(id: number, thresholds: PresenceThresholdOverride): Observable<EventColumn> {
+    return this.http.put<EventColumn>(`${this.baseUrl}/events/${id}/presence-thresholds`, thresholds);
   }
 
   /** DELETE /api/events/{id} — supprime l'activité et ses tâches. Qui : bureau. */

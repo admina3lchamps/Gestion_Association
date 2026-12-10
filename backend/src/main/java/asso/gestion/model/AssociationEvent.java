@@ -1,5 +1,6 @@
 package asso.gestion.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 
 import java.time.LocalDate;
@@ -39,6 +40,12 @@ public class AssociationEvent {
 
     /** Colonne de l'activité affichée dans la matrice des présences (onglet Membres). */
     private Boolean trackAttendance = true;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Integer presenceWarnPct;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Integer presenceAlertPct;
 
     public AssociationEvent() {
     }
@@ -83,4 +90,12 @@ public class AssociationEvent {
 
     public Boolean getTrackAttendance() { return trackAttendance; }
     public void setTrackAttendance(Boolean trackAttendance) { this.trackAttendance = trackAttendance; }
+
+    public Integer getPresenceWarnPct() { return presenceWarnPct; }
+    public Integer getPresenceAlertPct() { return presenceAlertPct; }
+
+    public void setPresenceThresholds(Integer warn, Integer alert) {
+        this.presenceWarnPct = warn;
+        this.presenceAlertPct = alert;
+    }
 }

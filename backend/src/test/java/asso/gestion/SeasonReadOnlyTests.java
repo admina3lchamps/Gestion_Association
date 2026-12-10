@@ -342,6 +342,8 @@ class SeasonReadOnlyTests {
         list.add(new Attempt("activité : duplication", BUREAU, () -> post("/api/events/" + pastEvent + "/duplicate")));
         list.add(new Attempt("activité : modification", BUREAU,
                 () -> body(put("/api/events/" + pastEvent), "{\"name\":\"Renommée\",\"globalResponsible\":\"Justine\",\"dateJ\":\"2030-01-01\"}")));
+        list.add(new Attempt("activité : seuils de présence", ADMIN,
+                () -> body(put("/api/events/" + pastEvent + "/presence-thresholds"), "{\"presenceWarnPct\":80,\"presenceAlertPct\":60}")));
         list.add(new Attempt("activité : suppression", BUREAU, () -> delete("/api/events/" + pastEvent)));
 
         // Tâches et commentaires (membres)
