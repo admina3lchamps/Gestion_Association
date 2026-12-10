@@ -1,6 +1,7 @@
 package asso.gestion.stock;
 
 import asso.gestion.sharepoint.SharePointService;
+import asso.gestion.stock.StockService.Inventory;
 import asso.gestion.stock.StockService.StockItemDto;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -23,7 +24,8 @@ import java.util.List;
 
 /**
  * Export du stock au format Excel (.xlsx), réservé au bureau : téléchargé sur l'appareil, ou déposé dans le dossier
- * SharePoint « Stocks » (créé au besoin) au nom de la personne connectée.
+ * SharePoint « Stocks » (créé au besoin) au nom de la personne connectée. Le stock de la fête se télécharge sous la même
+ * présentation ({@link #workbook(Inventory)}), sans dépôt SharePoint.
  */
 @Service
 public class StockExportService {
@@ -53,14 +55,25 @@ public class StockExportService {
 
     /** Nom du fichier téléchargé sur l'appareil : « stocks-2026-11-15.xlsx » */
     public String fileName() {
-        return "stocks-" + LocalDate.now(ZoneId.of("Europe/Paris")) + ".xlsx";
+        return fileName(Inventory.GENERAL);
+    }
+
+    /** Nom du fichier téléchargé : « stocks-2026-11-15.xlsx », ou « stock-fete-2026-11-15.xlsx » pour la fête. */
+    public String fileName(Inventory scope) {
+        String prefix = scope == Inventory.FESTIVAL ? "stock-fete-" : "stocks-";
+        return prefix + LocalDate.now(ZoneId.of("Europe/Paris")) + ".xlsx";
     }
 
     /** Classeur d'une feuille « Stocks » : une ligne par article, dans l'ordre de l'onglet, avec filtres et en-tête figé. */
     public byte[] workbook() {
-        List<StockItemDto> items = stocks.listAll();
+        return workbook(Inventory.GENERAL);
+    }
+
+    /** Même classeur pour le stock donné ; sa feuille porte le nom du stock (« Stocks », « Stock de la fête »). */
+    public byte[] workbook(Inventory scope) {
+        List<StockItemDto> items = stocks.listAll(scope);
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sheet = workbook.createSheet("Stocks");
+            Sheet sheet = workbook.createSheet(scope.label);
             Font bold = workbook.createFont();
             bold.setBold(true);
             CellStyle header = workbook.createCellStyle();

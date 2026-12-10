@@ -114,8 +114,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/messages").hasRole(Roles.BUREAU)
                 // Mail du bureau à tous les membres (destinataires et envoi) : bureau uniquement
                 .requestMatchers("/api/messages/email", "/api/messages/email/**").hasRole(Roles.BUREAU)
-                // Stocks : export Excel (appareil ou SharePoint) réservé au bureau
+                // Stocks (général et fête) : export Excel (appareil ou SharePoint) réservé au bureau
                 .requestMatchers("/api/stocks/export", "/api/stocks/export/**").hasRole(Roles.BUREAU)
+                .requestMatchers("/api/festival/stocks/export", "/api/festival/stocks/export/**").hasRole(Roles.BUREAU)
                 .requestMatchers("/api/festival/administrative", "/api/festival/administrative/**").hasRole(Roles.BUREAU)
                 // Gym : participants (données personnelles) et paiements réservés au bureau, lecture comprise
                 .requestMatchers("/api/gym", "/api/gym/**").hasRole(Roles.BUREAU)
@@ -148,6 +149,9 @@ public class SecurityConfig {
                 // Catégories (fenêtre « Catégories… ») : de même, ajout, renommage et ordre par tous les membres
                 .requestMatchers(HttpMethod.POST, "/api/stocks", "/api/stocks/categories").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.PUT, "/api/stocks/*", "/api/stocks/categories/*").hasRole(Roles.MEMBRE)
+                // Stock de la fête : mêmes droits que le stock général (participants et fiches administratives : bureau)
+                .requestMatchers(HttpMethod.POST, "/api/festival/stocks", "/api/festival/stocks/categories").hasRole(Roles.MEMBRE)
+                .requestMatchers(HttpMethod.PUT, "/api/festival/stocks/*", "/api/festival/stocks/categories/*").hasRole(Roles.MEMBRE)
                 // Sondages : création et vote par tous les membres ; modification / clôture / e-mail / suppression vérifiées par PollService (auteur ou bureau)
                 .requestMatchers(HttpMethod.POST, "/api/polls", "/api/polls/*/vote", "/api/polls/*/email").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.PUT, "/api/polls/*", "/api/polls/*/status").hasRole(Roles.MEMBRE)

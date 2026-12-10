@@ -96,17 +96,22 @@ public class StockService {
      * place après ceux déjà ordonnés).
      */
     public List<StockItemDto> reorder(List<Long> ids) {
+        return reorder(Inventory.GENERAL, ids);
+    }
+
+    /** Comme {@link #reorder(List)}, dans le stock donné : un identifiant d'un autre stock n'y change rien. */
+    public List<StockItemDto> reorder(Inventory scope, List<Long> ids) {
         if (ids == null || ids.isEmpty() || ids.size() > 5000 || ids.contains(null)
                 || new java.util.HashSet<>(ids).size() != ids.size()) {
             throw new IllegalArgumentException("Ordre de la liste incorrect");
         }
-        changeLog.record("Stocks : nouvel ordre de la liste", () -> {
+        changeLog.record(scope.label + " : nouvel ordre de la liste", () -> {
             for (int i = 0; i < ids.size(); i++) {
-                jdbc.update("UPDATE stock_items SET display_order = ? WHERE id = ?", i + 1, ids.get(i));
+                jdbc.update("UPDATE " + scope.table + " SET display_order = ? WHERE id = ?", i + 1, ids.get(i));
             }
             return null;
         });
-        return listAll();
+        return listAll(scope);
     }
 
     public StockItemDto getById(long id) {

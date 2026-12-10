@@ -79,8 +79,7 @@ public class ChangeLogService {
     /** Tables dont la modification est réservée au groupe bureau. */
     static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
             "admin_categories", "admin_accounts", "user_messages", "cr_links", "stock_references",
-            "festival_references", "festival_participants", "festival_stock_items", "festival_admin_categories",
-            "festival_admin_entries",
+            "festival_references", "festival_participants", "festival_admin_categories", "festival_admin_entries",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",

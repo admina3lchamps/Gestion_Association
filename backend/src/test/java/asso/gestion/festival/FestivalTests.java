@@ -65,8 +65,8 @@ class FestivalTests {
     void isolatesStockAndRestrictsAdministrativeEntries() throws Exception {
         enable();
         String article = "{\"name\":\"Banderole de test\",\"category\":\"Matériel\",\"quantity\":2}";
-        send(post(FESTIVAL + "/stocks"), member, article).andExpect(status().isForbidden());
-        read(send(post(FESTIVAL + "/stocks"), bureau, article));
+        // Comme le stock général, celui de la fête s'alimente par les membres (FestivalStockTests)
+        read(send(post(FESTIVAL + "/stocks"), member, article));
         mvc.perform(get(FESTIVAL + "/stocks").with(member)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Banderole de test"));
         mvc.perform(get("/api/stocks").with(member)).andExpect(status().isOk())

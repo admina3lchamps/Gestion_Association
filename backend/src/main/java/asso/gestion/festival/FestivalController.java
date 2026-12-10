@@ -5,9 +5,6 @@ import asso.gestion.festival.FestivalService.Edition;
 import asso.gestion.festival.FestivalService.Participant;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.settings.SettingsService;
-import asso.gestion.stock.StockService;
-import asso.gestion.stock.StockService.StockItemDto;
-import asso.gestion.stock.StockService.StockItemPayload;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,21 +21,18 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
-import static asso.gestion.stock.StockService.Inventory.FESTIVAL;
-
+/** Participants et fiches administratives de la fête ; le stock a son contrôleur ({@link FestivalStockController}). */
 @RestController
 @RequestMapping("/api/festival")
 public class FestivalController {
     private final SettingsService settings;
     private final CurrentUserService currentUser;
     private final FestivalService festival;
-    private final StockService stocks;
 
-    public FestivalController(SettingsService settings, CurrentUserService currentUser, FestivalService festival, StockService stocks) {
+    public FestivalController(SettingsService settings, CurrentUserService currentUser, FestivalService festival) {
         this.settings = settings;
         this.currentUser = currentUser;
         this.festival = festival;
-        this.stocks = stocks;
     }
 
     @ModelAttribute
@@ -66,27 +60,6 @@ public class FestivalController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteParticipant(@RequestParam(required = false) Long seasonId, @PathVariable long id) {
         festival.deleteParticipant(seasonId, id);
-    }
-
-    @GetMapping("/stocks")
-    public List<StockItemDto> stocks() {
-        return stocks.listAll(FESTIVAL);
-    }
-
-    @PostMapping("/stocks")
-    public StockItemDto addStock(@RequestBody StockItemPayload payload) {
-        return stocks.create(FESTIVAL, payload);
-    }
-
-    @PutMapping("/stocks/{id}")
-    public StockItemDto updateStock(@PathVariable long id, @RequestBody StockItemPayload payload) {
-        return stocks.update(FESTIVAL, id, payload);
-    }
-
-    @DeleteMapping("/stocks/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteStock(@PathVariable long id) {
-        stocks.delete(FESTIVAL, id);
     }
 
     @GetMapping("/administrative")
