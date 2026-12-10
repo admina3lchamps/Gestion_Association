@@ -27,10 +27,24 @@ export class FestivalAdminService {
   ) {
     // Une autre personne a fini d'éditer une fiche : la liste est relue (comme le tableau de bord pour l'Administratif)
     this.state.locksReleased.subscribe(() => {
-      if (this.loaded && !this.panel) this.load();
+      if (this.active && this.loaded && !this.panel) this.load();
     });
     // Fermeture de l'onglet : le verrou de la fiche ouverte est libéré (sinon il expire après 90 s)
     window.addEventListener('pagehide', () => this.releaseLockOnExit());
+  }
+
+  /** Écran de l'Administratif de la fête affiché (posé et retiré par FestivalAdminTabComponent) */
+  active = false;
+  /**
+   * Génération de l'état : `reset()` (sortie de l'écran, changement de compte ou de vue) la change ; la suite d'une
+   * lecture ou d'une écriture lancée sous une autre génération est ignorée — elle ne remet rien en mémoire (mots de
+   * passe compris) et ne relance aucune lecture.
+   */
+  private generation = 0;
+
+  /** La génération dans laquelle une demande a été lancée est toujours celle de l'écran. */
+  private current(generation: number): boolean {
+    return generation === this.generation;
   }
 
   /** Fiches de la fête, telles que le serveur les rend */
@@ -77,7 +91,11 @@ export class FestivalAdminService {
 
   /** Changement de compte ou de vue : rien ne reste de la liste ni des fenêtres du compte précédent. */
   reset(): void {
+    this.generation++;
     this.closeDetail();
+    this.passwordVisible = false;
+    this.newEntry = FestivalAdminService.emptyEntry();
+    this.newCategoryName = '';
     this.entriesRequest++;
     this.categoriesRequest++;
     this.entries = [];
@@ -91,17 +109,18 @@ export class FestivalAdminService {
   /** GET /api/festival/administrative et ses catégories ; seule la réponse de la dernière lecture s'applique. */
   load(): void {
     const request = ++this.entriesRequest;
+    const generation = this.generation;
     this.loading = true;
     this.api.getFestivalAdminEntries().subscribe({
       next: (list) => {
-        if (request !== this.entriesRequest) return;
+        if (request !== this.entriesRequest || !this.current(generation)) return;
         this.entries = list ?? [];
         this.loaded = true;
         this.loading = false;
         this.failed = false;
       },
       error: (e: HttpErrorResponse) => {
-        if (request !== this.entriesRequest) return;
+        if (request !== this.entriesRequest || !this.current(generation)) return;
         this.loading = false;
         this.failed = !this.loaded;
         this.state.onReadError(e);
@@ -113,10 +132,11 @@ export class FestivalAdminService {
   /** Catégories ; catégorie choisie supprimée entre-temps : retour à « Toutes ». */
   loadCategories(): void {
     const request = ++this.categoriesRequest;
+    const generation = this.generation;
     this.api.getFestivalAdminCategories().subscribe({
       next: (list) => {
         // Pas pendant l'enregistrement d'un ordre : sa réponse rendra la liste
-        if (request !== this.categoriesRequest || this.categoryOrder.pending) return;
+        if (request !== this.categoriesRequest || !this.current(generation) || this.categoryOrder.pending) return;
         this.categories = list ?? [];
         if (this.selectedCategoryId !== null && !this.categories.some((c) => c.id === this.selectedCategoryId)) {
           this.selectCategory(null);
@@ -190,9 +210,11 @@ export class FestivalAdminService {
   addCategory(): void {
     const name = this.newCategoryName.trim();
     if (!name) return;
+    const generation = this.generation;
     this.api.createFestivalAdminCategory(name).subscribe({
       error: (e: HttpErrorResponse) => this.state.onWriteError(e),
       next: () => {
+        if (!this.current(generation)) return;
         this.newCategoryName = '';
         this.loadCategories();
         this.state.showToast('Catégorie ajoutée');
@@ -207,12 +229,14 @@ export class FestivalAdminService {
       input.value = c.name;
       return;
     }
+    const generation = this.generation;
     this.api.updateFestivalAdminCategory(c.id, { name: trimmed }).subscribe({
       error: (e: HttpErrorResponse) => {
         input.value = c.name;
         this.state.onWriteError(e);
       },
       next: () => {
+        if (!this.current(generation)) return;
         this.load();
         this.state.showToast('Catégorie renommée');
       }
@@ -228,25 +252,31 @@ export class FestivalAdminService {
     }
     this.categories = categories;
     this.categoriesRequest++;
+    this.orderGeneration = this.generation;
     this.categoryOrder.push(categories.map((c) => c.id));
   }
 
   /** Un enregistrement d'ordre à la fois ; flèche tenue enfoncée : seul le dernier ordre demandé part ensuite. */
+  private orderGeneration = 0;
   private readonly categoryOrder = new LatestWrite<number[], FestivalAdminCategory[]>(
     (ids) => this.api.reorderFestivalAdminCategories(ids),
-    (list) => (this.categories = list ?? []),
+    (list) => {
+      if (this.current(this.orderGeneration)) this.categories = list ?? [];
+    },
     (e) => {
       this.state.onWriteError(e as HttpErrorResponse);
-      this.loadCategories();
+      if (this.current(this.orderGeneration)) this.loadCategories();
     }
   );
 
   /** DELETE …/categories/{id} : catégorie vide, jamais la dernière (vérifié par le serveur). */
   deleteCategory(c: FestivalAdminCategory): void {
     if (!confirm(`Supprimer la catégorie « ${c.name} » ?`)) return;
+    const generation = this.generation;
     this.api.deleteFestivalAdminCategory(c.id).subscribe({
       error: (e: HttpErrorResponse) => this.state.onWriteError(e),
       next: () => {
+        if (!this.current(generation)) return;
         this.loadCategories();
         this.state.showToast('Catégorie supprimée');
       }
@@ -264,12 +294,14 @@ export class FestivalAdminService {
   submitNew(): void {
     if (this.newEntrySaving || !this.newEntry.name?.trim()) return;
     this.newEntrySaving = true;
+    const generation = this.generation;
     this.api.createFestivalAdminEntry(this.newEntry).subscribe({
       error: (e: HttpErrorResponse) => {
-        this.newEntrySaving = false;
+        if (this.current(generation)) this.newEntrySaving = false;
         this.state.onWriteError(e);
       },
       next: (created) => {
+        if (!this.current(generation)) return;
         this.newEntrySaving = false;
         this.showAddModal = false;
         this.newEntry = FestivalAdminService.emptyEntry();
@@ -283,9 +315,11 @@ export class FestivalAdminService {
   private removeEntry(entry: FestivalAdminEntry): void {
     const id = entry.id;
     if (id == null) return;
+    const generation = this.generation;
     this.api.deleteFestivalAdminEntry(id).subscribe({
       error: (e: HttpErrorResponse) => this.state.onWriteError(e),
       next: () => {
+        if (!this.current(generation)) return;
         this.entries = this.entries.filter((x) => x.id !== id);
         this.load();
         this.state.showToast('Entrée supprimée');
@@ -372,7 +406,13 @@ export class FestivalAdminService {
     this.closeDetail();
     this.passwordVisible = false;
     if (this.state.isAdmin && this.ownerOptions.length === 0) {
-      this.api.getFestivalAdminOwners().subscribe({ next: (o) => (this.ownerOptions = o), error: () => undefined });
+      const generation = this.generation;
+      this.api.getFestivalAdminOwners().subscribe({
+        next: (o) => {
+          if (this.current(generation)) this.ownerOptions = o ?? [];
+        },
+        error: () => undefined
+      });
     }
     const id = entry.id;
     const build = (): FestivalAdminEntry | undefined => {
@@ -406,8 +446,10 @@ export class FestivalAdminService {
         // Relecture : la fiche affiche la dernière version enregistrée (si rien n'y a encore été saisi)
         const untouched = JSON.stringify(this.panel);
         const request = ++this.entriesRequest;
+        const generation = this.generation;
         this.api.getFestivalAdminEntries().subscribe({
           next: (list) => {
+            if (!this.current(generation)) return;
             if (request === this.entriesRequest) this.entries = list ?? [];
             if (seq === this.detailSeq && JSON.stringify(this.panel) === untouched) {
               this.panel = build() ?? this.panel;
@@ -522,12 +564,14 @@ export class FestivalAdminService {
     const d = this.panel;
     if (!d?.id || !this.detailEditable || this.saving || !d.name?.trim()) return;
     this.saving = true;
+    const generation = this.generation;
     this.api.updateFestivalAdminEntry(d.id, d).subscribe({
       error: (e: HttpErrorResponse) => {
-        this.saving = false;
+        if (this.current(generation)) this.saving = false;
         this.state.onWriteError(e);
       },
       next: (saved) => {
+        if (!this.current(generation)) return;
         this.closeDetail();
         this.entries = this.entries.map((x) => (x.id === saved.id ? saved : x));
         this.load();
@@ -548,9 +592,11 @@ export class FestivalAdminService {
     const d = this.panel;
     if (!d?.id || !this.state.isAdmin) return;
     const option = this.ownerOptions.find((o) => o.username === username);
+    const generation = this.generation;
     this.api.changeFestivalAdminOwner(d.id, { username, displayName: option?.displayName ?? '' }).subscribe({
       error: (e: HttpErrorResponse) => this.state.onWriteError(e),
       next: (updated) => {
+        if (!this.current(generation)) return;
         d.ownerUsername = updated.ownerUsername;
         d.ownerName = updated.ownerName;
         this.entries = this.entries.map((x) => (x.id === updated.id

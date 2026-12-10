@@ -40,6 +40,7 @@ export class FestivalAdminTabComponent implements DoCheck, OnDestroy {
   private profile?: string;
 
   constructor() {
+    this.fadmin.active = true;
     this.fadmin.resetFilters();
     screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.fadmin.load());
     inject(UndoService).undone.pipe(takeUntilDestroyed()).subscribe(() => this.fadmin.load());
@@ -63,6 +64,7 @@ export class FestivalAdminTabComponent implements DoCheck, OnDestroy {
    * de passe lus pour le bureau ne restent pas en mémoire après un changement de compte ; l'arrivée suivante relit tout.
    */
   ngOnDestroy(): void {
+    this.fadmin.active = false;
     this.fadmin.reset();
   }
 
