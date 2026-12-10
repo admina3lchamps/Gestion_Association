@@ -72,7 +72,7 @@ class FirstStartTests {
             Map.entry("members", 24), Map.entry("member_attendances", 64), Map.entry("admin_accounts", 18),
             Map.entry("comments", 8), Map.entry("note_sections", 3), Map.entry("note_pages", 1),
             Map.entry("stock_items", 4), Map.entry("admin_categories", 4), Map.entry("app_settings", 5),
-            Map.entry("chat_conversations", 1), Map.entry("gym_activities", 1));
+            Map.entry("chat_conversations", 1), Map.entry("gym_activities", 1), Map.entry("festival_admin_categories", 2));
 
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
@@ -274,7 +274,7 @@ class FirstStartTests {
         outcomes.sort(null);
         assertEquals(List.of(Outcome.ALREADY_IN_SERVICE, Outcome.EMPTIED), outcomes);
         assertEquals(Map.of("seasons", 1, "admin_categories", 4, "app_settings", 5, "chat_conversations", 1,
-                "gym_activities", 1), rows());
+                "gym_activities", 1, "festival_admin_categories", 2), rows());
         assertTrue(marker().startsWith("emptied "), marker());
 
         // L'empreinte ne dépend pas du type rendu par la base (H2 ou PostgreSQL) pour une même valeur

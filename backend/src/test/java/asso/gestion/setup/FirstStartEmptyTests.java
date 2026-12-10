@@ -84,12 +84,14 @@ class FirstStartEmptyTests {
     void aNewBaseStartsEmptyAndUsable(CapturedOutput output) throws Exception {
         // (a) Le socle nécessaire, le paramétrage et la saison en cours, vide
         assertEquals(Map.of("seasons", 1, "admin_categories", 4, "app_settings", 5, "chat_conversations", 1,
-                "gym_activities", 1), rows());
+                "gym_activities", 1, "festival_admin_categories", 2), rows());
         LocalDate today = LocalDate.now(ZoneId.of("Europe/Paris"));
         int year = today.getMonthValue() >= 8 ? today.getYear() : today.getYear() - 1;
         assertEquals(year, jdbc.queryForObject("SELECT start_year FROM seasons", Integer.class));
         assertEquals(List.of("Contacts", "Administratif", "IT", "Gestion association"),
                 jdbc.queryForList("SELECT name FROM admin_categories ORDER BY display_order", String.class));
+        assertEquals(List.of("Contacts", "Administratif"),
+                jdbc.queryForList("SELECT name FROM festival_admin_categories ORDER BY display_order", String.class));
         assertEquals(List.of("fdf_alert_pct=75", "fdf_warn_pct=85", "members_alert_pct=50", "members_warn_pct=75"),
                 jdbc.queryForList("SELECT setting_key || '=' || setting_value FROM app_settings "
                         + "WHERE setting_key <> 'first_start' ORDER BY setting_key", String.class));
@@ -183,7 +185,7 @@ class FirstStartEmptyTests {
         jdbc.update("DELETE FROM app_settings WHERE setting_key = 'first_start'");
         Map<String, Integer> emptied = rows();
         assertEquals(Map.of("seasons", 1, "admin_categories", 4, "app_settings", 4, "chat_conversations", 1,
-                "gym_activities", 1), emptied);
+                "gym_activities", 1, "festival_admin_categories", 2), emptied);
         FirstStart.Result unused = firstStart.run(true);
         assertEquals(Outcome.REFUSED, unused.outcome());
         assertTrue(unused.detail().startsWith("admin_accounts : 0 ligne(s) au lieu de 18 ; association_events : 0 ligne(s) au lieu de 13"),

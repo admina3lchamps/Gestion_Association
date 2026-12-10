@@ -135,6 +135,9 @@ final class MigrationData {
             // V21 : catégories de l'onglet Administratif (noms génériques ; « Administratif » reçoit les entrées sans catégorie)
             new Seed("admin_categories", false, "SELECT name, display_order FROM admin_categories",
                     4, "a2cb87a8dbcbb77a9281d54536370c7b8e907d90643482c18628787ede009ac8"),
+            // V62 : catégories d'origine de l'Administratif de la fête (« Administratif » reçoit les fiches sans catégorie)
+            new Seed("festival_admin_categories", false, "SELECT name, display_order FROM festival_admin_categories",
+                    2, "5753b742668644041582fd324db65e2280fb27b42dadc9c578fbfac9ea6c4d30"),
             // V5 : seuils de présence par défaut (le marqueur de FirstStart n'est pas une donnée des migrations)
             new Seed("app_settings", false,
                     "SELECT setting_key, setting_value FROM app_settings WHERE setting_key <> '" + SettingsService.FIRST_START + "'",

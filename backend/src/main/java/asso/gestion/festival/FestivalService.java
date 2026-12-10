@@ -22,6 +22,9 @@ public class FestivalService {
     public record Edition(long seasonId, boolean editable, List<Participant> participants, List<MemberChoice> members) {}
     public record Administrative(Long id, String name, String contact, String notes) {}
 
+    /** Catégories d'origine de l'Administratif de la fête (V62), dans leur ordre. */
+    public static final List<String> DEFAULT_ADMIN_CATEGORIES = List.of("Contacts", "Administratif");
+
     private static final String PARTICIPANTS = """
             SELECT p.id, p.member_id, COALESCE(m.name, p.name) AS name, p.organization, p.role_label
             FROM festival_participants p LEFT JOIN members m ON m.id = p.member_id
@@ -41,6 +44,14 @@ public class FestivalService {
         this.seasons = seasons;
         this.members = members;
         this.cipher = cipher;
+    }
+
+    /** Recrée les catégories d'origine de l'Administratif de la fête (import d'une sauvegarde qui n'en contient pas). */
+    public static void insertDefaultAdminCategories(JdbcTemplate jdbc) {
+        for (int i = 0; i < DEFAULT_ADMIN_CATEGORIES.size(); i++) {
+            jdbc.update("INSERT INTO festival_admin_categories (name, display_order) VALUES (?, ?)",
+                    DEFAULT_ADMIN_CATEGORIES.get(i), i + 1);
+        }
     }
 
     public Edition edition(Long requestedSeason, boolean bureau) {

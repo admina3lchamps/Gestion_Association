@@ -11,6 +11,7 @@ import tools.jackson.databind.node.ObjectNode;
 import asso.gestion.admin.AdminCategoryService;
 import asso.gestion.crypto.PasswordCipher;
 import asso.gestion.favorite.FavoriteService;
+import asso.gestion.festival.FestivalService;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.note.NoteHtmlSanitizer;
 import asso.gestion.security.CurrentUserService;
@@ -72,7 +73,8 @@ public class BackupService {
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "user_message_dismissals", "cr_links", "todo_items", "comments",
             "note_sections", "note_pages", "stock_categories", "stock_references", "stock_items",
-            "festival_participants", "festival_stock_items", "festival_admin_entries", "polls", "poll_options", "poll_votes",
+            "festival_references", "festival_participants", "festival_stock_categories", "festival_stock_items",
+            "festival_admin_categories", "festival_admin_entries", "polls", "poll_options", "poll_votes",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
@@ -84,7 +86,8 @@ public class BackupService {
     /** Tables apparues après les premières versions : absentes d'un ancien fichier = vides. */
     private static final Set<String> OPTIONAL_TABLES = Set.of("user_messages", "user_message_dismissals", "cr_links",
             "todo_items", "comments", "note_sections", "note_pages", "stock_categories", "stock_references", "stock_items",
-            "festival_participants", "festival_stock_items", "festival_admin_entries",
+            "festival_references", "festival_participants", "festival_stock_categories", "festival_stock_items",
+            "festival_admin_categories", "festival_admin_entries",
             "polls", "poll_options", "poll_votes",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
@@ -98,8 +101,9 @@ public class BackupService {
     private static final List<String> IDENTITY_TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
             "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
-            "stock_categories", "stock_references", "stock_items", "festival_participants", "festival_stock_items",
-            "festival_admin_entries", "polls", "poll_options", "poll_votes",
+            "stock_categories", "stock_references", "stock_items", "festival_references", "festival_participants",
+            "festival_stock_categories", "festival_stock_items", "festival_admin_categories", "festival_admin_entries",
+            "polls", "poll_options", "poll_votes",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
             "accounting_books", "accounting_accounts", "accounting_categories", "accounting_scopes", "accounting_payment_modes",
@@ -422,6 +426,10 @@ public class BackupService {
             // Ancienne sauvegarde sans catégories « Administratif » : catégories par défaut (entrées → « Administratif »)
             if (table.equals("admin_categories") && count == 0) {
                 AdminCategoryService.insertDefaults(jdbc);
+            }
+            // De même pour l'Administratif de la fête (sauvegarde d'avant V62) : ses fiches vont dans « Administratif »
+            if (table.equals("festival_admin_categories") && count == 0) {
+                FestivalService.insertDefaultAdminCategories(jdbc);
             }
             counts.put(table, count);
         }
