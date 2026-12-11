@@ -13,6 +13,7 @@ import { PersonComponent } from '../components/person.component';
 import { PlanningApiService } from '../services/planning-api.service';
 import { Adherent, AssociationEvent, BureauMember } from '../models/planning.models';
 import { relativeDayLabel, todayIso } from '../utils/dates';
+import { isTaskClosed } from '../utils/task-status';
 import { bureauFunctionRank } from '../utils/bureau';
 import { screenRefresh } from '../utils/screen-refresh';
 
@@ -191,7 +192,7 @@ export class BureauOverviewComponent implements DoCheck {
   }
 
   openTasks(ev: AssociationEvent): number {
-    return (this.state.dashboard?.tasks ?? []).filter((t) => t.eventId === ev.id && t.status !== 'Fait' && !this.tasks.isDayJ(t)).length;
+    return (this.state.dashboard?.tasks ?? []).filter((t) => t.eventId === ev.id && !isTaskClosed(t) && !this.tasks.isDayJ(t)).length;
   }
 
   rel(date: string): string {

@@ -36,8 +36,8 @@ public class PlanningService {
     /** Responsable par défaut d'une tâche ou d'une activité. */
     private static final String UNASSIGNED = "À définir";
     /** Statut d'une nouvelle tâche. */
-    private static final String STATUS_TODO = "À faire";
-    private static final String STATUS_DONE = "Fait";
+    private static final String STATUS_TODO = TaskStatus.TODO;
+    private static final String STATUS_DONE = TaskStatus.DONE;
     private static final String DAY_J_RESPONSIBLE = "All";
     /** Couleur des tâches d'un nouvel événement si aucune n'est choisie. */
     private static final String DEFAULT_TASK_COLOR = "#9DC3E6";
@@ -265,7 +265,7 @@ public class PlanningService {
         return name;
     }
 
-    /** Copie d'un événement (même saison, même date) et de ses tâches remises à « À faire », sans commentaires. */
+    /** Copie d'un événement (même saison, même date) et de ses tâches remises à « À faire » (faites ou annulées), sans commentaires. */
     @Transactional
     public AssociationEvent duplicateEvent(Long id) {
         AssociationEvent source = eventRepository.findById(id)

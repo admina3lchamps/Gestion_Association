@@ -71,8 +71,10 @@ class EventTemplatesAndAccountTests {
         mvc.perform(post("/api/events?template=xyz").with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"X\"}")).andExpect(status().isBadRequest());
 
-        // Duplication : copie des tâches (statut « À faire »), Jour J renommé ; réservée au bureau
-        jdbc.update("UPDATE planning_tasks SET status = 'Fait' WHERE event_id = ?", tombola);
+        // Duplication : copie des tâches (statut « À faire », qu'elles soient faites ou annulées), Jour J renommé ; réservée au bureau
+        jdbc.update("UPDATE planning_tasks SET status = CASE WHEN MOD(id, 2) = 0 THEN 'Annulé' ELSE 'Fait' END WHERE event_id = ?", tombola);
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM planning_tasks WHERE event_id = ? AND status = 'Annulé' AND dayjtask = FALSE",
+                Integer.class, tombola) > 0);
         mvc.perform(post("/api/events/" + tombola + "/duplicate").with(membre()).with(csrf())).andExpect(status().isForbidden());
         JsonNode copy = json.readTree(mvc.perform(post("/api/events/" + tombola + "/duplicate").with(bureau()).with(csrf()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());

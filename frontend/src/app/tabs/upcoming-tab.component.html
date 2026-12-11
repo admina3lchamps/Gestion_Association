@@ -13,36 +13,49 @@
   Aucune tâche à venir ni en retard{{ emptyFor }}.
 </p>
 
-<!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre la fiche -->
-<div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && tasks.upcomingTasks.length > 0">
-  <div class="my-task entry-card tappable" *ngFor="let task of tasks.upcomingTasks; trackBy: state.trackById"
-       [class.late]="state.isLate(task)" [class.day-j-card]="task.dayJTask && !state.isLate(task)"
-       [class.locked-row]="state.lockedBy('task', task.id)" [class.has-comment]="!!task.comments?.length"
-       (click)="detail.openTaskDetail(task)"
-       [attr.title]="state.commentTip(task.comments) || 'Toucher pour ouvrir la fiche de la tâche'">
-    <span class="my-task-date">
-      {{ task.taskDate | date:'EEE dd/MM/yyyy' }}
-      <span class="my-task-rel">{{ state.relativeDay(task.taskDate!) }}</span>
-    </span>
-    <span class="my-task-main">
-      <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
-      <span class="my-task-desc">{{ task.description }}</span>
-      <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(task.responsible)"><app-person [name]="task.responsible" [inline]="true" [inactive]="state.isInactiveMember(task.responsible)"></app-person></span>
-      <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
-    </span>
-    <span class="entry-card-side" (click)="$event.stopPropagation()">
-      <select [(ngModel)]="task.status" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)"
-              class="status-select" aria-label="Statut"
-              [ngClass]="{ 'st-done': task.status === 'Fait', 'st-prog': task.status === 'En cours', 'st-todo': task.status === 'À faire' }">
-        <option value="À faire">À faire</option>
-        <option value="En cours">En cours</option>
-        <option value="Fait">Fait</option>
-      </select>
-    </span>
-  </div>
+<!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre la fiche.
+     Entre les tâches, le repère du Jour J de chaque activité à venir (bouton : ouvre la fiche du Jour J). -->
+<div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && rows.length > 0">
+  <ng-container *ngFor="let row of rows; trackBy: trackRow">
+    <button type="button" class="my-task entry-card up-dayj-card" *ngIf="row.dayJ as group" [style.--ev-color]="group.event.dayJColor"
+            (click)="detail.openDayJ(group)" title="Toucher pour ouvrir la fiche du Jour&nbsp;J">
+      <span class="my-task-date">
+        {{ row.date | date:'EEE dd/MM/yyyy' }}
+        <span class="my-task-rel">{{ state.relativeDay(row.date) }}</span>
+      </span>
+      <span class="my-task-main">
+        <span class="up-dayj-label"><span class="up-dayj-star" aria-hidden="true">★</span><span class="up-dayj-text">Jour&nbsp;J — {{ group.event.name }}</span></span>
+      </span>
+    </button>
+    <div class="my-task entry-card tappable" *ngIf="row.task as task"
+         [class.late]="state.isLate(task)" [class.day-j-card]="task.dayJTask && !state.isLate(task)"
+         [class.locked-row]="state.lockedBy('task', task.id)" [class.has-comment]="!!task.comments?.length"
+         (click)="detail.openTaskDetail(task)"
+         [attr.title]="state.commentTip(task.comments) || 'Toucher pour ouvrir la fiche de la tâche'">
+      <span class="my-task-date">
+        {{ task.taskDate | date:'EEE dd/MM/yyyy' }}
+        <span class="my-task-rel">{{ state.relativeDay(task.taskDate!) }}</span>
+      </span>
+      <span class="my-task-main">
+        <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
+        <span class="my-task-desc">{{ task.description }}</span>
+        <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(task.responsible)"><app-person [name]="task.responsible" [inline]="true" [inactive]="state.isInactiveMember(task.responsible)"></app-person></span>
+        <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
+      </span>
+      <span class="entry-card-side" (click)="$event.stopPropagation()">
+        <select [(ngModel)]="task.status" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)"
+                class="status-select" aria-label="Statut"
+                [ngClass]="{ 'st-done': task.status === 'Fait', 'st-prog': task.status === 'En cours', 'st-todo': task.status === 'À faire' }">
+          <option value="À faire">À faire</option>
+          <option value="En cours">En cours</option>
+          <option value="Fait">Fait</option>
+        </select>
+      </span>
+    </div>
+  </ng-container>
 </div>
 
-<div class="table-wrap" *ngIf="!appearance.isMobile && tasks.upcomingTasks.length > 0">
+<div class="table-wrap" *ngIf="!appearance.isMobile && rows.length > 0">
   <table class="data-table card-table upcoming-table">
     <thead>
       <tr>
@@ -54,41 +67,63 @@
       </tr>
     </thead>
     <tbody>
-      <tr *ngFor="let task of tasks.upcomingTasks; trackBy: state.trackById" [class.day-j-row]="task.dayJTask" [class.late-task]="state.isLate(task)"
-          class="tappable" [class.locked-row]="state.lockedBy('task', task.id)" (click)="detail.onRowClick($event, 'task', task)"
-          title="Cliquer pour ouvrir la fiche de la tâche">
-        <!-- Date en première colonne -->
-        <td class="up-date">
-          <div class="up-date-wrap">
-            <span>
-              <strong>{{ task.taskDate | date:'EEE dd/MM/yyyy' }}</strong>
-              <span class="up-rel">{{ state.relativeDay(task.taskDate!) }}</span>
-            </span>
-          </div>
-        </td>
-        <td>
-          <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
-        </td>
-        <td class="up-desc" [class.has-comment]="!!task.comments?.length" [attr.title]="state.commentTip(task.comments)">{{ task.description }}
-          <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
-        </td>
-        <td>
-          <select [(ngModel)]="task.status" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)"
-                  class="status-select" aria-label="Statut"
-                  [ngClass]="{ 'st-done': task.status === 'Fait', 'st-prog': task.status === 'En cours', 'st-todo': task.status === 'À faire' }">
-            <option value="À faire">À faire</option>
-            <option value="En cours">En cours</option>
-            <option value="Fait">Fait</option>
-          </select>
-        </td>
-        <td [class.unassigned-cell]="state.isUnassigned(task.responsible)">
-          <select aria-label="Responsable" [(ngModel)]="task.responsible" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)" class="inline-select">
-            <!-- Responsable qui n'est plus proposé (membre désactivé) : son nom reste montré, marqué -->
-            <option *ngIf="task.responsible && !state.responsibleOptions.includes(task.responsible)" [value]="task.responsible">{{ state.personLabel(task.responsible) }}</option>
-            <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
-          </select>
-        </td>
-      </tr>
+      <ng-container *ngFor="let row of rows; trackBy: trackRow">
+        <!-- Repère du Jour J d'une activité : pas une tâche ; « ★ Jour J » occupe les colonnes Tâche, Statut et Responsable -->
+        <tr *ngIf="row.dayJ as group" class="up-dayj-row" [style.--ev-color]="group.event.dayJColor"
+            (click)="detail.openDayJ(group)" title="Cliquer pour ouvrir la fiche du Jour&nbsp;J">
+          <td class="up-date">
+            <div class="up-date-wrap">
+              <span>
+                <strong>{{ row.date | date:'EEE dd/MM/yyyy' }}</strong>
+                <span class="up-rel">{{ state.relativeDay(row.date) }}</span>
+              </span>
+            </div>
+          </td>
+          <td>
+            <span class="ev-pill ev-pill-wrap" [style.background]="group.event.taskColor">{{ group.event.name }}</span>
+          </td>
+          <td colspan="3" class="up-dayj-cell">
+            <button type="button" class="up-dayj-btn" attr.aria-label="Jour&nbsp;J — {{ group.event.name }}, {{ row.date | date:'EEEE d MMMM yyyy' }} : ouvrir la fiche">
+              <span class="up-dayj-star" aria-hidden="true">★</span>Jour&nbsp;J
+            </button>
+          </td>
+        </tr>
+        <tr *ngIf="row.task as task" [class.day-j-row]="task.dayJTask" [class.late-task]="state.isLate(task)"
+            class="tappable" [class.locked-row]="state.lockedBy('task', task.id)" (click)="detail.onRowClick($event, 'task', task)"
+            title="Cliquer pour ouvrir la fiche de la tâche">
+          <!-- Date en première colonne -->
+          <td class="up-date">
+            <div class="up-date-wrap">
+              <span>
+                <strong>{{ task.taskDate | date:'EEE dd/MM/yyyy' }}</strong>
+                <span class="up-rel">{{ state.relativeDay(task.taskDate!) }}</span>
+              </span>
+            </div>
+          </td>
+          <td>
+            <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
+          </td>
+          <td class="up-desc" [class.has-comment]="!!task.comments?.length" [attr.title]="state.commentTip(task.comments)">{{ task.description }}
+            <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
+          </td>
+          <td>
+            <select [(ngModel)]="task.status" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)"
+                    class="status-select" aria-label="Statut"
+                    [ngClass]="{ 'st-done': task.status === 'Fait', 'st-prog': task.status === 'En cours', 'st-todo': task.status === 'À faire' }">
+              <option value="À faire">À faire</option>
+              <option value="En cours">En cours</option>
+              <option value="Fait">Fait</option>
+            </select>
+          </td>
+          <td [class.unassigned-cell]="state.isUnassigned(task.responsible)">
+            <select aria-label="Responsable" [(ngModel)]="task.responsible" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)" class="inline-select">
+              <!-- Responsable qui n'est plus proposé (membre désactivé) : son nom reste montré, marqué -->
+              <option *ngIf="task.responsible && !state.responsibleOptions.includes(task.responsible)" [value]="task.responsible">{{ state.personLabel(task.responsible) }}</option>
+              <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
+            </select>
+          </td>
+        </tr>
+      </ng-container>
     </tbody>
   </table>
 </div>

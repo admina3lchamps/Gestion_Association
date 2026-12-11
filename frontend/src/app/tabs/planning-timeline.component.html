@@ -25,7 +25,7 @@
             <span class="tl-today" *ngIf="todayVisible" [style.left.%]="pos(today)"></span>
             <!-- Activité repliée : un point par tâche -->
             <ng-container *ngIf="tasks.isCollapsed(group.event.id)">
-              <span class="tl-tick" *ngFor="let t of rows(group); trackBy: state.trackById" [style.left.%]="pos(t.taskDate)" [class.done]="t.status === 'Fait'"></span>
+              <span class="tl-tick" *ngFor="let t of rows(group); trackBy: state.trackById" [style.left.%]="pos(t.taskDate)" [class.done]="isClosed(t)"></span>
             </ng-container>
             <button type="button" class="tl-diamond" [style.left.%]="pos(tasks.dayJDate(group))" (click)="detail.openEventDetail(group.event)"
                     [title]="group.event.name + ' · Jour J le ' + (tasks.dayJDate(group) | date:'dd/MM/yyyy')"
@@ -33,12 +33,12 @@
           </div>
         </div>
         <ng-container *ngIf="!tasks.isCollapsed(group.event.id)">
-          <div class="tl-row" *ngFor="let t of rows(group); trackBy: state.trackById" [style.--ev-color]="group.event.dayJColor" [style.--ev-soft]="group.event.taskColor">
+          <div class="tl-row" *ngFor="let t of rows(group); trackBy: state.trackById" [class.cancelled]="isCancelled(t)" [style.--ev-color]="group.event.dayJColor" [style.--ev-soft]="group.event.taskColor">
             <div class="tl-name tl-task-name" [title]="t.description">{{ t.description }}</div>
             <div class="tl-track">
               <span class="tl-line" *ngFor="let m of months" [style.left.%]="m.left"></span>
               <span class="tl-today" *ngIf="todayVisible" [style.left.%]="pos(today)"></span>
-              <span class="tl-bar" role="button" tabindex="0" [style.left.%]="pos(dragDate(t))" [class.done]="t.status === 'Fait'" [class.late]="tasks.isLate(t)"
+              <span class="tl-bar" role="button" tabindex="0" [style.left.%]="pos(dragDate(t))" [class.done]="t.status === 'Fait'" [class.cancelled]="isCancelled(t)" [class.late]="tasks.isLate(t)"
                     [class.dragging]="drag?.task === t && drag?.active" [class.fixed]="!tasks.canEdit(t)" [title]="tip(t)" (pointerdown)="onPointerDown($event, t)" (pointermove)="onPointerMove($event)"
                     (pointerup)="onPointerUp(t)" (pointercancel)="cancelDrag()" (touchmove)="onTouchMove($event)" (contextmenu)="$event.preventDefault()"
                     (keydown)="onKey($event, t)">

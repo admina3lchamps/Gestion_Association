@@ -5,7 +5,7 @@ import { PersonComponent } from './person.component';
 
 export interface MenuOption {
   value: string;
-  /** Pastille de statut : todo, prog, done ou late */
+  /** Pastille de statut : todo, prog, done, cancel ou late */
   tone?: string;
 }
 

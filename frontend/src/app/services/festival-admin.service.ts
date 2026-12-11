@@ -5,6 +5,8 @@ import { AppStateService } from './app-state.service';
 import { AppearanceService } from './appearance.service';
 import { FestivalAdminCategory, FestivalAdminEntry, OwnerOption } from '../models/planning.models';
 import { LatestWrite } from '../utils/latest-write';
+import { AdministratorFilter } from '../utils/administrator-filter';
+import { MultiSelectOption } from '../components/multi-select.component';
 
 /**
  * Fête patronale › Administratif : copie d'AdminAccountsService (Ressources › Administratif) et de la partie
@@ -15,7 +17,10 @@ import { LatestWrite } from '../utils/latest-write';
  *  - fiche (FestivalAdminDetailDialogComponent) : flèches ‹ › et glissement, verrou d'édition `festival_admin`,
  *    enregistrement (propriétaire, bureau, administrateurs : `editable` calculé par le serveur), suppression (bureau),
  *    propriétaire changé par les administrateurs, mot de passe transmis au bureau et aux administrateurs seulement ;
- *  - un champ « Commentaire » simple (`comment`) au lieu des commentaires ; pas d'étoile de favori.
+ *  - un champ « Commentaire » simple (`comment`) au lieu des commentaires ; pas d'étoile de favori ;
+ *  - filtre « Administrateur » à choix multiple, le même que Ressources › Administratif (utils/administrator-filter.ts) :
+ *    combiné à la catégorie et à la recherche ; il compte dans les compteurs des catégories affichés à l'écran
+ *    (shownCategoryCount, shownTotal), pas dans ceux de la fenêtre « Catégories… » (categoryCount).
  * Chargé à la demande avec l'écran de la fête.
  */
 @Injectable({ providedIn: 'root' })
@@ -65,6 +70,8 @@ export class FestivalAdminService {
   private categoriesRequest = 0;
   private countsCache: { [id: number]: number } = {};
   private countsCacheSource?: FestivalAdminEntry[];
+  /** Filtre « Administrateur » (aucune case cochée : toutes les fiches) */
+  readonly administratorFilter = new AdministratorFilter();
   private categoryIdsOf?: FestivalAdminCategory[];
   private cachedCategoryIds: string[] = [];
 
@@ -146,9 +153,10 @@ export class FestivalAdminService {
     });
   }
 
-  /** Arrivée sur l'écran : toutes les catégories, recherche vide, tri par nom. */
+  /** Arrivée sur l'écran : toutes les catégories et tous les administrateurs, recherche vide, tri par nom. */
   resetFilters(): void {
     this.selectedCategoryId = null;
+    this.administratorFilter.clear();
     this.searchQuery = '';
     this.sort = { key: 'name', dir: 'asc' };
   }
@@ -182,6 +190,21 @@ export class FestivalAdminService {
 
   categoryCount(id: number): number {
     return this.categoryCounts[id] ?? 0;
+  }
+
+  /** Choix du filtre « Administrateur » (tableau gardé tant que les fiches ne changent pas). */
+  get administratorOptions(): MultiSelectOption<string>[] {
+    return this.administratorFilter.options(this.entries);
+  }
+
+  /** Puces et liste des catégories : nombre de fiches de la catégorie qui passent le filtre « Administrateur ». */
+  shownCategoryCount(id: number): number {
+    return this.administratorFilter.counts(this.entries).byCategory[id] ?? 0;
+  }
+
+  /** « Toutes » : nombre de fiches qui passent le filtre « Administrateur ». */
+  get shownTotal(): number {
+    return this.administratorFilter.counts(this.entries).total;
   }
 
   categoryIcon(c: FestivalAdminCategory): string {
@@ -329,17 +352,22 @@ export class FestivalAdminService {
 
   // ===== Liste affichée =====
 
-  /** Fiches de la catégorie choisie, triées (tableau gardé pour *ngFor ; parcouru aussi par les flèches de la fiche). */
+  /**
+   * Fiches de la catégorie choisie et des administrateurs cochés, triées (tableau gardé pour *ngFor ; parcouru aussi
+   * par les flèches de la fiche).
+   */
   get sortedEntries(): FestivalAdminEntry[] {
     const source = this.entries;
     const query = FestivalAdminService.fold(this.searchQuery.trim());
-    const key = `${this.sort.key}|${this.sort.dir}|${this.selectedCategoryId}|${query}`;
+    const administrators = this.administratorFilter;
+    administrators.sync(source);
+    const key = `${this.sort.key}|${this.sort.dir}|${this.selectedCategoryId}|${query}|${administrators.cacheKey}`;
     if (this.sortCacheSource !== source || this.sortCacheKey !== key) {
       const dir = this.sort.dir === 'asc' ? 1 : -1;
       const byName = (a: FestivalAdminEntry, b: FestivalAdminEntry) =>
         (a.name ?? '').localeCompare(b.name ?? '', 'fr', { sensitivity: 'base' });
       const category = this.selectedCategoryId;
-      const shown = source.filter((a) => (category === null || a.categoryId === category)
+      const shown = source.filter((a) => (category === null || a.categoryId === category) && administrators.matches(a)
         && (!query || FestivalAdminService.fold([a.name, a.contactPerson, a.email, a.phone, a.website, a.identifier, a.administrator]
           .filter(Boolean).join(' ')).includes(query)));
       this.sortCache = [...shown].sort((a, b) => {

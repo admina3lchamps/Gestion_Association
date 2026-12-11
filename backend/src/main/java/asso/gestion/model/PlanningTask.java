@@ -31,7 +31,7 @@ public class PlanningTask {
     private String offsetUnit = "jours"; // "jours", "semaines", "mois"
 
     @Column(nullable = false)
-    private String status = "À faire"; // "À faire", "En cours", "Fait"
+    private String status = TaskStatus.TODO; // « À faire », « En cours », « Fait », « Annulé » (TaskStatus)
 
     @Column(nullable = false)
     private String responsible = "À définir";

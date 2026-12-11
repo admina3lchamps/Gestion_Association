@@ -25,6 +25,7 @@ import {
 } from '../models/planning.models';
 import { computeTaskDate, relativeDayLabel, todayIso } from '../utils/dates';
 import { NBSP, keepUnits } from '../utils/typography';
+import { isTaskClosed } from '../utils/task-status';
 import { formatUrl, initialsOf } from '../utils/text';
 import { localPrefs } from '../utils/storage';
 
@@ -761,9 +762,9 @@ export class AppStateService {
     return !responsible || responsible.trim() === '' || responsible.trim().toLowerCase() === 'à définir';
   }
 
-  /** Date de la tâche dépassée. */
+  /** Date de la tâche dépassée (une tâche faite ou annulée n'est jamais en retard). */
   isLate(task: PlanningTask): boolean {
-    return !!task.taskDate && task.taskDate < todayIso();
+    return !isTaskClosed(task) && !!task.taskDate && task.taskDate < todayIso();
   }
 
   /** « Aujourd'hui », « Demain », « Dans 5 j » */

@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import { AppearanceService } from './appearance.service';
-import { TasksService } from './tasks.service';
+import { EventTaskGroup, TasksService } from './tasks.service';
 import { EventsService } from './events.service';
 import { AdminAccountsService } from './admin-accounts.service';
 import { MembersService } from './members.service';
@@ -120,6 +120,18 @@ export class DetailService {
       const e = this.state.dashboard?.events.find((x) => x.id === ev.id);
       return e ? { kind: 'event', draft: { ...e } } : undefined;
     });
+  }
+
+  /**
+   * Jour J d'une activité (date de l'activité dans Planning › Liste, ligne « ★ Jour J » d'« À venir ») : fiche de sa
+   * tâche « Jour J », sinon celle de l'activité.
+   */
+  openDayJ(group: Pick<EventTaskGroup, 'event' | 'dayJ'>): void {
+    if (group.dayJ[0]) {
+      this.openTaskDetail(group.dayJ[0]);
+    } else {
+      this.openEventDetail(group.event);
+    }
   }
 
   /** Fiche d'une entrée Administratif ; administrateurs : propriétaires possibles chargés une seule fois. */

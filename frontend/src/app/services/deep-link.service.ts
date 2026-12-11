@@ -7,9 +7,10 @@ import { MyTasksService } from './my-tasks.service';
 import { PollsService } from './polls.service';
 import { ChatService } from './chat.service';
 import { PhotosService } from './photos.service';
+import { TasksService } from './tasks.service';
 
-/** Écran demandé : un onglet, la fenêtre « Messages » ou la fiche d'une tâche. */
-type Screen = TabId | 'messages' | 'tache' | 'emails' | 'chat' | 'photos';
+/** Écran demandé : un onglet, la fenêtre « Messages », la fiche d'une tâche ou celle du Jour J d'un événement. */
+type Screen = TabId | 'messages' | 'tache' | 'jourj' | 'emails' | 'chat' | 'photos';
 
 /**
  * Paramètre « ouvrir » de l'adresse → écran. Noms français utilisés par les liens du mail récapitulatif
@@ -19,13 +20,14 @@ const SCREENS: { [name: string]: Screen } = {
   planning: 'planning', 'a-venir': 'upcoming', 'a-faire': 'todo', presences: 'members', adherents: 'adherents',
   cr: 'cr', notes: 'notes', gym: 'gym', stocks: 'stocks', sondages: 'polls', polls: 'polls',
   evenements: 'events', administratif: 'admin', historique: 'history', messages: 'messages', tache: 'tache', emails: 'emails',
-  messagerie: 'chat', photos: 'photos',
+  messagerie: 'chat', photos: 'photos', 'jour-j': 'jourj',
   upcoming: 'upcoming', todo: 'todo', members: 'members', events: 'events', admin: 'admin', history: 'history'
 };
 
 /**
  * Lien direct vers un écran : {@code /?ouvrir=presences}, {@code ?ouvrir=a-venir}, {@code ?ouvrir=a-faire},
  * {@code ?ouvrir=cr}, {@code ?ouvrir=messages} (Échanges › Messages), {@code ?ouvrir=tache&id=123} (fiche de la tâche),
+ * {@code ?ouvrir=jour-j&id=5} (fiche du Jour J de l'événement : sa tâche « Jour J », sinon l'événement),
  * {@code ?ouvrir=emails} (Paramètres › Notifications), {@code ?ouvrir=messagerie&id=4} (conversation de la messagerie),
  * {@code ?ouvrir=photos&id=12} (photo de la galerie)…
  *
@@ -53,7 +55,8 @@ export class DeepLinkService {
     private myTasks: MyTasksService,
     private polls: PollsService,
     private chat: ChatService,
-    private photos: PhotosService
+    private photos: PhotosService,
+    private tasks: TasksService
   ) {}
 
   /**
@@ -118,6 +121,10 @@ export class DeepLinkService {
       if (id !== undefined) {
         this.openTask(id, openTab, false);
       }
+    } else if (screen === 'jourj') {
+      if (id !== undefined) {
+        this.openDayJ(id, openTab, false);
+      }
     } else if (screen && openTab(screen)) {
       if (screen === 'polls' && id !== undefined) {
         this.polls.focusPoll(id);
@@ -147,6 +154,22 @@ export class DeepLinkService {
     const current = this.state.seasons.find((s) => s.current);
     if (!retried && current && current.id !== this.state.dashboard?.season?.id) {
       this.state.dashboardLoaded.pipe(take(1)).subscribe(() => this.openTask(id, openTab, true));
+      this.state.selectSeason(current);
+    }
+  }
+
+  /** Fiche du Jour J d'un événement (notification du Jour J), au-dessus du Planning ; même reprise que {@link openTask}. */
+  private openDayJ(eventId: number, openTab: (tab: TabId) => boolean, retried: boolean): void {
+    const data = this.state.dashboard;
+    const event = data?.events.find((e) => e.id === eventId);
+    if (data && event) {
+      openTab('planning');
+      this.detail.openDayJ({ event, dayJ: data.tasks.filter((t) => t.eventId === eventId && this.tasks.isDayJ(t)) });
+      return;
+    }
+    const current = this.state.seasons.find((s) => s.current);
+    if (!retried && current && current.id !== this.state.dashboard?.season?.id) {
+      this.state.dashboardLoaded.pipe(take(1)).subscribe(() => this.openDayJ(eventId, openTab, true));
       this.state.selectSeason(current);
     }
   }

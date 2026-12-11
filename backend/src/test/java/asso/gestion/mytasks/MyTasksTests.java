@@ -55,8 +55,12 @@ class MyTasksTests {
         assertTrue(mine.get("members").toString().contains("Patrice"));
         assertFalse(mine.get("members").toString().contains("Delphine"), "bénévoles exclus (comme la colonne Responsable)");
 
+        // Une tâche annulée n'est plus à faire : elle sort de « Mes tâches », comme une tâche faite
+        long cancelled = jdbc.queryForObject("SELECT MIN(t.id) FROM planning_tasks t JOIN association_events e ON e.id = t.event_id "
+                + "WHERE e.season_id = 1 AND LOWER(t.responsible) = 'monique' AND t.status <> 'Fait'", Long.class);
+        jdbc.update("UPDATE planning_tasks SET status = 'Annulé' WHERE id = ?", cancelled);
         Integer expected = jdbc.queryForObject("SELECT COUNT(*) FROM planning_tasks t JOIN association_events e ON e.id = t.event_id "
-                + "WHERE e.season_id = 1 AND LOWER(t.responsible) = 'monique' AND t.status <> 'Fait'", Integer.class);
+                + "WHERE e.season_id = 1 AND LOWER(t.responsible) = 'monique' AND t.status NOT IN ('Fait', 'Annulé')", Integer.class);
         assertTrue(expected > 0);
 
         // Le choix « Je suis : … » n'existe plus : le lien se fait par un administrateur
@@ -79,6 +83,8 @@ class MyTasksTests {
         for (JsonNode t : mine.get("tasks")) {
             assertEquals("Monique", t.get("responsible").asText());
             assertNotEquals("Fait", t.get("status").asText());
+            assertNotEquals("Annulé", t.get("status").asText());
+            assertNotEquals(cancelled, t.get("id").asLong());
             assertTrue(previous.compareTo(t.get("taskDate").asText()) <= 0, "triées par date");
             previous = t.get("taskDate").asText();
         }

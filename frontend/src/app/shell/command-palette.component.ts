@@ -10,6 +10,7 @@ import { Adherent } from '../models/planning.models';
 import { IconComponent } from '../components/icon.component';
 import { normalizeForSearch } from '../utils/text';
 import { formatDateFr } from '../utils/dates';
+import { isTaskCancelled } from '../utils/task-status';
 
 interface Entry {
   group: string;
@@ -110,7 +111,7 @@ export class CommandPaletteComponent implements AfterViewInit {
     const d = this.state.dashboard;
     for (const t of (d?.tasks ?? []).filter((x) => match(`${x.description} ${x.eventName} ${x.responsible}`)).slice(0, 8)) {
       out.push({ group: 'Tâches', icon: 'check', label: t.description,
-        hint: `${t.eventName ?? ''}${t.taskDate ? ' · ' + formatDateFr(t.taskDate) : ''}`, run: () => this.detail.openTaskDetail(t) });
+        hint: `${t.eventName ?? ''}${t.taskDate ? ' · ' + formatDateFr(t.taskDate) : ''}${isTaskCancelled(t) ? ' · ' + t.status : ''}`, run: () => this.detail.openTaskDetail(t) });
     }
     for (const e of (d?.events ?? []).filter((x) => match(x.name)).slice(0, 5)) {
       out.push({ group: 'Événements', icon: 'calendar', label: e.name, hint: formatDateFr(e.dateJ), run: () => this.detail.openEventDetail(e) });

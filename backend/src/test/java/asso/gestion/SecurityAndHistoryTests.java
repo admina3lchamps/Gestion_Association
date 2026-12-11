@@ -414,6 +414,8 @@ class SecurityAndHistoryTests {
     @Test
     void nextSeasonCopiesActivitiesWithResetAndKeepsPreviousYear() throws Exception {
         long taskCount = taskRepository.count();
+        // Une tâche annulée repart, comme les autres, à « À faire » dans la saison suivante
+        jdbcTemplate.update("UPDATE planning_tasks SET status = 'Annulé' WHERE id = (SELECT MIN(id) FROM planning_tasks WHERE dayjtask = FALSE)");
         // Préparation de la saison suivante : administrateurs uniquement
         mvc.perform(post("/api/seasons/next").with(membre()).with(csrf())).andExpect(status().isForbidden());
         mvc.perform(post("/api/seasons/next").with(bureau()).with(csrf())).andExpect(status().isForbidden());
@@ -447,6 +449,7 @@ class SecurityAndHistoryTests {
         JsonNode previous = dashboard(1L);
         assertEquals("2026–2027", previous.get("season").get("label").asText());
         assertTrue(previous.get("tasks").findValuesAsString("status").contains("Fait"));
+        assertTrue(previous.get("tasks").findValuesAsString("status").contains("Annulé"));
 
         // La création de saison est annulable (bureau)
         long changeId = lastChange(admin()).get("id").asLong();

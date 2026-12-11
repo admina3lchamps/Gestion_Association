@@ -233,6 +233,18 @@ app-root {
   color: var(--muted);
 }
 
+/* Ligne teintée (en retard) : les fonds translucides du thème sombre se posent sur la surface, pas sur la teinte
+   rouge de la ligne, sinon le texte du statut passe sous 4,5:1 */
+.late-task .status-select.st-prog,
+.todo-late .status-select.st-prog {
+  background: linear-gradient(var(--primary-soft), var(--primary-soft)) var(--surface);
+}
+
+.late-task .status-select.st-done,
+.todo-late .status-select.st-done {
+  background: linear-gradient(var(--success-soft), var(--success-soft)) var(--surface);
+}
+
 /* ===================== Boutons ===================== */
 .btn {
   display: inline-flex;

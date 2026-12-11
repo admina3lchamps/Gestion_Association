@@ -8,14 +8,15 @@
 </div>
 <app-dismissible-hint key="administratif" *ngIf="!state.isBureau">Vous pouvez ajouter une entrée et modifier les vôtres ; la suppression et les mots de passe sont réservés au bureau.</app-dismissible-hint>
 
-<!-- Filtre sur smartphone : liste déroulante des catégories -->
-<div class="stock-filter-selects" *ngIf="appearance.isMobile && admin.categories.length">
-  <select class="stock-filter-select" [class.filter-on]="admin.selectedCategoryId !== null"
+<!-- Filtre sur smartphone : liste déroulante des catégories, puis filtre « Administrateur » -->
+<div class="stock-filter-selects" *ngIf="appearance.isMobile && (admin.categories.length || admin.administratorOptions.length)">
+  <select class="stock-filter-select" *ngIf="admin.categories.length" [class.filter-on]="admin.selectedCategoryId !== null"
           [ngModel]="admin.selectedCategoryId === null ? '' : admin.selectedCategoryId"
           (ngModelChange)="admin.selectCategory($event === '' ? null : +$event)" aria-label="Filtrer par catégorie">
-    <option value="">Toutes les entrées ({{ state.dashboard?.adminAccounts?.length ?? 0 }})</option>
-    <option *ngFor="let c of admin.categories; trackBy: state.trackById" [value]="c.id">{{ c.name }} ({{ admin.categoryCount(c.id) }})</option>
+    <option value="">Toutes les entrées ({{ admin.shownTotal }})</option>
+    <option *ngFor="let c of admin.categories; trackBy: state.trackById" [value]="c.id">{{ c.name }} ({{ admin.shownCategoryCount(c.id) }})</option>
   </select>
+  <ng-container *ngTemplateOutlet="administratorFilter"></ng-container>
 </div>
 
 <!-- Filtre sur ordinateur : une puce par catégorie ; « Toutes » en premier -->
@@ -23,13 +24,13 @@
   <button type="button" role="tab" class="admin-cat" [class.active]="admin.selectedCategoryId === null"
           [attr.aria-selected]="admin.selectedCategoryId === null" (click)="admin.selectCategory(null)">
     <span class="admin-cat-label">Toutes</span>
-    <span class="admin-cat-count">{{ state.dashboard?.adminAccounts?.length ?? 0 }}</span>
+    <span class="admin-cat-count">{{ admin.shownTotal }}</span>
   </button>
   <button type="button" role="tab" class="admin-cat" *ngFor="let c of admin.categories; trackBy: state.trackById"
           [class.active]="admin.selectedCategoryId === c.id" [attr.aria-selected]="admin.selectedCategoryId === c.id"
           (click)="admin.selectCategory(c.id)">
     <span class="admin-cat-label">{{ c.name }}</span>
-    <span class="admin-cat-count">{{ admin.categoryCount(c.id) }}</span>
+    <span class="admin-cat-count">{{ admin.shownCategoryCount(c.id) }}</span>
   </button>
 </div>
 
@@ -41,6 +42,10 @@
     <input type="search" class="stock-search-input" [(ngModel)]="admin.searchQuery"
            placeholder="Rechercher un nom, un interlocuteur, un identifiant…" aria-label="Rechercher une entrée" />
   </div>
+  <!-- Ordinateur : filtre « Administrateur » à côté de la recherche (sur smartphone, sous la liste des catégories) -->
+  <ng-container *ngIf="!appearance.isMobile">
+    <ng-container *ngTemplateOutlet="administratorFilter"></ng-container>
+  </ng-container>
   <select class="stock-filter-select admin-sort-select" [(ngModel)]="admin.adminSortValue" aria-label="Trier les entrées">
     <option value="name-asc">Nom (A → Z)</option>
     <option value="name-desc">Nom (Z → A)</option>
@@ -51,6 +56,7 @@
 
 <p class="hint up-empty" *ngIf="admin.sortedAdminAccounts.length === 0">
   {{ (state.dashboard?.adminAccounts?.length ?? 0) === 0 ? 'Aucune entrée enregistrée.'
+     : admin.administratorFilter.active ? 'Aucune entrée ne correspond aux filtres choisis.'
      : admin.searchQuery.trim() ? 'Aucune entrée ne correspond à cette recherche.' : 'Aucune entrée dans cette catégorie.' }}
 </p>
 
@@ -86,3 +92,14 @@
     <app-icon class="sm admin-entry-chev" name="chev-right"></app-icon>
   </div>
 </div>
+
+<!-- Filtre « Administrateur » à choix multiple, comme « Responsable » du Planning : noms saisis dans les fiches, puis
+     « Sans administrateur » ; aucune case cochée = toutes les entrées (utils/administrator-filter.ts) -->
+<ng-template #administratorFilter>
+  <div class="filter-group admin-holder-filter" *ngIf="admin.administratorOptions.length">
+    <span class="admin-holder-label">Administrateur :</span>
+    <app-multi-select [options]="admin.administratorOptions" [selected]="admin.administratorFilter.selected"
+                      (selectedChange)="admin.administratorFilter.select($event)" allLabel="Tous" ariaLabel="Filtrer par administrateur">
+    </app-multi-select>
+  </div>
+</ng-template>

@@ -21,6 +21,8 @@ import { StatusChipComponent } from '../components/status-chip.component';
 import { MenuOption, MenuSelectComponent, personOptions } from '../components/menu-select.component';
 import { EventTaskGroup } from '../services/tasks.service';
 import { relativeDayLabel, todayIso } from '../utils/dates';
+import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
+import { PlanningTask } from '../models/planning.models';
 
 @Component({
   selector: 'section[app-planning-tab]',
@@ -45,14 +47,25 @@ export class PlanningTabComponent {
     return personOptions(this.state.globalResponsibleOptions);
   }
 
-  /** Tâches de l'activité comptées dans l'avancement : la tâche « Jour J », sans statut, n'en fait pas partie. */
+  /**
+   * Tâches de l'activité comptées dans l'avancement : la tâche « Jour J », sans statut, n'en fait pas partie, ni une
+   * tâche annulée (« 3/5 faites » ne la compte pas).
+   */
   counted(group: EventTaskGroup): number {
-    return group.categories.reduce((n, c) => n + c.tasks.length, 0);
+    return group.categories.reduce((n, c) => n + c.tasks.filter((t) => !isTaskCancelled(t)).length, 0);
   }
 
   /** Tâches faites de l'activité (barre d'avancement). */
   done(group: EventTaskGroup): number {
     return group.categories.reduce((n, c) => n + c.tasks.filter((t) => t.status === 'Fait').length, 0);
+  }
+
+  isClosed(task: PlanningTask): boolean {
+    return isTaskClosed(task);
+  }
+
+  isCancelled(task: PlanningTask): boolean {
+    return isTaskCancelled(task);
   }
 
   pct(group: EventTaskGroup): number {
@@ -72,10 +85,6 @@ export class PlanningTabComponent {
 
   /** Date de l'activité : ouvre la fiche de la tâche « Jour J », sinon celle de l'activité. */
   openDayJ(group: EventTaskGroup): void {
-    if (group.dayJ[0]) {
-      this.detail.openTaskDetail(group.dayJ[0]);
-    } else {
-      this.detail.openEventDetail(group.event);
-    }
+    this.detail.openDayJ(group);
   }
 }

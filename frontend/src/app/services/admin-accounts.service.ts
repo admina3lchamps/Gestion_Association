@@ -4,6 +4,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import { AdminAccount, AdminCategory, OwnerOption } from '../models/planning.models';
+import { AdministratorFilter } from '../utils/administrator-filter';
+import { MultiSelectOption } from '../components/multi-select.component';
 
 /**
  * Onglet Administratif : comptes en ligne et contacts de l'association (injecté sous le nom `admin`).
@@ -14,7 +16,10 @@ import { AdminAccount, AdminCategory, OwnerOption } from '../models/planning.mod
  *  - catégories (sous-onglets « Toutes | Contacts | Administratif | IT | Gestion association… », GET /api/admin-categories,
  *    rechargées avec les données) : la catégorie choisie (selectedCategoryId, « Toutes » à chaque arrivée sur l'écran) filtre
  *    sortedAdminAccounts, donc aussi les flèches précédent / suivant de la fiche ; bureau : fenêtre « Catégories »
- *    (AdminCategoriesDialogComponent : ajout, renommage, ordre, suppression d'une catégorie vide).
+ *    (AdminCategoriesDialogComponent : ajout, renommage, ordre, suppression d'une catégorie vide) ;
+ *  - filtre « Administrateur » à choix multiple (administratorFilter, utils/administrator-filter.ts, partagé avec la
+ *    Fête patronale) : combiné à la catégorie et à la recherche ; les compteurs des catégories affichés à l'écran
+ *    (shownCategoryCount, shownTotal) en tiennent compte, pas ceux de la fenêtre « Catégories » (categoryCount).
  */
 @Injectable({ providedIn: 'root' })
 export class AdminAccountsService {
@@ -36,6 +41,8 @@ export class AdminAccountsService {
   newCategoryName = '';
   private countsCache: { [id: number]: number } = {};
   private countsCacheSource?: AdminAccount[];
+  /** Filtre « Administrateur » (aucune case cochée : toutes les entrées) */
+  readonly administratorFilter = new AdministratorFilter();
 
   /** Formulaire « Nouvelle entrée » (compte en ligne ou contact) */
   newAdmin: Partial<AdminAccount> = AdminAccountsService.emptyAdmin();
@@ -89,9 +96,10 @@ export class AdminAccountsService {
     this.selectedCategoryId = id;
   }
 
-  /** Arrivée sur l'écran : toutes les catégories, recherche vide, tri par nom. */
+  /** Arrivée sur l'écran : toutes les catégories et tous les administrateurs, recherche vide, tri par nom. */
   resetFilters(): void {
     this.selectedCategoryId = null;
+    this.administratorFilter.clear();
     this.searchQuery = '';
     this.adminSort = { key: 'name', dir: 'asc' };
   }
@@ -121,6 +129,21 @@ export class AdminAccountsService {
   /** Nombre d'entrées de la catégorie (0 si vide). */
   categoryCount(id: number): number {
     return this.categoryCounts[id] ?? 0;
+  }
+
+  /** Choix du filtre « Administrateur » (tableau gardé tant que les entrées ne changent pas). */
+  get administratorOptions(): MultiSelectOption<string>[] {
+    return this.administratorFilter.options(this.state.dashboard?.adminAccounts ?? []);
+  }
+
+  /** Puces et liste des catégories : nombre d'entrées de la catégorie qui passent le filtre « Administrateur ». */
+  shownCategoryCount(id: number): number {
+    return this.administratorFilter.counts(this.state.dashboard?.adminAccounts ?? []).byCategory[id] ?? 0;
+  }
+
+  /** « Toutes » : nombre d'entrées qui passent le filtre « Administrateur ». */
+  get shownTotal(): number {
+    return this.administratorFilter.counts(this.state.dashboard?.adminAccounts ?? []).total;
   }
 
   /** Icône d'une catégorie (catégories ajoutées par le bureau : icône « Administratif »). */
@@ -248,19 +271,21 @@ export class AdminAccountsService {
   }
 
   /**
-   * Entrées Administratif du sous-onglet choisi, triées selon l'en-tête choisi (tableau stable pour *ngFor). Parcouru
-   * aussi par les flèches précédent / suivant de la fiche (DetailService.detailSiblings).
+   * Entrées Administratif du sous-onglet choisi et des administrateurs cochés, triées selon l'en-tête choisi (tableau
+   * stable pour *ngFor). Parcouru aussi par les flèches précédent / suivant de la fiche (DetailService.detailSiblings).
    */
   get sortedAdminAccounts(): AdminAccount[] {
     const source = this.state.dashboard?.adminAccounts ?? [];
     const query = AdminAccountsService.fold(this.searchQuery.trim());
-    const key = `${this.adminSort.key}|${this.adminSort.dir}|${this.selectedCategoryId}|${query}`;
+    const administrators = this.administratorFilter;
+    administrators.sync(source);
+    const key = `${this.adminSort.key}|${this.adminSort.dir}|${this.selectedCategoryId}|${query}|${administrators.cacheKey}`;
     if (this.adminSortCacheSource !== source || this.adminSortCacheKey !== key) {
       const dir = this.adminSort.dir === 'asc' ? 1 : -1;
       const byName = (a: AdminAccount, b: AdminAccount) =>
         (a.name ?? '').localeCompare(b.name ?? '', 'fr', { sensitivity: 'base' });
       const category = this.selectedCategoryId;
-      const shown = source.filter((a) => (category === null || a.categoryId === category)
+      const shown = source.filter((a) => (category === null || a.categoryId === category) && administrators.matches(a)
         && (!query || AdminAccountsService.fold([a.name, a.contactPerson, a.email, a.phone, a.website, a.identifier, a.administrator]
           .filter(Boolean).join(' ')).includes(query)));
       this.adminSortCache = [...shown].sort((a, b) => {

@@ -139,6 +139,12 @@ class MemberAdminTests extends MemberTestSupport {
         assertFalse(hers.get("inactive").asBoolean());
         assertEquals(2, hers.get("tasks").asInt());
         assertEquals(1, hers.get("openTasks").asInt());
+        // Tâche annulée : comptée dans sa charge, mais plus à faire
+        jdbc.update("UPDATE planning_tasks SET status = 'Annulé' WHERE id = ?", openTask);
+        JsonNode cancelled = line(read(mvc.perform(get(ROUTE).with(admin())).andExpect(status().isOk())), alix);
+        assertEquals(2, cancelled.get("tasks").asInt());
+        assertEquals(0, cancelled.get("openTasks").asInt(), "une tâche annulée n'est plus à faire");
+        jdbc.update("UPDATE planning_tasks SET status = 'À faire' WHERE id = ?", openTask);
         assertEquals(1, hers.get("events").asInt());
         assertEquals(1, hers.get("todos").asInt(), "seuls les « À faire » non faits sont à sa charge");
         assertEquals(1, hers.get("attendances").asInt());

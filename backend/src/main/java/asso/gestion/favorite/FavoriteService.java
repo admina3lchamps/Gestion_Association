@@ -1,6 +1,7 @@
 package asso.gestion.favorite;
 
 import asso.gestion.model.PlanningTask;
+import asso.gestion.model.TaskStatus;
 import asso.gestion.repository.PlanningTaskRepository;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.service.SeasonService;
@@ -18,10 +19,12 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -100,9 +103,10 @@ public class FavoriteService {
      *
      * @param sub  précision courte : événement de la tâche ou de l'élément « À faire », catégorie, section, quantité
      * @param date échéance de la tâche ou de l'élément « À faire », date de l'événement ou de la réunion
-     * @param done tâche ou élément fait, sondage clos
+     * @param done      tâche ou élément fait, sondage clos
+     * @param cancelled tâche annulée (« Annulé ») : ni faite, ni à faire — jamais en retard à l'écran
      */
-    public record Item(String kind, long id, String label, String sub, LocalDate date, boolean done) {}
+    public record Item(String kind, long id, String label, String sub, LocalDate date, boolean done, boolean cancelled) {}
 
     /**
      * @param keys  tous les favoris du compte, par type (toutes saisons) : remplit les étoiles des écrans
@@ -177,17 +181,22 @@ public class FavoriteService {
         List<Item> rows = jdbc.query(sql + " ORDER BY f.created_at DESC, f.item_id DESC", (rs, n) -> {
             Date day = rs.getDate("item_date");
             return new Item(kind.id, rs.getLong("item_id"), rs.getString("item_label"), rs.getString("item_sub"),
-                    day == null ? null : day.toLocalDate(), rs.getBoolean("item_done"));
+                    day == null ? null : day.toLocalDate(), rs.getBoolean("item_done"), false);
         }, args.toArray());
         if (kind != Kind.TASK || rows.isEmpty()) {
             return rows;
         }
         // Échéance d'une tâche : calculée (date de l'événement et décalage, ou date fixe), comme dans le planning
         Map<Long, LocalDate> dates = new LinkedHashMap<>();
+        Set<Long> cancelled = new HashSet<>();
         for (PlanningTask task : tasks.findAllById(rows.stream().map(Item::id).toList())) {
             dates.put(task.getId(), task.getCalculatedTaskDate());
+            if (TaskStatus.isCancelled(task.getStatus())) {
+                cancelled.add(task.getId());
+            }
         }
-        return rows.stream().map(i -> new Item(i.kind(), i.id(), i.label(), i.sub(), dates.get(i.id()), i.done())).toList();
+        return rows.stream().map(i -> new Item(i.kind(), i.id(), i.label(), i.sub(), dates.get(i.id()), i.done(),
+                cancelled.contains(i.id()))).toList();
     }
 
     /**

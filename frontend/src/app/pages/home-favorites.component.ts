@@ -89,7 +89,7 @@ const KINDS: KindDef[] = [
       </div>
       <ng-container *ngFor="let g of groups; trackBy: trackGroup">
         <h4 class="fav-group"><app-icon class="sm" [name]="g.def.icon"></app-icon>{{ g.label }}</h4>
-        <div class="row tappable my-row fav-row" *ngFor="let f of g.items; trackBy: trackItem" [class.done]="f.done && f.kind !== 'poll'"
+        <div class="row tappable my-row fav-row" *ngFor="let f of g.items; trackBy: trackItem" [class.done]="(f.done || f.cancelled) && f.kind !== 'poll'"
              (click)="open(f)" [title]="'Ouvrir : ' + f.label">
           <span class="row-desc">{{ f.label }}<small *ngIf="f.sub">{{ f.sub }}</small></span>
           <span class="row-rel" [class.late]="late(f)">{{ info(f) }}</span>
@@ -217,19 +217,19 @@ export class HomeFavoritesComponent implements OnInit {
     return `${f.kind}:${f.id}`;
   }
 
-  /** Précision de droite : échéance (« En retard… » comme ailleurs), date, « Fait », « Ouvert » / « Clos ». */
+  /** Précision de droite : échéance (« En retard… » comme ailleurs), date, « Fait », « Annulé », « Ouvert » / « Clos ». */
   protected info(f: FavoriteItem): string {
     if (f.kind === 'poll') {
       return f.done ? 'Clos' : 'Ouvert';
     }
     if (f.kind === 'task' || f.kind === 'todo') {
-      return f.done ? 'Fait' : f.date ? relativeDayLabel(f.date, this.today) : '';
+      return f.cancelled ? 'Annulé' : f.done ? 'Fait' : f.date ? relativeDayLabel(f.date, this.today) : '';
     }
     return f.date ? formatDateFr(f.date) : '';
   }
 
   protected late(f: FavoriteItem): boolean {
-    return (f.kind === 'task' || f.kind === 'todo') && !f.done && !!f.date && f.date < this.today;
+    return (f.kind === 'task' || f.kind === 'todo') && !f.done && !f.cancelled && !!f.date && f.date < this.today;
   }
 
   /** Ouvre l'élément : sa fiche, sinon son écran positionné sur lui. Un élément d'une saison s'ouvre dans la saison en cours. */

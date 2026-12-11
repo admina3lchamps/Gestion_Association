@@ -14,16 +14,19 @@ import { AdminCategoriesDialogComponent } from '../dialogs/admin-categories-dial
  * Filtre par catégorie (« Toutes », Contacts, Administratif, IT, Gestion association…) : puces sur ordinateur, liste
  * déroulante sur smartphone ; bureau : bouton
  * « Catégories… » qui ouvre AdminCategoriesDialogComponent.
+ * Filtre « Administrateur » à choix multiple (app-multi-select, comme « Responsable » du Planning) : à côté de la
+ * recherche sur ordinateur, sous la liste des catégories sur smartphone ; même filtre que la Fête patronale.
  */
 import { DismissibleHintComponent } from '../components/dismissible-hint.component';
 import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
 import { FavoriteStarComponent } from '../components/favorite-star.component';
+import { MultiSelectComponent } from '../components/multi-select.component';
 
 @Component({
   selector: 'section[app-admin-tab]',
   standalone: true,
-  imports: [FavoriteStarComponent, PersonComponent, CommonModule, FormsModule, AdminCategoriesDialogComponent, DismissibleHintComponent, IconComponent],
+  imports: [FavoriteStarComponent, PersonComponent, CommonModule, FormsModule, AdminCategoriesDialogComponent, DismissibleHintComponent, IconComponent, MultiSelectComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './admin-tab.component.html'
 })

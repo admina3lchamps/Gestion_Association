@@ -97,6 +97,11 @@ class DeviceNotificationTests {
         jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, updated_at, admin_confirmed, confirmed_by) "
                 + "SELECT ?, m.name, COALESCE(m.person_id, m.id), CURRENT_TIMESTAMP, TRUE, 'Admin' FROM members m "
                 + "WHERE m.name = ? AND m.season_id = (SELECT MAX(season_id) FROM members WHERE name = ?)", "monique", "Monique", "Monique");
+        // Les dates des données de démonstration sont fixes : un événement dont le Jour J tomberait le jour où les tests
+        // tournent ajouterait sa notification à celles que comptent les autres tests
+        LocalDate today = LocalDate.now(ZoneId.of("Europe/Paris"));
+        jdbc.update("UPDATE association_events SET datej = ? WHERE datej = ?", Date.valueOf(today.plusDays(30)), Date.valueOf(today));
+        jdbc.update("UPDATE planning_tasks SET fixed_date = ? WHERE dayjtask = TRUE AND fixed_date = ?", Date.valueOf(today.plusDays(30)), Date.valueOf(today));
     }
 
     private static RequestPostProcessor bureau() {
@@ -178,9 +183,13 @@ class DeviceNotificationTests {
     }
 
     private void assign(long taskId, String responsible, RequestPostProcessor who) throws Exception {
+        assign(taskId, responsible, "À faire", who);
+    }
+
+    private void assign(long taskId, String responsible, String status, RequestPostProcessor who) throws Exception {
         Map<String, Object> t = jdbc.queryForMap("SELECT event_id, description, offset_value, offset_unit, status FROM planning_tasks WHERE id = ?", taskId);
         call(put("/api/tasks/" + taskId), who, json.writeValueAsString(Map.of("eventId", t.get("EVENT_ID"), "description", t.get("DESCRIPTION"),
-                "offsetValue", t.get("OFFSET_VALUE"), "offsetUnit", t.get("OFFSET_UNIT"), "status", "À faire", "responsible", responsible)));
+                "offsetValue", t.get("OFFSET_VALUE"), "offsetUnit", t.get("OFFSET_UNIT"), "status", status, "responsible", responsible)));
     }
 
     @Test
@@ -198,7 +207,7 @@ class DeviceNotificationTests {
                 .content("{\"token\":\"court\"}")).andExpect(status().isBadRequest());
         JsonNode prefs = call(post("/api/me/notifications/devices"), monique(), "{\"token\":\"" + TOKEN + "\",\"label\":\"Pixel 8\"}");
         assertEquals(1, prefs.get("devices").asInt());
-        assertEquals(10, prefs.get("kinds").size());
+        assertEquals(11, prefs.get("kinds").size());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM user_devices WHERE token_hash = ?", Integer.class, TOKEN));
         assertEquals(0, feed().size());
 
@@ -359,6 +368,9 @@ class DeviceNotificationTests {
         jdbc.update("UPDATE planning_tasks SET responsible = 'Monique', status = 'À faire', fixed_date = ? WHERE id = ?", Date.valueOf(today.plusDays(3)), soon);
         jdbc.update("UPDATE planning_tasks SET responsible = 'Monique', status = 'À faire', fixed_date = ? WHERE id = ?", Date.valueOf(today.plusDays(20)), later);
         jdbc.update("UPDATE planning_tasks SET fixed_date = ? WHERE id NOT IN (?, ?) AND responsible = 'Monique'", Date.valueOf(today.plusDays(60)), soon, later);
+        // Tâche annulée dans les sept jours : plus à faire, aucun rappel
+        long cancelled = jdbc.queryForObject("SELECT MIN(id) FROM planning_tasks WHERE status <> 'Fait' AND id NOT IN (?, ?)", Long.class, soon, later);
+        jdbc.update("UPDATE planning_tasks SET responsible = 'Monique', status = 'Annulé', fixed_date = ? WHERE id = ?", Date.valueOf(today.plusDays(2)), cancelled);
 
         notifications.runDaily();
         JsonNode items = feed();
@@ -366,12 +378,26 @@ class DeviceNotificationTests {
         assertEquals("TASK_DUE", items.get(0).get("kind").asText());
         assertEquals("ouvrir=tache&id=" + soon, items.get(0).get("link").asText());
 
+
         // Terminée par « Ne plus me le rappeler » : le passage du lendemain ne la recrée pas
         mvc.perform(post("/api/device/notifications/" + items.get(0).get("id").asLong() + "/dismiss").header(DEVICE, TOKEN))
                 .andExpect(status().isOk());
         notifications.runDaily();
         assertEquals(0, feed().size());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM user_notifications WHERE kind = 'TASK_DUE'", Integer.class));
+
+        // Rappel montré, puis tâche annulée : le rappel est retiré de l'appareil
+        jdbc.update("UPDATE planning_tasks SET fixed_date = ? WHERE id = ?", Date.valueOf(today.plusDays(4)), later);
+        notifications.runDaily();
+        assertEquals(1, feed().size());
+        jdbc.update("UPDATE planning_tasks SET status = 'Annulé' WHERE id = ?", later);
+        assertEquals(0, feed().size());
+
+        // Tâche attribuée par quelqu'un d'autre, mais annulée : rien n'est signalé
+        long other = jdbc.queryForObject("SELECT MIN(id) FROM planning_tasks WHERE responsible NOT IN ('Monique', 'Patrice') "
+                + "AND dayjtask = FALSE", Long.class);
+        assign(other, "Monique", "Annulé", bureau());
+        assertEquals(0, count("SELECT COUNT(*) FROM user_notifications WHERE kind = 'TASK_ASSIGNED'"));
     }
 
     @Test
@@ -436,6 +462,74 @@ class DeviceNotificationTests {
         jdbc.update("UPDATE todo_items SET done = FALSE, due_date = ? WHERE title = 'En retard'", Date.valueOf(today.minusDays(40)));
         notifications.runDaily();
         assertEquals(0, count("SELECT COUNT(*) FROM user_notifications WHERE kind = 'TODO_DUE'"));
+    }
+
+    @Test
+    void everyAccountWithADeviceIsNotifiedOnTheDayJOfAnEvent() throws Exception {
+        String other = "appareil-du-bureau-0123456789-abcdefghijklmnopqrstuvwxyz";
+        call(post("/api/me/notifications/devices"), monique(), "{\"token\":\"" + TOKEN + "\"}");
+        call(post("/api/me/notifications/devices"), bureau(), "{\"token\":\"" + other + "\"}");
+        LocalDate today = LocalDate.now(ZoneId.of("Europe/Paris"));
+        // Aucune tâche à faire dans les sept jours : seules les notifications du Jour J sont créées
+        jdbc.update("UPDATE planning_tasks SET fixed_date = ? WHERE dayjtask = FALSE", Date.valueOf(today.plusDays(60)));
+        long loto = eventId("Loto");
+        long galette = eventId("Galette des rois");
+        long repas = eventId("Repas des bénévoles");
+        long grenier = eventId("Vide-grenier");
+        // Loto : Jour J aujourd'hui ; Galette : date J aujourd'hui, mais sa tâche « Jour J » a été déplacée au lendemain ;
+        // Vide-grenier : date J passée, mais sa tâche « Jour J » a été déplacée à aujourd'hui ; Repas : sans tâche
+        // « Jour J », sa date J est retenue ; la veille et le lendemain : rien
+        setDateJ(loto, today);
+        setDateJ(galette, today);
+        jdbc.update("UPDATE planning_tasks SET fixed_date = ? WHERE dayjtask = TRUE AND event_id = ?", Date.valueOf(today.plusDays(1)), galette);
+        setDateJ(grenier, today.minusDays(3));
+        jdbc.update("UPDATE planning_tasks SET fixed_date = ? WHERE dayjtask = TRUE AND event_id = ?", Date.valueOf(today), grenier);
+        setDateJ(repas, today);
+        jdbc.update("DELETE FROM planning_tasks WHERE dayjtask = TRUE AND event_id = ?", repas);
+        setDateJ(eventId("Sortie annuelle"), today.minusDays(1));
+        setDateJ(eventId("Tournoi de pétanque"), today.plusDays(1));
+
+        notifications.runDaily();
+        String dayJ = "SELECT ref_id FROM user_notifications WHERE kind = 'EVENT_DAY_J' AND username = ? ORDER BY ref_id";
+        List<Long> expected = List.of(loto, repas, grenier).stream().sorted().toList();
+        assertEquals(expected, jdbc.queryForList(dayJ, Long.class, "monique"));
+        assertEquals(expected, jdbc.queryForList(dayJ, Long.class, "bureau"));
+        JsonNode items = feed();
+        assertEquals(3, items.size(), items.toString());
+        JsonNode first = items.findParents("link").stream().filter(n -> n.get("link").asText().equals("ouvrir=jour-j&id=" + loto))
+                .findFirst().orElseThrow();
+        assertEquals("EVENT_DAY_J", first.get("kind").asText());
+        assertEquals("★ Jour J — Loto", first.get("title").asText());
+        assertEquals("C'est aujourd'hui !", first.get("body").asText());
+        assertEquals("EVENT_DAY_J:" + loto + ":" + today, jdbc.queryForObject(
+                "SELECT dedupe_key FROM user_notifications WHERE username = 'monique' AND ref_id = ? AND kind = 'EVENT_DAY_J'", String.class, loto));
+
+        // Second passage le même jour : aucun doublon
+        notifications.runDaily();
+        assertEquals(6, count("SELECT COUNT(*) FROM user_notifications WHERE kind = 'EVENT_DAY_J'"));
+
+        // Date J changée, tâche « Jour J » annulée, événement supprimé : la notification n'a plus d'objet
+        setDateJ(loto, today.plusDays(7));
+        jdbc.update("UPDATE planning_tasks SET status = 'Annulé' WHERE dayjtask = TRUE AND event_id = ?", grenier);
+        assertEquals(List.of("ouvrir=jour-j&id=" + repas), feed().findValuesAsString("link"));
+        mvc.perform(delete("/api/events/" + repas).with(bureau()).with(csrf())).andExpect(status().isNoContent());
+        assertEquals(0, feed().size());
+
+        // Type désactivé par Monique : rien pour elle, le bureau reçoit toujours ; tâche « Jour J » annulée : rien
+        jdbc.update("DELETE FROM user_notifications");
+        setDateJ(loto, today);
+        call(put("/api/me/notifications/push"), monique(), "{\"disabledKinds\":[\"EVENT_DAY_J\"]}");
+        notifications.runDaily();
+        assertEquals(List.of(), jdbc.queryForList(dayJ, Long.class, "monique"));
+        assertEquals(List.of(loto), jdbc.queryForList(dayJ, Long.class, "bureau"));
+    }
+
+    private long eventId(String name) {
+        return jdbc.queryForObject("SELECT id FROM association_events WHERE name = ?", Long.class, name);
+    }
+
+    private void setDateJ(long eventId, LocalDate date) {
+        jdbc.update("UPDATE association_events SET datej = ? WHERE id = ?", Date.valueOf(date), eventId);
     }
 
     @Test

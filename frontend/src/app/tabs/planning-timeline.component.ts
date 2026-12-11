@@ -8,6 +8,7 @@ import { PlanningEmptyComponent } from './planning-empty.component';
 import { IconComponent } from '../components/icon.component';
 import { PlanningTask } from '../models/planning.models';
 import { formatDateFr, todayIso } from '../utils/dates';
+import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
 
 interface Month {
   label: string;
@@ -92,6 +93,14 @@ export class PlanningTimelineComponent {
   /** Tâches d'une activité, hors « Jour J » (déjà représenté par le losange). */
   rows(group: EventTaskGroup): PlanningTask[] {
     return group.categories.flatMap((c) => c.tasks);
+  }
+
+  isClosed(task: PlanningTask): boolean {
+    return isTaskClosed(task);
+  }
+
+  isCancelled(task: PlanningTask): boolean {
+    return isTaskCancelled(task);
   }
 
   tip(task: PlanningTask): string {

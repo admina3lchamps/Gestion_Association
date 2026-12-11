@@ -1,5 +1,6 @@
 package asso.gestion.mytasks;
 
+import asso.gestion.model.TaskStatus;
 import asso.gestion.settings.SettingsService;
 import asso.gestion.dto.PlanningTaskDto;
 import asso.gestion.member.MemberIdentity;
@@ -59,8 +60,6 @@ public class MyTasksService {
      */
     public record MemberChoice(long personId, long memberId, String name, boolean inactive) {}
 
-    /** Statut d'une tâche terminée (exclue de « Mes tâches »). */
-    private static final String DONE = "Fait";
     /** Catégorie des membres de l'association (un compte ne se relie pas à un bénévole). */
     private static final String CATEGORY_MEMBER = "MEMBRE";
     /** Liens confirmés vers une personne, et membre de cette personne dans la saison donnée ({@code ?}, puis la catégorie). */
@@ -99,10 +98,10 @@ public class MyTasksService {
         return new MyTasksDto(memberName, !stored.isEmpty(), members, tasks, adminConfirmed, settings.myTasksStartup());
     }
 
-    /** Tâches non terminées dont le membre est responsable, par date croissante (sans date en dernier). */
+    /** Tâches encore à faire (ni faites ni annulées) dont le membre est responsable, par date croissante (sans date en dernier). */
     private List<PlanningTaskDto> openTasksOf(Season season, String memberName) {
         return planningService.getFullDashboard(season.getId()).tasks().stream()
-                .filter(t -> !DONE.equalsIgnoreCase(t.status()))
+                .filter(t -> !TaskStatus.isClosed(t.status()))
                 .filter(t -> t.responsible() != null && t.responsible().trim().equalsIgnoreCase(memberName))
                 .sorted(Comparator.comparing(PlanningTaskDto::taskDate, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(PlanningTaskDto::id))

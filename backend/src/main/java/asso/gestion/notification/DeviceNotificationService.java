@@ -2,7 +2,10 @@ package asso.gestion.notification;
 
 import asso.gestion.dto.PlanningTaskDto;
 import asso.gestion.history.ChangeListener;
+import asso.gestion.model.PlanningTask;
+import asso.gestion.model.TaskStatus;
 import asso.gestion.mytasks.MyTasksService;
+import asso.gestion.repository.PlanningTaskRepository;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.service.PlanningService;
 import asso.gestion.service.SeasonService;
@@ -29,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -48,7 +52,7 @@ import java.util.regex.Pattern;
  * Notifications de l'application Android : nouvelle tâche attribuée, désignation comme responsable global d'un
  * événement, nouveau sondage, nouveau message du bureau, tâche à faire dans les sept jours, nouveau commentaire sur une
  * de ses tâches ou un de ses éléments « À faire », nouveau compte rendu, élément « À faire » arrivé à échéance sans être
- * fait, nouveau message dans la messagerie, commentaire ou réaction sur une de ses photos.
+ * fait, nouveau message dans la messagerie, commentaire ou réaction sur une de ses photos, Jour J d'un événement.
  * <p>
  * Fonctionnement : l'application Android vient chercher ses notifications ({@link #feed}) avec le jeton de l'appareil,
  * enregistré par la personne connectée à chaque ouverture de l'application ({@link #registerDevice}). Dès qu'une
@@ -82,7 +86,8 @@ public class DeviceNotificationService implements ChangeListener {
         COMMENT_NEW("Nouveau commentaire sur une de mes tâches"),
         CR_NEW("Nouveau compte rendu publié"),
         CHAT_NEW("Nouveau message dans la messagerie"),
-        PHOTO_ACTIVITY("Commentaire ou réaction sur une de mes photos");
+        PHOTO_ACTIVITY("Commentaire ou réaction sur une de mes photos"),
+        EVENT_DAY_J("Jour J d'un événement");
 
         private final String label;
 
@@ -121,7 +126,6 @@ public class DeviceNotificationService implements ChangeListener {
     private static final Pattern PUSH_TOKEN = Pattern.compile("^[A-Za-z0-9_:.-]{20,4096}$");
     /** Signal de réveil en échec : réessayé tant que la notification date de moins d'une heure */
     private static final int PUSH_RETRY_MINUTES = 60;
-    private static final String DONE = "Fait";
     private static final String UNASSIGNED = "À définir";
     private static final int MAX_FEED = 20;
     private static final int MAX_BODY = 500;
@@ -137,6 +141,7 @@ public class DeviceNotificationService implements ChangeListener {
     private final CurrentUserService currentUser;
     private final MyTasksService myTasks;
     private final PlanningService planning;
+    private final PlanningTaskRepository planningTasks;
     private final SeasonService seasons;
     private final PushSender push;
     private final TransactionTemplate tx;
@@ -144,12 +149,14 @@ public class DeviceNotificationService implements ChangeListener {
     private final ReentrantLock dispatchLock = new ReentrantLock();
 
     public DeviceNotificationService(JdbcTemplate jdbc, CurrentUserService currentUser, @Lazy MyTasksService myTasks,
-                                     @Lazy PlanningService planning, @Lazy SeasonService seasons, PushSender push,
+                                     @Lazy PlanningService planning, @Lazy PlanningTaskRepository planningTasks,
+                                     @Lazy SeasonService seasons, PushSender push,
                                      TransactionTemplate tx, @Value("${asso.push.async:true}") boolean asyncPush) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.myTasks = myTasks;
         this.planning = planning;
+        this.planningTasks = planningTasks;
         this.seasons = seasons;
         this.push = push;
         this.tx = tx;
@@ -484,7 +491,7 @@ public class DeviceNotificationService implements ChangeListener {
                     String responsible = text(after.get("responsible"));
                     String previous = before == null ? null : text(before.get("responsible"));
                     if (assignable(responsible) && !sameName(responsible, previous) && !isRename(renamed, previous, responsible)
-                            && !DONE.equalsIgnoreCase(text(after.get("status")))) {
+                            && !TaskStatus.isClosed(text(after.get("status")))) {
                         usersByMember = usersByMember == null ? usersByMember(users) : usersByMember;
                         String event = eventName(after.get("event_id"));
                         for (String user : usersByMember.getOrDefault(responsible.toLowerCase(Locale.ROOT), List.of())) {
@@ -632,7 +639,7 @@ public class DeviceNotificationService implements ChangeListener {
 
     /**
      * Chaque matin : tâches à faire dans les sept jours, éléments « À faire » arrivés à échéance, messages du bureau dont
-     * l'affichage commence aujourd'hui,
+     * l'affichage commence aujourd'hui, événements dont c'est le Jour J (pour tous),
      * puis ménage (notifications terminées depuis 30 jours ou créées depuis 90 jours, appareils non enregistrés de nouveau
      * par une session connectée depuis 6 mois).
      */
@@ -648,6 +655,7 @@ public class DeviceNotificationService implements ChangeListener {
             return;
         }
         createDueTaskNotifications(users.keySet());
+        createDayJNotifications(users.keySet());
         List<Map<String, Object>> messages = jdbc.queryForList("SELECT id, title FROM user_messages WHERE start_date = ?",
                 java.sql.Date.valueOf(now.toLocalDate()));
         for (Map<String, Object> message : messages) {
@@ -660,7 +668,7 @@ public class DeviceNotificationService implements ChangeListener {
     }
 
     /**
-     * Tâches non faites de ces personnes dont la date tombe dans les {@value #DUE_DAYS} jours, et éléments « À faire » non
+     * Tâches encore à faire (ni faites ni annulées) de ces personnes dont la date tombe dans les {@value #DUE_DAYS} jours, et éléments « À faire » non
      * faits dont elles sont responsables et dont l'échéance est atteinte, ou dépassée depuis {@value #DUE_DAYS} jours au plus
      * (une notification par élément et par date).
      */
@@ -675,7 +683,7 @@ public class DeviceNotificationService implements ChangeListener {
         LocalDate limit = today.plusDays(DUE_DAYS);
         for (PlanningTaskDto task : planning.getFullDashboard(seasons.resolve(null).getId()).tasks()) {
             if (task.taskDate() == null || task.taskDate().isBefore(today) || task.taskDate().isAfter(limit)
-                    || DONE.equalsIgnoreCase(task.status()) || !assignable(task.responsible())) {
+                    || TaskStatus.isClosed(task.status()) || !assignable(task.responsible())) {
                 continue;
             }
             for (String user : usersByMember.getOrDefault(task.responsible().strip().toLowerCase(Locale.ROOT), List.of())) {
@@ -704,16 +712,68 @@ public class DeviceNotificationService implements ChangeListener {
         }
     }
 
+    /**
+     * Événements de la saison en cours dont le Jour J (règle de Planning › Liste, {@link #dayJDate}) est aujourd'hui :
+     * une notification par événement, par personne et par date.
+     */
+    private void createDayJNotifications(Set<String> usernames) {
+        LocalDate today = LocalDate.now(PARIS);
+        var dashboard = planning.getFullDashboard(seasons.resolve(null).getId());
+        for (var event : dashboard.events()) {
+            // Tâches dans l'ordre du Planning : la première tâche « Jour J » de l'événement est celle de sa ligne
+            Optional<PlanningTaskDto> task = dashboard.tasks().stream()
+                    .filter(t -> Objects.equals(t.eventId(), event.getId()) && isDayJ(t.dayJTask(), t.description())).findFirst();
+            if (event.getId() == null || !dayJDate(event.getDateJ(), task.map(PlanningTaskDto::taskDate).orElse(null),
+                    task.map(PlanningTaskDto::status).orElse(null)).filter(today::equals).isPresent()) {
+                continue;
+            }
+            for (String user : usernames) {
+                insertIfAbsent(user, Kind.EVENT_DAY_J, event.getId(), "EVENT_DAY_J:" + event.getId() + ":" + today,
+                        "★ Jour J — " + event.getName(), "C'est aujourd'hui !", "ouvrir=jour-j&id=" + event.getId());
+            }
+        }
+    }
+
+    /** Jour J de l'événement aujourd'hui (événement toujours là, date inchangée, tâche « Jour J » non annulée). */
+    private boolean isDayJToday(long eventId) {
+        List<LocalDate> dateJ = jdbc.queryForList("SELECT datej FROM association_events WHERE id = ?", java.sql.Date.class, eventId)
+                .stream().map(d -> d == null ? null : d.toLocalDate()).toList();
+        if (dateJ.isEmpty()) {
+            return false;
+        }
+        // Même ordre que le Planning (PlanningService.sortedTasks) : date, ordre d'affichage, identifiant
+        Optional<PlanningTask> task = planningTasks.findDayJTasks(eventId).stream()
+                .min(Comparator.comparing(PlanningTask::getCalculatedTaskDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(t -> t.getDisplayOrder() == null ? Integer.MAX_VALUE : t.getDisplayOrder())
+                        .thenComparing(PlanningTask::getId));
+        return dayJDate(dateJ.get(0), task.map(PlanningTask::getCalculatedTaskDate).orElse(null),
+                task.map(PlanningTask::getStatus).orElse(null)).filter(LocalDate.now(PARIS)::equals).isPresent();
+    }
+
+    /**
+     * Jour J d'un événement, comme Planning › Liste : date de sa première tâche « Jour J » (elle a pu être déplacée),
+     * sinon sa date J. Vide si cette tâche est annulée.
+     */
+    private static Optional<LocalDate> dayJDate(LocalDate dateJ, LocalDate dayJTaskDate, String dayJTaskStatus) {
+        return TaskStatus.isCancelled(dayJTaskStatus) ? Optional.empty() : Optional.ofNullable(dayJTaskDate != null ? dayJTaskDate : dateJ);
+    }
+
+    /** Tâche « Jour J » : indicateur du serveur, sinon « JOUR J » dans la description (même règle que l'interface). */
+    private static boolean isDayJ(Boolean flag, String description) {
+        return flag != null ? flag : description != null && description.contains("JOUR J");
+    }
+
     // ------------------------------------------------------------------------------------------------
 
-    /** Notification encore utile : tâche non faite toujours attribuée à la personne, sondage ouvert sans sa réponse… */
+    /** Notification encore utile : tâche ni faite ni annulée toujours attribuée à la personne, sondage ouvert sans sa réponse… */
     private boolean stillRelevant(Kind kind, Long ref, String user, Optional<String> member) {
         if (ref == null) {
             return true;
         }
         return switch (kind) {
             case TASK_ASSIGNED, TASK_DUE -> member.isPresent() && jdbc.queryForList(
-                            "SELECT responsible FROM planning_tasks WHERE id = ? AND LOWER(status) <> LOWER(?)", String.class, ref, DONE)
+                            "SELECT responsible FROM planning_tasks WHERE id = ? AND LOWER(status) NOT IN (LOWER(?), LOWER(?))",
+                            String.class, ref, TaskStatus.DONE, TaskStatus.CANCELLED)
                     .stream().anyMatch(r -> sameName(r, member.get()));
             case TODO_DUE -> member.isPresent() && jdbc.queryForList(
                             "SELECT responsible FROM todo_items WHERE id = ? AND done = FALSE AND due_date IS NOT NULL AND due_date <= ?",
@@ -730,6 +790,7 @@ public class DeviceNotificationService implements ChangeListener {
             case COMMENT_NEW -> count("SELECT COUNT(*) FROM comments WHERE id = ?", ref) > 0;
             case CR_NEW -> count("SELECT COUNT(*) FROM cr_links WHERE id = ?", ref) > 0;
             case PHOTO_ACTIVITY -> count("SELECT COUNT(*) FROM photos WHERE id = ?", ref) > 0;
+            case EVENT_DAY_J -> isDayJToday(ref);
             // Conversation avec un message non lu (fil « Association » : aussi pour qui ne l'a encore jamais ouvert)
             case CHAT_NEW -> count("SELECT COUNT(*) FROM chat_messages x JOIN chat_conversations c ON c.id = x.conversation_id "
                     + "LEFT JOIN chat_members m ON m.conversation_id = c.id AND m.username = ? "

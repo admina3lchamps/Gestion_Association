@@ -8,6 +8,7 @@ import asso.gestion.message.UserMessage;
 import asso.gestion.message.UserMessageRepository;
 import asso.gestion.model.AssociationEvent;
 import asso.gestion.model.Season;
+import asso.gestion.model.TaskStatus;
 import asso.gestion.mytasks.MyTasksService;
 import asso.gestion.service.PlanningService;
 import asso.gestion.service.SeasonService;
@@ -113,7 +114,6 @@ public class MailDigestService {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     /** Statut d'une tâche terminée (exclue du récapitulatif). */
-    private static final String DONE = "Fait";
     /** Nombre minimal de prochaines tâches affichées, même au-delà de l'horizon de la fréquence. */
     static final int MIN_TASKS = 5;
     /** « Présences » : activités passées affichées pendant 7 jours (les activités à venir le sont toutes). */
@@ -382,12 +382,12 @@ public class MailDigestService {
     }
 
     /**
-     * Tâches non faites du membre : en retard et dans l'horizon de la fréquence ; au moins les {@link #MIN_TASKS}
+     * Tâches encore à faire du membre (ni faites ni annulées) : en retard et dans l'horizon de la fréquence ; au moins les {@link #MIN_TASKS}
      * prochaines, même plus lointaines.
      */
     private static List<TaskLine> taskLines(String member, List<PlanningTaskDto> allTasks, LocalDate today, LocalDate horizon) {
         List<PlanningTaskDto> mine = allTasks.stream()
-                .filter(t -> !DONE.equalsIgnoreCase(t.status()))
+                .filter(t -> !TaskStatus.isClosed(t.status()))
                 .filter(t -> t.responsible() != null && t.responsible().trim().equalsIgnoreCase(member))
                 .sorted(Comparator.comparing(PlanningTaskDto::taskDate, Comparator.nullsLast(Comparator.naturalOrder()))
                         .thenComparing(PlanningTaskDto::id))

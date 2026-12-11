@@ -3,12 +3,8 @@
   <h2 class="page-title home-greeting" app-home-welcome [text]="welcome.text" [account]="state.me?.username"></h2>
 </div>
 
-<!-- Message épinglé par le bureau -->
-<section class="card pinned" *ngIf="messages.pinnedMessage as m" role="status">
-  <span class="pin-ico"><app-icon name="pin"></app-icon></span>
-  <div class="pin-text"><b>{{ m.title }}</b><p *ngIf="m.body">{{ m.body }}</p></div>
-  <button type="button" class="icon-btn" (click)="messages.closePinned()" title="Masquer ce message" aria-label="Masquer ce message"><app-icon class="sm" name="x"></app-icon></button>
-</section>
+<!-- Message épinglé par le bureau : bandeau, long texte replié avec « Lire la suite » (HomePinnedComponent) -->
+<section app-home-pinned *ngIf="messages.pinnedMessage as m" [message]="m" (dismiss)="messages.closePinned()"></section>
 
 <!-- Espaces réservés (bureau, administrateurs), selon le rôle : sur smartphone seulement (sur ordinateur, ils sont dans le menu latéral) -->
 <div class="home-spaces" *ngIf="appearance.isMobile && nav.staffPages.length > 0">

@@ -5,6 +5,7 @@ import asso.gestion.model.AssociationEvent;
 import asso.gestion.model.Member;
 import asso.gestion.model.PlanningTask;
 import asso.gestion.model.Season;
+import asso.gestion.model.TaskStatus;
 import asso.gestion.repository.AssociationEventRepository;
 import asso.gestion.repository.MemberRepository;
 import asso.gestion.repository.PlanningTaskRepository;
@@ -243,13 +244,13 @@ public class SeasonService {
         return eventCopies;
     }
 
-    /** Copie les tâches dans les activités copiées, remises à « À faire ». */
+    /** Copie les tâches dans les activités copiées, remises à « À faire » (faites ou annulées). */
     private void copyTasks(Season from, Map<Long, AssociationEvent> eventCopies) {
         for (PlanningTask t : taskRepository.findByEvent_SeasonId(from.getId())) {
             // « All » désigne une tâche collective, ce n'est pas une attribution nominative
             String responsible = "All".equalsIgnoreCase(t.getResponsible()) || Boolean.TRUE.equals(t.getDayJTask()) ? "All" : "À définir";
             // La tâche « Jour J » n'a pas de statut : elle reste « Fait » (voir PlanningService.normalizeDayJ)
-            String status = Boolean.TRUE.equals(t.getDayJTask()) ? "Fait" : "À faire";
+            String status = Boolean.TRUE.equals(t.getDayJTask()) ? TaskStatus.DONE : TaskStatus.TODO;
             PlanningTask copy = new PlanningTask(
                     eventCopies.get(t.getEvent().getId()),
                     t.getDescription(),

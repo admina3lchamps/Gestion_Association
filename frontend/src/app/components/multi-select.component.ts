@@ -22,7 +22,8 @@ export interface MultiSelectOption<T = string | number> {
         <span class="ms-text">{{ summary }}</span>
         <span class="ms-caret" aria-hidden="true">▾</span>
       </button>
-      <div class="ms-panel" *ngIf="open" role="listbox" aria-multiselectable="true">
+      <!-- Cases à cocher natives : un groupe nommé (un « listbox » exigerait des enfants « option ») -->
+      <div class="ms-panel" *ngIf="open" role="group" [attr.aria-label]="ariaLabel || 'Choix'">
         <label class="ms-option ms-all">
           <input type="checkbox" [checked]="selected.length === 0" (change)="clear()" />
           {{ allLabel }}

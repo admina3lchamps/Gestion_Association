@@ -15,9 +15,11 @@ import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
 import { HomeWelcomeComponent } from './home-welcome.component';
 import { HomeFavoritesComponent } from './home-favorites.component';
+import { HomePinnedComponent } from './home-pinned.component';
 import { FavoritesService } from '../services/favorites.service';
 import { AssociationEvent, DashboardResponse, PlanningTask, TodoItem } from '../models/planning.models';
 import { computeTaskDate, relativeDayLabel, todayIso } from '../utils/dates';
+import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
 import { HOME_DEFAULT_LAYOUT, HOME_DEFAULT_ROWS, HOME_ROWS_MAX, HOME_ROWS_MIN, HomeBlockId, HomeLayout, HomeRowBlockId, HomeRows, moveHomeBlock,
   normalizeHomeLayout, normalizeHomeRows, resizedHomeRows, sameHomeLayout, storedHomeLayout, storedHomeRows } from '../utils/home-layout';
 import { guardTouchDrag, pointerDrag } from '../utils/pointer-drag';
@@ -59,7 +61,7 @@ interface UpcomingEvent {
 @Component({
   selector: 'div[app-home-page]',
   standalone: true,
-  imports: [CommonModule, IconComponent, PersonComponent, HomeWelcomeComponent, HomeFavoritesComponent, KeepUnitsPipe],
+  imports: [CommonModule, IconComponent, PersonComponent, HomeWelcomeComponent, HomeFavoritesComponent, HomePinnedComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './home-page.component.html'
 })
@@ -452,12 +454,12 @@ export class HomePageComponent implements OnInit, OnDestroy {
   private mineCache: PlanningTask[] = [];
   private mineSource?: PlanningTask[];
 
-  /** Mes tâches non terminées, par date (tableau mis en cache). */
+  /** Mes tâches encore à faire (ni faites ni annulées), par date (tableau mis en cache). */
   get mine(): PlanningTask[] {
     const source = this.myTasks.data?.tasks;
     if (source !== this.mineSource) {
       this.mineSource = source;
-      this.mineCache = (source ?? []).filter((t) => t.status !== 'Fait')
+      this.mineCache = (source ?? []).filter((t) => !isTaskClosed(t))
         .sort((a, b) => (a.taskDate ?? '').localeCompare(b.taskDate ?? ''));
     }
     return this.mineCache;
@@ -488,8 +490,8 @@ export class HomePageComponent implements OnInit, OnDestroy {
   }
 
   private withProgress(event: AssociationEvent, d: DashboardResponse): UpcomingEvent {
-    // La tâche « Jour J » n'a pas de statut : elle ne compte pas dans l'avancement
-    const ts = d.tasks.filter((t) => t.eventId === event.id && !this.tasks.isDayJ(t));
+    // La tâche « Jour J » n'a pas de statut : elle ne compte pas dans l'avancement, ni une tâche annulée
+    const ts = d.tasks.filter((t) => t.eventId === event.id && !this.tasks.isDayJ(t) && !isTaskCancelled(t));
     return { event, total: ts.length, done: ts.filter((t) => t.status === 'Fait').length,
       days: Math.round((Date.parse(event.dateJ) - Date.parse(this.today)) / 86_400_000) };
   }

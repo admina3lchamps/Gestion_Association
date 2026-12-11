@@ -11,6 +11,7 @@ import { screenRefresh } from '../utils/screen-refresh';
 import { DismissibleHintComponent } from '../components/dismissible-hint.component';
 import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
+import { MultiSelectComponent } from '../components/multi-select.component';
 import { FestivalAdminCategoriesDialogComponent } from '../dialogs/festival-admin-categories-dialog.component';
 import { FestivalAdminAddDialogComponent } from '../dialogs/festival-admin-add-dialog.component';
 import { FestivalAdminDetailDialogComponent } from '../dialogs/festival-admin-detail-dialog.component';
@@ -18,15 +19,16 @@ import { FestivalAdminDetailDialogComponent } from '../dialogs/festival-admin-de
 /**
  * Fête patronale › Administratif : copie de l'écran Ressources › Administratif (AdminTabComponent) sur les fiches de
  * la fête (FestivalAdminService) — cartes, recherche, tri, filtre par catégorie (puces sur ordinateur, liste sur
- * smartphone), « Nouvelle entrée », « Catégories… » (bureau), fiche avec flèches et verrou ; bouton « Ouvrir la
- * comptabilité » pour qui y a accès. Ses fenêtres sont dans son gabarit (chargées à la demande avec lui). Chargé par
+ * smartphone), filtre « Administrateur » à choix multiple (le même que Ressources › Administratif), « Nouvelle
+ * entrée », « Catégories… » (bureau), fiche avec flèches et verrou ; bouton « Ouvrir la comptabilité » pour qui y a
+ * accès. Ses fenêtres sont dans son gabarit (chargées à la demande avec lui). Chargé par
  * `@defer` : il remet lui-même ses filtres à zéro à l'arrivée et relit la liste à l'actualisation de l'écran, après
  * une annulation et au changement de compte. Posé sur <section class="panel" app-festival-admin-tab>.
  */
 @Component({
   selector: 'section[app-festival-admin-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, DismissibleHintComponent, IconComponent, PersonComponent,
+  imports: [CommonModule, FormsModule, DismissibleHintComponent, IconComponent, PersonComponent, MultiSelectComponent,
     FestivalAdminCategoriesDialogComponent, FestivalAdminAddDialogComponent, FestivalAdminDetailDialogComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './festival-admin-tab.component.html'

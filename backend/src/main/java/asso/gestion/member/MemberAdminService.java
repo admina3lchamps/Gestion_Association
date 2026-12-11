@@ -4,6 +4,7 @@ import asso.gestion.history.ChangeLogService;
 import asso.gestion.lock.EditLock.Type;
 import asso.gestion.lock.EditLockService;
 import asso.gestion.model.Season;
+import asso.gestion.model.TaskStatus;
 import asso.gestion.mytasks.MyTasksService;
 import asso.gestion.service.SeasonService;
 import asso.gestion.settings.SettingsService;
@@ -50,7 +51,8 @@ public class MemberAdminService {
 
     /**
      * @param accounts       noms affichés des comptes reliés à ce membre par un administrateur (identifiant de la personne)
-     * @param tasks          tâches de la saison dont il est responsable, faites ou non ; {@code openTasks} : non faites
+     * @param tasks          tâches de la saison dont il est responsable, faites ou non ; {@code openTasks} : encore à
+     *                       faire (ni faites ni annulées)
      * @param events         événements de la saison dont il est responsable global
      * @param todos          « À faire » non faits dont il est responsable
      * @param attendances    présences notées (« Présent », « Absent », « Peut-être »)
@@ -87,7 +89,6 @@ public class MemberAdminService {
     static final int MAX_FUNCTION_LENGTH = 100;
 
     private static final String CATEGORY_MEMBER = "MEMBRE";
-    private static final String DONE = "Fait";
 
     private record Row(long id, long seasonId, String name, String category, int displayOrder, boolean inactive, long personId,
                        boolean bureau, String bureauFunction) {
@@ -237,14 +238,17 @@ public class MemberAdminService {
         return value == null || value.isBlank() ? null : value.strip();
     }
 
-    /** Charge de chaque nom cité dans la saison (clé {@link MemberNames#key}) ; les « À faire », sans saison : les non faits. */
+    /**
+     * Charge de chaque nom cité dans la saison (clé {@link MemberNames#key}) ; tâches restantes : ni faites ni annulées ;
+     * les « À faire », sans saison : les non faits.
+     */
     private Map<String, Charge> charges(long seasonId) {
         Map<String, Charge> byName = new HashMap<>();
         jdbc.query("SELECT t.id, t.responsible, t.status FROM planning_tasks t JOIN association_events e ON e.id = t.event_id "
                 + "WHERE e.season_id = ? ORDER BY t.id", rs -> {
             Charge charge = byName.computeIfAbsent(MemberNames.key(rs.getString(2)), k -> new Charge());
             charge.tasks.add(rs.getLong(1));
-            if (!DONE.equalsIgnoreCase(rs.getString(3))) {
+            if (!TaskStatus.isClosed(rs.getString(3))) {
                 charge.openTasks++;
             }
         }, seasonId);

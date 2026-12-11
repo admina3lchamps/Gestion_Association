@@ -182,7 +182,7 @@ class FavoritesTests {
         assertFalse(text.contains("comptes-rendus.example"), "adresse du compte rendu");
         assertFalse(text.contains("MotDePasse-4242"), "mot de passe de l'entrée administrative (réservé au bureau)");
         for (JsonNode item : all.get("items")) {
-            assertEquals(Set.of("kind", "id", "label", "sub", "date", "done"), new TreeSet<>(item.propertyNames()), item.toString());
+            assertEquals(Set.of("kind", "id", "label", "sub", "date", "done", "cancelled"), new TreeSet<>(item.propertyNames()), item.toString());
         }
         assertEquals("2026-10-31", all.get("items").get(2).get("date").asText());
         assertEquals("Achat d'un pétrin", all.get("items").get(3).get("label").asText());
@@ -193,6 +193,15 @@ class FavoritesTests {
         assertEquals("2026-09-20", all.get("items").get(6).get("date").asText());
         assertEquals("2 unités", all.get("items").get(7).get("sub").asText());
         assertFalse(all.get("items").get(8).get("done").asBoolean());
+        // Tâche annulée : signalée comme telle, ni faite ni à faire (l'écran la montre « Annulé », jamais en retard)
+        assertFalse(all.get("items").get(0).get("cancelled").asBoolean());
+        String otherStatus = jdbc.queryForObject("SELECT status FROM planning_tasks WHERE id = ?", String.class, otherTask);
+        jdbc.update("UPDATE planning_tasks SET status = 'Annulé' WHERE id = ?", otherTask);
+        JsonNode cancelled = ok(get(URL), alice()).get("items").get(0);
+        assertEquals(otherTask, cancelled.get("id").asLong());
+        assertTrue(cancelled.get("cancelled").asBoolean(), cancelled.toString());
+        assertFalse(cancelled.get("done").asBoolean());
+        jdbc.update("UPDATE planning_tasks SET status = ? WHERE id = ?", otherStatus, otherTask);
         // Champ par champ : libellé, précision et date de chaque ligne se lisent déjà, pour ce même membre, dans
         // l'écran de l'élément (la précision d'un article du stock réunit deux champs de cet écran)
         Map<String, String> screens = Map.of("task", "/api/dashboard", "event", "/api/dashboard", "todo", "/api/todos",

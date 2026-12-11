@@ -43,7 +43,7 @@
         <span class="cat-summary" [class.cat-late]="tasks.isCategoryLate(cat)">{{ tasks.categorySummary(cat) }}</span>
       </button>
       <ng-container *ngIf="tasks.isCategoryOpen(cat)">
-        <div class="row tappable" *ngFor="let task of cat.tasks; trackBy: state.trackById" [class.done]="task.status === 'Fait'"
+        <div class="row tappable" *ngFor="let task of cat.tasks; trackBy: state.trackById" [class.done]="task.status === 'Fait'" [class.cancelled]="isCancelled(task)"
              [class.locked-row]="state.lockedBy('task', task.id)" (click)="detail.onRowClick($event, 'task', task)" title="Ouvrir la fiche de la tâche">
           <!-- L'étoile a sa place à elle, hors du nom (redesign.css, « Place de l'étoile dans les lignes ») -->
           <app-favorite-star kind="task" [id]="task.id" [label]="task.description"></app-favorite-star>
@@ -53,7 +53,7 @@
             <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who"><app-icon class="sm" name="lock"></app-icon>{{ who }} modifie</span>
           </span>
           <span class="row-date">{{ task.taskDate | date:'d MMM' }}</span>
-          <span class="row-rel" [class.late]="tasks.isLate(task)">{{ task.status === 'Fait' ? '' : rel(task.taskDate) }}</span>
+          <span class="row-rel" [class.late]="tasks.isLate(task)">{{ isClosed(task) ? '' : rel(task.taskDate) }}</span>
           <!-- Statut et responsable : leurs boutons se modifient sur place (le clic d'un bouton n'ouvre jamais la fiche,
                detail.onRowClick) ; l'espace vide autour d'eux appartient à la ligne et ouvre la fiche -->
           <span class="row-status"><app-status [task]="task"></app-status></span>

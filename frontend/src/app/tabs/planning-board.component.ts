@@ -9,6 +9,7 @@ import { PersonComponent } from '../components/person.component';
 import { StatusChipComponent } from '../components/status-chip.component';
 import { PlanningTask } from '../models/planning.models';
 import { relativeDayLabel, todayIso } from '../utils/dates';
+import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
 
 interface Column {
   status: string;
@@ -17,8 +18,9 @@ interface Column {
 }
 
 /**
- * Planning › Tableau : trois colonnes (À faire, En cours, Fait). Une carte se glisse d'une colonne à l'autre pour changer
- * de statut ; au clavier et au doigt, la pastille de statut de la carte ouvre le même choix.
+ * Planning › Tableau : quatre colonnes (À faire, En cours, Fait, Annulé). Une carte se glisse d'une colonne à l'autre pour
+ * changer de statut ; au clavier et au doigt, la pastille de statut de la carte ouvre le même choix. Une carte annulée est
+ * grisée et barrée.
  */
 @Component({
   selector: 'section[app-planning-board]',
@@ -34,13 +36,13 @@ interface Column {
           <span class="n">{{ col.cards.length }}</span></header>
         <p class="col-empty" *ngIf="col.cards.length === 0">Aucune tâche</p>
         <article class="kcard tappable" *ngFor="let t of col.cards.slice(0, limit[col.status] || 30); trackBy: state.trackById" [attr.draggable]="tasks.canEdit(t)"
-                 [class.dragging]="dragged === t" (dragstart)="onDragStart($event, t)" (dragend)="dragged = undefined; overStatus = undefined"
+                 [class.dragging]="dragged === t" [class.cancelled]="isCancelled(t)" (dragstart)="onDragStart($event, t)" (dragend)="dragged = undefined; overStatus = undefined"
                  (click)="detail.onRowClick($event, 'task', t)" [style.--ev-soft]="t.eventTaskColor">
           <span class="ev-tag">{{ t.eventName }}</span>
           <b class="kcard-title">{{ t.description }}</b>
           <div class="kcard-foot">
             <span class="due" [class.late]="tasks.isLate(t)"><app-icon class="sm" name="clock"></app-icon>{{ t.taskDate | date:'d MMM' }}
-              <ng-container *ngIf="t.status !== 'Fait'"> · {{ rel(t.taskDate) }}</ng-container></span>
+              <ng-container *ngIf="!isClosed(t)"> · {{ rel(t.taskDate) }}</ng-container></span>
             <span (click)="$event.stopPropagation()"><app-status [task]="t"></app-status></span>
             <app-person [name]="t.responsible" [compact]="true" [inactive]="state.isInactiveMember(t.responsible)"></app-person>
           </div>
@@ -71,10 +73,18 @@ export class PlanningBoardComponent {
       this.source = groups;
       const all = groups.flatMap((g) => g.categories.flatMap((c) => c.tasks))
         .sort((a, b) => (a.taskDate ?? '').localeCompare(b.taskDate ?? ''));
-      this.cache = [['À faire', 'todo'], ['En cours', 'prog'], ['Fait', 'done']]
+      this.cache = [['À faire', 'todo'], ['En cours', 'prog'], ['Fait', 'done'], ['Annulé', 'cancel']]
         .map(([status, tone]) => ({ status, tone, cards: all.filter((t) => t.status === status) }));
     }
     return this.cache;
+  }
+
+  isClosed(task: PlanningTask): boolean {
+    return isTaskClosed(task);
+  }
+
+  isCancelled(task: PlanningTask): boolean {
+    return isTaskCancelled(task);
   }
 
   rel(date?: string | null): string {

@@ -9,6 +9,7 @@ import { applyPickedTaskDate, clampTaskOffset, computeTaskDate, nearestTaskOffse
 import { scrollBehavior } from '../utils/motion';
 import { OTHER_TASK_CATEGORY, sortTaskCategories, TASK_CATEGORIES, taskCategoryIcon, taskCategoryName } from '../utils/task-categories';
 import { NBSP } from '../utils/typography';
+import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
 
 /** Planning : une catégorie de tâches d'une activité (dépliable). */
 export interface TaskCategoryGroup {
@@ -17,9 +18,9 @@ export interface TaskCategoryGroup {
   name: string;
   icon: string;
   tasks: PlanningTask[];
-  /** Nombre de tâches qui ne sont pas « Fait » (affiché entre parenthèses à côté du nom) */
+  /** Nombre de tâches encore à faire, ni faites ni annulées (affiché entre parenthèses à côté du nom) */
   remaining: number;
-  /** Date de la prochaine tâche non faite (absente si tout est fait) */
+  /** Date de la prochaine tâche encore à faire (absente si tout est fait ou annulé) */
   nextDate?: string;
 }
 
@@ -106,11 +107,12 @@ export class TasksService {
   readonly statusFilterOptions: MultiSelectOption<string>[] = [
     { value: 'À faire', label: 'À faire' },
     { value: 'En cours', label: 'En cours' },
-    { value: 'Fait', label: 'Fait' }
+    { value: 'Fait', label: 'Fait' },
+    { value: 'Annulé', label: 'Annulé' }
   ];
 
-  /** Onglet « À venir » : les tâches faites n'y figurent pas, le statut « Fait » n'est donc pas proposé */
-  readonly upcomingStatusFilterOptions = this.statusFilterOptions.filter((o) => o.value !== 'Fait');
+  /** Onglet « À venir » : les tâches faites ou annulées n'y figurent pas, ces statuts n'y sont donc pas proposés */
+  readonly upcomingStatusFilterOptions = this.statusFilterOptions.filter((o) => !isTaskClosed({ status: o.value }));
   private upcomingStatusesSource?: string[];
   private upcomingStatusesCache: string[] = [];
   /** Choix des filtres « Événement » et « Responsable » (recalculés dans applyDashboard) */
@@ -123,9 +125,9 @@ export class TasksService {
   onlyUnassigned = false;
   onlyInactive = false;
 
-  /** Tâche non terminée dont la date est passée. */
+  /** Tâche encore à faire dont la date est passée (une tâche faite ou annulée n'est jamais en retard). */
   isLate(t: PlanningTask): boolean {
-    return t.status !== 'Fait' && !!t.taskDate && t.taskDate < todayIso();
+    return !isTaskClosed(t) && !!t.taskDate && t.taskDate < todayIso();
   }
 
   /** Date du Jour J d'une activité (celle de sa tâche « Jour J » si elle a été déplacée). */
@@ -152,12 +154,12 @@ export class TasksService {
   }
 
   get unassignedCount(): number {
-    return this.state.dashboard?.tasks.filter((t) => t.status !== 'Fait' && this.state.isUnassigned(t.responsible)).length ?? 0;
+    return this.state.dashboard?.tasks.filter((t) => !isTaskClosed(t) && this.state.isUnassigned(t.responsible)).length ?? 0;
   }
 
   /** Tâches à faire encore confiées à un membre désactivé : à réattribuer, ou à transférer (administrateurs). */
   get inactiveCount(): number {
-    return this.state.dashboard?.tasks.filter((t) => t.status !== 'Fait' && this.state.isInactiveMember(t.responsible)).length ?? 0;
+    return this.state.dashboard?.tasks.filter((t) => !isTaskClosed(t) && this.state.isInactiveMember(t.responsible)).length ?? 0;
   }
   /** Smartphone : filtres repliés sous le bouton « 🔍 Filtres » */
   filtersOpen = false;
@@ -186,11 +188,11 @@ export class TasksService {
     this.onlyInactive = false;
   }
 
-  /** Statuts filtrés applicables à l'onglet « À venir » (sans « Fait »), tableau stable pour le composant de filtre. */
+  /** Statuts filtrés applicables à l'onglet « À venir » (sans « Fait » ni « Annulé »), tableau stable pour le composant de filtre. */
   get upcomingFilterStatuses(): string[] {
     if (this.upcomingStatusesSource !== this.filterStatuses) {
       this.upcomingStatusesSource = this.filterStatuses;
-      this.upcomingStatusesCache = this.filterStatuses.filter((st) => st !== 'Fait');
+      this.upcomingStatusesCache = this.filterStatuses.filter((st) => !isTaskClosed({ status: st }));
     }
     return this.upcomingStatusesCache;
   }
@@ -205,8 +207,8 @@ export class TasksService {
   private matchesTaskFilters(t: PlanningTask, ev: AssociationEvent, statuses: string[] = this.filterStatuses): boolean {
     if (this.myTasks.onlyMine && this.myTasks.myMemberName && !this.myTasks.isMine(t.responsible)) return false;
     if (this.onlyLate && !this.isLate(t)) return false;
-    if (this.onlyUnassigned && (t.status === 'Fait' || !this.state.isUnassigned(t.responsible))) return false;
-    if (this.onlyInactive && (t.status === 'Fait' || !this.state.isInactiveMember(t.responsible))) return false;
+    if (this.onlyUnassigned && (isTaskClosed(t) || !this.state.isUnassigned(t.responsible))) return false;
+    if (this.onlyInactive && (isTaskClosed(t) || !this.state.isInactiveMember(t.responsible))) return false;
     if (this.filterResponsibles.length > 0 && !this.filterResponsibles.includes(t.responsible)) return false;
     if (statuses.length > 0 && !statuses.includes(t.status)) return false;
     const q = this.searchQuery.trim().toLowerCase();
@@ -217,7 +219,7 @@ export class TasksService {
   // ===== Onglet Planning (activités et tâches) =====
 
   /**
-   * Planning : les événements dont toutes les tâches sont « Fait » sont masqués par défaut ; réglage de la personne,
+   * Planning : les événements dont toutes les tâches sont faites ou annulées sont masqués par défaut ; réglage de la personne,
    * posé par la puce « Terminés ». L'état affiché est {@link doneEventsShown}.
    */
   showDoneEvents = false;
@@ -341,22 +343,22 @@ export class TasksService {
         name,
         icon: taskCategoryIcon(name),
         tasks,
-        remaining: tasks.filter((t) => t.status !== 'Fait').length,
-        nextDate: tasks.find((t) => t.status !== 'Fait' && !!t.taskDate)?.taskDate
+        remaining: tasks.filter((t) => !isTaskClosed(t)).length,
+        nextDate: tasks.find((t) => !isTaskClosed(t) && !!t.taskDate)?.taskDate
       };
     });
     return { event, tasks: [...dayJ, ...categories.flatMap((c) => c.tasks)], dayJ, categories };
   }
 
   /**
-   * Activité terminée : au moins une tâche, toutes « Fait ». La tâche « Jour J », qui n'a plus de ligne dans le
+   * Activité terminée : au moins une tâche, toutes faites ou annulées. La tâche « Jour J », qui n'a plus de ligne dans le
    * Planning, compte aussi comme faite une fois sa date passée.
    */
   private isEventDone(ev: AssociationEvent): boolean {
     const tasks = this.state.dashboard?.tasks.filter((t) => t.eventId === ev.id) ?? [];
     const today = todayIso();
     return tasks.length > 0
-      && tasks.every((t) => t.status === 'Fait' || (this.isDayJ(t) && !!t.taskDate && t.taskDate < today));
+      && tasks.every((t) => isTaskClosed(t) || (this.isDayJ(t) && !!t.taskDate && t.taskDate < today));
   }
 
   /** Nombre d'événements terminés de la saison (affiché dans la puce « Terminés »). */
@@ -398,12 +400,12 @@ export class TasksService {
     }
   }
 
-  /** Résumé d'une catégorie : « 3 tâches · prochaine le 12/03 », ou « 3 tâches · toutes faites ». */
+  /** Résumé d'une catégorie : « 3 tâches · prochaine le 12/03 », « 3 tâches · toutes faites » (ou « toutes annulées »). */
   categorySummary(category: TaskCategoryGroup): string {
     const n = category.tasks.length;
     const parts = [`${n} tâche${n > 1 ? 's' : ''}`];
     if (category.remaining === 0) {
-      parts.push(n > 1 ? 'toutes faites' : 'faite');
+      parts.push(category.tasks.every((t) => isTaskCancelled(t)) ? (n > 1 ? 'toutes annulées' : 'annulée') : (n > 1 ? 'toutes faites' : 'faite'));
     }
     if (category.nextDate) {
       const [, month, day] = category.nextDate.split('-');
@@ -412,7 +414,7 @@ export class TasksService {
     return parts.join(' · ');
   }
 
-  /** Une tâche non faite de la catégorie est en retard (date passée). */
+  /** Une tâche encore à faire de la catégorie est en retard (date passée). */
   isCategoryLate(category: TaskCategoryGroup): boolean {
     return !!category.nextDate && category.nextDate < todayIso();
   }
@@ -522,7 +524,7 @@ export class TasksService {
   }
 
   /**
-   * Planning limité aux tâches non faites d'une activité (lien « Voir » du suivi du bureau) : à appeler juste avant
+   * Planning limité aux tâches encore à faire d'une activité (lien « Voir » du suivi du bureau) : à appeler juste avant
    * d'ouvrir Planning › Liste.
    */
   showOpenTasksOf(event: AssociationEvent): void {
@@ -531,7 +533,7 @@ export class TasksService {
       this.filterEventIds = [event.id];
       this.collapsedEvents[event.id] = false;
     }
-    this.filterStatuses = this.statusFilterOptions.map((o) => o.value).filter((status) => status !== 'Fait');
+    this.filterStatuses = this.statusFilterOptions.map((o) => o.value).filter((status) => !isTaskClosed({ status }));
   }
 
   /** Toutes les catégories d'une activité sont dépliées (bouton « Tout replier » de l'activité). */
@@ -818,7 +820,7 @@ export class TasksService {
   private upcomingCacheKey = '';
   private upcomingCacheDashboard?: DashboardResponse;
 
-  /** Onglet « À venir » : tâches non faites (en retard comprises, affichées en rouge), par date croissante. */
+  /** Onglet « À venir » : tâches encore à faire, ni faites ni annulées (en retard comprises, affichées en rouge), par date croissante. */
   get upcomingTasks(): PlanningTask[] {
     if (!this.state.dashboard) return [];
     const key = this.filterKey + '|' + todayIso();
@@ -829,7 +831,7 @@ export class TasksService {
     this.upcomingCache = this.state.dashboard.tasks
       .filter((t) => {
         const ev = events.get(t.eventId);
-        return !!ev && !!t.taskDate && t.status !== 'Fait'
+        return !!ev && !!t.taskDate && !isTaskClosed(t)
           && (this.filterEventIds.length === 0 || this.filterEventIds.includes(t.eventId))
           && this.matchesTaskFilters(t, ev, this.upcomingFilterStatuses);
       })

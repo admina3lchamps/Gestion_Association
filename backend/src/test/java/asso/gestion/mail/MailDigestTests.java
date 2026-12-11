@@ -305,6 +305,8 @@ class MailDigestTests {
         long soon = task("Réserver la salle", TODAY.plusDays(3), "Monique");
         task("Commander les sapins", TODAY.plusDays(10), "Monique");
         task("Tâche de Patrice", TODAY.plusDays(2), "Patrice");
+        // Tâche annulée, même en retard : plus à faire, absente du récapitulatif
+        jdbc.update("UPDATE planning_tasks SET status = 'Annulé' WHERE id = ?", task("Relancer le traiteur", TODAY.minusDays(2), "Monique"));
         comment(soon, "Salle confirmée par la mairie", "patrice@association.example", NOW.minusHours(2));
         comment(soon, "Mon propre commentaire", MONIQUE, NOW.minusHours(1));
         comment(soon, "Ancien commentaire", "patrice@association.example", NOW.minusDays(3));
@@ -339,6 +341,7 @@ class MailDigestTests {
         assertTrue(html.contains("13/11/2026"));
         assertTrue(html.contains("Commander les sapins"), "au-delà de l'horizon, mais parmi les 5 prochaines tâches");
         assertFalse(html.contains("Tâche de Patrice"));
+        assertFalse(html.contains("Relancer le traiteur"), "tâche annulée");
         assertTrue(html.contains("Salle confirmée par la mairie"));
         assertTrue(html.contains("Mon propre commentaire"));
         assertTrue(html.contains("Paramètres › Notifications"));

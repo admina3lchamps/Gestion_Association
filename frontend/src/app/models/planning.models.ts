@@ -64,7 +64,7 @@ export interface PlanningTask {
   fixedDate?: string | null;
   /** Date calculée par le serveur (date fixe, ou Jour J + décalage) ; voir utils/dates.ts › computeTaskDate */
   taskDate?: string;
-  /** « À faire », « En cours » ou « Fait » */
+  /** « À faire », « En cours », « Fait » ou « Annulé » (utils/task-status.ts) */
   status: string;
   /** Nom d'un membre, « À définir » (personne) ou « All » (tout le monde) */
   responsible: string;
@@ -1162,6 +1162,8 @@ export interface FavoriteItem {
   date: string | null;
   /** Tâche ou élément fait, sondage clos */
   done: boolean;
+  /** Tâche annulée (« Annulé ») : ni faite, ni à faire, jamais en retard */
+  cancelled?: boolean;
 }
 
 /** GET /api/me/favorites : `keys` remplit les étoiles (toutes saisons), `items` est le bloc (saison en cours). */

@@ -6,8 +6,9 @@ import { TasksService } from './tasks.service';
 import { TodosService } from './todos.service';
 import { DetailService } from './detail.service';
 import { NavService } from './nav.service';
-import { ActiveMessage, PlanningTask, TodoItem } from '../models/planning.models';
+import { ActiveMessage, DashboardResponse, PlanningTask, TodoItem } from '../models/planning.models';
 import { computeTaskDate, formatDateFr, relativeDayLabel, todayIso } from '../utils/dates';
+import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
 import { localPrefs } from '../utils/storage';
 
 export interface AppNotification {
@@ -21,9 +22,10 @@ export interface AppNotification {
 }
 
 /**
- * Notifications de la cloche : calculées à partir des données déjà chargées (mes tâches en retard ou proches, éléments
- * « À faire » dont je suis responsable arrivés à échéance sans être faits, messages du bureau en cours, et pour le
- * bureau : tâches sans responsable). L'état « lu » est mémorisé sur l'appareil.
+ * Notifications de la cloche : calculées à partir des données déjà chargées (Jour J des événements de la saison
+ * affichée, pour tous ; mes tâches en retard ou proches, éléments « À faire » dont je suis responsable arrivés à
+ * échéance sans être faits, messages du bureau en cours, et pour le bureau : tâches sans responsable). L'état « lu »
+ * est mémorisé sur l'appareil.
  * Les éléments « À faire » sont ceux déjà lus par l'Accueil ou par Planning › À faire.
  */
 @Injectable({ providedIn: 'root' })
@@ -34,7 +36,10 @@ export class NotificationsService {
   /** Notifications effacées par l'utilisateur (clés mémorisées sur l'appareil) */
   private dismissed = new Set<string>(JSON.parse(localPrefs.get(NotificationsService.DISMISSED_KEY) || '[]') as string[]);
   private cache: AppNotification[] = [];
-  private cacheSource?: { tasks?: PlanningTask[]; todos: TodoItem[]; member?: string | null; messages: ActiveMessage[]; today: string; unassigned: number };
+  private cacheSource?: {
+    tasks?: PlanningTask[]; todos: TodoItem[]; member?: string | null; messages: ActiveMessage[]; today: string; unassigned: number;
+    dashboard?: DashboardResponse;
+  };
 
   constructor(
     private state: AppStateService,
@@ -54,15 +59,29 @@ export class NotificationsService {
     const unassigned = this.state.isBureau ? this.tasks.unassignedCount : 0;
     const todos = this.todos.items;
     const member = this.myTasks.myMemberName;
+    const dashboard = this.state.dashboard;
     const prev = this.cacheSource;
     if (prev && prev.tasks === tasks && prev.todos === todos && prev.member === member && prev.messages === messages && prev.today === today
-        && prev.unassigned === unassigned) {
+        && prev.unassigned === unassigned && prev.dashboard === dashboard) {
       return this.cache;
     }
-    this.cacheSource = { tasks, todos, member, messages, today, unassigned };
+    this.cacheSource = { tasks, todos, member, messages, today, unassigned, dashboard };
     const out: AppNotification[] = [];
+    // Jour J d'un événement, pour tous : même date que Planning › Liste (celle de la tâche « Jour J » si elle a été
+    // déplacée) ; rien si cette tâche est annulée
+    for (const event of dashboard?.events ?? []) {
+      const dayJ = dashboard!.tasks.filter((t) => t.eventId === event.id && this.tasks.isDayJ(t));
+      if (event.id === undefined || (dayJ[0] && isTaskCancelled(dayJ[0]))
+          || this.tasks.dayJDate({ event, tasks: dayJ, dayJ, categories: [] }) !== today) {
+        continue;
+      }
+      out.push({
+        id: `dayj-${event.id}-${today}`, icon: 'calendar', tone: 'primary', title: `★ Jour J — ${event.name}`,
+        text: "C'est aujourd'hui !", open: () => this.detail.openDayJ({ event, dayJ })
+      });
+    }
     const soon = computeTaskDate(today, 7);
-    for (const t of (tasks ?? []).filter((x) => x.status !== 'Fait' && x.taskDate && x.taskDate <= soon).slice(0, 6)) {
+    for (const t of (tasks ?? []).filter((x) => !isTaskClosed(x) && x.taskDate && x.taskDate <= soon).slice(0, 6)) {
       const late = (t.taskDate as string) < today;
       out.push({
         id: `task-${t.id}-${t.taskDate}`, icon: late ? 'alert' : 'clock', tone: late ? 'danger' : 'warning',
