@@ -12,6 +12,12 @@ import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
 import { AdminMember, AdminMembers } from '../models/planning.models';
 import { screenRefresh } from '../utils/screen-refresh';
+import { BUREAU_FUNCTIONS } from '../utils/bureau';
+
+/** Poste au bureau, valeur de la liste d'une ligne : hors bureau, fonction proposée (« f:<rang> »), autre, sans fonction. */
+const POST_NONE = '';
+const POST_OTHER = '__other__';
+const POST_NO_FUNCTION = '__nofn__';
 
 /** Une ligne de la liste : le membre, et ses textes déjà composés (rien n'est recalculé dans le gabarit). */
 interface MemberLine {
@@ -24,11 +30,17 @@ interface MemberLine {
   held: string;
   /** Ni charge, ni présence notée : ajouté par erreur, il peut être supprimé */
   deletable: boolean;
+  /** Poste au bureau choisi dans la liste de la ligne (POST_NONE, « f:<rang> », POST_OTHER, POST_NO_FUNCTION) */
+  post: string;
+  /** Fonction saisie librement (« Autre… ») : celle qui est enregistrée si elle n'est pas dans la liste proposée */
+  other: string;
 }
 
 /**
  * Administration › Comptes, carte « Membres » (administrateurs seulement ; le serveur refuse les autres) : les membres
- * de la saison en cours, leur compte relié et ce dont chacun a la charge, avec quatre actions —
+ * de la saison en cours, les comptes reliés à chacun et ce dont il a la charge, son poste au bureau (liste « Hors
+ * bureau », fonctions proposées, « Autre… » à saisir : PUT /api/admin/members/{id}/bureau — même donnée que
+ * Administration › Bureau), avec quatre actions —
  *  - « Désactiver » / « Réactiver » : le membre garde ce dont il a la charge, mais n'est plus proposé comme responsable,
  *    ne compte plus dans les présences et n'est pas recopié dans la saison suivante ;
  *  - « Transférer… » : tout ce dont il a la charge passe à un autre membre actif (fenêtre qui dit combien) ;
@@ -73,6 +85,14 @@ export class MembersAdminComponent implements OnInit {
   protected refusal = '';
   /** Seule la réponse de la dernière demande s'applique */
   private requested = 0;
+  /** Fonctions proposées pour le poste au bureau */
+  protected readonly functions = BUREAU_FUNCTIONS;
+  /** Membre dont la liste du poste est sur « Autre… », fonction pas encore saisie (gardé quand la liste est relue) */
+  private otherFor?: number;
+  /** Fonction saisie dans ce champ et refusée : gardée quand la liste est relue */
+  private otherDraft?: string;
+  /** Saison de la liste (son état « modifiable » vient de la liste des saisons) */
+  private seasonId?: number;
 
   ngOnInit(): void {
     this.load();
@@ -108,7 +128,16 @@ export class MembersAdminComponent implements OnInit {
     this.loaded = true;
     this.loadFailed = false;
     this.seasonLabel = list.seasonLabel;
+    this.seasonId = list.seasonId;
     this.lines = list.members.map((member) => lineOf(member));
+    const other = this.lines.find((l) => l.member.id === this.otherFor);
+    if (other) {
+      other.post = POST_OTHER;
+      other.other = this.otherDraft ?? other.other;
+    } else {
+      this.otherFor = undefined;
+      this.otherDraft = undefined;
+    }
     const open = this.dialog;
     if (open) {
       // Fenêtre restée ouverte après un refus : elle suit la liste relue (membre disparu : elle se ferme)
@@ -135,6 +164,116 @@ export class MembersAdminComponent implements OnInit {
 
   protected trackMember(_index: number, member: AdminMember): number {
     return member.id;
+  }
+
+  // ===== Poste au bureau =====
+
+  /** Saison de la liste modifiable (pas terminée), hors « Vue comme une personne » et lecture seule. */
+  protected get bureauEditable(): boolean {
+    const season = this.state.seasons.find((s) => s.id === this.seasonId)
+      ?? (this.state.season?.id === this.seasonId ? this.state.season : undefined);
+    return this.state.isAdmin && !this.state.readOnlyView && !this.state.readOnlyBlocked && season?.editable !== false;
+  }
+
+  /** La liste du poste de la ligne est inerte : saison terminée, ou membre désactivé qui n'est pas au bureau. */
+  protected postLocked(line: MemberLine): boolean {
+    return !this.bureauEditable || (line.member.inactive && !line.member.bureau);
+  }
+
+  /** Pourquoi la liste du poste est inerte (bulle) ; vide : elle ne l'est pas. */
+  protected postLockReason(line: MemberLine): string {
+    if (!this.bureauEditable) {
+      return 'Saison en consultation seule : le bureau ne peut plus y être modifié';
+    }
+    return line.member.inactive && !line.member.bureau ? 'Membre désactivé : réactivez-le pour qu\'il entre au bureau' : '';
+  }
+
+  /** Choix dans la liste du poste : écrit aussitôt, sauf « Autre… » (la fonction se saisit d'abord). */
+  protected choosePost(line: MemberLine, value: string, select: HTMLSelectElement): void {
+    const m = line.member;
+    if (this.saving || this.postLocked(line)) {
+      select.value = line.post;
+      return;
+    }
+    if (value === POST_OTHER) {
+      this.otherFor = m.id;
+      this.otherDraft = undefined;
+      line.post = POST_OTHER;
+      line.other = m.bureau && m.bureauFunction && !BUREAU_FUNCTIONS.includes(m.bureauFunction) ? m.bureauFunction : '';
+      // Le champ vient d'apparaître : il reçoit le focus
+      setTimeout(() => document.getElementById(`ma-post-other-${m.id}`)?.focus());
+      return;
+    }
+    this.otherFor = undefined;
+    this.otherDraft = undefined;
+    if (value === POST_NONE) {
+      if (m.bureau) {
+        this.writePost(line, select, false, null, `« ${m.name} » ne fait plus partie du bureau`);
+      } else {
+        line.post = POST_NONE;
+      }
+      return;
+    }
+    const fn = value.startsWith('f:') ? BUREAU_FUNCTIONS[Number(value.slice(2))] : undefined;
+    if (fn !== undefined && !(m.bureau && m.bureauFunction === fn)) {
+      this.writePost(line, select, true, fn, m.bureau ? `Fonction de « ${m.name} » : ${fn}` : `« ${m.name} » entre au bureau (${fn})`);
+    } else {
+      this.cancelOther(line);
+      select.value = line.post;
+    }
+  }
+
+  /** Fonction saisie après « Autre… » (Entrée ou sortie du champ) ; vide : rien n'est écrit. */
+  protected setOther(line: MemberLine, input: HTMLInputElement, select: HTMLSelectElement): void {
+    const m = line.member;
+    const fn = input.value.trim();
+    if (!fn || this.saving || this.postLocked(line) || (m.bureau && m.bureauFunction === fn)) {
+      return;
+    }
+    line.other = fn;
+    this.otherDraft = fn;
+    this.writePost(line, select, true, fn, m.bureau ? `Fonction de « ${m.name} » : ${fn}` : `« ${m.name} » entre au bureau (${fn})`);
+  }
+
+  /** Échap dans le champ « Autre… » : la liste revient au poste enregistré. */
+  protected cancelOther(line: MemberLine): void {
+    if (this.otherFor === line.member.id) {
+      this.otherFor = undefined;
+      this.otherDraft = undefined;
+    }
+    const saved = lineOf(line.member);
+    line.post = saved.post;
+    line.other = saved.other;
+  }
+
+  /**
+   * PUT /api/admin/members/{id}/bureau ; la réponse est la liste à jour (la ligne garde sa place : l'ordre des membres
+   * ne dépend pas du bureau). Refus (saison terminée, membre désactivé, fonction trop longue) : message du serveur, la
+   * liste revient au poste enregistré et se relit.
+   */
+  private writePost(line: MemberLine, select: HTMLSelectElement, bureau: boolean, fn: string | null, done: string): void {
+    this.saving = true;
+    const request = ++this.requested;
+    this.api.setMemberBureau(line.member.id, bureau, fn).subscribe({
+      next: (list) => {
+        this.saving = false;
+        this.otherFor = undefined;
+        this.otherDraft = undefined;
+        if (request === this.requested) {
+          this.apply(list);
+        }
+        this.state.showToast(done);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.saving = false;
+        this.state.onWriteError(e);
+        if (this.otherFor !== line.member.id) {
+          this.cancelOther(line);
+          select.value = line.post;
+        }
+        this.load();
+      }
+    });
   }
 
   // ===== Désactiver, réactiver, supprimer =====
@@ -255,16 +394,20 @@ export class MembersAdminComponent implements OnInit {
 
 function lineOf(member: AdminMember): MemberLine {
   const parts = [tasksText(member, false), eventsText(member), todosText(member)].filter(Boolean);
+  const accounts = (member.linkedAccounts ?? []).map((a) => a.displayName);
+  const listed = member.bureauFunction ? BUREAU_FUNCTIONS.indexOf(member.bureauFunction) : -1;
   const noted = member.attendances === 0 ? '' : member.attendances === 1 ? '1 présence notée' : `${member.attendances} présences notées`;
   const sentence = [tasksText(member, true), eventsText(member), todosText(member)].filter(Boolean);
   return {
     member,
-    accounts: member.accounts.length === 0 ? 'Aucun compte relié'
-      : (member.accounts.length === 1 ? 'Compte : ' : 'Comptes : ') + member.accounts.join(', '),
+    accounts: accounts.length === 0 ? 'Aucun compte relié'
+      : (accounts.length === 1 ? 'Compte : ' : 'Comptes : ') + accounts.join(', '),
     charge: parts.length === 0 ? (noted ? `N'a la charge de rien · ${noted}` : 'N\'a la charge de rien, aucune présence notée')
       : [...parts, noted].filter(Boolean).join(' · '),
     held: sentence.length < 2 ? sentence.join('') : `${sentence.slice(0, -1).join(', ')} et ${sentence[sentence.length - 1]}`,
-    deletable: parts.length === 0 && member.attendances === 0
+    deletable: parts.length === 0 && member.attendances === 0,
+    post: !member.bureau ? POST_NONE : listed >= 0 ? `f:${listed}` : member.bureauFunction ? POST_OTHER : POST_NO_FUNCTION,
+    other: member.bureau && member.bureauFunction && listed < 0 ? member.bureauFunction : ''
   };
 }
 

@@ -1,20 +1,36 @@
-<!-- Administration › Comptes : membres de la saison en cours — désactiver, transférer ce dont ils ont la charge, remplacer, supprimer -->
+<!-- Administration › Comptes : membres de la saison en cours — poste au bureau, désactiver, transférer ce dont ils ont la charge,
+     remplacer, supprimer -->
 <div class="card-head"><h3>Membres</h3><span class="ma-season" *ngIf="seasonLabel">Saison {{ seasonLabel }}</span></div>
 <p class="hint ma-intro">Quand quelqu'un quitte l'association ou change de rôle : <b>désactivez</b>-le — il garde ce dont il a la charge,
   mais n'est plus proposé comme responsable et ne compte plus dans les présences —, puis <b>transférez</b> sa charge à qui la reprend, ou
-  <b>remplacez</b>-le par un nouvel arrivant. Chaque action s'annule par la flèche « Annuler », en haut de l'écran, ou dans
-  {{ nav.pathLabel('admin', 'history') }}.</p>
+  <b>remplacez</b>-le par un nouvel arrivant. Le <b>poste au bureau</b> de chacun se règle ici ou dans
+  {{ nav.pathLabel('admin', 'bureau') }} : c'est la même composition. Chaque action s'annule par la flèche « Annuler », en haut de
+  l'écran, ou dans {{ nav.pathLabel('admin', 'history') }}.</p>
 <p class="photo-more" *ngIf="!loaded && !loadFailed">Chargement…</p>
 <p class="photo-more ma-failed" role="alert" *ngIf="!loaded && loadFailed">La liste des membres n'a pas pu être lue.
   <button type="button" class="btn btn-outline btn-sm" (click)="load()">Réessayer</button></p>
 
 <div class="ma-list" *ngIf="loaded">
-  <div class="ma-row" *ngFor="let l of lines; trackBy: trackLine" [class.off]="l.member.inactive">
+  <div class="ma-row" *ngFor="let l of lines; trackBy: trackLine" [class.off]="l.member.inactive" [attr.data-member-id]="l.member.id">
     <div class="ma-who">
       <span class="ma-name"><app-person [name]="l.member.name" [inline]="true"></app-person></span>
       <span class="ma-off" *ngIf="l.member.inactive">Désactivé</span>
       <span class="ma-accounts">{{ l.accounts }}</span>
       <span class="ma-charge">{{ l.charge }}</span>
+    </div>
+    <!-- Poste au bureau : écrit dès le choix ; « Autre… » ouvre un champ (Entrée ou sortie du champ pour enregistrer) -->
+    <div class="ma-post" [title]="postLockReason(l)">
+      <select #post class="ma-post-select" [id]="'ma-post-' + l.member.id" [disabled]="saving || postLocked(l)"
+              [attr.aria-label]="'Poste au bureau de ' + l.member.name" (change)="choosePost(l, post.value, post)">
+        <option value="" [selected]="l.post === ''">Hors bureau</option>
+        <option value="__nofn__" *ngIf="l.member.bureau && !l.member.bureauFunction" [selected]="l.post === '__nofn__'">Au bureau, sans fonction</option>
+        <option *ngFor="let f of functions; index as i" [value]="'f:' + i" [selected]="l.post === 'f:' + i">{{ f }}</option>
+        <option value="__other__" [selected]="l.post === '__other__'">Autre…</option>
+      </select>
+      <input #other *ngIf="l.post === '__other__'" type="text" class="ma-post-other" [id]="'ma-post-other-' + l.member.id"
+             maxlength="100" autocomplete="off" placeholder="Fonction au bureau" [value]="l.other"
+             [disabled]="saving || postLocked(l)" [attr.aria-label]="'Autre fonction au bureau de ' + l.member.name"
+             (change)="setOther(l, other, post)" (keydown.enter)="other.blur()" (keydown.escape)="cancelOther(l); post.value = l.post" />
     </div>
     <div class="ma-actions">
       <button type="button" class="btn btn-outline btn-sm ma-toggle" [disabled]="saving" (click)="toggle(l)">{{ l.member.inactive ? 'Réactiver' : 'Désactiver' }}</button>

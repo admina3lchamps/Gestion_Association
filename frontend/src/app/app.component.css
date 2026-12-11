@@ -1759,7 +1759,8 @@ td.member-name {
   color: var(--success);
 }
 
-.link-badge.guess {
+/* Lien confirmé qui ne désigne plus aucun membre de la saison en cours (« Comptes et membres ») */
+.link-badge.relink {
   background: var(--warning-soft);
   color: var(--warning);
 }

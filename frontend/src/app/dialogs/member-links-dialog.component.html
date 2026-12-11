@@ -2,7 +2,8 @@
   <button type="button" class="modal-close" (click)="closed.emit()" title="Fermer" aria-label="Fermer">✕</button>
   <h3><app-icon class="win-icon" name="members"></app-icon> Comptes Microsoft 365 et membres</h3>
   <p class="hint">Choisissez le membre de l'association (colonne « Responsable ») de chaque compte : le lien est
-    confirmé aussitôt. La personne n'a plus à indiquer qui elle est et ne peut plus le modifier.</p>
+    confirmé aussitôt. La personne n'a plus à indiquer qui elle est et ne peut plus le modifier. Le lien suit la
+    personne : il tient quand son nom change et d'une saison à l'autre ; rien n'est jamais deviné d'après un nom.</p>
   <div class="loading-box" *ngIf="!memberLinks">Chargement…</div>
   <div class="links-list" *ngIf="memberLinks as ml">
     <div class="link-row" *ngFor="let a of ml.accounts; trackBy: trackByUsername">
@@ -37,20 +38,19 @@
           <button type="button" class="cm-link-btn danger" (click)="deleteAccount(a)">🗑️ Supprimer</button>
         </span>
       </div>
-      <div class="link-member">
+      <div class="link-member" [attr.data-link-user]="a.username">
         <select [ngModel]="linkSelectValue(a)" (ngModelChange)="setAccountLink(a, $event)" [attr.aria-label]="'Membre de ' + a.displayName">
-          <option value="" *ngIf="!a.linked && !a.guess">— Non relié —</option>
-          <option *ngFor="let m of ml.members" [value]="m">{{ m }}</option>
+          <option value="" *ngIf="linkSelectValue(a) === ''">— Non relié —</option>
+          <option value="__relink__" disabled *ngIf="linkSelectValue(a) === '__relink__'">— À relier de nouveau{{ a.memberName ? ' (« ' + a.memberName + ' »)' : '' }} —</option>
+          <option *ngFor="let m of ml.choices; trackBy: trackChoice" [value]="'p:' + m.personId">{{ m.name }}{{ m.inactive ? ' (désactivé)' : '' }}</option>
           <option value="__none__">— Pas membre de l'association —</option>
         </select>
         <div class="link-status">
-          <span class="link-badge ok" *ngIf="a.status === 'admin'" [title]="'Confirmé par ' + (a.confirmedBy || 'un administrateur')">✔ Confirmé</span>
-          <span class="link-badge" *ngIf="a.status === 'user'">Choisi par la personne</span>
-          <span class="link-badge guess" *ngIf="a.status === 'guess'">Deviné</span>
-          <button type="button" class="cm-link-btn" *ngIf="a.status === 'user' || a.status === 'guess'"
-                  (click)="setAccountLink(a, linkSelectValue(a))">✔ Confirmer</button>
-          <button type="button" class="cm-link-btn danger" *ngIf="a.linked" (click)="setAccountLink(a, '')"
-                  title="Retirer le lien : le membre sera de nouveau deviné ou demandé à la personne">Retirer</button>
+          <span class="link-badge ok" *ngIf="isConfirmed(a)" [title]="'Confirmé par ' + (a.confirmedBy || 'un administrateur')">✔ Confirmé</span>
+          <span class="link-badge relink" *ngIf="linkSelectValue(a) === '__relink__'"
+                [title]="'Ce lien ne désigne aucun membre de la saison en cours' + (a.memberName ? ' (dernier nom enregistré : « ' + a.memberName + ' »)' : '') + ' : choisissez le membre dans la liste'">À relier de nouveau</span>
+          <button type="button" class="cm-link-btn danger" *ngIf="a.linked && a.status === 'admin'" (click)="setAccountLink(a, '')"
+                  title="Retirer le lien : le compte ne sera plus relié à aucun membre">Retirer</button>
         </div>
       </div>
     </div>
@@ -69,13 +69,14 @@
       </div>
       <div class="form-row">
         <label>Membre</label>
-        <select [(ngModel)]="newLink.memberName">
-          <option *ngFor="let m of memberLinks.members" [value]="m">{{ m }}</option>
+        <select [(ngModel)]="newLink.personId" aria-label="Membre relié au compte ajouté">
+          <option [ngValue]="null" disabled>— Choisir un membre —</option>
+          <option *ngFor="let m of memberLinks.choices; trackBy: trackChoice" [ngValue]="m.personId">{{ m.name }}{{ m.inactive ? ' (désactivé)' : '' }}</option>
         </select>
       </div>
     </div>
     <button class="btn btn-primary" (click)="addAccountLink()"
-            [disabled]="!newLink.username.trim() || !newLink.displayName.trim() || !newLink.memberName">Ajouter</button>
+            [disabled]="!newLink.username.trim() || !newLink.displayName.trim() || newLink.personId === null">Ajouter</button>
   </details>
   <div class="modal-actions">
     <button class="btn btn-primary" (click)="closed.emit()">Fermer</button>

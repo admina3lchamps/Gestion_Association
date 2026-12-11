@@ -104,7 +104,7 @@ export interface AdminMember {
   id: number;
   name: string;
   inactive: boolean;
-  /** Noms affichés des comptes reliés à ce membre (lien enregistré, sinon deviné à son nom) */
+  /** Noms affichés des comptes reliés à ce membre par un administrateur (mêmes comptes que `linkedAccounts`) */
   accounts: string[];
   /** Tâches de la saison dont il est responsable, faites ou non ; `openTasks` : celles qui restent à faire */
   tasks: number;
@@ -115,9 +115,40 @@ export interface AdminMember {
   todos: number;
   /** Présences notées (présent, absent, peut-être) */
   attendances: number;
+  /** Identifiant de la personne, stable d'une saison à l'autre : c'est lui qui relie un compte à ce membre */
+  personId: number;
+  /** Membre du bureau de cette saison, et sa fonction (null : aucune) */
+  bureau: boolean;
+  bureauFunction: string | null;
+  /** Comptes reliés à ce membre par un administrateur ; vide pour un membre du bureau : aucun droit comptable possible */
+  linkedAccounts: LinkedAccount[];
 }
 
-/** Administration › Comptes, « Membres » : les membres de la saison en cours, actifs d'abord. */
+/** Compte relié à un membre : identifiant (en minuscules) et nom affiché. */
+export interface LinkedAccount {
+  username: string;
+  displayName: string;
+}
+
+/** Espace bureau › Suivi (GET /api/members/bureau) : membre du bureau de la saison, sans donnée de compte. */
+export interface BureauMember {
+  id: number;
+  personId: number;
+  name: string;
+  function: string | null;
+  inactive: boolean;
+}
+
+/**
+ * Administration › Bureau : anciennes fonctions des fiches adhérents (statut « Bureau » d'avant), en rappel, en lecture
+ * seule ; masqué (`dismissed`) : la liste est vide.
+ */
+export interface BureauLegacy {
+  dismissed: boolean;
+  members: { adherentId: number; name: string; function: string | null }[];
+}
+
+/** Administration › Comptes, « Membres » : les membres d'une saison (celle d'aujourd'hui par défaut), actifs d'abord. */
 export interface AdminMembers {
   seasonId: number;
   seasonLabel: string;
@@ -669,12 +700,22 @@ export interface AccountLink {
   username: string;
   displayName: string;
   lastSeen?: string | null;
-  /** Membre relié (null avec linked = true : « pas membre de l'association ») */
+  /**
+   * Membre de la saison en cours relié au compte ; à relier de nouveau (`needsRelink`) : dernier nom enregistré ;
+   * null avec un lien confirmé : « pas membre de l'association »
+   */
   memberName?: string | null;
+  /** Personne reliée (identifiant enregistré : `MemberChoice.personId`) */
+  personId?: number | null;
+  /** Un lien est enregistré, quel qu'il soit */
   linked: boolean;
-  /** admin : confirmé par un administrateur ; user : choisi par l'utilisateur ; guess : deviné ; none : aucun */
-  status: 'admin' | 'user' | 'guess' | 'none';
-  guess?: string | null;
+  /** Lien confirmé qui ne désigne plus aucun membre de la saison en cours : à relier de nouveau */
+  needsRelink?: boolean;
+  /**
+   * admin : confirmé par un administrateur ; user : ancien choix de la personne, jamais confirmé — sans effet, affiché
+   * comme non relié ; none : aucun lien
+   */
+  status: 'admin' | 'user' | 'none';
   confirmedBy?: string | null;
   externalEmail?: string | null;
   externalEmailSource?: 'entra' | 'user' | 'admin' | null;
@@ -684,7 +725,17 @@ export interface AccountLink {
 /** Paramètres › Comptes et membres : membres de la saison en cours et comptes connus. */
 export interface MemberLinks {
   members: string[];
+  /** Membres de la saison en cours qu'un compte peut désigner : `personId` est la valeur envoyée pour le relier */
+  choices: MemberChoice[];
   accounts: AccountLink[];
+}
+
+/** Membre de la saison en cours proposé dans « Comptes et membres ». */
+export interface MemberChoice {
+  personId: number;
+  memberId: number;
+  name: string;
+  inactive: boolean;
 }
 
 /** Bibliothèque SharePoint de l'association (sinon : simple lien vers le site SharePoint). */
@@ -1290,10 +1341,10 @@ export interface AccountingEditor {
   username: string;
   displayName: string;
   editor: boolean;
-  /** Membre relié au compte par un administrateur; null en l'absence de lien confirmé. */
+  /** Membre de la saison demandée relié au compte par un administrateur ; null : aucun. */
   memberName: string | null;
-  /** Fiche du membre du bureau (saison demandée) rapprochée de ce compte par le serveur ; null : aucune ou plusieurs. */
-  adherentId: number | null;
+  /** Ce membre (`AdminMember.id`), s'il est au bureau de la saison demandée ; null : le droit ne peut pas être ouvert. */
+  memberId: number | null;
 }
 
 export interface AccountingOverview {

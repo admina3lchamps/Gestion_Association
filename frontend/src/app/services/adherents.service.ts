@@ -40,7 +40,7 @@ export class AdherentsService {
   adherentSearch = '';
   /** Filtre de la cotisation (bureau) */
   adherentFeeFilter: 'all' | 'paid' | 'unpaid' = 'all';
-  /** Filtre du statut (adhérent, membre, bureau) */
+  /** Filtre du statut (adhérent, membre) */
   adherentRoleFilter: 'all' | AdherentRole = 'all';
 
   /** Arrivée sur l'écran : recherche vide, tous les adhérents. */
@@ -61,15 +61,15 @@ export class AdherentsService {
     this.nav.goFiltered('bureau', 'adherents');
   }
 
-  /** Statuts proposés dans la fiche et le filtre */
+  /**
+   * Statuts proposés dans la fiche et le filtre. Le bureau n'est plus un statut d'adhérent : il se compose sur les
+   * membres (Administration › Bureau, Comptes › Membres). Une fiche qui porte encore l'ancien statut « BUREAU » (gardé en
+   * base, rappelé dans Administration › Bureau) s'affiche, se filtre et s'exporte comme « Membre ».
+   */
   readonly roles: { value: AdherentRole; label: string }[] = [
     { value: 'ADHERENT', label: 'Adhérent' },
-    { value: 'MEMBRE', label: 'Membre' },
-    { value: 'BUREAU', label: 'Bureau' }
+    { value: 'MEMBRE', label: 'Membre' }
   ];
-  /** Fonctions au bureau proposées (saisie libre possible) */
-  readonly bureauFunctions = ['Président·e', 'Vice-président·e', 'Secrétaire', 'Secrétaire adjoint·e', 'Trésorier·e',
-    'Trésorier·e adjoint·e', 'Membre du bureau'];
   /** Fiche ouverte (copie modifiable ; sans id : nouvel adhérent) */
   adherentDraft?: Adherent;
   /** Fiche en consultation seule : nom de la personne qui modifie déjà cet adhérent */
@@ -106,36 +106,33 @@ export class AdherentsService {
     return this.list.filter((a) => {
       if (this.adherentFeeFilter === 'paid' && !a.feePaid) return false;
       if (this.adherentFeeFilter === 'unpaid' && a.feePaid) return false;
-      if (this.adherentRoleFilter !== 'all' && (a.role ?? 'ADHERENT') !== this.adherentRoleFilter) return false;
-      return !q || normalizeForSearch([a.lastName, a.firstName, a.email, a.phone, a.bureauFunction].filter(Boolean).join(' '))
-        .includes(q);
+      if (this.adherentRoleFilter !== 'all' && this.shownRole(a.role) !== this.adherentRoleFilter) return false;
+      return !q || normalizeForSearch([a.lastName, a.firstName, a.email, a.phone].filter(Boolean).join(' ')).includes(q);
     });
   }
 
-  /**
-   * Statut affiché sous le nom : « Bureau · Président·e », « Membre » ; rien pour un simple adhérent (cas le plus
-   * fréquent, inutile de le répéter sur chaque ligne).
-   */
+  /** Statut tel qu'il s'affiche : l'ancien statut « BUREAU » est un « Membre » ; absent : « Adhérent ». */
+  shownRole(role?: AdherentRole | null): AdherentRole {
+    return role === 'BUREAU' ? 'MEMBRE' : role ?? 'ADHERENT';
+  }
+
+  /** Statut affiché sous le nom : « Membre » ; rien pour un simple adhérent (cas le plus fréquent, inutile de le répéter). */
   roleBadge(a: Adherent): string {
-    if (a.role === 'BUREAU') {
-      return a.bureauFunction ? `Bureau · ${a.bureauFunction}` : 'Bureau';
-    }
-    return a.role === 'MEMBRE' ? 'Membre' : '';
+    return this.shownRole(a.role) === 'MEMBRE' ? 'Membre' : '';
   }
 
-  /** Libellé d'un statut (« Adhérent », « Membre », « Bureau ») */
+  /** Libellé d'un statut (« Adhérent », « Membre ») */
   roleLabel(role?: AdherentRole | null): string {
-    return this.roles.find((r) => r.value === (role ?? 'ADHERENT'))?.label ?? 'Adhérent';
+    return this.roles.find((r) => r.value === this.shownRole(role))?.label ?? 'Adhérent';
   }
 
   /**
-   * Statut lu dans un fichier : « membre », « bureau », « adhérent » ou directement une fonction du bureau
-   * (« présidente », « trésorier »… → BUREAU). Vide ou inconnu : null (statut actuel conservé à l'import).
+   * Statut lu dans un fichier : « membre » ou « adhérent ». Vide ou autre (dont « Bureau » et une fonction du bureau,
+   * qui ne sont plus des statuts d'adhérent) : null, le statut enregistré est conservé à l'import.
    */
   static parseRole(text: string): AdherentRole | null {
     const t = normalizeForSearch(text.trim());
     if (!t) return null;
-    if (/bureau|presid|secret|tresor/.test(t)) return 'BUREAU';
     if (t.startsWith('membre')) return 'MEMBRE';
     if (t.startsWith('adherent')) return 'ADHERENT';
     return null;
@@ -179,7 +176,7 @@ export class AdherentsService {
    */
   openAdherent(a?: Adherent): void {
     this.closeAdherent();
-    this.adherentDraft = a ? { ...a } : { lastName: '', firstName: '', email: '', phone: '', feePaid: false, comment: '', role: 'ADHERENT', bureauFunction: '' };
+    this.adherentDraft = a ? { ...a } : { lastName: '', firstName: '', email: '', phone: '', feePaid: false, comment: '', role: 'ADHERENT' };
     const id = a?.id;
     if (!id || !this.canEditAdherents) {
       return;
@@ -280,14 +277,14 @@ export class AdherentsService {
 
   /** Colonnes du fichier CSV (export et import, dans cet ordre) */
   private static readonly ADHERENT_CSV_HEADER = ['Nom', 'Prénom', 'E-mail', 'Téléphone', 'Cotisation payée',
-    'Date de paiement', 'Montant', 'Commentaire', 'Statut', 'Fonction au bureau'];
+    'Date de paiement', 'Montant', 'Commentaire', 'Statut'];
 
   /** Bureau : télécharge les adhérents de la saison (fichier « adherents-2026-2027.csv », ouvrable dans Excel) */
   exportAdherentsCsv(): void {
     const rows = this.list.map((a) => [a.lastName, a.firstName, a.email, a.phone, a.feePaid ? 'oui' : 'non',
       a.feePaidAt ? a.feePaidAt.split('-').reverse().join('/') : '',
       a.feeAmount === null || a.feeAmount === undefined ? '' : String(a.feeAmount).replace('.', ','), a.comment,
-      this.roleLabel(a.role), a.role === 'BUREAU' ? a.bureauFunction : '']);
+      this.roleLabel(a.role)]);
     const season = (this.state.dashboard?.season?.label ?? 'saison').replace(/[^0-9A-Za-z-]+/g, '-');
     downloadText(`adherents-${season}.csv`, toCsv(AdherentsService.ADHERENT_CSV_HEADER, rows));
   }
@@ -316,14 +313,21 @@ export class AdherentsService {
         paidAt: col('date de paiement', 'date paiement', 'date'),
         amount: col('montant', 'amount'),
         comment: col('commentaire', 'commentaires', 'remarque', 'comment'),
-        role: col('statut', 'role', 'qualite'),
-        bureauFunction: col('fonction au bureau', 'fonction')
+        role: col('statut', 'role', 'qualite')
       };
       if (c.lastName < 0) {
         this.state.showToast('Colonne « Nom » introuvable dans la première ligne du fichier');
         return;
       }
       const get = (r: string[], i: number) => (i >= 0 ? (r[i] ?? '').trim() : '');
+      // Fiches qui portent encore l'ancien statut « Bureau », exporté « Membre » : ce statut-là ne le remplace pas (la
+      // fonction rappelée dans Administration › Bureau serait effacée). Même rapprochement que le serveur : nom et prénom.
+      const key = (lastName: string, firstName?: string | null) => `${lastName.toLowerCase()}\n${(firstName ?? '').toLowerCase()}`;
+      const legacyBureau = new Set(this.list.filter((a) => a.role === 'BUREAU').map((a) => key(a.lastName, a.firstName)));
+      const roleOf = (r: string[]): AdherentRole | null => {
+        const role = AdherentsService.parseRole(get(r, c.role));
+        return role === 'MEMBRE' && legacyBureau.has(key(get(r, c.lastName), get(r, c.firstName))) ? null : role;
+      };
       const adherents: Adherent[] = rows.map((r) => ({
         lastName: get(r, c.lastName),
         firstName: get(r, c.firstName) || null,
@@ -334,11 +338,7 @@ export class AdherentsService {
         feePaidAt: parseDateFr(get(r, c.paidAt)),
         feeAmount: parseAmount(get(r, c.amount)),
         comment: get(r, c.comment) || null,
-        role: AdherentsService.parseRole(get(r, c.role)),
-        // Fonction absente mais statut écrit comme une fonction (« Trésorière ») : reprise comme fonction
-        bureauFunction: get(r, c.bureauFunction)
-          || (AdherentsService.parseRole(get(r, c.role)) === 'BUREAU' && !/^bureau$/i.test(get(r, c.role)) ? get(r, c.role) : '')
-          || null
+        role: roleOf(r)
       }));
       if (adherents.length === 0) {
         this.state.showToast('Aucun adhérent dans le fichier');

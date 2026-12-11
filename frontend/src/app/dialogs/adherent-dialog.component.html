@@ -24,22 +24,13 @@
       <input type="text" [(ngModel)]="d.firstName" maxlength="100" [disabled]="!adherents.adherentEditable" />
     </div>
   </div>
-  <!-- Statut (visible de tous) ; fonction au bureau : liste de propositions, saisie libre possible -->
-  <div class="form-grid-2 keep-2">
-    <div class="form-row">
-      <label>Statut</label>
-      <select [(ngModel)]="d.role" [disabled]="!adherents.adherentEditable">
-        <option *ngFor="let r of adherents.roles" [ngValue]="r.value">{{ r.label }}</option>
-      </select>
-    </div>
-    <div class="form-row" *ngIf="d.role === 'BUREAU'">
-      <label>Fonction au bureau</label>
-      <input type="text" [(ngModel)]="d.bureauFunction" maxlength="100" list="bureau-functions" placeholder="Président·e…"
-             [disabled]="!adherents.adherentEditable" />
-      <datalist id="bureau-functions">
-        <option *ngFor="let f of adherents.bureauFunctions" [value]="f"></option>
-      </datalist>
-    </div>
+  <!-- Statut (visible de tous). L'ancien statut « Bureau » s'affiche « Membre » et reste enregistré tant qu'on ne le
+       change pas ; le bureau se compose dans Administration › Bureau, sur les membres. -->
+  <div class="form-row">
+    <label for="adherent-role">Statut</label>
+    <select id="adherent-role" [ngModel]="adherents.shownRole(d.role)" (ngModelChange)="d.role = $event" [disabled]="!adherents.adherentEditable">
+      <option *ngFor="let r of adherents.roles" [ngValue]="r.value">{{ r.label }}</option>
+    </select>
   </div>
   <ng-container *ngIf="state.isBureau">
     <div class="form-row">

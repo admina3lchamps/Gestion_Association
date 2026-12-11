@@ -723,6 +723,12 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   une annulation par la flèche (`undo.undone`) : la liste se relit. Fenêtres « Transférer » et « Remplacer »
   (`.modal-card.ma-card`) : elles disent ce qui va se passer et combien ; un refus du serveur (400, 409) y est dit
   (`.ma-refusal`), la fenêtre reste ouverte avec ses choix, et la liste est relue.
+  **Poste au bureau** (même donnée qu'Administration › Bureau, `pages/bureau-team`, qui lit
+  `GET /api/admin/members?seasonId=` de la saison affichée) : liste native par ligne (`select.ma-post-select`, options
+  marquées par `[selected]` — pas de `ngModel`, que la liste remise à sa place après un refus ne suivrait pas), champ
+  `input.ma-post-other` pour « Autre… » ; fonctions proposées et ordre de la composition : `utils/bureau.ts`. Le lien
+  compte ↔ membre passe par `personId` (`MemberChoice`), jamais par le nom ; le droit comptable par
+  `AccountingEditor.memberId`.
 - **Bouton « Annuler »** (`services/undo.service.ts`, `undo`) : dans `.crumbs`, affiché seulement quand la personne
   a une action à annuler (`undo.available`), à droite du nom de l'écran, sur ordinateur comme sur smartphone (le
   logo garde sa place : il ramène à l'Accueil ; zone tactile de 44 px par `::after`, étendue vers le nom, jamais

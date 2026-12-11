@@ -37,7 +37,7 @@
        (click)="adherents.openAdherent(a)">
     <span class="my-task-date entry-title-col">
       <span class="entry-card-title">{{ a.firstName }} <strong>{{ a.lastName }}</strong></span>
-      <span class="role-badge" *ngIf="adherents.roleBadge(a) as badge" [class.bureau]="a.role === 'BUREAU'">{{ badge }}</span>
+      <span class="role-badge" *ngIf="adherents.roleBadge(a) as badge">{{ badge }}</span>
     </span>
     <span class="my-task-main entry-details-stack"
           *ngIf="(state.isBureau && (a.phone || a.email)) || state.lockedBy('adherent', a.id)">
@@ -75,7 +75,7 @@
         (click)="adherents.openAdherent(a)">
       <td [class.has-comment]="!!a.comment">
         <span class="adherent-name">{{ a.firstName }} <strong>{{ a.lastName }}</strong></span>
-        <span class="role-badge" *ngIf="adherents.roleBadge(a) as badge" [class.bureau]="a.role === 'BUREAU'">{{ badge }}</span>
+        <span class="role-badge" *ngIf="adherents.roleBadge(a) as badge">{{ badge }}</span>
         <span class="lock-badge" *ngIf="state.lockedBy('adherent', a.id) as who">🔒 En cours d'édition par {{ who }}</span>
       </td>
       <td *ngIf="state.isBureau" class="wrap-any">{{ a.email }}</td>

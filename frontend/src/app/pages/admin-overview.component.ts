@@ -100,7 +100,8 @@ export class AdminOverviewComponent implements OnInit {
         const now = Date.now();
         const age = (a: AccountLink) => (a.lastSeen ? (now - Date.parse(a.lastSeen)) / 86_400_000 : Infinity);
         this.accounts = links.accounts;
-        this.linked = links.accounts.filter((a) => a.linked && !!a.memberName).length;
+        // Relié : lien confirmé qui désigne un membre de la saison en cours (ni ancien choix non confirmé, ni lien à relier)
+        this.linked = links.accounts.filter((a) => a.status === 'admin' && !a.needsRelink && !!a.memberName).length;
         this.week = links.accounts.filter((a) => age(a) <= 7).length;
         this.inactive = links.accounts.filter((a) => age(a) > 31);
         this.never = links.accounts.filter((a) => !a.lastSeen).length;

@@ -321,7 +321,6 @@ button.kpi:hover { border-color: var(--primary); }
 .tx { flex: 1; min-width: 0; }
 .tx b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .tx small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.team .tel { margin-left: auto; color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
 .next-ev { display: flex; gap: 12px; align-items: center; padding: 10px 0; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; color: var(--text); }
 .next-ev:hover b { color: var(--primary-text); }
 .next-ev .progress { margin-top: 6px; }
@@ -866,7 +865,6 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 
 /* ===================== Adhérents : statut (Membre, Bureau · fonction) sous le nom ===================== */
 .role-badge { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
-.role-badge.bureau { color: var(--primary-text); }
 
 /* ===================== Présences : le tableau occupe la hauteur restante de l'écran ===================== */
 [data-page="people:presences"] { display: flex; flex-direction: column; height: calc(100dvh - 60px); padding-bottom: 20px; }
@@ -2849,3 +2847,23 @@ html.motion-reduce .pull-refresh.busy app-icon {
 .festival-form fieldset { display: grid; gap: .5rem; min-width: 0; border: 0; padding: 0; margin: 0; }
 .festival-form input, .festival-form select, .festival-form textarea { width: 100%; min-width: 0; }
 .festival-form textarea { resize: vertical; }
+
+/* ===== Bureau porté par les membres =====
+   Comptes › Membres (shell/members-admin) : poste au bureau de chaque membre — liste, et champ « Autre… » à côté —,
+   entre ce qui le décrit et ses actions ; il passe dessous quand la place manque. La ligne garde sa place et sa
+   hauteur ne dépend pas du choix (le champ « Autre… » tient sur la même ligne que la liste dès 360 px). */
+.ma-post { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.app-shell .ma-post select.ma-post-select { min-width: 0; max-width: 100%; width: 12rem; box-sizing: border-box; }
+.app-shell .ma-post input.ma-post-other { min-width: 0; width: 12rem; max-width: 100%; box-sizing: border-box; }
+@media (max-width: 768px) {
+  .ma-post { flex: 1 1 100%; }
+  .app-shell .ma-post select.ma-post-select, .app-shell .ma-post input.ma-post-other { flex: 1 1 9rem; width: auto; min-height: 44px; }
+}
+/* Administration › Bureau (pages/bureau-team) : lecture en échec, rappel des anciennes fonctions des fiches adhérents */
+.bureau-team .hint.bureau-team-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.bureau-legacy { margin-top: 14px; padding: 10px 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
+.bureau-legacy h4 { margin: 0 0 4px; font-size: 0.84rem; }
+.bureau-team .bureau-legacy .hint { margin: 0 0 6px; }
+.bureau-legacy-list { margin: 0 0 10px; padding-left: 1.2rem; font-size: 0.84rem; overflow-wrap: anywhere; }
+.bureau-legacy-list li { padding: 2px 0; }
+.team-edit .team-accounting > label { white-space: normal; }

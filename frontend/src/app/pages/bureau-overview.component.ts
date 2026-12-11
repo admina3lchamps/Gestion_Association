@@ -1,5 +1,7 @@
-import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DoCheck, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AppStateService } from '../services/app-state.service';
 import { NavService } from '../services/nav.service';
 import { TasksService } from '../services/tasks.service';
@@ -8,12 +10,16 @@ import { AdherentsService } from '../services/adherents.service';
 import { MessagesService } from '../services/messages.service';
 import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
-import { Adherent, AssociationEvent } from '../models/planning.models';
+import { PlanningApiService } from '../services/planning-api.service';
+import { Adherent, AssociationEvent, BureauMember } from '../models/planning.models';
 import { relativeDayLabel, todayIso } from '../utils/dates';
+import { bureauFunctionRank } from '../utils/bureau';
+import { screenRefresh } from '../utils/screen-refresh';
 
 /**
- * Espace bureau › Suivi : chiffres clés, points à traiter et équipe du bureau (données déjà chargées par
- * AppComponent.loadFor). Chaque point à traiter ouvre la liste concernée avec le filtre correspondant.
+ * Espace bureau › Suivi : chiffres clés, points à traiter (données déjà chargées par AppComponent.loadFor) et équipe
+ * du bureau — les membres du bureau de la saison affichée (GET /api/members/bureau), lus ici. Chaque point à traiter
+ * ouvre la liste concernée avec le filtre correspondant.
  */
 @Component({
   selector: 'section[app-bureau-overview]',
@@ -60,19 +66,23 @@ import { relativeDayLabel, todayIso } from '../utils/dates';
         <p class="muted" *ngIf="unpaid.length === 0 && tasks.unassignedCount === 0 && tasks.inactiveCount === 0 && tasks.lateCount === 0 && !nextEvent && noLead.length === 0">Rien à traiter pour le moment.</p>
       </div></section>
       <div class="stack">
-        <section class="card"><div class="card-head"><h3>Équipe du bureau</h3>
-          <button type="button" class="link" (click)="adherents.showList()">{{ nav.pathLabel('bureau', 'adherents') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
+        <section class="card bureau-overview-team"><div class="card-head"><h3>Équipe du bureau</h3>
+          <button type="button" class="link" *ngIf="state.isAdmin" (click)="nav.go('admin', 'bureau')">{{ nav.pathLabel('admin', 'bureau') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
           <div class="card-body">
-            <p class="muted" *ngIf="team.length === 0">Indiquez le statut « Bureau » dans la fiche des adhérents concernés.</p>
-            <div class="team" *ngFor="let m of team"><app-person [name]="adherents.adherentName(m)" [compact]="true"></app-person>
-              <div class="tx"><b>{{ adherents.adherentName(m) }}</b><small>{{ m.bureauFunction || 'Bureau' }}</small></div>
-              <a class="tel" *ngIf="m.phone" [href]="'tel:' + m.phone">{{ m.phone }}</a></div>
+            <p class="muted" *ngIf="!team && !teamFailed">Chargement…</p>
+            <p class="muted" role="alert" *ngIf="!team && teamFailed">L'équipe du bureau n'a pas pu être lue.</p>
+            <p class="muted" *ngIf="team && team.length === 0">Personne ne fait encore partie du bureau pour cette saison. Un administrateur
+              le compose dans {{ nav.pathLabel('admin', 'bureau') }}.</p>
+            <div class="team" *ngFor="let m of team; trackBy: trackMember" [attr.data-member-id]="m.id">
+              <app-person [name]="m.name" [compact]="true" [inactive]="m.inactive"></app-person>
+              <div class="tx"><b>{{ m.name }}</b><small>{{ m.function || 'Membre du bureau' }}</small></div></div>
           </div></section>
       </div>
     </div>`
 })
-export class BureauOverviewComponent {
+export class BureauOverviewComponent implements DoCheck {
   protected readonly state = inject(AppStateService);
+  private readonly api = inject(PlanningApiService);
   protected readonly nav = inject(NavService);
   protected readonly tasks = inject(TasksService);
   protected readonly events = inject(EventsService);
@@ -82,24 +92,77 @@ export class BureauOverviewComponent {
 
   private derivedFrom?: Adherent[];
   private unpaidCache: Adherent[] = [];
-  private teamCache: Adherent[] = [];
+
+  /** Membres du bureau de la saison affichée, dans l'ordre des fonctions puis par nom ; absent tant qu'ils n'ont pas été lus */
+  protected team?: BureauMember[];
+  /** Saison dont l'équipe a été demandée ; seule la réponse de la dernière demande s'applique */
+  private teamSeason?: number;
+  private teamRequest = 0;
+  /** Lecture de l'équipe en échec (elle se relit en actualisant l'écran) */
+  protected teamFailed = false;
+
+  constructor() {
+    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : l'équipe est relue
+    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.loadTeam());
+  }
+
+  /**
+   * L'écran est créé avant la réponse de /api/me et avant le tableau de bord : l'équipe se lit dès que le rôle et la
+   * saison affichée sont connus, et se relit quand la saison change.
+   */
+  ngDoCheck(): void {
+    const season = this.seasonId;
+    if (this.state.isBureau && season != null && season !== this.teamSeason) {
+      this.loadTeam();
+    }
+  }
+
+  private get seasonId(): number | null {
+    return this.state.selectedSeasonId ?? this.state.dashboard?.season?.id ?? null;
+  }
+
+  private loadTeam(): void {
+    const season = this.seasonId;
+    if (!this.state.isBureau || season == null) {
+      return;
+    }
+    if (season !== this.teamSeason) {
+      this.team = undefined;
+    }
+    this.teamFailed = false;
+    this.teamSeason = season;
+    const request = ++this.teamRequest;
+    this.api.getBureauTeam(season).subscribe({
+      next: (list) => {
+        if (request === this.teamRequest) {
+          this.teamFailed = false;
+          this.team = [...list].sort((a, b) => bureauFunctionRank(a.function) - bureauFunctionRank(b.function)
+            || a.name.localeCompare(b.name, 'fr'));
+        }
+      },
+      error: (e: HttpErrorResponse) => {
+        if (request === this.teamRequest) {
+          this.teamFailed = !this.team;
+          this.state.onReadError(e);
+        }
+      }
+    });
+  }
+
+  protected trackMember(_index: number, m: BureauMember): number {
+    return m.id;
+  }
 
   private derive(): void {
     if (this.derivedFrom !== this.adherents.list) {
       this.derivedFrom = this.adherents.list;
       this.unpaidCache = this.adherents.list.filter((a) => !a.feePaid);
-      this.teamCache = this.adherents.list.filter((a) => a.role === 'BUREAU');
     }
   }
 
   get unpaid(): Adherent[] {
     this.derive();
     return this.unpaidCache;
-  }
-
-  get team(): Adherent[] {
-    this.derive();
-    return this.teamCache;
   }
 
   get unpaidNames(): string {

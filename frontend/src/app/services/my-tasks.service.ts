@@ -7,7 +7,7 @@ import { todayIso } from '../utils/dates';
 
 /**
  * « Mes tâches » (injecté sous le nom `myTasks`) : tâches non terminées dont la personne connectée est responsable
- * (GET /api/me/tasks) et membre de l'association relié à son compte (deviné d'après son nom, ou fixé par un administrateur).
+ * (GET /api/me/tasks) et membre de l'association relié à son compte par un administrateur (jamais deviné d'après un nom).
  *  - fenêtre affichée à l'ouverture de l'application, après les messages du bureau (MyTasksDialogComponent) ;
  *  - membre relié (myMemberName) : case « Mes tâches » des onglets Planning, À venir et À faire.
  * L'ouverture d'une tâche depuis la fenêtre (et le retour à la liste) est gérée par DetailService.openMyTask.

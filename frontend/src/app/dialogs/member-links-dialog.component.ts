@@ -7,11 +7,14 @@ import { AppStateService } from '../services/app-state.service';
 import { MyTasksService } from '../services/my-tasks.service';
 import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
-import { AccountLink, MemberLinks } from '../models/planning.models';
+import { AccountLink, MemberChoice, MemberLinks } from '../models/planning.models';
 
 /**
- * Fenêtre « Comptes Microsoft 365 et membres » (administrateurs, Paramètres › Comptes) : relie chaque compte à un membre
- * de l'association, modifie son nom affiché et son adresse e-mail (PUT/DELETE /api/member-links/…).
+ * Fenêtre « Comptes Microsoft 365 et membres » (administrateurs, Paramètres › Comptes) : relie chaque compte à la
+ * personne d'un membre de la saison en cours (`personId` choisi dans `choices`, jamais par le nom), modifie son nom
+ * affiché et son adresse e-mail (PUT/DELETE /api/member-links/…). Un ancien choix de la personne jamais confirmé
+ * (`status: 'user'`) est sans effet : le compte s'affiche non relié. Un lien confirmé qui ne désigne plus aucun membre
+ * de la saison en cours (`needsRelink`) est signalé « à relier de nouveau ».
  * Entrée : memberLinks (liste lue par AppComponent.openMemberLinks avant l'ouverture) ; sortie : closed.
  */
 @Component({
@@ -32,8 +35,8 @@ export class MemberLinksDialogComponent {
   /** Comptes et membres (lus par AppComponent avant l'ouverture, puis relus ici après chaque modification) */
   @Input() memberLinks?: MemberLinks;
 
-  /** Formulaire « Ajouter un compte » (personne pas encore connectée) */
-  newLink = { username: '', displayName: '', memberName: '' };
+  /** Formulaire « Ajouter un compte » (personne pas encore connectée) ; `personId` : membre choisi */
+  newLink: { username: string; displayName: string; personId: number | null } = { username: '', displayName: '', personId: null };
   /** Compte dont le nom d'affichage est en cours de modification, et nouveau nom */
   renamingUser?: string;
   renameValue = '';
@@ -46,20 +49,49 @@ export class MemberLinksDialogComponent {
     return a.username;
   }
 
-  /** Valeur de la liste : membre relié, « pas membre » (__none__), membre deviné, ou rien. */
-  linkSelectValue(a: AccountLink): string {
-    return a.linked ? a.memberName ?? '__none__' : a.guess ?? '';
+  /** trackBy des membres proposés. */
+  trackChoice(_: number, c: MemberChoice): number {
+    return c.personId;
   }
 
-  /** '' : retirer le lien ; '__none__' : pas membre de l'association ; sinon nom du membre (confirmé). */
+  /** Lien confirmé par un administrateur et toujours valable (ni ancien choix non confirmé, ni lien à relier). */
+  isConfirmed(a: AccountLink): boolean {
+    return a.linked && a.status === 'admin' && !a.needsRelink;
+  }
+
+  /**
+   * Valeur de la liste : « p:<personne> » (membre relié), « __none__ » (pas membre), « __relink__ » (lien à relier de
+   * nouveau, choix inerte), sinon « » (non relié — un ancien choix non confirmé de la personne compris).
+   */
+  linkSelectValue(a: AccountLink): string {
+    if (!a.linked || a.status !== 'admin') {
+      return '';
+    }
+    if (a.needsRelink) {
+      return '__relink__';
+    }
+    if (a.personId == null) {
+      return a.memberName ? '__relink__' : '__none__';
+    }
+    return this.memberLinks?.choices.some((c) => c.personId === a.personId) ? `p:${a.personId}` : '__relink__';
+  }
+
+  /** '' : retirer le lien ; '__none__' : pas membre de l'association ; « p:<personne> » : membre choisi (confirmé). */
   setAccountLink(a: AccountLink, value: string): void {
+    if (value === '__relink__') {
+      return;
+    }
+    const choice = value.startsWith('p:') ? this.memberLinks?.choices.find((c) => `p:${c.personId}` === value) : undefined;
+    if (value.startsWith('p:') && !choice) {
+      return;
+    }
     const request = value === '' ? this.api.removeMemberLink(a.username)
-      : this.api.setMemberLink(a.username, value === '__none__' ? null : value);
+      : this.api.setMemberLink(a.username, choice ? choice.personId : null);
     request.subscribe({
       next: (links) => {
         this.memberLinks = links;
         this.state.showToast(value === '' ? `Lien retiré pour ${a.displayName}`
-          : `${a.displayName} : ${value === '__none__' ? 'pas membre de l\'association' : value} (confirmé)`);
+          : `${a.displayName} : ${choice ? choice.name : 'pas membre de l\'association'} (confirmé)`);
         this.refreshMyTasksIfMine(a.username);
       },
       error: (e: HttpErrorResponse) => {
@@ -72,11 +104,15 @@ export class MemberLinksDialogComponent {
   /** Ajoute un compte saisi à la main, relié à un membre (PUT /api/member-links/{username}). */
   addAccountLink(): void {
     const n = this.newLink;
-    this.api.setMemberLink(n.username.trim(), n.memberName, n.displayName.trim()).subscribe({
+    const choice = this.memberLinks?.choices.find((c) => c.personId === n.personId);
+    if (!choice) {
+      return;
+    }
+    this.api.setMemberLink(n.username.trim(), choice.personId, n.displayName.trim()).subscribe({
       next: (links) => {
         this.memberLinks = links;
-        this.state.showToast(`${n.displayName.trim()} relié(e) à ${n.memberName}`);
-        this.newLink = { username: '', displayName: '', memberName: '' };
+        this.state.showToast(`${n.displayName.trim()} relié(e) à ${choice.name}`);
+        this.newLink = { username: '', displayName: '', personId: null };
       },
       error: (e: HttpErrorResponse) => this.state.showToast(e.error?.message ?? "Erreur lors de l'enregistrement")
     });

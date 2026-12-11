@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { catchError, Observable, of, switchMap, throwError } from 'rxjs';
 import { FavoriteKind, Favorites, OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult, AvatarEntry, OwnChange } from '../models/planning.models';
-import { AccountingEditor, AccountingAt, AccountingMergePlan, AccountingOverview } from '../models/planning.models';
+import { AccountingEditor, AccountingAt, AccountingMergePlan, AccountingOverview, BureauLegacy, BureauMember } from '../models/planning.models';
 import { Photo, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoPage, PhotoTarget, PhotoUploadResult } from '../models/planning.models';
 import {
   AdminAccount,
@@ -307,11 +307,12 @@ export class PlanningApiService {
   }
 
   /**
-   * PUT /api/member-links/{username} — relie le compte à un membre (`memberName` null : pas membre de l'association) ;
-   * `displayName` : création d'un compte saisi à la main. Qui : administrateurs.
+   * PUT /api/member-links/{username} — relie le compte à la personne d'un membre de la saison en cours (`personId` d'un
+   * `MemberChoice` ; null : pas membre de l'association) ; `displayName` : création d'un compte saisi à la main. Qui :
+   * administrateurs. Jamais par le nom : un ancien corps `{ memberName }` est refusé (400).
    */
-  setMemberLink(username: string, memberName: string | null, displayName?: string): Observable<MemberLinks> {
-    return this.http.put<MemberLinks>(`${this.baseUrl}/member-links/${encodeURIComponent(username)}`, { memberName, displayName });
+  setMemberLink(username: string, personId: number | null, displayName?: string): Observable<MemberLinks> {
+    return this.http.put<MemberLinks>(`${this.baseUrl}/member-links/${encodeURIComponent(username)}`, { personId, displayName });
   }
 
   /** PUT /api/member-links/{username}/name — nom d'affichage (vide : nom Microsoft 365). Qui : administrateurs. */
@@ -331,12 +332,36 @@ export class PlanningApiService {
   }
 
   /**
-   * GET /api/admin/members — membres de la saison en cours : état, compte relié, ce dont chacun a la charge. Qui :
-   * administrateurs. Les quatre écritures ci-dessous rendent la même liste, à jour ; chacune est une action de
-   * l'Historique.
+   * GET /api/admin/members?seasonId= — membres d'une saison (absente : celle d'aujourd'hui) : état, comptes reliés, poste
+   * au bureau, ce dont chacun a la charge. Qui : administrateurs. Les écritures ci-dessous rendent la liste de la saison
+   * du membre, à jour ; chacune est une action de l'Historique.
    */
-  getAdminMembers(): Observable<AdminMembers> {
-    return this.http.get<AdminMembers>(`${this.baseUrl}/admin/members`);
+  getAdminMembers(seasonId?: number | null): Observable<AdminMembers> {
+    return this.http.get<AdminMembers>(`${this.baseUrl}/admin/members`, { params: seasonId ? { seasonId } : {} });
+  }
+
+  /**
+   * PUT /api/admin/members/{id}/bureau — poste au bureau du membre : entrée (avec une fonction, null : aucune),
+   * changement de fonction, sortie (`bureau` faux : la fonction est vidée). Saison modifiable (sinon 409).
+   */
+  setMemberBureau(id: number, bureau: boolean, fn: string | null): Observable<AdminMembers> {
+    return this.http.put<AdminMembers>(`${this.baseUrl}/admin/members/${id}/bureau`, { bureau, function: fn });
+  }
+
+  /** GET /api/admin/members/bureau-legacy?seasonId= — rappel des anciennes fonctions des fiches adhérents (lecture seule). */
+  getBureauLegacy(seasonId?: number | null): Observable<BureauLegacy> {
+    return this.http.get<BureauLegacy>(`${this.baseUrl}/admin/members/bureau-legacy`, { params: seasonId ? { seasonId } : {} });
+  }
+
+  /** PUT /api/admin/members/bureau-legacy?seasonId= — masque (ou rétablit) ce rappel, pour toutes les saisons. */
+  setBureauLegacyDismissed(dismissed: boolean, seasonId?: number | null): Observable<BureauLegacy> {
+    return this.http.put<BureauLegacy>(`${this.baseUrl}/admin/members/bureau-legacy`, { dismissed },
+      { params: seasonId ? { seasonId } : {} });
+  }
+
+  /** GET /api/members/bureau?seasonId= — membres du bureau de la saison, pour Espace bureau › Suivi. Qui : bureau. */
+  getBureauTeam(seasonId?: number | null): Observable<BureauMember[]> {
+    return this.http.get<BureauMember[]>(`${this.baseUrl}/members/bureau`, { params: seasonId ? { seasonId } : {} });
   }
 
   /** PUT /api/admin/members/{id}/inactive — désactive ou réactive le membre (il garde ce dont il a la charge). */
@@ -1295,14 +1320,9 @@ export class PlanningApiService {
   }
 
   /**
-   * PUT /api/adherents/{id}/bureau — composition du bureau : ajout (avec une fonction), changement de fonction ou retrait.
-   * Qui : administrateurs.
+   * GET /api/accounting-editors?seasonId= — comptes, désignés en tête, avec le membre relié et, s'il est au bureau de la
+   * saison, son identifiant (`memberId`) ; administrateurs.
    */
-  setAdherentBureau(id: number, member: boolean, fn: string): Observable<Adherent> {
-    return this.http.put<Adherent>(`${this.baseUrl}/adherents/${id}/bureau`, { member, function: fn });
-  }
-
-  /** GET /api/accounting-editors?seasonId= — comptes, désignés en tête, rapprochés du bureau de la saison ; administrateurs. */
   accountingEditors(seasonId?: number | null): Observable<AccountingEditor[]> {
     return this.http.get<AccountingEditor[]>(`${this.baseUrl}/accounting-editors`, { params: seasonId ? { seasonId } : {} });
   }
