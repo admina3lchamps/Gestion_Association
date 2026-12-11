@@ -226,7 +226,7 @@
    - Administrateurs : les onglets masqués pour les autres restent visibles pour eux, en italique barré, et utilisables.
 
 10 bis. **Apparence (menu du compte › Paramètres › Apparence)**
-   - **Densité** : Compact (par défaut, plus d'informations à l'écran) ou Confort (plus d'espace, plus lisible).
+   - **Densité** : Compact (par défaut, plus d'informations à l'écran) ou Confort (plus d'espace, plus lisible). En Confort, les listes sont aérées sur tous les appareils — navigateur sur ordinateur et smartphone comme application Android : espacement doublé entre les lignes de À faire, À venir, Événements, Adhérents, Comptes rendus, Historique et de leurs cartes sur smartphone, des Stocks, des Sondages, des séances de la Gym et des Présences ; Planning › Liste garde son espacement.
    - **Fermeture des fenêtres (smartphone)** : croix en bas, glissement de droite à gauche, ou les deux.
    - **Onglets d'une rubrique (smartphone)** : barre défilante en haut de l'écran (par défaut), ou **menu** : un bouton ☰ affiche l'onglet en cours et déroule la liste verticale des onglets de la rubrique (Planning, Échanges, Ressources, Espace bureau, Administration, Paramètres). Choix de chacun dans Paramètres › Apparence, enregistré pour son compte sur smartphone.
    - **Taille du texte** (ordinateur et smartphone) : boutons A− / A+ (85 à 150 %) avec un aperçu, définie par défaut pour tous par les administrateurs comme le reste de l'apparence.

@@ -4220,33 +4220,33 @@ html.reorder-dragging * {
   font-weight: 700;
 }
 
-/* ===================== Application Android en mode Confort : espacement doublé dans les listes (hors Planning) ===================== */
-html.android-app .app-shell.comfort .my-task-list,
-html.android-app .app-shell.comfort .stock-card-list {
+/* ===================== Mode Confort (navigateur et application Android) : espacement doublé dans les listes (hors Planning › Liste) ===================== */
+.app-shell.comfort .my-task-list,
+.app-shell.comfort .stock-card-list {
   gap: 1.1rem;
 }
 
-html.android-app .app-shell.comfort .poll-card-list {
+.app-shell.comfort .poll-card-list {
   gap: 1.7rem;
 }
 
-html.android-app .app-shell.comfort .poll-options-list {
+.app-shell.comfort .poll-options-list {
   gap: 0.9rem;
 }
 
-html.android-app .app-shell.comfort .gym-session {
+.app-shell.comfort .gym-session {
   margin-bottom: 0.8rem;
 }
 
-html.android-app .app-shell.comfort .data-table.card-table {
+.app-shell.comfort .data-table.card-table {
   border-spacing: 0 1.1rem;
 }
 
-html.android-app .app-shell.comfort .data-table.attendance-table {
+.app-shell.comfort .data-table.attendance-table {
   border-spacing: 0 1.3rem;
 }
 
-html.android-app .app-shell.comfort .member-att-row {
+.app-shell.comfort .member-att-row {
   padding-top: 0.85rem;
   padding-bottom: 0.85rem;
 }
