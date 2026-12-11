@@ -130,10 +130,12 @@ public class BackupService {
     /**
      * Paramètres qui ne viennent pas du fichier : ancien lien SharePoint (désormais dans la configuration), état de la
      * sauvegarde quotidienne et de l'export hebdomadaire de la comptabilité dans SharePoint (dernière réussite,
-     * dernière erreur) et marqueur « base déjà mise en service » ({@link SettingsService#FIRST_START}), propres à
-     * chaque serveur. Ils ne sont pas exportés, et un import ne les remplace pas.
+     * dernière erreur), marqueur « base déjà mise en service » ({@link SettingsService#FIRST_START}) et passage de la
+     * conversion des liens compte → membre ({@link MemberLinkConversion#CONVERTED_AT}), propres à chaque serveur. Ils ne
+     * sont pas exportés, et un import ne les remplace pas.
      */
-    private static final Set<String> IGNORED_SETTINGS = Stream.of(Stream.of("sharepoint_url", SettingsService.FIRST_START),
+    private static final Set<String> IGNORED_SETTINGS = Stream.of(Stream.of("sharepoint_url", SettingsService.FIRST_START,
+                            MemberLinkConversion.CONVERTED_AT),
                     SettingsService.BACKUP_STATE_KEYS.stream(), SettingsService.ACCOUNTING_EXPORT_STATE_KEYS.stream())
             .flatMap(keys -> keys).collect(Collectors.toUnmodifiableSet());
 
@@ -251,6 +253,7 @@ public class BackupService {
         JsonNode salaryRates = file.path("tables").get("accounting_gym_salary_rates");
         boolean oldSalaryHistory = salaryRates == null || salaryRates.isNull();
         Map<String, Long> previousMaxIds = maxIds();
+        List<String> legacyLinks = legacyMemberLinks(data);
         ImportSummary summary;
         RuntimeException remindersFailure = null;
         try {
@@ -265,9 +268,9 @@ public class BackupService {
                 log.error("Import des données : la reprise propre à l'installation a échoué (rappels Flyway non rejoués)", e);
                 remindersFailure = e;
             }
-            // Liens compte → membre d'un fichier d'avant l'identifiant de personne : convertis sans attendre le démarrage
-            // suivant (une erreur est seulement journalisée : l'import reste fait)
-            memberLinks.convertQuietly();
+            // Liens compte → membre d'un fichier d'avant l'identifiant de personne : convertis, une fois ; un fichier récent
+            // ne convertit rien (une erreur est seulement journalisée : l'import reste fait)
+            memberLinks.afterImport(legacyLinks);
         } finally {
             // Identité de l'association : relue tout de suite, que l'import ait abouti ou non
             organizationLogo.forget();
@@ -277,6 +280,19 @@ public class BackupService {
             throw new RemindersFailedException(remindersFailure);
         }
         return summary;
+    }
+
+    /**
+     * Comptes des liens compte → membre d'un fichier d'avant V63 (lignes sans la clé {@code person_id}) ; vide pour un
+     * fichier récent ou sans lien.
+     */
+    private static List<String> legacyMemberLinks(Map<String, List<JsonNode>> data) {
+        List<JsonNode> rows = data.getOrDefault("user_member_links", List.of());
+        if (rows.stream().allMatch(row -> row.has("person_id"))) {
+            return List.of();
+        }
+        return rows.stream().filter(row -> !row.has("person_id")).map(row -> JsonValues.text(row.path("username"), ""))
+                .filter(u -> !u.isBlank()).toList();
     }
 
     // ------------------------------------------------------------------------------------------------

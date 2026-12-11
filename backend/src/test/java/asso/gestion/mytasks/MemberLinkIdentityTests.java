@@ -19,6 +19,8 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -87,6 +89,9 @@ class MemberLinkIdentityTests {
         String volunteer = jdbc.queryForObject("SELECT MIN(name) FROM members WHERE season_id = ? AND category = 'BENEVOLE'",
                 String.class, season);
 
+        // Démarrage sur une base sans lien à convertir : rien n'est écrit. On simule ensuite le premier démarrage après
+        // la mise à jour, liens d'avant V63 en place
+        assertEquals(0, convertedAtNoted());
         link("exact@association.example", "Monique", true, null);
         link("nouveau@association.example", "Alix", true, null);
         link("casse@association.example", "monique", true, null);
@@ -96,17 +101,33 @@ class MemberLinkIdentityTests {
         link("pas-membre@association.example", null, true, null);
         link("benevole@association.example", volunteer, true, null);
         link("deja@association.example", "Monique", true, 424242L);
+        link("parti@association.example", "Christophe Parti", true, null);
 
         assertEquals(2, conversion.convert());
         assertEquals(monique, linkedPerson("exact@association.example"), "membre d'avant V63 : son identifiant");
         assertEquals(alix, linkedPerson("nouveau@association.example"));
-        for (String untouched : List.of("casse", "espaces", "absent", "non-confirme", "pas-membre", "benevole")) {
+        for (String untouched : List.of("casse", "espaces", "absent", "non-confirme", "pas-membre", "benevole", "parti")) {
             assertNull(linkedPerson(untouched + "@association.example"), untouched + " : jamais deviné");
         }
         assertEquals(424242L, linkedPerson("deja@association.example"), "lien déjà converti : inchangé");
         assertEquals("Monique", jdbc.queryForObject("SELECT member_name FROM user_member_links WHERE username = ?",
                 String.class, "exact@association.example"), "member_name reste écrit (retour arrière)");
+        assertEquals(1, convertedAtNoted(), "passage noté");
         assertEquals(0, conversion.convert(), "idempotente");
+
+        // Conversion unique : un membre prend plus tard exactement le nom d'un lien resté « à relier » (création,
+        // renommage) — les démarrages suivants ne le relient pas
+        send(post("/api/members"), bureau(), "{\"name\":\"Personne Inconnue\",\"category\":\"MEMBRE\"}").andExpect(status().isOk());
+        send(put("/api/members/" + memberId(season, "Christophe")), bureau(), "{\"name\":\"Christophe Parti\",\"category\":\"MEMBRE\"}")
+                .andExpect(status().isOk());
+        // … seul un lien écrit après le passage (version précédente, après un retour arrière) est regardé
+        jdbc.update("INSERT INTO user_member_links (username, member_name, admin_confirmed, updated_at) VALUES (?, 'Alix', TRUE, ?)",
+                "ancienne-version@association.example", Timestamp.valueOf(LocalDateTime.now()));
+        assertEquals(1, conversion.convert(), "nouveau démarrage : seul le lien écrit depuis le passage précédent");
+        assertEquals(alix, linkedPerson("ancienne-version@association.example"));
+        assertNull(linkedPerson("absent@association.example"), "jamais relié à un nouveau membre du même nom");
+        assertNull(linkedPerson("parti@association.example"), "jamais relié à un membre renommé de ce nom");
+        assertEquals(0, conversion.convert());
 
         assertEquals(Optional.of("Monique"), myTasks.memberOf("exact@association.example"));
         assertEquals(Optional.empty(), myTasks.memberOf("casse@association.example"));
@@ -118,7 +139,7 @@ class MemberLinkIdentityTests {
         assertEquals(monique, exact.get("personId").asLong());
         assertEquals("Monique", exact.get("memberName").asText());
         assertFalse(exact.get("needsRelink").asBoolean());
-        for (String relink : List.of("casse", "espaces", "absent", "benevole", "deja")) {
+        for (String relink : List.of("casse", "espaces", "absent", "benevole", "deja", "parti")) {
             assertTrue(account(links, relink + "@association.example").get("needsRelink").asBoolean(), relink);
         }
         assertFalse(account(links, "pas-membre@association.example").get("needsRelink").asBoolean(), "pas membre : rien à relier");
@@ -133,16 +154,32 @@ class MemberLinkIdentityTests {
         }
         assertTrue(offered, links.get("choices").toString());
 
-        // Sauvegarde d'avant V63 (liens sans person_id) : la conversion est relancée après l'import
-        JsonNode file = read(send(post("/api/backup/export"), admin(), null).andExpect(status().isOk()));
-        for (JsonNode row : file.get("tables").get("user_member_links")) {
+        // Sauvegarde récente (clé person_id présente) : rien n'est converti, ni à l'import ni au démarrage suivant
+        String exported = read(send(post("/api/backup/export"), admin(), null).andExpect(status().isOk())).toString();
+        assertFalse(exported.contains(MemberLinkConversion.CONVERTED_AT), "le passage ne voyage pas avec la sauvegarde");
+        JsonNode recent = json.readTree(exported);
+        for (JsonNode row : recent.get("tables").get("user_member_links")) {
+            if (row.get("username").asText().equals("exact@association.example")) {
+                ((ObjectNode) row).putNull("person_id");
+            }
+        }
+        send(post("/api/backup/import"), admin(), recent.toString()).andExpect(status().isOk());
+        assertNull(linkedPerson("exact@association.example"), "fichier récent : lien laissé « à relier »");
+        assertEquals(alix, linkedPerson("nouveau@association.example"));
+        assertEquals(0, conversion.convert());
+        assertNull(linkedPerson("exact@association.example"));
+
+        // Sauvegarde d'avant V63 (liens sans person_id) : les liens du fichier sont convertis, une fois
+        JsonNode legacy = json.readTree(exported);
+        for (JsonNode row : legacy.get("tables").get("user_member_links")) {
             ((ObjectNode) row).remove("person_id");
         }
-        send(post("/api/backup/import"), admin(), file.toString()).andExpect(status().isOk());
+        send(post("/api/backup/import"), admin(), legacy.toString()).andExpect(status().isOk());
         assertEquals(monique, linkedPerson("exact@association.example"));
         assertEquals(alix, linkedPerson("nouveau@association.example"));
         assertEquals(monique, linkedPerson("deja@association.example"), "le fichier ne portait pas la personne : le nom exact la donne");
         assertNull(linkedPerson("casse@association.example"));
+        assertEquals(0, conversion.convert(), "le contenu importé n'est plus regardé aux démarrages suivants");
     }
 
     @Test
@@ -257,6 +294,11 @@ class MemberLinkIdentityTests {
         jdbc.update("INSERT INTO user_member_links (username, member_name, admin_confirmed, person_id) VALUES (?, ?, ?, ?)",
                 username, memberName, confirmed, personId);
         jdbc.update("INSERT INTO app_users (username, display_name) VALUES (?, ?)", username, username);
+    }
+
+    private int convertedAtNoted() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM app_settings WHERE setting_key = ?", Integer.class,
+                MemberLinkConversion.CONVERTED_AT);
     }
 
     private Long linkedPerson(String username) {

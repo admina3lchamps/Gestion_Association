@@ -565,8 +565,11 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   ou son annulation met `member_name` à jour **par `person_id`** (`PlanningService.updateMember`,
   `ChangeLogService.restoreMemberLink`). « Pas membre de l'association » (écarté des destinataires d'e-mails) =
   `member_name IS NULL AND person_id IS NULL`. Seule exception au « jamais par le nom » : `mytasks/MemberLinkConversion`,
-  au démarrage et après un import, qui donne sa personne à un lien confirmé sans `person_id` dont `member_name` est
-  exactement (égalité Java) le nom d'un unique membre de la saison en cours. Test : `mytasks/MemberLinkIdentityTests`.
+  qui donne sa personne à un lien confirmé sans `person_id` dont `member_name` est exactement (égalité Java) le nom
+  d'un unique membre de la saison en cours — **une fois par lien** : passage noté dans `app_settings`
+  (`member_links_converted_at`, hors sauvegarde), puis seuls les liens écrits après lui (`updated_at`) sont regardés ;
+  après un import, seuls les liens d'un fichier d'avant V63 (sans clé `person_id`). Un lien resté « à relier » n'est
+  jamais relié plus tard à qui prendrait ce nom. Test : `mytasks/MemberLinkIdentityTests`.
 - **Le bureau ne retire plus un membre** : `DELETE /api/members/{id}` ne vaut que pour un participant ; la catégorie
   d'un membre ne redevient pas `BENEVOLE` ; `POST` / `PUT /api/members` ne lisent jamais `inactive` dans la fiche
   reçue. Ne pas rouvrir un de ces chemins : chacun viderait le planning d'un membre (`MemberRulesTests`).
