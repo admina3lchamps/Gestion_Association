@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -118,13 +119,13 @@ public class MemberAdminService {
                 + "WHERE m.season_id = ? AND a.status <> '' GROUP BY a.member_id", rs -> {
             noted.put(rs.getLong(1), rs.getInt(2));
         }, season.getId());
-        Map<String, List<String>> accounts = accounts();
+        Map<Long, List<String>> accounts = accounts();
         Charge none = new Charge();
         List<MemberLine> lines = rows(season.getId()).stream().filter(Row::member)
                 .sorted(Comparator.comparing(Row::inactive))
                 .map(row -> {
                     Charge charge = charges.getOrDefault(MemberNames.key(row.name()), none);
-                    return new MemberLine(row.id(), row.name(), row.inactive(), accounts.getOrDefault(MemberNames.key(row.name()), List.of()),
+                    return new MemberLine(row.id(), row.name(), row.inactive(), accounts.getOrDefault(row.id(), List.of()),
                             charge.tasks.size(), charge.openTasks, charge.events.size(), charge.todos.size(), noted.getOrDefault(row.id(), 0));
                 })
                 .toList();
@@ -159,10 +160,11 @@ public class MemberAdminService {
     }
 
     /**
-     * Comptes reliés à chaque membre (clé {@link MemberNames#key} → noms affichés) : lien enregistré par un
-     * administrateur, sinon deviné au nom du compte, comme dans « Mes tâches ». Un compte retiré de la liste n'y est pas.
+     * Comptes reliés à chaque membre de la saison en cours (identifiant du membre → noms affichés) : lien fixé par un
+     * administrateur vers la personne du membre ({@link MemberIdentity}), jamais deviné. Un compte retiré de la liste
+     * n'y est pas.
      */
-    private Map<String, List<String>> accounts() {
+    private Map<Long, List<String>> accounts() {
         Map<String, String> shown = new LinkedHashMap<>();
         jdbc.query("SELECT username, display_name, custom_name FROM app_users WHERE hidden = FALSE ORDER BY username", rs -> {
             String custom = rs.getString("custom_name");
@@ -170,9 +172,14 @@ public class MemberAdminService {
             shown.put(rs.getString("username"), custom != null && !custom.isBlank() ? custom : name != null && !name.isBlank() ? name
                     : rs.getString("username"));
         });
-        Map<String, List<String>> byMember = new HashMap<>();
-        myTasks.membersOf(shown).forEach((username, member) ->
-                byMember.computeIfAbsent(MemberNames.key(member), k -> new ArrayList<>()).add(shown.get(username)));
+        Map<Long, List<String>> byMember = new HashMap<>();
+        Map<String, MyTasksService.LinkedMember> linked = myTasks.linkedMembers();
+        shown.forEach((username, name) -> {
+            MyTasksService.LinkedMember member = linked.get(username.toLowerCase(Locale.ROOT));
+            if (member != null) {
+                byMember.computeIfAbsent(member.memberId(), k -> new ArrayList<>()).add(name);
+            }
+        });
         byMember.values().forEach(names -> names.sort(String.CASE_INSENSITIVE_ORDER));
         return byMember;
     }

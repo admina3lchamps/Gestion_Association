@@ -77,9 +77,15 @@ class MemberAdminTests extends MemberTestSupport {
     void onlyAdministratorsReachTheseActionsAndTheListSaysWhatEachMemberHolds() throws Exception {
         charge();
         jdbc.update("INSERT INTO app_users (username, display_name) VALUES ('alix.martin@association.example', 'Alix Martin')");
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) "
+                + "VALUES ('alix.martin@association.example', 'Alix', ?, TRUE)", alix);
+        jdbc.update("INSERT INTO app_users (username, display_name) VALUES ('alix.devine@association.example', 'Alix Devine')");
         jdbc.update("INSERT INTO app_users (username, display_name) VALUES ('tresorerie@association.example', 'La trésorière')");
-        jdbc.update("INSERT INTO user_member_links (username, member_name) VALUES ('tresorerie@association.example', 'Bertille')");
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) "
+                + "VALUES ('tresorerie@association.example', 'Bertille', ?, TRUE)", bertille);
         jdbc.update("INSERT INTO app_users (username, display_name, hidden) VALUES ('alix.ancien@association.example', 'Alix Ancien', TRUE)");
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) "
+                + "VALUES ('alix.ancien@association.example', 'Alix', ?, TRUE)", alix);
         List<String> before = state();
         int changes = changes();
 
@@ -136,7 +142,7 @@ class MemberAdminTests extends MemberTestSupport {
         assertEquals(1, hers.get("events").asInt());
         assertEquals(1, hers.get("todos").asInt(), "seuls les « À faire » non faits sont à sa charge");
         assertEquals(1, hers.get("attendances").asInt());
-        assertEquals("[\"Alix Martin\"]", hers.get("accounts").toString(), "compte deviné à son nom ; le compte retiré n'y est pas");
+        assertEquals("[\"Alix Martin\"]", hers.get("accounts").toString(), "compte relié à sa personne ; ni le compte retiré, ni un compte non relié qui porte son nom");
         JsonNode other = line(list, bertille);
         assertEquals(0, other.get("tasks").asInt() + other.get("events").asInt() + other.get("todos").asInt() + other.get("attendances").asInt());
         assertEquals("[\"La trésorière\"]", other.get("accounts").toString(), "compte relié par un administrateur");
@@ -270,7 +276,8 @@ class MemberAdminTests extends MemberTestSupport {
     void aNewcomerTakesThePlaceAndTheChargeOfTheFormerMember() throws Exception {
         charge();
         jdbc.update("INSERT INTO app_users (username, display_name) VALUES ('compte@association.example', 'Compte relié')");
-        jdbc.update("INSERT INTO user_member_links (username, member_name) VALUES ('compte@association.example', 'Alix')");
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) "
+                + "VALUES ('compte@association.example', 'Alix', ?, TRUE)", alix);
         List<String> before = state();
         int changes = changes();
         int members = jdbc.queryForObject("SELECT COUNT(*) FROM members", Integer.class);
@@ -307,6 +314,8 @@ class MemberAdminTests extends MemberTestSupport {
         assertNull(attendance(daphne, event), "la nouvelle n'hérite d'aucune présence");
         assertEquals("Alix", jdbc.queryForObject("SELECT member_name FROM user_member_links WHERE username = 'compte@association.example'",
                 String.class), "le compte de l'ancienne reste le sien");
+        assertEquals(alix, jdbc.queryForObject("SELECT person_id FROM user_member_links WHERE username = 'compte@association.example'",
+                Long.class), "relié à la même personne, pas au nouvel arrivant");
         assertEquals(changes + 1, changes());
         assertEquals("Remplacement du membre « Alix » par « Daphné »", lastChangeLabel());
         assertEquals(2, line(list, daphne).get("tasks").asInt());

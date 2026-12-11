@@ -44,6 +44,7 @@ class StocksAndPollsTests {
     @Autowired private ChangeLogService changeLog;
     @Autowired private BureauMailService bureauMailService;
     @Autowired private asso.gestion.service.SeasonService seasonService;
+    @Autowired private asso.gestion.mytasks.MyTasksService myTasks;
 
     private static RequestPostProcessor membre(String name) {
         return user(name).roles("MEMBRE");
@@ -315,7 +316,7 @@ class StocksAndPollsTests {
         CurrentUserService current = mock(CurrentUserService.class);
         when(current.current()).thenReturn(new CurrentUser("alice", "Alice", true, false, false, false, Profile.MEMBRE));
 
-        PollService customPollService = new PollService(jdbc, changeLog, current, fakeSender, bureauMailService, seasonService, "https://association.example", activityMonitor);
+        PollService customPollService = new PollService(jdbc, changeLog, current, fakeSender, bureauMailService, seasonService, "https://association.example", activityMonitor, myTasks);
         PollService.PollEmailResult res = customPollService.sendEmail(pollId, new PollService.PollEmailPayload("Merci de répondre avant vendredi !"));
         assertEquals(1, res.sent());
         assertEquals(List.of("claire@courriel.example"), bccLists.get(0));

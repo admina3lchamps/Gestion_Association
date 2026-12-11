@@ -289,8 +289,8 @@ public class MailDigestService {
      */
     Digest build(Recipient r, LocalDateTime since, LocalDate today, List<PlanningTaskDto> allTasks, MemberMatrixDto matrix,
                  List<AssociationEvent> events) {
-        // Membre de l'association relié au compte (« Je suis : … ») : sans lui, pas de prochaines tâches personnelles
-        Optional<String> member = myTasks.memberOf(r.username(), r.displayName());
+        // Membre de l'association relié au compte par un administrateur : sans lui, pas de prochaines tâches personnelles
+        Optional<String> member = myTasks.memberOf(r.username());
         // Fréquence « Jamais » (e-mail demandé depuis les paramètres) : horizon d'un récapitulatif hebdomadaire
         LocalDate horizon = today.plusDays((r.frequency() == Frequency.NEVER ? Frequency.WEEKLY : r.frequency()).horizonDays);
 

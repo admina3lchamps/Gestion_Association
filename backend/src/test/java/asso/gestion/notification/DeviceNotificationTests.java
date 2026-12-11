@@ -5,6 +5,7 @@ import tools.jackson.databind.ObjectMapper;
 import asso.gestion.service.PlanningService;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -90,6 +91,14 @@ class DeviceNotificationTests {
         return user("monique").roles("MEMBRE");
     }
 
+    /** Le compte « monique » est relié par un administrateur à la personne du membre Monique (rien n'est deviné au nom). */
+    @BeforeEach
+    void linkMonique() {
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, updated_at, admin_confirmed, confirmed_by) "
+                + "SELECT ?, m.name, COALESCE(m.person_id, m.id), CURRENT_TIMESTAMP, TRUE, 'Admin' FROM members m "
+                + "WHERE m.name = ? AND m.season_id = (SELECT MAX(season_id) FROM members WHERE name = ?)", "monique", "Monique", "Monique");
+    }
+
     private static RequestPostProcessor bureau() {
         return user("bureau").roles("MEMBRE", "BUREAU");
     }
@@ -139,8 +148,6 @@ class DeviceNotificationTests {
 
     @Test
     void renamingAMemberDoesNotNotifyTheirTasksAsNewlyAssigned() throws Exception {
-        jdbc.update("INSERT INTO user_member_links (username, member_name, updated_at, admin_confirmed, confirmed_by) "
-                + "VALUES ('monique', 'Monique', CURRENT_TIMESTAMP, TRUE, 'Admin')");
         call(post("/api/me/notifications/devices"), monique(), "{\"token\":\"" + TOKEN + "\"}");
         long season = jdbc.queryForObject("SELECT MAX(season_id) FROM members WHERE name = 'Monique'", Long.class);
         long memberId = jdbc.queryForObject("SELECT id FROM members WHERE name = 'Monique' AND season_id = ?", Long.class, season);

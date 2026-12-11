@@ -170,6 +170,12 @@ class MailDigestTests {
                 lastDigest == null ? null : Timestamp.valueOf(lastDigest));
     }
 
+    /** Lien fixé par un administrateur entre le compte et la personne du membre (rien n'est deviné au nom du compte). */
+    private void linkToMember(String username, String member) {
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) "
+                + "SELECT ?, m.name, COALESCE(m.person_id, m.id), TRUE FROM members m WHERE m.season_id = 1 AND m.name = ?", username, member);
+    }
+
     private long task(String description, LocalDate date, String responsible) {
         // Présence non suivie et responsable d'activité renseigné : l'activité de test ne pollue pas les tableaux récapitulatifs
         jdbc.update("INSERT INTO association_events (season_id, name, datej, global_responsible, display_order, track_attendance) "
@@ -295,6 +301,7 @@ class MailDigestTests {
     @Test
     void digestListsUpcomingTasksAndNewComments() throws Exception {
         account(MONIQUE, "Monique Dupont", "monique@courriel.example", "DAILY", NOW.minusDays(1));
+        linkToMember(MONIQUE, "Monique");
         long soon = task("Réserver la salle", TODAY.plusDays(3), "Monique");
         task("Commander les sapins", TODAY.plusDays(10), "Monique");
         task("Tâche de Patrice", TODAY.plusDays(2), "Patrice");
@@ -366,6 +373,7 @@ class MailDigestTests {
     @Test
     void firstDigestRemindsActiveMessagesAndFarTasks() throws Exception {
         account(MONIQUE, "Monique Dupont", "monique@courriel.example", "DAILY", null);
+        linkToMember(MONIQUE, "Monique");
         task("Préparer le loto", TODAY.plusDays(60), "Monique");
         jdbc.update("INSERT INTO user_messages (title, body, start_date, end_date, pinned) VALUES ('Assemblée générale', 'Venez', ?, ?, FALSE)",
                 Date.valueOf(TODAY.minusDays(1)), Date.valueOf(TODAY.plusDays(1)));
@@ -412,6 +420,7 @@ class MailDigestTests {
     @Test
     void digestSummarizesAttendanceOfNearbyActivities() throws Exception {
         account(MONIQUE, "Monique Dupont", "monique@courriel.example", "DAILY", NOW.minusDays(1));
+        linkToMember(MONIQUE, "Monique");
         jdbc.update("INSERT INTO user_messages (title, body, start_date, end_date, pinned) VALUES ('Assemblée générale', 'Venez', ?, ?, FALSE)",
                 Date.valueOf(TODAY.minusDays(1)), Date.valueOf(TODAY.plusDays(1)));
         int members = jdbc.queryForObject("SELECT COUNT(*) FROM members WHERE season_id = 1 AND category = 'MEMBRE'", Integer.class);
@@ -549,11 +558,17 @@ class MailDigestTests {
     void jobRespectsTheGlobalFlagAndEachFrequency() throws Exception {
         task("Réserver la salle", TODAY.plusDays(3), "Monique");
         account("monique.daily@association.example", "Monique Dupont", "daily@courriel.example", "DAILY", null);
+        linkToMember("monique.daily@association.example", "Monique");
         account("monique.weekly@association.example", "Monique Dupont", "weekly@courriel.example", "WEEKLY", NOW.minusDays(3));
+        linkToMember("monique.weekly@association.example", "Monique");
         account("monique.late@association.example", "Monique Dupont", "late@courriel.example", "WEEKLY", NOW.minusDays(8));
+        linkToMember("monique.late@association.example", "Monique");
         account("monique.monthly@association.example", "Monique Dupont", "monthly@courriel.example", "MONTHLY", null);
+        linkToMember("monique.monthly@association.example", "Monique");
         account("monique.never@association.example", "Monique Dupont", "never@courriel.example", "NEVER", null);
+        linkToMember("monique.never@association.example", "Monique");
         account("monique.fail@association.example", "Monique Dupont", "echec@courriel.example", "DAILY", null);
+        linkToMember("monique.fail@association.example", "Monique");
         account("president@association.example", "Président Asso", "president@courriel.example", "DAILY", null);
 
         // Envoi désactivé dans les paramètres : rien n'est envoyé

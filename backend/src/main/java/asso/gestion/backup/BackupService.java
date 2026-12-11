@@ -1,5 +1,6 @@
 package asso.gestion.backup;
 
+import asso.gestion.mytasks.MemberLinkConversion;
 import asso.gestion.config.JsonValues;
 import asso.gestion.config.Organization;
 import asso.gestion.config.OrganizationLogo;
@@ -47,7 +48,8 @@ import java.util.stream.Stream;
  * L'import remplace toutes ces données par celles du fichier, dans une seule transaction (rien n'est modifié en
  * cas d'erreur), et est enregistré dans l'Historique : il peut donc être annulé. Les rappels Flyway propres à
  * l'installation sont ensuite rejoués ({@link InstallationReminders}) : une sauvegarde plus ancienne est réconciliée
- * sans attendre le démarrage suivant. Les mots de passe « Administratif »,
+ * sans attendre le démarrage suivant, de même que la conversion des liens compte → membre d'un fichier d'avant
+ * l'identifiant de personne ({@link MemberLinkConversion}). Les mots de passe « Administratif »,
  * chiffrés en base, figurent en clair dans le fichier (sauvegarde portable) et sont chiffrés de nouveau à l'import.
  * L'historique lui-même, le journal des ouvertures (rapport hebdomadaire), la messagerie (voulu), les notifications,
  * les appareils enregistrés, le suivi d'activité (limites et alertes), les verrous d'édition, le lien SharePoint
@@ -165,11 +167,13 @@ public class BackupService {
     private final BackupName name;
     private final InstallationReminders reminders;
     private final SeasonService seasons;
+    private final MemberLinkConversion memberLinks;
 
     public BackupService(JdbcTemplate jdbc, ObjectMapper json, ChangeLogService changeLog, CurrentUserService currentUser,
                          PasswordCipher cipher, Organization organization, OrganizationStore organizationStore,
                          OrganizationLogo organizationLogo, BackupName name, InstallationReminders reminders,
-                         SeasonService seasons) {
+                         SeasonService seasons, MemberLinkConversion memberLinks) {
+        this.memberLinks = memberLinks;
         this.reminders = reminders;
         this.name = name;
         this.seasons = seasons;
@@ -261,6 +265,9 @@ public class BackupService {
                 log.error("Import des données : la reprise propre à l'installation a échoué (rappels Flyway non rejoués)", e);
                 remindersFailure = e;
             }
+            // Liens compte → membre d'un fichier d'avant l'identifiant de personne : convertis sans attendre le démarrage
+            // suivant (une erreur est seulement journalisée : l'import reste fait)
+            memberLinks.convertQuietly();
         } finally {
             // Identité de l'association : relue tout de suite, que l'import ait abouti ou non
             organizationLogo.forget();

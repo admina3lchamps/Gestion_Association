@@ -58,7 +58,8 @@ class AvatarDirectoryTests {
         setAvatar(PNG_1);
         String microsoftName = jdbc.queryForObject("SELECT display_name FROM app_users WHERE username = 'membre'", String.class);
         jdbc.update("UPDATE app_users SET custom_name = 'Momo' WHERE username = 'membre'");
-        jdbc.update("INSERT INTO user_member_links (username, member_name) VALUES ('membre', 'Odile')");
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) "
+                + "SELECT 'membre', m.name, COALESCE(m.person_id, m.id), TRUE FROM members m WHERE m.season_id = 1 AND m.name = 'Odile'");
 
         JsonNode entry = onlyEntry(autre());
         String id = entry.get("id").asText();
@@ -100,13 +101,13 @@ class AvatarDirectoryTests {
         assertEquals(0, directory(autre()).size());
         mvc.perform(get("/api/avatars/" + id).with(autre())).andExpect(status().isNotFound());
 
-        // Compte sans lien enregistré : le membre est celui que l'application devine déjà pour « Mes tâches »
+        // Compte sans lien enregistré, dont l'identifiant est le nom d'un membre : aucun membre n'est deviné
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(DISTINCT name) FROM members WHERE name = 'Christophe'", Integer.class));
         mvc.perform(put("/api/me/avatar").with(user("christophe").roles("MEMBRE")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"image\":\"data:image/png;base64," + PNG_1 + "\"}")).andExpect(status().isOk());
         List<String> guessed = new ArrayList<>();
         onlyEntry(autre()).get("names").forEach(n -> guessed.add(n.asText()));
-        assertTrue(guessed.contains("Christophe"), guessed.toString());
+        assertFalse(guessed.contains("Christophe"), guessed.toString());
 
         // Contenu qui n'est pas une image, enregistré sur la seule foi de son en-tête : jamais servi aux autres
         mvc.perform(put("/api/me/avatar").with(autre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)

@@ -276,6 +276,8 @@ suffit pas toujours : il ne suit pas les transmissions vers les pages d'erreur d
   création dont dépendent des lignes d'autrui (l'annulation les supprimerait en cascade). Tout assouplissement se
   prouve par un refus dans `history/OwnUndoTests`. L'image de profil (`/api/avatars`) est visible de tous les
   membres : l'annuaire ne porte ni image ni identifiant de compte, et seul un contenu reconnu comme image est servi.
-- L'identité affichée aux autres (vote, signature d'e-mail) vient du lien entre le compte et un membre
-  (`user_member_links`) : seul un administrateur le fixe (`/api/member-links`). Ne pas rouvrir de route par laquelle un
-  compte choisirait lui-même son membre (l'ancien « Je suis : … », `PUT /api/me/member`, a été retiré).
+- L'identité affichée aux autres (vote, signature d'e-mail) vient du lien entre le compte et une personne parmi les
+  membres (`user_member_links.person_id`) : seul un administrateur le fixe (`/api/member-links`), et rien ne se
+  devine ni ne se rapproche par le nom (un compte nommé comme un membre n'en prend pas l'identité). Ne pas rouvrir de
+  route par laquelle un compte choisirait lui-même son membre (l'ancien « Je suis : … », `PUT /api/me/member`, a été
+  retiré).

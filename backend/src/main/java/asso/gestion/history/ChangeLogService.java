@@ -1,5 +1,6 @@
 package asso.gestion.history;
 
+import asso.gestion.member.MemberIdentity;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -839,10 +840,12 @@ public class ChangeLogService {
     }
 
     /**
-     * Lien « Je suis : … » des comptes ({@code user_member_links}, sans colonne {@code id} : hors de {@link #TABLES}).
-     * Il désigne un membre de la saison en cours par son nom et suit son renommage ({@code PlanningService.updateMember}) :
-     * il suit de même le nom restauré. Un compte relié entre-temps à quelqu'un d'autre n'est pas touché, ni un lien
-     * qui désigne encore un membre (annulation forcée d'un renommage ancien, dont un autre membre a repris le nom).
+     * Liens des comptes ({@code user_member_links}, sans colonne {@code id} : hors de {@link #TABLES}). Ils désignent la
+     * personne par son identifiant ({@link MemberIdentity}) et la suivent d'eux-mêmes ; le nom enregistré avec eux
+     * (lu par la version précédente de l'application) suit le renommage d'un membre de la saison en cours
+     * ({@code PlanningService.updateMember}), et de même le nom restauré. Seuls les liens vers cette personne sont
+     * touchés : ni un compte relié entre-temps à quelqu'un d'autre, ni un lien sans personne (rien ne se rapproche par
+     * le nom).
      */
     private void restoreMemberLink(RowChange r) {
         if (!"members".equals(r.table()) || r.before() == null || r.after() == null) {
@@ -856,9 +859,9 @@ public class ChangeLogService {
         if (!Objects.equals(r.before().get("season_id"), season)) {
             return;
         }
-        jdbc.update("UPDATE user_member_links SET member_name = ? WHERE LOWER(member_name) = LOWER(?) "
-                + "AND NOT EXISTS (SELECT 1 FROM members m WHERE m.season_id = ? AND LOWER(m.name) = LOWER(?))",
-                restored, replaced, season, replaced);
+        Long personId = r.before().get("person_id") instanceof Number p ? p.longValue() : null;
+        jdbc.update("UPDATE user_member_links SET member_name = ? WHERE person_id = ?", restored,
+                MemberIdentity.personOf(personId, r.rowId()));
     }
 
     /**

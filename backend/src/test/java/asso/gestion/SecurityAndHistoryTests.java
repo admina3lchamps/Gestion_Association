@@ -1,5 +1,6 @@
 package asso.gestion;
 
+import asso.gestion.member.MemberIdentity;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import asso.gestion.model.AssociationEvent;
@@ -249,7 +250,10 @@ class SecurityAndHistoryTests {
         return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM member_attendances WHERE member_id = ?", Long.class, memberId);
     }
 
-    /** Le lien « Je suis : … » d'un compte suit le renommage d'un membre, son annulation et son rétablissement. */
+    /**
+     * Le nom enregistré avec le lien d'un compte (lu par la version précédente) suit le renommage du membre relié — par
+     * son identifiant de personne —, son annulation et son rétablissement.
+     */
     @Test
     void undoingAMemberRenameAlsoRestoresTheAccountLink() throws Exception {
         long season = dashboard(null).get("season").get("id").asLong();
@@ -257,8 +261,12 @@ class SecurityAndHistoryTests {
         Member member = members.get(0);
         String oldName = member.getName();
         String otherName = members.get(1).getName();
-        jdbcTemplate.update("INSERT INTO user_member_links (username, member_name) VALUES ('compte', ?)", oldName);
-        jdbcTemplate.update("INSERT INTO user_member_links (username, member_name) VALUES ('autre', ?)", otherName);
+        long person = MemberIdentity.personOf(member);
+        long otherPerson = MemberIdentity.personOf(members.get(1));
+        jdbcTemplate.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) VALUES ('compte', ?, ?, TRUE)",
+                oldName, person);
+        jdbcTemplate.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) VALUES ('autre', ?, ?, TRUE)",
+                otherName, otherPerson);
 
         mvc.perform(put("/api/members/" + member.getId()).with(bureau()).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Renommé Test\"}"))
@@ -279,7 +287,7 @@ class SecurityAndHistoryTests {
         assertEquals("Renommé Test", memberLink("compte"));
 
         // Un compte relié entre-temps à quelqu'un d'autre n'est pas touché
-        jdbcTemplate.update("UPDATE user_member_links SET member_name = ? WHERE username = 'compte'", otherName);
+        jdbcTemplate.update("UPDATE user_member_links SET member_name = ?, person_id = ? WHERE username = 'compte'", otherName, otherPerson);
         long redo = lastChange(admin()).get("id").asLong();
         mvc.perform(post("/api/changes/" + redo + "/undo").with(admin()).with(csrf())).andExpect(status().isOk());
         assertEquals(oldName, memberRepository.findById(member.getId()).orElseThrow().getName());

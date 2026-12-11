@@ -73,10 +73,10 @@ public class BureauMailService {
 
     /**
      * Fin de requête commune : comptes visibles, sauf ceux indiqués « pas membre de l'association »
-     * (lien vers aucun membre, member_name NULL, dans Administration › Comptes).
+     * (lien vers aucun membre — ni personne ni nom enregistré — dans Administration › Comptes).
      */
     private static final String MEMBERS = "FROM app_users u WHERE u.hidden = FALSE AND NOT EXISTS (SELECT 1 FROM user_member_links l "
-            + "WHERE LOWER(l.username) = LOWER(u.username) AND l.member_name IS NULL)";
+            + "WHERE LOWER(l.username) = LOWER(u.username) AND l.member_name IS NULL AND l.person_id IS NULL)";
 
     /** Nombre de destinataires et comptes sans adresse personnelle (qui ne recevront pas le mail). */
     public Recipients recipients() {

@@ -55,6 +55,10 @@ class MailDigestLinksTests {
         jdbc.update("INSERT INTO app_users (username, display_name, external_email, external_email_source, mail_frequency, "
                 + "last_digest_at) VALUES ('monique.dupont@association.example', 'Monique Dupont', 'monique@courriel.example', "
                 + "'admin', 'DAILY', ?)", Timestamp.valueOf(NOW.minusDays(1)));
+        // Compte relié par un administrateur à la personne du membre Monique (rien n'est deviné au nom du compte)
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) SELECT "
+                + "'monique.dupont@association.example', m.name, COALESCE(m.person_id, m.id), TRUE FROM members m "
+                + "WHERE m.season_id = 1 AND m.name = 'Monique'");
         jdbc.update("INSERT INTO association_events (season_id, name, datej, display_order, track_attendance) VALUES (1, 'Tombola', ?, 99, TRUE)",
                 Date.valueOf(TODAY.plusDays(3)));
         long eventId = jdbc.queryForObject("SELECT MAX(id) FROM association_events", Long.class);

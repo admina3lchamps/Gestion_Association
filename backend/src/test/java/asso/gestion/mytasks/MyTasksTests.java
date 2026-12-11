@@ -2,8 +2,6 @@ package asso.gestion.mytasks;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import asso.gestion.security.CurrentUserService.CurrentUser;
-import asso.gestion.security.CurrentUserService.Profile;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -17,7 +15,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -27,7 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** « Mes tâches » : membre deviné à partir du nom, ou lien fixé par un administrateur. */
+/** « Mes tâches » : membre relié au compte par un administrateur (identifiant de personne), jamais deviné. */
 @SpringBootTest
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
@@ -44,32 +41,16 @@ class MyTasksTests {
                 .authorities(new SimpleGrantedAuthority("ROLE_MEMBRE"));
     }
 
-    private static CurrentUser user(String login, String displayName) {
-        return new CurrentUser(login, displayName, true, false, false, false, Profile.MEMBRE);
-    }
-
-    @Test
-    void memberIsGuessedFromDisplayNameOrLogin() {
-        List<String> members = List.of("Patrice", "Monique", "Pierre-Yves", "Anne-Laure", "Maëlle", "Violette");
-        assertEquals(Optional.of("Monique"), MyTasksService.guess(user("monique.dupont@asso.example", "Monique Dupont"), members));
-        assertEquals(Optional.of("Pierre-Yves"), MyTasksService.guess(user("py@asso.example", "Pierre-Yves Durand"), members));
-        assertEquals(Optional.of("Anne-Laure"), MyTasksService.guess(user("x@asso.example", "ANNE-LAURE Petit"), members));
-        assertEquals(Optional.of("Maëlle"), MyTasksService.guess(user("maelle.masson@asso.example", "M. Masson"), members),
-                "identifiant de connexion, sans accents");
-        assertEquals(Optional.empty(), MyTasksService.guess(user("president@asso.example", "Président Asso"), members));
-        // « Anne » seul ne correspond à aucun membre (« Anne-Laure » demande le nom complet)
-        assertEquals(Optional.empty(), MyTasksService.guess(user("anne@asso.example", "Anne Dupuis"), members));
-        // Identifiant sans lettre ni chiffre (faute de frappe à l'ajout d'un compte) : rien à deviner, sans erreur
-        for (String login : List.of("__", "@", "._", ".", "_@")) {
-            assertEquals(Optional.empty(), MyTasksService.guess(user(login, login), members), login);
-        }
+    /** Identité de personne du membre de la saison d'exemple (membre d'avant V63 : son identifiant). */
+    private long person(String name) {
+        return jdbc.queryForObject("SELECT COALESCE(person_id, id) FROM members WHERE season_id = 1 AND name = ?", Long.class, name);
     }
 
     @Test
     void openTasksOfTheLinkedMemberAreListedAndTheLinkCanBeCorrected() throws Exception {
         RequestPostProcessor monique = person("monique.dupont@association.example", "Monique Dupont");
         JsonNode mine = tasks(monique);
-        assertEquals("Monique", mine.get("memberName").asText(), "deviné à partir du nom affiché");
+        assertTrue(mine.get("memberName").isNull(), "rien n'est deviné à partir du nom affiché");
         assertFalse(mine.get("confirmed").asBoolean());
         assertTrue(mine.get("members").toString().contains("Patrice"));
         assertFalse(mine.get("members").toString().contains("Delphine"), "bénévoles exclus (comme la colonne Responsable)");
@@ -77,6 +58,22 @@ class MyTasksTests {
         Integer expected = jdbc.queryForObject("SELECT COUNT(*) FROM planning_tasks t JOIN association_events e ON e.id = t.event_id "
                 + "WHERE e.season_id = 1 AND LOWER(t.responsible) = 'monique' AND t.status <> 'Fait'", Integer.class);
         assertTrue(expected > 0);
+
+        // Le choix « Je suis : … » n'existe plus : le lien se fait par un administrateur
+        mvc.perform(put("/api/me/member").with(monique).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"memberName\":\"patrice\"}")).andExpect(status().is4xxClientError());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM user_member_links", Integer.class));
+        assertTrue(tasks(monique).get("memberName").isNull());
+
+        RequestPostProcessor admin = oidcLogin()
+                .idToken(t -> t.claim("preferred_username", "admin@association.example").claim("name", "Admin Asso"))
+                .authorities(new SimpleGrantedAuthority("ROLE_MEMBRE"), new SimpleGrantedAuthority("ROLE_BUREAU"),
+                        new SimpleGrantedAuthority("ROLE_ADMIN"));
+        String link = "/api/member-links/monique.dupont@association.example";
+        mvc.perform(put(link).with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"personId\":" + person("Monique") + "}")).andExpect(status().isOk());
+        mine = tasks(monique);
+        assertEquals("Monique", mine.get("memberName").asText());
         assertEquals(expected, mine.get("tasks").size());
         String previous = "";
         for (JsonNode t : mine.get("tasks")) {
@@ -86,19 +83,8 @@ class MyTasksTests {
             previous = t.get("taskDate").asText();
         }
 
-        // Le choix « Je suis : … » n'existe plus : le lien se fait par un administrateur
-        mvc.perform(put("/api/me/member").with(monique).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"memberName\":\"patrice\"}")).andExpect(status().is4xxClientError());
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM user_member_links", Integer.class));
-        assertEquals("Monique", tasks(monique).get("memberName").asText());
-
-        RequestPostProcessor admin = oidcLogin()
-                .idToken(t -> t.claim("preferred_username", "admin@association.example").claim("name", "Admin Asso"))
-                .authorities(new SimpleGrantedAuthority("ROLE_MEMBRE"), new SimpleGrantedAuthority("ROLE_BUREAU"),
-                        new SimpleGrantedAuthority("ROLE_ADMIN"));
-        String link = "/api/member-links/monique.dupont@association.example";
         mvc.perform(put(link).with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"memberName\":\"patrice\"}")).andExpect(status().isOk());
+                .content("{\"personId\":" + person("Patrice") + "}")).andExpect(status().isOk());
         mine = tasks(monique);
         assertEquals("Patrice", mine.get("memberName").asText());
         assertTrue(mine.get("confirmed").asBoolean());
@@ -115,13 +101,13 @@ class MyTasksTests {
 
         // « Pas membre de l'association » (administrateur) : plus de tâches proposées
         mvc.perform(put(link).with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"memberName\":null}")).andExpect(status().isOk());
+                .content("{\"personId\":null}")).andExpect(status().isOk());
         mine = tasks(monique);
         assertTrue(mine.get("memberName").isNull());
         assertTrue(mine.get("confirmed").asBoolean());
         assertEquals(0, mine.get("tasks").size());
         mvc.perform(put(link).with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"memberName\":\"Inconnu\"}")).andExpect(status().isBadRequest());
+                .content("{\"personId\":999999}")).andExpect(status().isBadRequest());
 
         // Fenêtre « Mes tâches à venir » à l'ouverture de l'application : réglage des administrateurs
         assertTrue(mine.get("startupWindow").asBoolean());
@@ -144,18 +130,18 @@ class MyTasksTests {
                 .idToken(t -> t.claim("preferred_username", "admin@association.example").claim("name", "Admin Asso"))
                 .authorities(new SimpleGrantedAuthority("ROLE_MEMBRE"), new SimpleGrantedAuthority("ROLE_BUREAU"),
                         new SimpleGrantedAuthority("ROLE_ADMIN"));
-        // Le compte qui ouvre l'application est proposé aux administrateurs, avec le membre deviné
+        // Le compte qui ouvre l'application est proposé aux administrateurs, sans lien (rien n'est deviné)
         mvc.perform(get("/api/me").with(monique)).andExpect(status().isOk());
         mvc.perform(get("/api/member-links").with(monique)).andExpect(status().isForbidden());
         JsonNode account = find(json.readTree(mvc.perform(get("/api/member-links").with(admin))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()), "monique.dupont@association.example");
         assertEquals("Monique Dupont", account.get("displayName").asText());
-        assertEquals("guess", account.get("status").asText());
-        assertEquals("Monique", account.get("guess").asText());
+        assertEquals("none", account.get("status").asText());
+        assertTrue(account.get("memberName").isNull());
 
         // Confirmation par l'administrateur : plus de choix « Je suis » pour l'utilisateur
         JsonNode links = json.readTree(mvc.perform(put("/api/member-links/monique.dupont@association.example").with(admin).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"memberName\":\"patrice\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"personId\":" + person("Patrice") + "}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         account = find(links, "monique.dupont@association.example");
         assertEquals("admin", account.get("status").asText());
@@ -170,11 +156,11 @@ class MyTasksTests {
 
         // Compte ajouté avant sa première connexion ; retrait d'un lien
         mvc.perform(put("/api/member-links/capucine.masson@association.example").with(admin).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"memberName\":\"Capucine\",\"displayName\":\"Capucine Masson\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"personId\":" + person("Capucine") + ",\"displayName\":\"Capucine Masson\"}"))
                 .andExpect(status().isOk());
         links = json.readTree(mvc.perform(delete("/api/member-links/monique.dupont@association.example").with(admin).with(csrf()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertEquals("guess", find(links, "monique.dupont@association.example").get("status").asText());
+        assertEquals("none", find(links, "monique.dupont@association.example").get("status").asText());
         assertEquals("Capucine Masson", find(links, "capucine.masson@association.example").get("displayName").asText());
         assertFalse(tasks(monique).get("adminConfirmed").asBoolean());
 
@@ -199,12 +185,13 @@ class MyTasksTests {
         mvc.perform(delete("/api/member-links/monique.dupont@association.example/account").with(admin).with(csrf())).andExpect(status().isOk());
         mvc.perform(get("/api/me").with(monique)).andExpect(status().isOk());
         links = json.readTree(mvc.perform(get("/api/member-links").with(admin)).andReturn().getResponse().getContentAsString());
-        assertEquals("guess", find(links, "monique.dupont@association.example").get("status").asText());
+        assertEquals("none", find(links, "monique.dupont@association.example").get("status").asText());
 
         // Compte ajouté à la main avec un identifiant sans lettre ni chiffre : la liste reste lisible, il peut être retiré
-        String member = links.get("members").get(0).asText();
+        String member = links.get("choices").get(0).get("name").asText();
         links = json.readTree(mvc.perform(put("/api/member-links/__").with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(java.util.Map.of("memberName", member, "displayName", "Essai"))))
+                        .content(json.writeValueAsString(java.util.Map.of("personId", links.get("choices").get(0).get("personId").asLong(),
+                                "displayName", "Essai"))))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertEquals(member, find(links, "__").get("memberName").asText());
         mvc.perform(get("/api/member-links").with(admin)).andExpect(status().isOk());

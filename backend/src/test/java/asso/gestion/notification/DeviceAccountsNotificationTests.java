@@ -292,8 +292,10 @@ class DeviceAccountsNotificationTests {
         assertEquals(1, count("SELECT COUNT(*) FROM user_notifications WHERE id = ? AND dismissed_at IS NULL", stale));
         jdbc.update("DELETE FROM user_notifications WHERE id = ?", stale);
 
-        // Il ouvre de nouveau l'application sur ce téléphone : il réapparaît et reçoit de nouveau ses notifications
+        // Il ouvre de nouveau l'application sur ce téléphone : il réapparaît, sans lien (le retrait l'a supprimé, rien
+        // n'est deviné) ; un administrateur le relie de nouveau, et il reçoit de nouveau ses notifications
         open(phone, monique());
+        linkToMember("monique", "Monique");
         assign(taskId, "Patrice");
         assign(taskId, "Monique");
         assertEquals(2, feed(TOKEN).size());
@@ -344,15 +346,21 @@ class DeviceAccountsNotificationTests {
         // Aucune tâche à faire dans les sept jours : l'enregistrement d'un appareil ne crée pas de rappel d'échéance
         jdbc.update("UPDATE planning_tasks SET fixed_date = ?", java.sql.Date.valueOf(LocalDate.now(ZoneId.of("Europe/Paris")).plusDays(60)));
         Cookie phone = open(null, monique());
-        jdbc.update("INSERT INTO user_member_links (username, member_name, updated_at, admin_confirmed, confirmed_by) "
-                + "VALUES ('monique', 'Monique', CURRENT_TIMESTAMP, TRUE, 'Admin')");
-        jdbc.update("INSERT INTO user_member_links (username, member_name, updated_at, admin_confirmed, confirmed_by) "
-                + "VALUES ('patrice', 'Patrice', CURRENT_TIMESTAMP, TRUE, 'Admin')");
+        // Comptes reliés par un administrateur à la personne de chaque membre (identifiant, jamais le nom)
+        linkToMember("monique", "Monique");
+        linkToMember("patrice", "Patrice");
         jdbc.update("UPDATE app_users SET custom_name = 'Monique Dupont' WHERE username = 'monique'");
         register(monique(), phone, TOKEN);
         open(phone, admin());
         register(admin(), phone, TOKEN);
         return phone;
+    }
+
+    /** Lien fixé par un administrateur entre le compte et la personne du membre (rien n'est deviné au nom du compte). */
+    private void linkToMember(String username, String member) {
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, updated_at, admin_confirmed, confirmed_by) "
+                + "SELECT ?, m.name, COALESCE(m.person_id, m.id), CURRENT_TIMESTAMP, TRUE, 'Admin' FROM members m "
+                + "WHERE m.name = ? AND m.season_id = (SELECT MAX(season_id) FROM members WHERE name = ?)", username, member, member);
     }
 
     /** Ouverture de l'application (GET /api/me) : le compte est mémorisé sur l'appareil ; rend le cookie de l'appareil. */

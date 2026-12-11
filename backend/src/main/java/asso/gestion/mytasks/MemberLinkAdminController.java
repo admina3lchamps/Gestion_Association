@@ -6,7 +6,6 @@ import asso.gestion.mail.ExternalEmail;
 import asso.gestion.notification.DeviceNotificationService;
 import asso.gestion.security.OrgSecurityProperties;
 import asso.gestion.security.CurrentUserService;
-import asso.gestion.security.CurrentUserService.CurrentUser;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,31 +13,48 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 /**
- * Administration › Comptes (administrateurs) : relie chaque compte Microsoft 365 à un membre de l'association
- * (colonne « Responsable »). L'utilisateur ne choisit pas lui-même : sans lien fixé ici, le membre est deviné à
- * partir du nom (fenêtre « Mes tâches »).
+ * Administration › Comptes (administrateurs) : relie chaque compte Microsoft 365 à une personne parmi les membres de
+ * la saison en cours, par son identifiant de personne ({@code user_member_links.person_id}, {@link
+ * asso.gestion.member.MemberIdentity}) — jamais par le nom. Sans lien fixé ici, le compte n'est relié à aucun membre.
+ * <p>
+ * Contrat de {@code PUT /api/member-links/{username}} : corps {@code {"personId": <identité>|null, "displayName": "…"}}.
+ * {@code personId} est l'identité d'un membre de la saison en cours tel que la liste le propose
+ * ({@link LinksDto#choices()}) ; null ou absent : « pas membre de l'association ». Un corps qui nomme un membre
+ * ({@code memberName}) sans {@code personId} est refusé (400) : le nom ne désigne plus personne.
  * <p>
  * Permet aussi de renommer un compte, de saisir son adresse personnelle (mail récapitulatif) et de le retirer de la
  * liste. Administrateurs uniquement (SecurityConfig, {@code /api/member-links/**}). Tables : {@code app_users}
- * (comptes) et {@code user_member_links} (liens compte → membre).
+ * (comptes) et {@code user_member_links} (liens compte → personne).
  */
 @RestController
 @RequestMapping("/api/member-links")
 public class MemberLinkAdminController {
 
     /**
-     * @param status  {@code admin} : confirmé par un administrateur ; {@code user} : choisi par l'utilisateur ;
-     *                {@code guess} : deviné (non confirmé) ; {@code none} : aucun
-     * @param linked  un lien est enregistré ({@code memberName} null : « pas dans la liste »)
+     * @param memberName  membre relié dans la saison en cours ; lien à relier ({@code needsRelink}) : dernier nom
+     *                    enregistré ; null avec {@code linked} : « pas membre de l'association »
+     * @param personId    personne reliée ({@code user_member_links.person_id}) ; null : aucune
+     * @param linked      un lien est enregistré
+     * @param needsRelink lien confirmé qui ne désigne aucun membre de la saison en cours : sans personne (lien d'avant
+     *                    l'identifiant de personne, non converti) ou personne sans membre dans cette saison — à relier
+     * @param status      {@code admin} : confirmé par un administrateur ; {@code user} : ancien choix de l'utilisateur
+     *                    (sans effet) ; {@code none} : aucun lien
      */
-    public record AccountLink(String username, String displayName, LocalDateTime lastSeen, String memberName, boolean linked,
-                              String status, String guess, String confirmedBy, String externalEmail,
+    public record AccountLink(String username, String displayName, LocalDateTime lastSeen, String memberName, Long personId,
+                              boolean linked, boolean needsRelink, String status, String confirmedBy, String externalEmail,
                               String externalEmailSource, String mailFrequency) {}
 
-    public record LinksDto(List<String> members, List<AccountLink> accounts) {}
+    /**
+     * @param members noms des membres de la saison en cours (dans l'ordre de la liste)
+     * @param choices les mêmes membres, avec l'identifiant de personne à envoyer pour relier un compte
+     */
+    public record LinksDto(List<String> members, List<MyTasksService.MemberChoice> choices, List<AccountLink> accounts) {}
 
-    /** {@code memberName} null : la personne n'est pas un membre de l'association. */
-    public record LinkPayload(String memberName, String displayName) {}
+    /**
+     * {@code personId} null : la personne n'est pas un membre de l'association. {@code memberName} n'est lu que pour
+     * refuser l'ancien corps (désignation par le nom).
+     */
+    public record LinkPayload(Long personId, String memberName, String displayName) {}
 
     /** Nom d'affichage choisi par un administrateur (vide : nom Microsoft 365). */
     public record NamePayload(String displayName) {}
@@ -71,11 +87,12 @@ public class MemberLinkAdminController {
 
     /**
      * Comptes connus (ayant ouvert l'application, modifié des données, possédant une entrée administrative ou déjà
-     * reliés), sauf ceux retirés de la liste, avec leur lien, le membre deviné et leurs préférences de mail.
+     * reliés), sauf ceux retirés de la liste, avec leur lien, la personne reliée et leurs préférences de mail.
      */
     @GetMapping
     public LinksDto list() {
-        List<String> members = myTasks.currentMembers();
+        List<MyTasksService.MemberChoice> choices = myTasks.memberChoices();
+        Map<String, MyTasksService.LinkedMember> resolved = myTasks.linkedMembers();
         Map<String, String[]> accounts = new TreeMap<>(); // username → [nom affiché, dernière ouverture]
         Set<String> hidden = new HashSet<>();
         Map<String, String> customNames = new HashMap<>();
@@ -99,45 +116,58 @@ public class MemberLinkAdminController {
         for (AdminEntryService.OwnerOption o : adminEntries.ownerOptions()) {
             accounts.putIfAbsent(o.username().toLowerCase(Locale.ROOT), new String[]{o.displayName(), null});
         }
-        Map<String, String[]> links = new HashMap<>(); // username → [membre, admin_confirmed, confirmed_by]
-        jdbc.query("SELECT username, member_name, admin_confirmed, confirmed_by FROM user_member_links", rs -> {
-            links.put(rs.getString("username").toLowerCase(Locale.ROOT), new String[]{rs.getString("member_name"),
-                    String.valueOf(rs.getBoolean("admin_confirmed")), rs.getString("confirmed_by")});
-            accounts.putIfAbsent(rs.getString("username").toLowerCase(Locale.ROOT), new String[]{null, null});
+        Map<String, StoredLink> links = new HashMap<>();
+        jdbc.query("SELECT username, member_name, person_id, admin_confirmed, confirmed_by FROM user_member_links", rs -> {
+            String key = rs.getString("username").toLowerCase(Locale.ROOT);
+            links.put(key, new StoredLink(rs.getString("member_name"), (Long) rs.getObject("person_id", Long.class),
+                    rs.getBoolean("admin_confirmed"), rs.getString("confirmed_by")));
+            accounts.putIfAbsent(key, new String[]{null, null});
         });
 
         accounts.keySet().removeAll(hidden);
         List<AccountLink> result = new ArrayList<>();
         accounts.forEach((username, info) -> {
             String displayName = customNames.getOrDefault(username, info[0] == null || info[0].isBlank() ? username : info[0]);
-            String[] link = links.get(username);
-            String guess = MyTasksService.guess(new CurrentUser(username, displayName, true, false, false, false, null), members)
-                    .orElse(null);
-            String status = link == null ? (guess == null ? "none" : "guess") : Boolean.parseBoolean(link[1]) ? "admin" : "user";
+            StoredLink link = links.get(username);
+            MyTasksService.LinkedMember member = resolved.get(username);
+            boolean designates = link != null && (link.personId() != null || link.memberName() != null);
+            boolean needsRelink = link != null && link.adminConfirmed() && designates && member == null;
+            String memberName = member != null ? member.name() : link == null ? null : link.memberName();
+            String status = link == null ? "none" : link.adminConfirmed() ? "admin" : "user";
             String[] mail = mails.getOrDefault(username, new String[]{null, null, "NEVER"});
             result.add(new AccountLink(username, displayName, info[1] == null ? null : LocalDateTime.parse(info[1]),
-                    link == null ? null : link[0], link != null, status, guess, link == null ? null : link[2],
-                    mail[0], mail[1], mail[2]));
+                    memberName, link == null ? null : link.personId(), link != null, needsRelink, status,
+                    link == null ? null : link.confirmedBy(), mail[0], mail[1], mail[2]));
         });
         result.sort(Comparator.comparing(AccountLink::displayName, String.CASE_INSENSITIVE_ORDER));
-        return new LinksDto(members, result);
+        return new LinksDto(choices.stream().map(MyTasksService.MemberChoice::name).toList(), choices, result);
     }
 
-    /** Confirme le lien d'un compte (compte ajouté à la liste s'il n'a pas encore ouvert l'application). */
+    /** Lien enregistré d'un compte ({@code user_member_links}). */
+    private record StoredLink(String memberName, Long personId, boolean adminConfirmed, String confirmedBy) {}
+
+    /**
+     * Relie le compte à la personne {@code personId} (membre de la saison en cours), ou le marque « pas membre de
+     * l'association » ({@code personId} null) ; compte ajouté à la liste s'il n'a pas encore ouvert l'application.
+     */
     @PutMapping("/{username}")
     public LinksDto confirm(@PathVariable String username, @RequestBody LinkPayload payload) {
         String key = validateUsername(username);
+        if (payload.personId() == null && payload.memberName() != null && !payload.memberName().isBlank()) {
+            throw new IllegalArgumentException("Choisissez le membre dans la liste : il est désigné par son identifiant, plus par son nom");
+        }
+        // Membre vérifié avant toute écriture (refus : rien n'est enregistré)
+        myTasks.save(key, payload.personId(), currentUser.current().displayName());
         if (payload.displayName() != null && !payload.displayName().isBlank()
                 && jdbc.queryForObject("SELECT COUNT(*) FROM app_users WHERE username = ?", Integer.class, key) == 0) {
             jdbc.update("INSERT INTO app_users (username, display_name, last_seen) VALUES (?, ?, ?)", key,
                     payload.displayName().strip(), null);
         }
         jdbc.update("UPDATE app_users SET hidden = FALSE WHERE username = ?", key);
-        myTasks.save(key, payload.memberName(), currentUser.current().displayName());
         return list();
     }
 
-    /** Retire le lien : le membre est de nouveau deviné à partir du nom du compte. */
+    /** Retire le lien : le compte n'est plus relié à aucun membre (rien n'est deviné). */
     @DeleteMapping("/{username}")
     public LinksDto remove(@PathVariable String username) {
         jdbc.update("DELETE FROM user_member_links WHERE username = ?", validateUsername(username));

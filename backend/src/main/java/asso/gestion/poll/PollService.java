@@ -4,6 +4,7 @@ import asso.gestion.config.Organization;
 import asso.gestion.safety.ActivityMonitor;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.mail.BureauMailService;
+import asso.gestion.mytasks.MyTasksService;
 import asso.gestion.mail.MailLayout;
 import asso.gestion.mail.MailSender;
 import asso.gestion.security.CurrentUserService;
@@ -76,7 +77,7 @@ public class PollService {
     private static final DateTimeFormatter FRENCH_DATE = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.FRENCH);
     private static final String MEMBERS_EMAIL_QUERY =
             "FROM app_users u WHERE u.hidden = FALSE AND NOT EXISTS (SELECT 1 FROM user_member_links l "
-                    + "WHERE LOWER(l.username) = LOWER(u.username) AND l.member_name IS NULL)";
+                    + "WHERE LOWER(l.username) = LOWER(u.username) AND l.member_name IS NULL AND l.person_id IS NULL)";
 
     private record RawPoll(long id, String title, String description, String pollType, boolean allowMultiple,
                            boolean closed, Long winningOptionId, String createdBy, String createdByUsername,
@@ -94,18 +95,21 @@ public class PollService {
 
     private final asso.gestion.service.SeasonService seasons;
     private final Organization organization;
+    private final MyTasksService myTasks;
 
     /** Textes des e-mails au nom de l'association par défaut. */
     public PollService(JdbcTemplate jdbc, ChangeLogService changeLog, CurrentUserService currentUser,
                        MailSender mailSender, BureauMailService bureauMail, asso.gestion.service.SeasonService seasons,
-                       String appUrl, ActivityMonitor monitor) {
-        this(jdbc, changeLog, currentUser, mailSender, bureauMail, seasons, appUrl, monitor, Organization.defaults());
+                       String appUrl, ActivityMonitor monitor, MyTasksService myTasks) {
+        this(jdbc, changeLog, currentUser, mailSender, bureauMail, seasons, appUrl, monitor, Organization.defaults(), myTasks);
     }
 
     @Autowired
     public PollService(JdbcTemplate jdbc, ChangeLogService changeLog, CurrentUserService currentUser,
                        MailSender mailSender, BureauMailService bureauMail, asso.gestion.service.SeasonService seasons,
-                       @Value("${asso.mail.app-url:}") String appUrl, ActivityMonitor monitor, Organization organization) {
+                       @Value("${asso.mail.app-url:}") String appUrl, ActivityMonitor monitor, Organization organization,
+                       MyTasksService myTasks) {
+        this.myTasks = myTasks;
         this.organization = organization;
         this.monitor = monitor;
         this.jdbc = jdbc;
@@ -621,18 +625,9 @@ public class PollService {
         }
     }
 
+    /** Signature d'un vote ou d'un e-mail : membre relié au compte par un administrateur, sinon le nom affiché du compte. */
     private String resolveVoterName(CurrentUserService.CurrentUser user) {
-        try {
-            List<String> linked = jdbc.queryForList(
-                    "SELECT member_name FROM user_member_links WHERE LOWER(username) = ?",
-                    String.class, user.username().toLowerCase(Locale.ROOT));
-            if (!linked.isEmpty() && linked.getFirst() != null && !linked.getFirst().isBlank()) {
-                return linked.getFirst();
-            }
-        } catch (Exception ignored) {
-            // Repli sur le nom d'affichage du compte
-        }
-        return user.displayName();
+        return myTasks.memberOf(user.username()).filter(name -> !name.isBlank()).orElse(user.displayName());
     }
 
     private static List<OptionInput> cleanOptions(List<OptionInput> raw, String pollType) {

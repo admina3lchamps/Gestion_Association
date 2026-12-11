@@ -7,6 +7,7 @@ import asso.gestion.dto.DashboardResponseDto;
 import asso.gestion.dto.MemberMatrixDto;
 import asso.gestion.dto.PlanningTaskDto;
 import asso.gestion.member.InactiveMembers;
+import asso.gestion.member.MemberIdentity;
 import asso.gestion.member.MemberNames;
 import asso.gestion.model.*;
 import asso.gestion.repository.*;
@@ -560,11 +561,12 @@ public class PlanningService {
         // Renommage répercuté sur les tâches et activités de la même saison uniquement
         if (oldName != null && !oldName.equalsIgnoreCase(updated.getName())) {
             replaceResponsible(existing.getSeasonId(), oldName, updated.getName());
-            // Lien « Je suis : … » des comptes (il désigne un membre de la saison en cours par son nom) : sans cela, le
-            // compte ne serait plus relié à aucun membre (« Mes tâches » vide, récapitulatif sans tâches)
+            // Liens des comptes vers cette personne : ils la désignent par son identifiant et suivent d'eux-mêmes ; le nom
+            // enregistré avec eux suit aussi, pour la version précédente de l'application (retour arrière), qui ne lit
+            // que lui. Un lien sans personne (« à relier ») n'est pas touché : rien ne se rapproche par le nom
             if (existing.getSeasonId().equals(seasonService.resolve(null).getId())) {
-                jdbc.update("UPDATE user_member_links SET member_name = ? WHERE LOWER(member_name) = LOWER(?)",
-                        updated.getName(), oldName);
+                jdbc.update("UPDATE user_member_links SET member_name = ? WHERE person_id = ?",
+                        updated.getName(), MemberIdentity.personOf(existing));
             }
         }
         return memberRepository.save(existing);

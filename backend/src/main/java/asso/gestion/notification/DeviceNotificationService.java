@@ -800,18 +800,18 @@ public class DeviceNotificationService implements ChangeListener {
                 .stream().filter(name -> name != null && !name.isBlank()).findFirst().orElse(user);
     }
 
-    /** Nom de membre (en minuscules) → personnes liées à ce membre (« Je suis : … », confirmé ou deviné). */
+    /** Nom de membre (en minuscules) → comptes de {@code users} reliés à ce membre par un administrateur (identifiant de personne). */
     private Map<String, List<String>> usersByMember(Map<String, String> users) {
         Map<String, List<String>> byMember = new HashMap<>();
-        users.forEach((username, displayName) -> myTasks.memberOf(username, displayName)
-                .ifPresent(member -> byMember.computeIfAbsent(member.strip().toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(username)));
+        Map<String, MyTasksService.LinkedMember> linked = myTasks.linkedMembers();
+        users.keySet().forEach(username -> Optional.ofNullable(linked.get(username.toLowerCase(Locale.ROOT)))
+                .ifPresent(member -> byMember.computeIfAbsent(member.name().strip().toLowerCase(Locale.ROOT), k -> new ArrayList<>())
+                        .add(username)));
         return byMember;
     }
 
     private Optional<String> memberOf(String user) {
-        String displayName = jdbc.queryForList("SELECT display_name FROM app_users WHERE username = ?", String.class, user)
-                .stream().filter(Objects::nonNull).findFirst().orElse(user);
-        return myTasks.memberOf(user, displayName);
+        return myTasks.memberOf(user);
     }
 
     private Set<Kind> disabledKinds(String user) {

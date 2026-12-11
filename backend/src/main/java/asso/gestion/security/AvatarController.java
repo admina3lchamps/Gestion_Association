@@ -21,6 +21,8 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -42,7 +44,7 @@ public class AvatarController {
     /**
      * Une image : identifiant de son adresse, version (change quand l'image change) et noms sous lesquels la personne
      * peut être affichée — nom du compte Microsoft, nom choisi par un administrateur, nom du membre du planning relié
-     * au compte ({@link MyTasksService#memberOf} : lien enregistré, sinon deviné comme pour « Mes tâches »).
+     * au compte par un administrateur ({@link MyTasksService#linkedMembers} : identifiant de personne, jamais le nom).
      */
     public record Entry(String id, String v, List<String> names) {}
 
@@ -60,6 +62,7 @@ public class AvatarController {
     @GetMapping("/api/avatars")
     public List<Entry> directory() {
         List<Entry> entries = new ArrayList<>();
+        Map<String, MyTasksService.LinkedMember> linked = myTasks.linkedMembers();
         jdbc.query("SELECT username, display_name, custom_name, CHAR_LENGTH(avatar) AS size, RIGHT(avatar, 24) AS tail "
                 + "FROM app_users WHERE avatar IS NOT NULL AND hidden = FALSE ORDER BY username", rs -> {
             String username = rs.getString("username");
@@ -71,9 +74,9 @@ public class AvatarController {
                     names.add(name.trim());
                 }
             }
-            // Membre du planning relié au compte : lien enregistré, sinon celui que l'application devine (« Mes tâches »)
-            String shown = chosenName != null && !chosenName.isBlank() ? chosenName : microsoftName;
-            myTasks.memberOf(username, shown).map(String::trim).filter(name -> !name.isEmpty()).ifPresent(names::add);
+            // Membre du planning relié au compte par un administrateur (rien n'est deviné)
+            Optional.ofNullable(linked.get(username.toLowerCase(Locale.ROOT))).map(m -> m.name().trim())
+                    .filter(name -> !name.isEmpty()).ifPresent(names::add);
             String version = Integer.toHexString((rs.getInt("size") + ":" + rs.getString("tail")).hashCode());
             entries.add(new Entry(idOf(username), version, List.copyOf(names)));
         });

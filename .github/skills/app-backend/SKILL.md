@@ -555,8 +555,18 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   `member/MemberIdentity` (`PERSON` en SQL, alias `m` ; `person(alias)` ; `personOf(Member)` en Java). Tout nouveau
   membre pose `person_id = id` (`PlanningService.createMember`, `MemberAdminService.replace`) ; la saison suivante
   recopie l'identité, `bureau` et `bureau_function` (`SeasonService.copyMembers`). Les routes du bureau ne lisent
-  jamais `personId`, `bureau` ni `bureauFunction` dans la fiche reçue. Aucun rapprochement par le nom entre un compte
-  et un membre. Test : `member/PersonIdentityTests`.
+  jamais `personId`, `bureau` ni `bureauFunction` dans la fiche reçue. Test : `member/PersonIdentityTests`.
+- **Lien compte → membre** (`user_member_links.person_id`) : **aucun rapprochement par le nom** entre un compte et un
+  membre. Le membre d'un compte est celui de la saison en cours (`SeasonService.resolve(null)`, catégorie `MEMBRE`)
+  dont l'identité vaut `person_id`, pour un lien `admin_confirmed = TRUE` — lu **uniquement** par `MyTasksService`
+  (`memberOf(username)`, `linkedMembers()` pour une lecture groupée) : Mes tâches, récapitulatif, notifications,
+  images de profil, « Vue comme », signature des sondages, Administration › Comptes. Seul un administrateur l'écrit
+  (`PUT /api/member-links/{username}` `{personId}`), avec `member_name` (lu par la version précédente) ; un renommage
+  ou son annulation met `member_name` à jour **par `person_id`** (`PlanningService.updateMember`,
+  `ChangeLogService.restoreMemberLink`). « Pas membre de l'association » (écarté des destinataires d'e-mails) =
+  `member_name IS NULL AND person_id IS NULL`. Seule exception au « jamais par le nom » : `mytasks/MemberLinkConversion`,
+  au démarrage et après un import, qui donne sa personne à un lien confirmé sans `person_id` dont `member_name` est
+  exactement (égalité Java) le nom d'un unique membre de la saison en cours. Test : `mytasks/MemberLinkIdentityTests`.
 - **Le bureau ne retire plus un membre** : `DELETE /api/members/{id}` ne vaut que pour un participant ; la catégorie
   d'un membre ne redevient pas `BENEVOLE` ; `POST` / `PUT /api/members` ne lisent jamais `inactive` dans la fiche
   reçue. Ne pas rouvrir un de ces chemins : chacun viderait le planning d'un membre (`MemberRulesTests`).
@@ -580,7 +590,7 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
 L'image choisie dans « Mon compte » (`app_users.avatar`, « data URL » de 300 000 caractères au plus) est visible de
 tous les membres. Deux lectures : `GET /api/avatars`, annuaire **sans les images** (identifiant, version, noms sous
 lesquels la personne est affichée : nom Microsoft, nom choisi par un administrateur, membre relié au compte par
-`MyTasksService.memberOf`), et `GET /api/avatars/{id}`, l'image, en cache privé d'un an (son adresse porte la version,
+un administrateur, `MyTasksService.linkedMembers`), et `GET /api/avatars/{id}`, l'image, en cache privé d'un an (son adresse porte la version,
 qui change avec l'image). L'identifiant ne dit pas le compte (empreinte tronquée). Type renvoyé lu dans le contenu
 (`photo/ImageSignature`), jamais dans l'en-tête enregistré ; un compte retiré (`hidden`) n'y figure pas. Ne jamais
 mettre l'image dans un DTO : toute réponse qui nomme une personne en serait alourdie. Test : `security/AvatarDirectoryTests`.

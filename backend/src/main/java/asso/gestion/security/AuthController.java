@@ -1,5 +1,6 @@
 package asso.gestion.security;
 
+import asso.gestion.mytasks.MyTasksService;
 import asso.gestion.config.AppEnvironment;
 import asso.gestion.config.Organization;
 import jakarta.servlet.http.HttpServletRequest;
@@ -71,10 +72,12 @@ public class AuthController {
     private final JdbcTemplate jdbc;
     private final AppEnvironment environment;
     private final Organization organization;
+    private final MyTasksService myTasks;
 
     public AuthController(CurrentUserService currentUserService, OrgSecurityProperties properties,
                           UserAppearanceService userAppearance, AccountSwitchService accountSwitch, JdbcTemplate jdbc,
-                          AppEnvironment environment, Organization organization) {
+                          AppEnvironment environment, Organization organization, MyTasksService myTasks) {
+        this.myTasks = myTasks;
         this.organization = organization;
         this.environment = environment;
         this.jdbc = jdbc;
@@ -149,13 +152,19 @@ public class AuthController {
 
     public record ViewAsUser(String username, String displayName, String memberName) {}
 
-    /** Personnes proposées dans « Vue : Membre › … » : comptes ayant ouvert l'application (non retirés de la liste). */
+    /**
+     * Personnes proposées dans « Vue : Membre › … » : comptes ayant ouvert l'application (non retirés de la liste), avec
+     * le membre de la saison en cours relié au compte par un administrateur (identifiant de personne ; sinon aucun).
+     */
     @GetMapping("/api/me/view-as/users")
     public List<ViewAsUser> viewAsUsers() {
-        return jdbc.query("SELECT u.username, COALESCE(u.custom_name, u.display_name, u.username) AS name, l.member_name "
-                        + "FROM app_users u LEFT JOIN user_member_links l ON l.username = u.username "
+        Map<String, MyTasksService.LinkedMember> linked = myTasks.linkedMembers();
+        return jdbc.query("SELECT u.username, COALESCE(u.custom_name, u.display_name, u.username) AS name FROM app_users u "
                         + "WHERE u.hidden = FALSE ORDER BY LOWER(COALESCE(u.custom_name, u.display_name, u.username))",
-                (rs, i) -> new ViewAsUser(rs.getString("username"), rs.getString("name"), rs.getString("member_name")));
+                (rs, i) -> {
+                    MyTasksService.LinkedMember member = linked.get(rs.getString("username").toLowerCase(Locale.ROOT));
+                    return new ViewAsUser(rs.getString("username"), rs.getString("name"), member == null ? null : member.name());
+                });
     }
 
     /**

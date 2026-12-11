@@ -2,7 +2,7 @@ package asso.gestion.mytasks;
 
 import asso.gestion.settings.SettingsService;
 import asso.gestion.dto.PlanningTaskDto;
-import asso.gestion.model.Member;
+import asso.gestion.member.MemberIdentity;
 import asso.gestion.model.Season;
 import asso.gestion.repository.MemberRepository;
 import asso.gestion.security.CurrentUserService;
@@ -14,7 +14,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
-import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -22,29 +21,52 @@ import java.util.*;
  * « Mes tâches » : tâches non terminées de la saison en cours dont l'utilisateur connecté est responsable,
  * présentées dans une fenêtre à l'ouverture de l'application (après les messages du bureau).
  * <p>
- * Le compte Microsoft 365 est relié à un nom de membre (colonne « Responsable ») : lien deviné à partir du nom
- * affiché ou de l'identifiant (prénom, nom complet), ou fixé par un administrateur et mémorisé.
+ * Le compte Microsoft 365 est relié à une <b>personne</b> par un administrateur (Administration › Comptes,
+ * {@code user_member_links.person_id}) : le membre du compte est celui de la saison en cours dont l'identité
+ * ({@link MemberIdentity}) vaut cette personne. Rien n'est jamais deviné ni rapproché par le nom : sans lien confirmé
+ * vers une personne qui a un membre dans la saison en cours, le compte n'est relié à aucun membre.
+ * {@code member_name} reste écrit avec la personne (retour à la version précédente), sans servir à la lecture.
  */
 @Service
 public class MyTasksService {
 
     /**
-     * @param memberName nom de membre relié au compte (null : inconnu ou « pas dans la liste »)
-     * @param confirmed  un lien est enregistré pour le compte (sinon deviné automatiquement)
+     * @param memberName nom du membre relié au compte (null : aucun)
+     * @param confirmed  un lien est enregistré pour le compte
      * @param members    noms des membres de la saison en cours
      * @param tasks      tâches non terminées du membre, par date croissante
+     * @param adminConfirmed le lien enregistré a été fixé par un administrateur
      * @param startupWindow fenêtre « Mes tâches à venir » affichée à l'ouverture de l'application (réglage des administrateurs)
      */
     public record MyTasksDto(String memberName, boolean confirmed, List<String> members, List<PlanningTaskDto> tasks,
                              boolean adminConfirmed, boolean startupWindow) {}
 
-    /** Lien enregistré pour un compte. */
-    record StoredLink(Optional<String> memberName, boolean adminConfirmed) {}
+    /**
+     * Compte relié à un membre de la saison en cours.
+     *
+     * @param username identifiant du compte (en minuscules)
+     * @param memberId ligne du membre dans la saison en cours
+     * @param personId personne reliée ({@code user_member_links.person_id})
+     * @param name     nom du membre dans la saison en cours
+     */
+    public record LinkedMember(String username, long memberId, long personId, String name) {}
+
+    /**
+     * Membre de la saison en cours qu'un administrateur peut relier à un compte.
+     *
+     * @param personId identité de la personne ({@link MemberIdentity}) : c'est elle que désigne le lien
+     * @param memberId ligne du membre dans la saison en cours
+     */
+    public record MemberChoice(long personId, long memberId, String name, boolean inactive) {}
 
     /** Statut d'une tâche terminée (exclue de « Mes tâches »). */
     private static final String DONE = "Fait";
     /** Catégorie des membres de l'association (un compte ne se relie pas à un bénévole). */
     private static final String CATEGORY_MEMBER = "MEMBRE";
+    /** Liens confirmés vers une personne, et membre de cette personne dans la saison donnée ({@code ?}, puis la catégorie). */
+    private static final String LINKED = "SELECT l.username, m.id AS member_id, l.person_id, m.name FROM user_member_links l "
+            + "JOIN members m ON " + MemberIdentity.PERSON + " = l.person_id "
+            + "WHERE l.admin_confirmed = TRUE AND l.person_id IS NOT NULL AND m.season_id = ? AND m.category = ?";
 
     private final JdbcTemplate jdbc;
     private final CurrentUserService currentUser;
@@ -69,16 +91,12 @@ public class MyTasksService {
         CurrentUser user = currentUser.current();
         Season season = seasonService.resolve(null);
         List<String> members = currentMembers(season);
-
-        Optional<StoredLink> stored = storedLink(user.username());
-        boolean confirmed = stored.isPresent();
-        String memberName = confirmed
-                ? stored.get().memberName().flatMap(name -> findMember(members, name)).orElse(null)
-                : guess(user, members).orElse(null);
-
+        List<Map<String, Object>> stored = jdbc.queryForList("SELECT admin_confirmed FROM user_member_links WHERE username = ?",
+                user.username().toLowerCase(Locale.ROOT));
+        String memberName = linked(season, user.username()).map(LinkedMember::name).orElse(null);
         List<PlanningTaskDto> tasks = memberName == null ? List.of() : openTasksOf(season, memberName);
-        return new MyTasksDto(memberName, confirmed, members, tasks, stored.map(StoredLink::adminConfirmed).orElse(false),
-                settings.myTasksStartup());
+        boolean adminConfirmed = !stored.isEmpty() && Boolean.TRUE.equals(stored.get(0).get("admin_confirmed"));
+        return new MyTasksDto(memberName, !stored.isEmpty(), members, tasks, adminConfirmed, settings.myTasksStartup());
     }
 
     /** Tâches non terminées dont le membre est responsable, par date croissante (sans date en dernier). */
@@ -92,125 +110,81 @@ public class MyTasksService {
     }
 
     /**
-     * Membre relié à un compte quelconque (mail récapitulatif) : lien enregistré (fixé par un administrateur), sinon
-     * deviné à partir du nom affiché ou de l'identifiant.
+     * Nom du membre relié à un compte quelconque (récapitulatif, notifications, signature d'un vote…) : lien confirmé par
+     * un administrateur vers une personne qui a un membre dans la saison en cours ; sinon aucun.
      */
     @Transactional(readOnly = true)
-    public Optional<String> memberOf(String username, String displayName) {
-        List<String> members = currentMembers(seasonService.resolve(null));
-        Optional<StoredLink> stored = storedLink(username);
-        if (stored.isPresent()) {
-            return stored.get().memberName().flatMap(name -> findMember(members, name));
-        }
-        return guess(new CurrentUser(username, displayName == null ? username : displayName, true, false, false, false, null),
-                members);
+    public Optional<String> memberOf(String username) {
+        return linked(seasonService.resolve(null), username).map(LinkedMember::name);
     }
 
     /**
-     * Membre relié à chacun de ces comptes — lien enregistré, sinon deviné, comme {@link #memberOf} — en une seule
-     * lecture des membres et des liens (Administration › Comptes, « Membres » : une ligne par membre).
-     *
-     * @param accounts identifiant du compte → nom affiché
-     * @return identifiant du compte → membre ; un compte relié à aucun membre n'y figure pas
+     * Tous les comptes reliés à un membre de la saison en cours, en une lecture (annuaire des images de profil,
+     * notifications, Administration › Comptes) : identifiant du compte (en minuscules) → membre.
      */
     @Transactional(readOnly = true)
-    public Map<String, String> membersOf(Map<String, String> accounts) {
-        List<String> members = currentMembers(seasonService.resolve(null));
-        Map<String, Optional<String>> links = new HashMap<>();
-        jdbc.query("SELECT username, member_name FROM user_member_links", rs -> {
-            links.put(rs.getString("username").toLowerCase(Locale.ROOT), Optional.ofNullable(rs.getString("member_name")));
-        });
-        Map<String, String> linked = new LinkedHashMap<>();
-        accounts.forEach((username, displayName) -> {
-            Optional<String> stored = links.get(username.toLowerCase(Locale.ROOT));
-            Optional<String> member = stored != null ? stored.flatMap(name -> findMember(members, name))
-                    : guess(new CurrentUser(username, displayName == null ? username : displayName, true, false, false, false, null), members);
-            member.ifPresent(name -> linked.put(username, name));
-        });
+    public Map<String, LinkedMember> linkedMembers() {
+        Map<String, LinkedMember> linked = new LinkedHashMap<>();
+        for (LinkedMember m : jdbc.query(LINKED + " ORDER BY l.username, m.id", this::linkedMember,
+                seasonService.resolve(null).getId(), CATEGORY_MEMBER)) {
+            linked.putIfAbsent(m.username(), m);
+        }
         return linked;
+    }
+
+    private Optional<LinkedMember> linked(Season season, String username) {
+        if (username == null) {
+            return Optional.empty();
+        }
+        return jdbc.query(LINKED + " AND l.username = ? ORDER BY m.id", this::linkedMember, season.getId(), CATEGORY_MEMBER,
+                username.strip().toLowerCase(Locale.ROOT)).stream().findFirst();
+    }
+
+    private LinkedMember linkedMember(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
+        return new LinkedMember(rs.getString("username").toLowerCase(Locale.ROOT), rs.getLong("member_id"),
+                rs.getLong("person_id"), rs.getString("name"));
     }
 
     /** Membres de l'association (pas les bénévoles) de la saison en cours, auxquels un compte peut être relié. */
     List<String> currentMembers(Season season) {
-        return memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(season.getId()).stream()
-                .filter(m -> CATEGORY_MEMBER.equals(m.getCategory()))
-                .map(Member::getName)
-                .toList();
+        return memberChoices(season).stream().map(MemberChoice::name).toList();
     }
 
     List<String> currentMembers() {
         return currentMembers(seasonService.resolve(null));
     }
 
+    /** Membres de la saison en cours qu'un administrateur peut relier à un compte, dans l'ordre de la liste. */
+    List<MemberChoice> memberChoices() {
+        return memberChoices(seasonService.resolve(null));
+    }
+
+    private List<MemberChoice> memberChoices(Season season) {
+        return memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(season.getId()).stream()
+                .filter(m -> CATEGORY_MEMBER.equals(m.getCategory()))
+                .map(m -> new MemberChoice(MemberIdentity.personOf(m), m.getId(), m.getName(), m.isInactive()))
+                .toList();
+    }
+
     /**
-     * Enregistre le lien d'un compte ({@code memberName} null : « pas dans la liste »).
-     * {@code confirmedBy} : administrateur qui fait le lien. Un compte ne se relie pas lui-même à un membre : votes et
-     * e-mails de sondage sont signés de ce nom.
+     * Enregistre le lien fixé par un administrateur ({@code confirmedBy}) : {@code personId} est l'identité d'un membre
+     * de la saison en cours ({@link #memberChoices()}), ou null pour « pas membre de l'association ». La personne et le
+     * nom du membre sont écrits ensemble (le nom sert à la version précédente de l'application, en cas de retour
+     * arrière). Un compte ne se relie pas lui-même à un membre : votes et e-mails de sondage sont signés de ce nom.
      */
-    void save(String username, String memberName, String confirmedBy) {
+    void save(String username, Long personId, String confirmedBy) {
         String key = username.trim().toLowerCase(Locale.ROOT);
-        String value = memberName == null || memberName.isBlank() ? null : memberName.trim();
-        if (value != null) {
-            Season season = seasonService.resolve(null);
-            value = memberRepository.findBySeasonIdAndNameIgnoreCase(season.getId(), value)
-                    .map(Member::getName)
-                    .orElseThrow(() -> new IllegalArgumentException("Membre inconnu : " + memberName));
+        String name = null;
+        if (personId != null) {
+            name = memberChoices().stream().filter(m -> m.personId() == personId).map(MemberChoice::name).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Ce membre n'est pas dans la liste des membres de la saison en cours"));
         }
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
-        boolean admin = confirmedBy != null;
-        int updated = jdbc.update("UPDATE user_member_links SET member_name = ?, updated_at = ?, admin_confirmed = ?, "
-                + "confirmed_by = ? WHERE username = ?", value, now, admin, confirmedBy, key);
+        int updated = jdbc.update("UPDATE user_member_links SET member_name = ?, person_id = ?, updated_at = ?, admin_confirmed = TRUE, "
+                + "confirmed_by = ? WHERE username = ?", name, personId, now, confirmedBy, key);
         if (updated == 0) {
-            jdbc.update("INSERT INTO user_member_links (username, member_name, updated_at, admin_confirmed, confirmed_by) "
-                    + "VALUES (?, ?, ?, ?, ?)", key, value, now, admin, confirmedBy);
+            jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, updated_at, admin_confirmed, confirmed_by) "
+                    + "VALUES (?, ?, ?, ?, TRUE, ?)", key, name, personId, now, confirmedBy);
         }
-    }
-
-    /** Lien mémorisé : absent (jamais choisi), vide (pas dans la liste) ou nom de membre. */
-    Optional<StoredLink> storedLink(String username) {
-        List<StoredLink> rows = jdbc.query("SELECT member_name, admin_confirmed FROM user_member_links WHERE username = ?",
-                (rs, i) -> new StoredLink(Optional.ofNullable(rs.getString("member_name")), rs.getBoolean("admin_confirmed")),
-                username.toLowerCase(Locale.ROOT));
-        return rows.stream().findFirst();
-    }
-
-    private static Optional<String> findMember(List<String> members, String name) {
-        return members.stream().filter(m -> m.equalsIgnoreCase(name.trim())).findFirst();
-    }
-
-    /**
-     * Devine le membre : le nom affiché (« Pierre-Yves Dupont ») ou l'identifiant de connexion
-     * (« pierre-yves.dupont@… ») commence par le nom du membre (« Pierre-Yves »), sans tenir compte des accents
-     * ni des majuscules. Seule une correspondance unique est retenue.
-     */
-    static Optional<String> guess(CurrentUser user, List<String> members) {
-        List<String> sources = new ArrayList<>();
-        sources.add(normalize(user.displayName()));
-        // Avec une limite, split garde les éléments vides : « @ » ou « __ » donnent un premier élément vide, pas un tableau vide
-        String login = user.username() == null ? "" : user.username().split("@", 2)[0];
-        sources.add(normalize(login.split("[._]", 2)[0]));
-        sources.add(normalize(login));
-        sources.removeIf(String::isEmpty);
-
-        List<String> matches = members.stream()
-                .filter(m -> {
-                    String name = normalize(m);
-                    return !name.isEmpty() && sources.stream().anyMatch(src -> src.equals(name) || src.startsWith(name + " "));
-                })
-                .distinct()
-                .toList();
-        return matches.size() == 1 ? Optional.of(matches.get(0)) : Optional.empty();
-    }
-
-    /** Texte comparable : sans accents, en minuscules, ponctuation remplacée par des espaces. */
-    static String normalize(String value) {
-        if (value == null) {
-            return "";
-        }
-        return Normalizer.normalize(value, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "")
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9]+", " ")
-                .trim();
     }
 }
