@@ -30,7 +30,7 @@
       <input #other *ngIf="l.post === '__other__'" type="text" class="ma-post-other" [id]="'ma-post-other-' + l.member.id"
              maxlength="100" autocomplete="off" placeholder="Fonction au bureau" [value]="l.other"
              [disabled]="saving || postLocked(l)" [attr.aria-label]="'Autre fonction au bureau de ' + l.member.name"
-             (change)="setOther(l, other, post)" (keydown.enter)="other.blur()" (keydown.escape)="cancelOther(l); post.value = l.post" />
+             (change)="setOther(l, other, post)" (keydown.enter)="other.blur()" (keydown.escape)="escapeOther(l, other, post)" />
     </div>
     <div class="ma-actions">
       <button type="button" class="btn btn-outline btn-sm ma-toggle" [disabled]="saving" (click)="toggle(l)">{{ l.member.inactive ? 'Réactiver' : 'Désactiver' }}</button>

@@ -235,7 +235,19 @@ export class MembersAdminComponent implements OnInit {
     this.writePost(line, select, true, fn, m.bureau ? `Fonction de « ${m.name} » : ${fn}` : `« ${m.name} » entre au bureau (${fn})`);
   }
 
-  /** Échap dans le champ « Autre… » : la liste revient au poste enregistré. */
+  /**
+   * Échap dans le champ « Autre… » : la saisie est abandonnée — champ et liste reviennent au poste enregistré, rien
+   * n'est envoyé (la fonction libre déjà enregistrée reste dans le champ, que la sortie du foyer n'enregistre donc pas).
+   */
+  protected escapeOther(line: MemberLine, input: HTMLInputElement, select: HTMLSelectElement): void {
+    this.cancelOther(line);
+    // La valeur liée (`l.other`) peut ne pas avoir changé : Angular ne récrirait pas le champ
+    input.value = line.other;
+    select.value = line.post;
+    input.blur();
+  }
+
+  /** La liste revient au poste enregistré (Échap, choix sans effet, refus du serveur). */
   protected cancelOther(line: MemberLine): void {
     if (this.otherFor === line.member.id) {
       this.otherFor = undefined;

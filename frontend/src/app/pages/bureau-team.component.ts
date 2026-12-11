@@ -116,9 +116,13 @@ interface TeamLine {
           <ul class="bureau-legacy-list">
             <li *ngFor="let l of legacy.members; trackBy: trackLegacy">{{ l.name }}<span class="muted"> — {{ l.function || 'sans fonction' }}</span></li>
           </ul>
-          <button type="button" class="btn btn-outline btn-sm bureau-legacy-dismiss" *ngIf="!state.readOnlyView" [disabled]="saving"
-                  (click)="dismissLegacy()">Masquer ce rappel</button>
+          <button type="button" class="btn btn-outline btn-sm bureau-legacy-dismiss" *ngIf="state.isAdmin && !state.readOnlyView" [disabled]="saving"
+                  (click)="setLegacyDismissed(true)">Masquer ce rappel</button>
         </div>
+        <!-- Rappel masqué (pour toutes les saisons) : il se rétablit d'ici, ces fonctions n'étant visibles nulle part ailleurs -->
+        <p class="hint bureau-legacy-restore" *ngIf="legacy?.dismissed && state.isAdmin && !state.readOnlyView">
+          <button type="button" class="link bureau-legacy-show" [disabled]="saving" (click)="setLegacyDismissed(false)">Afficher de nouveau le
+            rappel des anciennes fonctions</button></p>
       </div>
     </section>`
 })
@@ -375,20 +379,23 @@ export class BureauTeamComponent implements DoCheck {
     }
   }
 
-  /** « Masquer ce rappel » : réglage commun à toutes les saisons (PUT /api/admin/members/bureau-legacy). */
-  dismissLegacy(): void {
-    if (this.saving) {
+  /**
+   * « Masquer ce rappel » / « Afficher de nouveau le rappel… » : réglage commun à toutes les saisons
+   * (PUT /api/admin/members/bureau-legacy) ; la réponse est le rappel de la saison chargée.
+   */
+  setLegacyDismissed(dismissed: boolean): void {
+    if (this.saving || !this.state.isAdmin || this.state.readOnlyView) {
       return;
     }
     this.saving = true;
     const request = ++this.legacyRequest;
-    this.api.setBureauLegacyDismissed(true, this.loadedSeason).subscribe({
+    this.api.setBureauLegacyDismissed(dismissed, this.loadedSeason).subscribe({
       next: (legacy) => {
         this.saving = false;
         if (request === this.legacyRequest) {
           this.legacy = legacy;
         }
-        this.state.showToast('Rappel des anciennes fonctions masqué');
+        this.state.showToast(dismissed ? 'Rappel des anciennes fonctions masqué' : 'Rappel des anciennes fonctions affiché de nouveau');
       },
       error: (e: HttpErrorResponse) => {
         this.saving = false;
