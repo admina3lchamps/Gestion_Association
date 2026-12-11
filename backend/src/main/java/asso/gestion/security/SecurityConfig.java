@@ -106,8 +106,12 @@ public class SecurityConfig {
                 // Administration › Comptes : administrateurs uniquement
                 .requestMatchers("/api/member-links/**").hasRole(Roles.ADMIN)
                 // Administration › Comptes, « Membres » : désactiver un membre, transférer ce dont il a la charge, le
-                // remplacer, le supprimer — administrateurs uniquement, lecture comprise (MemberAdminController)
+                // remplacer, le supprimer ; poste au bureau et rappel des anciennes fonctions (Administration › Bureau) —
+                // administrateurs uniquement, lecture comprise (MemberAdminController)
                 .requestMatchers("/api/admin/members", "/api/admin/members/**").hasRole(Roles.ADMIN)
+                // Membres du bureau de la saison (Espace bureau › Suivi) : lecture par le bureau, sans donnée de compte ;
+                // la composition se règle par /api/admin/members/*/bureau (administrateurs, ci-dessus)
+                .requestMatchers(HttpMethod.GET, "/api/members/bureau").hasRole(Roles.BUREAU)
                 // Administratif : changement de propriétaire par les administrateurs
                 .requestMatchers("/api/admin-accounts/owners", "/api/admin-accounts/*/owner").hasRole(Roles.ADMIN)
                 .requestMatchers("/api/festival/administrative/owners", "/api/festival/administrative/*/owner").hasRole(Roles.ADMIN)
@@ -160,7 +164,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/polls", "/api/polls/*/vote", "/api/polls/*/email").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.PUT, "/api/polls/*", "/api/polls/*/status").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.DELETE, "/api/polls/*").hasRole(Roles.MEMBRE)
-                // Composition du bureau (qui en fait partie, avec quelle fonction) : administrateurs
+                // Ancien statut « Bureau » et fonction d'une fiche adhérent : administrateurs. Sans effet sur la composition
+                // du bureau ni sur la comptabilité, portées par les membres (/api/admin/members/*/bureau)
                 .requestMatchers(HttpMethod.PUT, "/api/adherents/*/bureau").hasRole(Roles.ADMIN)
                 // Messagerie : tous les membres ; participation à la conversation vérifiée par ChatService
                 .requestMatchers("/api/chat/**").hasRole(Roles.MEMBRE)

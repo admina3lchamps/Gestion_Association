@@ -68,6 +68,11 @@ public class SettingsService {
     static final String CHAT_PRIVATE = "chat_private_enabled";
     static final String MY_TASKS_STARTUP = "my_tasks_startup";
     /**
+     * Rappel des anciennes fonctions au bureau (fiches adhérents, rôle « Bureau ») masqué par un administrateur dans
+     * Administration › Bureau ; absent : affiché ({@code member.MemberAdminService#bureauLegacy}).
+     */
+    static final String BUREAU_LEGACY_DISMISSED = "bureau_legacy_dismissed";
+    /**
      * Comptabilité (Espace bureau › Comptabilité) ouverte au bureau ; absent : fermée (réglage de départ). Il n'a pas
      * d'interrupteur à lui : c'est l'affichage de l'onglet dans « Menus et onglets » qui le règle ({@link #updateNavMask}).
      */
@@ -277,6 +282,16 @@ public class SettingsService {
     @Transactional
     public void updateMyTasksStartup(boolean enabled) {
         write(MY_TASKS_STARTUP, String.valueOf(enabled));
+    }
+
+    /** Rappel des anciennes fonctions au bureau masqué (Administration › Bureau) ; par défaut, affiché. */
+    public boolean bureauLegacyDismissed() {
+        return Boolean.parseBoolean(read(BUREAU_LEGACY_DISMISSED, "false"));
+    }
+
+    @Transactional
+    public void updateBureauLegacyDismissed(boolean dismissed) {
+        write(BUREAU_LEGACY_DISMISSED, String.valueOf(dismissed));
     }
 
     /**

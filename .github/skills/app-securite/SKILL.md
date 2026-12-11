@@ -24,7 +24,8 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   `AdherentController`) ni de mots de passe (Administratif : lus et modifiés par le bureau et les administrateurs
   seulement, chiffrés en base) ?
 - **une action réservée aux administrateurs ne se refait-elle pas par une route du bureau ?** Exemple à garder en
-  tête, les membres (`member/`) : désactiver, transférer, remplacer et supprimer un membre sont aux administrateurs
+  tête, les membres (`member/`) : désactiver, transférer, remplacer, supprimer un membre et régler son poste au bureau
+  (dont l'annulation) sont aux administrateurs
   (`/api/admin/members/**`) ; les routes du bureau (`/api/members`) ne retirent donc qu'un participant
   supplémentaire, refusent de changer un membre en participant, refusent un nom déjà porté (un participant homonyme,
   retiré ensuite, viderait le planning du membre : le responsable d'une tâche est un nom) et ne lisent jamais

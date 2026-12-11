@@ -6,6 +6,7 @@ import asso.gestion.lock.EditLockService;
 import asso.gestion.model.Season;
 import asso.gestion.mytasks.MyTasksService;
 import asso.gestion.service.SeasonService;
+import asso.gestion.settings.SettingsService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -34,6 +35,9 @@ import java.util.Objects;
  *       l'ancien est désactivé — en une action ; ses présences passées restent les siennes ;</li>
  *   <li><b>supprimer</b> : seulement un membre qui n'a la charge de rien et aucune présence notée (ajouté par erreur).</li>
  * </ul>
+ * Le <b>poste au bureau</b> (membre du bureau, fonction) se règle aussi ici, pour un membre d'une saison modifiable
+ * — pas seulement celle d'aujourd'hui : Administration › Bureau suit la saison affichée.
+ * <p>
  * Chaque action est une seule action de l'Historique ; ce qui dépend de l'état est vérifié dans
  * {@code changeLog.record}, sous son verrou. Une tâche, un événement ou un « À faire » ouvert par quelqu'un d'autre
  * arrête le transfert avant toute écriture (409) : sa fiche réécrirait l'ancien responsable.
@@ -45,22 +49,48 @@ import java.util.Objects;
 public class MemberAdminService {
 
     /**
-     * @param accounts    noms affichés des comptes reliés à ce membre (lien enregistré, sinon deviné à son nom)
-     * @param tasks       tâches de la saison dont il est responsable, faites ou non ; {@code openTasks} : non faites
-     * @param events      événements de la saison dont il est responsable global
-     * @param todos       « À faire » non faits dont il est responsable
-     * @param attendances présences notées (« Présent », « Absent », « Peut-être »)
+     * @param accounts       noms affichés des comptes reliés à ce membre par un administrateur (identifiant de la personne)
+     * @param tasks          tâches de la saison dont il est responsable, faites ou non ; {@code openTasks} : non faites
+     * @param events         événements de la saison dont il est responsable global
+     * @param todos          « À faire » non faits dont il est responsable
+     * @param attendances    présences notées (« Présent », « Absent », « Peut-être »)
+     * @param personId       identité de la personne ({@link MemberIdentity}), la même d'une saison à l'autre
+     * @param bureau         membre du bureau dans cette saison
+     * @param bureauFunction fonction au bureau (« Présidente »…), {@code null} : aucune
+     * @param linkedAccounts les mêmes comptes que {@code accounts}, avec leur identifiant ; vide pour un membre du bureau :
+     *                       aucun compte relié, le droit de modifier la comptabilité ne peut pas lui être ouvert
      */
     public record MemberLine(long id, String name, boolean inactive, List<String> accounts, int tasks, int openTasks, int events,
-                             int todos, int attendances) {}
+                             int todos, int attendances, long personId, boolean bureau, String bureauFunction,
+                             List<LinkedAccount> linkedAccounts) {}
 
-    /** Membres (pas les participants supplémentaires) de la saison d'aujourd'hui, actifs d'abord. */
+    /** Compte relié à un membre : identifiant (en minuscules) et nom affiché. */
+    public record LinkedAccount(String username, String displayName) {}
+
+    /** Membres (pas les participants supplémentaires) de la saison demandée, actifs d'abord. */
     public record MembersDto(long seasonId, String seasonLabel, List<MemberLine> members) {}
+
+    /**
+     * Membre du bureau, pour le Suivi (lisible par le bureau) : aucune donnée de compte.
+     *
+     * @param function fonction au bureau, {@code null} : aucune
+     */
+    public record BureauMember(long id, long personId, String name, String function, boolean inactive) {}
+
+    /** Ancienne fonction d'une fiche adhérent (rôle « Bureau ») : « Nom Prénom », fonction ({@code null} : aucune). */
+    public record LegacyFunction(long adherentId, String name, String function) {}
+
+    /** Rappel des anciennes fonctions ; masqué ({@code dismissed}) : la liste est vide. */
+    public record LegacyFunctions(boolean dismissed, List<LegacyFunction> members) {}
+
+    /** Longueur maximale d'une fonction au bureau (colonne {@code members.bureau_function}). */
+    static final int MAX_FUNCTION_LENGTH = 100;
 
     private static final String CATEGORY_MEMBER = "MEMBRE";
     private static final String DONE = "Fait";
 
-    private record Row(long id, long seasonId, String name, String category, int displayOrder, boolean inactive) {
+    private record Row(long id, long seasonId, String name, String category, int displayOrder, boolean inactive, long personId,
+                       boolean bureau, String bureauFunction) {
         boolean member() {
             return CATEGORY_MEMBER.equalsIgnoreCase(category);
         }
@@ -99,44 +129,112 @@ public class MemberAdminService {
     private final ChangeLogService changeLog;
     private final EditLockService locks;
     private final MyTasksService myTasks;
+    private final SettingsService settings;
 
     public MemberAdminService(JdbcTemplate jdbc, SeasonService seasons, ChangeLogService changeLog, EditLockService locks,
-                              MyTasksService myTasks) {
+                              MyTasksService myTasks, SettingsService settings) {
         this.jdbc = jdbc;
         this.seasons = seasons;
         this.changeLog = changeLog;
         this.locks = locks;
         this.myTasks = myTasks;
+        this.settings = settings;
     }
 
     // ===== Lecture =====
 
+    /** Membres de la saison d'aujourd'hui. */
     public MembersDto list() {
-        Season season = seasons.resolve(null);
+        return list(null);
+    }
+
+    /** Membres de la saison demandée ({@code null} : celle d'aujourd'hui). */
+    public MembersDto list(Long seasonId) {
+        Season season = seasons.resolve(seasonId);
         Map<String, Charge> charges = charges(season.getId());
         Map<Long, Integer> noted = new HashMap<>();
         jdbc.query("SELECT a.member_id, COUNT(*) FROM member_attendances a JOIN members m ON m.id = a.member_id "
                 + "WHERE m.season_id = ? AND a.status <> '' GROUP BY a.member_id", rs -> {
             noted.put(rs.getLong(1), rs.getInt(2));
         }, season.getId());
-        Map<Long, List<String>> accounts = accounts();
+        Map<Long, List<LinkedAccount>> accounts = accounts(season.getId());
         Charge none = new Charge();
         List<MemberLine> lines = rows(season.getId()).stream().filter(Row::member)
                 .sorted(Comparator.comparing(Row::inactive))
                 .map(row -> {
                     Charge charge = charges.getOrDefault(MemberNames.key(row.name()), none);
-                    return new MemberLine(row.id(), row.name(), row.inactive(), accounts.getOrDefault(row.id(), List.of()),
-                            charge.tasks.size(), charge.openTasks, charge.events.size(), charge.todos.size(), noted.getOrDefault(row.id(), 0));
+                    List<LinkedAccount> linked = accounts.getOrDefault(row.id(), List.of());
+                    return new MemberLine(row.id(), row.name(), row.inactive(), linked.stream().map(LinkedAccount::displayName).toList(),
+                            charge.tasks.size(), charge.openTasks, charge.events.size(), charge.todos.size(), noted.getOrDefault(row.id(), 0),
+                            row.personId(), row.bureau(), row.bureauFunction(), linked);
                 })
                 .toList();
         return new MembersDto(season.getId(), season.getLabel(), lines);
     }
 
+    /** Colonnes lues d'un membre (alias {@code m}), dans l'ordre attendu par {@link #row}. */
+    private static final String ROW_COLUMNS = "m.id, m.season_id, m.name, m.category, m.display_order, m.inactive, "
+            + MemberIdentity.PERSON + " AS person, m.bureau, m.bureau_function";
+
+    private static Row row(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
+        return new Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getBoolean(6),
+                rs.getLong(7), rs.getBoolean(8), rs.getString(9));
+    }
+
     /** Lignes de la saison (membres et participants), dans l'ordre de la liste. */
     private List<Row> rows(long seasonId) {
-        return jdbc.query("SELECT id, season_id, name, category, display_order, inactive FROM members WHERE season_id = ? "
-                        + "ORDER BY CASE WHEN display_order IS NULL THEN 1 ELSE 0 END, display_order, id",
-                (rs, n) -> new Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getBoolean(6)), seasonId);
+        return jdbc.query("SELECT " + ROW_COLUMNS + " FROM members m WHERE m.season_id = ? "
+                        + "ORDER BY CASE WHEN m.display_order IS NULL THEN 1 ELSE 0 END, m.display_order, m.id",
+                MemberAdminService::row, seasonId);
+    }
+
+    /**
+     * Membres du bureau de la saison demandée ({@code null} : celle d'aujourd'hui), dans l'ordre de la liste — bloc
+     * « Bureau » du Suivi, lisible par le bureau : nom, fonction, personne ; aucune donnée de compte.
+     */
+    public List<BureauMember> bureauTeam(Long seasonId) {
+        return rows(seasons.resolve(seasonId).getId()).stream().filter(row -> row.member() && row.bureau())
+                .map(row -> new BureauMember(row.id(), row.personId(), row.name(), row.bureauFunction(), row.inactive()))
+                .toList();
+    }
+
+    /**
+     * Rappel des anciennes fonctions au bureau, portées par les fiches adhérents (rôle « Bureau ») de la saison demandée
+     * : lecture seule, aucun rapprochement avec les membres. Masqué par un administrateur : liste vide.
+     */
+    public LegacyFunctions bureauLegacy(Long seasonId) {
+        long season = seasons.resolve(seasonId).getId();
+        if (settings.bureauLegacyDismissed()) {
+            return new LegacyFunctions(true, List.of());
+        }
+        List<LegacyFunction> legacy = new ArrayList<>(jdbc.query("SELECT id, last_name, first_name, bureau_function FROM adherents "
+                        + "WHERE season_id = ? AND role = 'BUREAU' ORDER BY id",
+                (rs, n) -> new LegacyFunction(rs.getLong(1), fullName(rs.getString(2), rs.getString(3)), blankToNull(rs.getString(4))),
+                season));
+        legacy.sort(Comparator.comparing(LegacyFunction::name, String.CASE_INSENSITIVE_ORDER));
+        return new LegacyFunctions(false, legacy);
+    }
+
+    /** Masque ({@code true}) ou rétablit le rappel des anciennes fonctions ; rend le rappel de la saison demandée. */
+    public LegacyFunctions dismissBureauLegacy(Long seasonId, Boolean dismissed) {
+        if (dismissed == null) {
+            throw new IllegalArgumentException("État demandé manquant");
+        }
+        seasons.resolve(seasonId);
+        if (dismissed != settings.bureauLegacyDismissed()) {
+            settings.updateBureauLegacyDismissed(dismissed);
+            changeLog.note(dismissed ? "Administration › Bureau : rappel des anciennes fonctions masqué"
+                    : "Administration › Bureau : rappel des anciennes fonctions affiché de nouveau");
+        }
+        return bureauLegacy(seasonId);
+    }
+
+    private static String fullName(String lastName, String firstName) {
+        return ((lastName == null ? "" : lastName.strip()) + " " + (firstName == null ? "" : firstName.strip())).strip();
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 
     /** Charge de chaque nom cité dans la saison (clé {@link MemberNames#key}) ; les « À faire », sans saison : les non faits. */
@@ -160,11 +258,10 @@ public class MemberAdminService {
     }
 
     /**
-     * Comptes reliés à chaque membre de la saison en cours (identifiant du membre → noms affichés) : lien fixé par un
-     * administrateur vers la personne du membre ({@link MemberIdentity}), jamais deviné. Un compte retiré de la liste
-     * n'y est pas.
+     * Comptes reliés à chaque membre de la saison (identifiant du membre → comptes) : lien fixé par un administrateur
+     * vers la personne du membre ({@link MemberIdentity}), jamais deviné. Un compte retiré de la liste n'y est pas.
      */
-    private Map<Long, List<String>> accounts() {
+    private Map<Long, List<LinkedAccount>> accounts(long seasonId) {
         Map<String, String> shown = new LinkedHashMap<>();
         jdbc.query("SELECT username, display_name, custom_name FROM app_users WHERE hidden = FALSE ORDER BY username", rs -> {
             String custom = rs.getString("custom_name");
@@ -172,15 +269,16 @@ public class MemberAdminService {
             shown.put(rs.getString("username"), custom != null && !custom.isBlank() ? custom : name != null && !name.isBlank() ? name
                     : rs.getString("username"));
         });
-        Map<Long, List<String>> byMember = new HashMap<>();
-        Map<String, MyTasksService.LinkedMember> linked = myTasks.linkedMembers();
+        Map<Long, List<LinkedAccount>> byMember = new HashMap<>();
+        Map<String, MyTasksService.LinkedMember> linked = myTasks.linkedMembers(seasonId);
         shown.forEach((username, name) -> {
-            MyTasksService.LinkedMember member = linked.get(username.toLowerCase(Locale.ROOT));
+            String key = username.toLowerCase(Locale.ROOT);
+            MyTasksService.LinkedMember member = linked.get(key);
             if (member != null) {
-                byMember.computeIfAbsent(member.memberId(), k -> new ArrayList<>()).add(name);
+                byMember.computeIfAbsent(member.memberId(), k -> new ArrayList<>()).add(new LinkedAccount(key, name));
             }
         });
-        byMember.values().forEach(names -> names.sort(String.CASE_INSENSITIVE_ORDER));
+        byMember.values().forEach(accounts -> accounts.sort(Comparator.comparing(LinkedAccount::displayName, String.CASE_INSENSITIVE_ORDER)));
         return byMember;
     }
 
@@ -195,6 +293,67 @@ public class MemberAdminService {
         changeLog.record((inactive ? "Désactivation" : "Réactivation") + " du membre « " + member.name() + " »",
                 () -> jdbc.update("UPDATE members SET inactive = ? WHERE id = ?", inactive, editable(id).id()));
         return list();
+    }
+
+    /**
+     * Fait entrer le membre au bureau, change sa fonction, ou l'en fait sortir ({@code bureau} faux : la fonction est
+     * vidée). Membre (pas participant) d'une saison modifiable, pas seulement celle d'aujourd'hui ; un membre désactivé
+     * n'entre pas au bureau, mais peut en sortir ou changer de fonction. Fonction : une ligne, 100 caractères au plus,
+     * vide = aucune. Déjà dans cet état : rien n'est écrit. Rend la liste à jour de la saison du membre.
+     */
+    public MembersDto setBureau(long id, Boolean bureau, String function) {
+        if (bureau == null) {
+            throw new IllegalArgumentException("Indiquez si ce membre fait partie du bureau");
+        }
+        String wanted = bureau ? bureauFunction(function) : null;
+        Row member = bureauEditable(id, bureau);
+        if (member.bureau() != bureau || !Objects.equals(member.bureauFunction(), wanted)) {
+            changeLog.record(bureauLabel(member, bureau, wanted), () -> {
+                Row current = bureauEditable(id, bureau);
+                jdbc.update("UPDATE members SET bureau = ?, bureau_function = ? WHERE id = ?", bureau, wanted, current.id());
+            });
+        }
+        return list(member.seasonId());
+    }
+
+    private static String bureauLabel(Row member, boolean bureau, String function) {
+        String suffix = function == null ? "" : " (" + function + ")";
+        if (!bureau) {
+            return "Bureau : « " + member.name() + " » ne fait plus partie du bureau";
+        }
+        return member.bureau() ? "Bureau : fonction de « " + member.name() + " » : " + (function == null ? "aucune" : function)
+                : "Bureau : « " + member.name() + " » entre au bureau" + suffix;
+    }
+
+    /** Fonction au bureau saisie : sans espaces de bord, vide = aucune, une ligne, 100 caractères au plus. */
+    static String bureauFunction(String function) {
+        if (function == null || function.isBlank()) {
+            return null;
+        }
+        String value = function.strip();
+        if (value.chars().anyMatch(c -> Character.isISOControl(c) || c == '\u2028' || c == '\u2029')) {
+            throw new IllegalArgumentException("La fonction au bureau tient sur une seule ligne");
+        }
+        if (value.length() > MAX_FUNCTION_LENGTH) {
+            throw new IllegalArgumentException("La fonction au bureau ne dépasse pas " + MAX_FUNCTION_LENGTH + " caractères");
+        }
+        return value;
+    }
+
+    /**
+     * Le membre dont le poste au bureau change : il existe (404), sa saison n'est pas terminée (409), ce n'est pas un
+     * participant supplémentaire ; pour entrer au bureau, il est actif.
+     */
+    private Row bureauEditable(long id, boolean bureau) {
+        Row member = find(id);
+        seasons.requireEditable(member.seasonId());
+        if (!member.member()) {
+            throw new IllegalArgumentException("« " + member.name() + " » est un participant supplémentaire : seul un membre fait partie du bureau");
+        }
+        if (bureau && !member.bureau() && member.inactive()) {
+            throw new IllegalArgumentException("« " + member.name() + " » est désactivé : réactivez-le avant de le faire entrer au bureau");
+        }
+        return member;
     }
 
     /** Passe tout ce dont le membre a la charge à un autre membre actif de la saison — tout, ou rien. */
@@ -271,9 +430,7 @@ public class MemberAdminService {
      * d'aujourd'hui, ce n'est pas un participant supplémentaire, et sa fiche n'est pas ouverte par quelqu'un d'autre (409).
      */
     private Row editable(long id) {
-        Row member = jdbc.query("SELECT id, season_id, name, category, display_order, inactive FROM members WHERE id = ?",
-                (rs, n) -> new Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getBoolean(6)), id)
-                .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Membre introuvable"));
+        Row member = find(id);
         seasons.requireEditable(member.seasonId());
         if (member.seasonId() != seasons.resolve(null).getId()) {
             throw new IllegalArgumentException("« " + member.name() + " » n'est pas un membre de la saison en cours : ces actions ne portent que sur elle");
@@ -283,6 +440,11 @@ public class MemberAdminService {
         }
         locks.checkNotLockedByOther(Type.MEMBER, id);
         return member;
+    }
+
+    private Row find(long id) {
+        return jdbc.query("SELECT " + ROW_COLUMNS + " FROM members m WHERE m.id = ?", MemberAdminService::row, id)
+                .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Membre introuvable"));
     }
 
     /** Celui qui reprend la charge : un autre membre, actif, de la même saison. */

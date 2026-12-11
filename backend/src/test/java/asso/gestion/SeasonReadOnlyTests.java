@@ -378,6 +378,10 @@ class SeasonReadOnlyTests {
         list.add(new Attempt("membre : remplacement", ADMIN,
                 () -> body(post("/api/admin/members/" + pastMember + "/replace"), "{\"name\":\"Nouvel arrivant\"}")));
         list.add(new Attempt("membre : suppression", ADMIN, () -> delete("/api/admin/members/" + pastMember)));
+        list.add(new Attempt("membre : entrée au bureau", ADMIN,
+                () -> body(put("/api/admin/members/" + pastMember + "/bureau"), "{\"bureau\":true,\"function\":\"Trésorière\"}")));
+        list.add(new Attempt("membre : sortie du bureau", ADMIN,
+                () -> body(put("/api/admin/members/" + pastMember + "/bureau"), "{\"bureau\":false,\"function\":null}")));
         list.add(new Attempt("présence", MEMBRE, () -> body(put("/api/attendances"),
                 "{\"memberId\":" + pastMember + ",\"eventId\":" + pastEvent + ",\"status\":\"Absent\"}")));
 

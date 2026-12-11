@@ -42,12 +42,12 @@ public class MyTasksService {
                              boolean adminConfirmed, boolean startupWindow) {}
 
     /**
-     * Compte relié à un membre de la saison en cours.
+     * Compte relié à un membre de la saison lue (celle en cours, sauf {@link #linkedMembers(long)}).
      *
      * @param username identifiant du compte (en minuscules)
-     * @param memberId ligne du membre dans la saison en cours
+     * @param memberId ligne du membre dans cette saison
      * @param personId personne reliée ({@code user_member_links.person_id})
-     * @param name     nom du membre dans la saison en cours
+     * @param name     nom du membre dans cette saison
      */
     public record LinkedMember(String username, long memberId, long personId, String name) {}
 
@@ -124,9 +124,18 @@ public class MyTasksService {
      */
     @Transactional(readOnly = true)
     public Map<String, LinkedMember> linkedMembers() {
+        return linkedMembers(seasonService.resolve(null).getId());
+    }
+
+    /**
+     * Même lecture pour une saison donnée (Administration › Bureau suit la saison affichée) : le compte désigne une
+     * personne, et c'est le membre de cette personne dans la saison demandée qu'il rejoint.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, LinkedMember> linkedMembers(long seasonId) {
         Map<String, LinkedMember> linked = new LinkedHashMap<>();
         for (LinkedMember m : jdbc.query(LINKED + " ORDER BY l.username, m.id", this::linkedMember,
-                seasonService.resolve(null).getId(), CATEGORY_MEMBER)) {
+                seasonId, CATEGORY_MEMBER)) {
             linked.putIfAbsent(m.username(), m);
         }
         return linked;

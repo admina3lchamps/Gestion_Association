@@ -264,9 +264,12 @@ public class AdherentController {
     public record BureauPayload(Boolean member, String function) {}
 
     /**
-     * Composition du bureau, gérée par les administrateurs (règle d'accès de SecurityConfig) : ajout au bureau avec
-     * une fonction, changement de fonction, ou retrait (la personne redevient « membre actif »). Sans effet sur les
-     * droits dans l'application, qui viennent des groupes Microsoft 365. Les autres champs de la fiche sont inchangés.
+     * Ancien statut « Bureau » et fonction de la fiche, réglés par les administrateurs (règle d'accès de
+     * SecurityConfig) : ajout avec une fonction, changement de fonction, ou retrait (la personne redevient « membre
+     * actif »). Conservé pour les écrans d'avant : la composition du bureau et le droit de modifier la comptabilité
+     * sont portés par les membres ({@code member.MemberAdminController}), et cette route ne les change pas. Sans
+     * effet sur les droits dans l'application, qui viennent des groupes Microsoft 365. Les autres champs de la fiche
+     * sont inchangés.
      */
     @PutMapping("/{id}/bureau")
     public AdherentDto setBureau(@PathVariable Long id, @RequestBody BureauPayload payload) {

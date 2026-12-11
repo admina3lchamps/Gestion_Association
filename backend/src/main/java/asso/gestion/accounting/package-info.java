@@ -5,7 +5,10 @@
  *
  * <p><b>Modifier.</b> Les administrateurs modifient toujours ; le bureau consulte seulement, sauf les comptes que
  * l'administrateur désigne (colonne {@code app_users.accounting_editor}, {@link AccountingEditorsController}) :
- * {@link AccountingService#requireWrite()} refuse (403) toute écriture autre, l'export excepté.
+ * {@link AccountingService#requireWrite()} refuse (403) toute écriture autre, l'export excepté. Le droit ne s'ouvre
+ * qu'au compte relié par un administrateur à un membre du bureau de la saison (lien par l'identifiant de la personne,
+ * {@code user_member_links.person_id}) — jamais à un compte rapproché par son nom ou son adresse ; il se retire
+ * toujours.
  *
  * <p><b>Qui.</b> Bureau seulement, lecture comprise (règle {@code /api/accounting/**} de SecurityConfig), et seulement
  * une fois qu'un administrateur la lui a ouverte en <b>affichant son onglet</b> dans « Menus et onglets », sur

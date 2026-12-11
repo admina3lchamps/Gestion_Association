@@ -23,6 +23,16 @@
  *       le <b>remplacer</b> par un nouvel arrivant, qui prend sa place et sa charge (l'ancien est désactivé) ;
  *       le <b>supprimer</b> s'il n'a la charge de rien et aucune présence notée. Chacune est une seule action de
  *       l'Historique, annulable ; l'état est revérifié dans {@code changeLog.record}.</li>
+ *   <li><b>Bureau</b> ({@code members.bureau}, {@code members.bureau_function}) : la composition du bureau et la
+ *       fonction de chacun sont portées par les membres de la saison, réglées par les administrateurs
+ *       ({@code PUT /api/admin/members/{id}/bureau}) dans toute saison modifiable — pas seulement celle d'aujourd'hui.
+ *       Un membre désactivé n'entre pas au bureau, mais peut en sortir ; en sortir vide la fonction. Une seule action
+ *       de l'Historique, que seul un administrateur annule (le bureau ne défait pas un changement de composition).
+ *       Le droit de modifier la comptabilité passe par le compte relié à la personne du membre du bureau
+ *       ({@code accounting.AccountingEditorsController}). Le Suivi du bureau lit la composition sans donnée de compte
+ *       ({@link asso.gestion.member.BureauTeamController}). Les anciennes fonctions des fiches adhérents (rôle
+ *       « Bureau ») ne comptent plus : elles se lisent en rappel, que les administrateurs masquent (réglage
+ *       {@code bureau_legacy_dismissed}) ; aucun rapprochement entre adhérent et membre.</li>
  * </ul>
  * Ce qui ne change pas : un membre désactivé reste relié à son compte (« Mes tâches », récapitulatif) tant qu'il a une
  * charge ; un « À faire » fait garde le nom de qui l'a fait ; rien n'est écrit dans une autre saison.

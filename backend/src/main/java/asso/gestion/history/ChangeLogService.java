@@ -92,6 +92,8 @@ public class ChangeLogService {
      */
     private static final Set<String> OWN_CALENDAR_TABLES = Set.of("accounting_entries");
     private static final List<String> EVENT_THRESHOLD_COLUMNS = List.of("presence_warn_pct", "presence_alert_pct");
+    /** Poste au bureau d'un membre : réglé par les administrateurs seuls, annulé de même. */
+    private static final List<String> MEMBER_BUREAU_COLUMNS = List.of("bureau", "bureau_function");
 
     private static final Set<String> DATE_COLUMNS = Set.of("datej", "start_date", "end_date", "meeting_date", "todo_date", "due_date",
             "fee_paid_at", "fixed_date", "borrowed_since", "option_date", "birth_date", "certificate_date", "paid_on",
@@ -253,6 +255,7 @@ public class ChangeLogService {
             Map.entry("first_name", "prénom"),
             Map.entry("fee_paid", "cotisation payée"),
             Map.entry("fee_paid_at", "date de paiement"),
+            Map.entry("bureau", "membre du bureau"),
             Map.entry("bureau_function", "fonction au bureau"),
             Map.entry("role", "statut"),
             Map.entry("fee_amount", "montant"),
@@ -444,6 +447,17 @@ public class ChangeLogService {
             throw new AccessDeniedException(
                     "L'annulation d'une modification des seuils de présence est réservée aux administrateurs.");
         }
+        if (!currentUserService.current().admin() && rows.stream().anyMatch(ChangeLogService::changesBureauPost)) {
+            throw new AccessDeniedException(
+                    "L'annulation d'un changement de la composition du bureau est réservée aux administrateurs.");
+        }
+    }
+
+    private static boolean changesBureauPost(RowChange row) {
+        // Comme pour les seuils : restaurer un membre supprimé restaure sa fiche entière, sans changer un poste existant.
+        return "members".equals(row.table()) && row.before() != null && row.after() != null
+                && MEMBER_BUREAU_COLUMNS.stream().anyMatch(column ->
+                        !Objects.equals(row.before().get(column), row.after().get(column)));
     }
 
     private static boolean changesEventThresholds(RowChange row) {

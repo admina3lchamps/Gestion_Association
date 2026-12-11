@@ -570,6 +570,16 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   (`member_links_converted_at`, hors sauvegarde), puis seuls les liens écrits après lui (`updated_at`) sont regardés ;
   après un import, seuls les liens d'un fichier d'avant V63 (sans clé `person_id`). Un lien resté « à relier » n'est
   jamais relié plus tard à qui prendrait ce nom. Test : `mytasks/MemberLinkIdentityTests`.
+- **Bureau porté par les membres** (`members.bureau`, `members.bureau_function`) : composition et fonction réglées par
+  les administrateurs seuls (`PUT /api/admin/members/{id}/bureau` `{bureau, function}`, `MemberAdminService.setBureau`),
+  dans toute saison modifiable ; un membre désactivé n'entre pas au bureau mais en sort ; sortir vide la fonction.
+  L'annulation (Historique, « Annuler ») d'un changement de ces colonnes est réservée aux administrateurs
+  (`ChangeLogService.changesBureauPost`, sur le modèle des seuils de présence). Le droit de modifier la comptabilité
+  ne s'ouvre qu'au compte relié à la personne d'un membre du bureau de la saison (`AccountingEditorsController`,
+  `MyTasksService.linkedMembers(seasonId)`) : plus aucun rapprochement par le nom ni l'adresse. Le Suivi lit
+  `GET /api/members/bureau` (bureau, sans donnée de compte). Les anciennes fonctions des fiches adhérents ne sont
+  qu'un rappel (`GET /api/admin/members/bureau-legacy`, réglage `bureau_legacy_dismissed`). Test :
+  `member/MemberBureauTests`.
 - **Le bureau ne retire plus un membre** : `DELETE /api/members/{id}` ne vaut que pour un participant ; la catégorie
   d'un membre ne redevient pas `BENEVOLE` ; `POST` / `PUT /api/members` ne lisent jamais `inactive` dans la fiche
   reçue. Ne pas rouvrir un de ces chemins : chacun viderait le planning d'un membre (`MemberRulesTests`).
