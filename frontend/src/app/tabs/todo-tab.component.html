@@ -31,7 +31,7 @@
     </span>
     <app-favorite-star kind="todo" [id]="t.id" [label]="t.title"></app-favorite-star>
     <span class="my-task-main">
-      <span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.background]="t.eventColor">{{ t.eventName }}</span>
+      <span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.--ev-soft]="t.eventColor">{{ t.eventName }}</span>
       <span class="my-task-desc todo-title">{{ t.title }}</span>
       <span class="entry-card-sub" *ngIf="t.responsible" [class.unassigned-text]="state.isUnassigned(t.responsible)"><app-person [name]="t.responsible" [inline]="true" [inactive]="state.isInactiveMember(t.responsible)"></app-person></span>
       <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who">🔒 En cours d'édition par {{ who }}</span>
@@ -72,7 +72,7 @@
             <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who">🔒 En cours d'édition par {{ who }}</span></span>
             <app-favorite-star kind="todo" [id]="t.id" [label]="t.title"></app-favorite-star></span>
         </td>
-        <td><span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.background]="t.eventColor">{{ t.eventName }}</span></td>
+        <td><span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.--ev-soft]="t.eventColor">{{ t.eventName }}</span></td>
         <td class="nowrap todo-due">
           {{ t.dueDate | date:'dd/MM/yyyy' }}
           <span class="up-rel" *ngIf="todos.isTodoLate(t)">En retard</span>

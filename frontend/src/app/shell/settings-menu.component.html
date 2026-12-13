@@ -15,6 +15,11 @@
     </div></div>
   </div>
   <div class="set-row">
+    <div class="txt"><b>Couleurs des événements</b><small>Désactivées : pastilles, bandes et barres des événements prennent les gris du thème. Les couleurs des statuts (en retard, fait, annulé) restent.</small></div>
+    <div class="ctl"><input type="checkbox" class="switch" role="switch" [checked]="appearance.eventColors" aria-label="Couleurs des événements"
+                            (change)="appearance.setEventColors($any($event.target).checked)" /></div>
+  </div>
+  <div class="set-row">
     <div class="txt"><b>Animations</b><small>« Activées » (réglage de départ) les joue toujours. « Automatique » suit le réglage de l'appareil (« réduire les animations ») ; « Réduites » supprime déplacements et transitions.</small></div>
     <div class="ctl"><div class="seg motion-seg" role="group" aria-label="Animations">
       <button type="button" [class.on]="appearance.motionMode === 'auto'" [attr.aria-pressed]="appearance.motionMode === 'auto'" (click)="appearance.setMotionMode('auto')">Automatique</button>

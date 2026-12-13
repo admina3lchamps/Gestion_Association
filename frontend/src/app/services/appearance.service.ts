@@ -127,6 +127,7 @@ export class AppearanceService {
     const active = this.personal;
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     this.applyTheme(active.dark ?? prefersDark);
+    this.applyEventColors();
     applyMotion(this.motionMode);
     this.applyAppearance();
   }
@@ -217,6 +218,36 @@ export class AppearanceService {
     }
     this.applyTheme(current.dark ?? window.matchMedia('(prefers-color-scheme: dark)').matches);
     this.persistCurrentDevice();
+  }
+
+  /**
+   * Couleurs des événements (pastilles, bandes, barres du Gantt, cartes, Accueil…) : affichées par défaut ; retirées,
+   * elles prennent les gris du thème. Propre à l'appareil courant et, comme le thème, toujours au choix de chacun.
+   */
+  get eventColors(): boolean {
+    return this.personalAppearance.eventColors !== false;
+  }
+
+  /** Interrupteur « Couleurs des événements » (menu du compte, Paramètres › Apparence), enregistré pour l'appareil courant. */
+  setEventColors(on: boolean): void {
+    const current = { ...this.personalAppearance };
+    if (on) {
+      delete current.eventColors;
+    } else {
+      current.eventColors = false;
+    }
+    if (this.isMobile) {
+      this.mobilePersonal = current;
+    } else {
+      this.desktopPersonal = current;
+    }
+    this.applyEventColors();
+    this.persistCurrentDevice();
+  }
+
+  /** Classe `no-event-colors` sur <html> : redesign.css remplace alors `--ev-color` / `--ev-soft` par les gris du thème. */
+  private applyEventColors(): void {
+    document.documentElement.classList.toggle('no-event-colors', !this.eventColors);
   }
 
   /**
@@ -463,12 +494,15 @@ export class AppearanceService {
     });
   }
 
-  /** Réinitialise uniquement le thème de l'appareil courant (ordinateur ou smartphone) ; la taille des vignettes se règle dans Photos ; les animations, la disposition de l'Accueil, la taille de ses blocs et le menu rangé gardent leur réglage. */
+  /** Réinitialise uniquement le thème de l'appareil courant (ordinateur ou smartphone) ; la taille des vignettes se règle dans Photos ; les couleurs des événements, les animations, la disposition de l'Accueil, la taille de ses blocs et le menu rangé gardent leur réglage. */
   forgetPersonalAppearance(): void {
     const keepDark = this.personalAppearance.dark;
     const reset: DeviceAppearance = keepDark !== undefined ? { dark: keepDark } : {};
     if (this.personalAppearance.photoSize) {
       reset.photoSize = this.personalAppearance.photoSize;
+    }
+    if (this.personalAppearance.eventColors === false) {
+      reset.eventColors = false;
     }
     if (this.personalAppearance.motion) {
       reset.motion = this.personalAppearance.motion;

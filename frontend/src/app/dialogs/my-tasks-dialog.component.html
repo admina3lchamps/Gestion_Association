@@ -19,7 +19,7 @@
         <span class="my-task-rel">{{ state.isLate(t) ? 'En retard' : state.relativeDay(t.taskDate!) }}</span>
       </span>
       <span class="my-task-main">
-        <span class="ev-pill ev-pill-wrap" [style.background]="t.eventTaskColor">{{ t.eventName }}</span>
+        <span class="ev-pill ev-pill-wrap" [style.--ev-soft]="t.eventTaskColor">{{ t.eventName }}</span>
         <span class="my-task-desc">{{ t.description }}</span>
       </span>
       <span class="status-select my-task-status"

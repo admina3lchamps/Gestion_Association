@@ -22,6 +22,8 @@ import java.util.Set;
  * y est gardée de la même façon : une valeur par appareil, absente tant que la personne suit la taille par défaut.
  * De même le réglage « Animations » ({@code motion}, {@code motionAuto}) : absent tant que la personne garde le
  * réglage de départ de l'interface (animations jouées).
+ * De même l'interrupteur « Couleurs des événements » ({@code eventColors}) : seul {@code false} se garde (couleurs des
+ * événements remplacées par les gris du thème), absent tant que la personne garde les couleurs.
  * Et la disposition des blocs de l'Accueil ({@code homeLayout}) : deux listes d'identifiants de blocs (colonne 1,
  * colonne 2), absente tant que la personne garde la disposition d'origine ; le nombre de lignes montrées dans chaque
  * bloc ({@code homeRows}) : bloc → nombre, absent tant qu'elle garde le nombre d'origine.
@@ -123,6 +125,15 @@ public class UserAppearanceService {
         Map<String, Object> clean = new LinkedHashMap<>();
         if (raw.get("dark") instanceof Boolean dark) {
             clean.put("dark", dark);
+        }
+        // Couleurs des événements : seul « retirées » se garde ; absent, elles s'affichent (comportement d'avant)
+        if (raw.containsKey("eventColors") && raw.get("eventColors") != null) {
+            if (!(raw.get("eventColors") instanceof Boolean eventColors)) {
+                throw new IllegalArgumentException("Couleurs des événements : réglage inconnu");
+            }
+            if (!eventColors) {
+                clean.put("eventColors", false);
+            }
         }
         if (raw.containsKey("density") && raw.get("density") != null) {
             String density = String.valueOf(raw.get("density")).strip().toLowerCase(Locale.ROOT);

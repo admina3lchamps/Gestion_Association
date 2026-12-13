@@ -22,7 +22,7 @@
       <ng-container *ngIf="panel.kind === 'task'">
         <h3><app-icon class="win-icon" name="planning"></app-icon> <span class="fav-keep">Tâche<app-favorite-star kind="task" [id]="panel.draft.id" [label]="panel.draft.description"></app-favorite-star></span></h3>
         <div class="detail-sub">
-          <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(panel.draft)?.taskColor">{{ state.eventOf(panel.draft)?.name }}</span>
+          <span class="ev-pill ev-pill-wrap" [style.--ev-soft]="state.eventOf(panel.draft)?.taskColor">{{ state.eventOf(panel.draft)?.name }}</span>
           <span>Date : <strong [class.date-changed]="state.computeTaskDate(panel.draft) !== panel.draft.taskDate">{{ state.computeTaskDate(panel.draft) | date:'EEEE d MMMM yyyy' }}</strong>
             <small class="date-before" *ngIf="panel.draft.taskDate && state.computeTaskDate(panel.draft) !== panel.draft.taskDate">
               (avant : {{ panel.draft.taskDate | date:'dd/MM/yyyy' }})</small></span>

@@ -139,7 +139,7 @@
       </div>
     </div>
 
-    <!-- Menu du compte : identité, comptes de l'appareil, vue (administrateurs), thème, densité, compte -->
+    <!-- Menu du compte : identité, comptes de l'appareil, vue (administrateurs), thème, couleurs des événements, densité, compte -->
     <div class="popover user-pop" *ngIf="state.showUserMenu && state.me as me" role="dialog" aria-label="Menu du compte">
       <div class="who"><span class="avatar"><img *ngIf="state.avatarImage; else whoInitials" [src]="state.avatarImage" alt="" /><ng-template #whoInitials>{{ state.initials }}</ng-template></span>
         <div><b>{{ me.displayName }}</b><small><span class="badge" [ngClass]="me.admin ? 'admin' : me.bureau ? 'bureau' : 'member'">{{ me.viewAsUser ? 'Vue : ' + me.viewAsUser.displayName : state.profileLabel }}</span></small></div></div>
@@ -165,6 +165,9 @@
         <button type="button" [class.on]="appearance.darkMode === 'dark'" [attr.aria-pressed]="appearance.darkMode === 'dark'" (click)="appearance.setDarkMode('dark')"><app-icon class="sm" name="moon"></app-icon>Sombre</button>
         <button type="button" [class.on]="appearance.darkMode === 'auto'" [attr.aria-pressed]="appearance.darkMode === 'auto'" (click)="appearance.setDarkMode('auto')">Auto</button>
       </div>
+      <!-- Couleurs des événements : retirées, elles prennent les gris du thème (propre à l'appareil, comme le thème) -->
+      <label class="menu-item menu-switch"><span class="grow">Couleurs des événements</span>
+        <input type="checkbox" class="switch" role="switch" [checked]="appearance.eventColors" (change)="appearance.setEventColors($any($event.target).checked)" /></label>
       <ng-container *ngIf="appearance.canChooseAppearance">
         <div class="menu-lbl">Densité</div>
         <div class="seg" role="group" aria-label="Densité">

@@ -354,6 +354,8 @@ export type PhotoSize = 'xsmall' | 'small' | 'large' | 'xlarge';
 /** Préférences d'apparence propres à un type d'appareil (ordinateur ou smartphone) pour un utilisateur. */
 export interface DeviceAppearance {
   dark?: boolean;
+  /** Couleurs des événements : `false` les remplace par les gris du thème (classe `no-event-colors` sur <html>) ; absent : affichées */
+  eventColors?: boolean;
   density?: UiDensity;
   closeMode?: UiCloseMode;
   fontScale?: number;

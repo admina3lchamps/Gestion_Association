@@ -127,7 +127,7 @@
                   <button type="button" class="next-ev" *ngFor="let u of firstRows('myEvents', myEvents)" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
                     <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
                     <span class="tx"><b>{{ u.event.name }}</b><small>{{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }} tâches</small>
-                      <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.background]="u.event.dayJColor"></span></span></span>
+                      <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.--ev-color]="u.event.dayJColor"></span></span></span>
                   </button>
                   <!-- Ce bloc n'a ni lien « Tout voir » ni compteur : ce que la taille choisie masque est dit ici -->
                   <p class="card-more in-body" *ngIf="myEvents.length > rowsOf('myEvents')">et {{ myEvents.length - rowsOf('myEvents') }} autre(s)</p>
@@ -143,7 +143,7 @@
                   <button type="button" class="next-ev" *ngFor="let u of firstRows('upcoming', upcoming)" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
                     <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
                     <span class="tx"><b>{{ u.event.name }}</b><small>{{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }} tâches</small>
-                      <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.background]="u.event.dayJColor"></span></span></span>
+                      <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.--ev-color]="u.event.dayJColor"></span></span></span>
                   </button>
                 </div>
               </section>

@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Les préférences personnelles vivent dans UN enregistrement par appareil ({@code PUT /api/me/appearance}) : thème,
- * animations, taille du texte, taille des vignettes, disposition des blocs de l'Accueil ({@code homeLayout}) et nombre
+ * couleurs des évènements ({@code eventColors}), animations, taille du texte, taille des vignettes, disposition des blocs de l'Accueil ({@code homeLayout}) et nombre
  * de lignes de chacun ({@code homeRows}), menu rangé ({@code navLayout}, ordinateur). L'interface renvoie l'enregistrement ENTIER à chaque réglage : ce que le
  * serveur rend par {@code GET /api/me} doit donc toujours être accepté tel quel, sinon un réglage sans rapport (le
  * thème) serait refusé et perdu à cause d'un autre champ.
@@ -48,7 +48,7 @@ class PersonalPreferencesTogetherTests {
     private static final String NAV = "{\"order\":[\"home\",\"people\",\"planning\",\"resources\",\"comms\",\"bureau\",\"admin\"],"
             + "\"moves\":{\"resources:notes\":\"people\",\"bureau:gym\":\"planning\"}}";
     private static final String DESKTOP = "{\"dark\":true,\"density\":\"comfort\",\"fontScale\":120,\"detailNav\":\"sides\","
-            + "\"photoSize\":\"small\",\"motion\":\"reduced\",\"homeLayout\":" + HOME + ",\"homeRows\":{\"myTasks\":12,\"upcoming\":2},"
+            + "\"photoSize\":\"small\",\"motion\":\"reduced\",\"eventColors\":false,\"homeLayout\":" + HOME + ",\"homeRows\":{\"myTasks\":12,\"upcoming\":2},"
             + "\"navLayout\":" + NAV + "}";
 
     @Autowired private MockMvc mvc;
@@ -98,6 +98,8 @@ class PersonalPreferencesTogetherTests {
         change(membre(), "desktop", a -> a.put("photoSize", "xlarge"));
         change(membre(), "desktop", a -> a.put("fontScale", 150));
         change(membre(), "desktop", a -> a.put("density", "compact"));
+        change(membre(), "desktop", a -> a.remove("eventColors"));
+        change(membre(), "desktop", a -> a.put("eventColors", false));
         change(membre(), "desktop", a -> a.set("homeLayout", json.readTree("[[\"favorites\",\"myTasks\",\"todos\"],[\"bureau\",\"myEvents\",\"upcoming\",\"activity\"]]")));
         change(membre(), "desktop", a -> a.set("navLayout", json.readTree("{\"order\":[\"comms\",\"home\"],\"moves\":{}}")));
         change(membre(), "desktop", a -> a.remove("navLayout"));
@@ -126,6 +128,7 @@ class PersonalPreferencesTogetherTests {
         change(membre(), "mobile", a -> a.remove("homeLayout"));
         change(membre(), "mobile", a -> a.set("homeRows", json.readTree("{\"favorites\":3,\"myEvents\":2}")));
         change(membre(), "mobile", a -> a.put("closeMode", "cross"));
+        change(membre(), "mobile", a -> a.put("eventColors", false));
         assertEquals(before, appearance(membre(), "desktop"));
 
         // Membre du bureau et administrateur : mêmes règles, chacun son enregistrement

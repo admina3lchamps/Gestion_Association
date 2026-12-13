@@ -58,7 +58,7 @@ import { screenRefresh } from '../utils/screen-refresh';
         <div class="todo-item" *ngIf="tasks.lateCount > 0"><span class="ti tone-danger"><app-icon class="sm" name="alert"></app-icon></span>
           <div class="tx"><b>{{ tasks.lateCount }} tâche(s) en retard</b><small>tous responsables</small></div>
           <button type="button" class="btn" (click)="showLate()">Voir</button></div>
-        <div class="todo-item" *ngIf="nextEvent as ev"><span class="ti" [style.background]="ev.taskColor" [style.color]="'#1a2233'"><app-icon class="sm" name="calendar"></app-icon></span>
+        <div class="todo-item" *ngIf="nextEvent as ev"><span class="ti ev-ti" [style.--ev-soft]="ev.taskColor"><app-icon class="sm" name="calendar"></app-icon></span>
           <div class="tx"><b>{{ ev.name }} · {{ rel(ev.dateJ) | lowercase }}</b><small>{{ openTasks(ev) }} tâche(s) encore ouverte(s)</small></div>
           <button type="button" class="btn" (click)="showOpenTasks(ev)">Voir</button></div>
         <div class="todo-item" *ngIf="noLead.length > 0"><span class="ti tone-danger"><app-icon class="sm" name="alert"></app-icon></span>

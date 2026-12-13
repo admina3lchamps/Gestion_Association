@@ -37,7 +37,7 @@
         <span class="my-task-rel">{{ state.relativeDay(task.taskDate!) }}</span>
       </span>
       <span class="my-task-main">
-        <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
+        <span class="ev-pill ev-pill-wrap" [style.--ev-soft]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
         <span class="my-task-desc">{{ task.description }}</span>
         <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(task.responsible)"><app-person [name]="task.responsible" [inline]="true" [inactive]="state.isInactiveMember(task.responsible)"></app-person></span>
         <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
@@ -78,7 +78,7 @@
             </div>
           </td>
           <td>
-            <span class="ev-pill ev-pill-wrap" [style.background]="group.event.taskColor">{{ group.event.name }}</span>
+            <span class="ev-pill ev-pill-wrap" [style.--ev-soft]="group.event.taskColor">{{ group.event.name }}</span>
           </td>
           <td colspan="3" class="up-dayj-cell">
             <button type="button" class="up-dayj-btn" attr.aria-label="Jour&nbsp;J — {{ group.event.name }}, {{ row.date | date:'EEEE d MMMM yyyy' }} : ouvrir la fiche">
@@ -99,7 +99,7 @@
             </div>
           </td>
           <td>
-            <span class="ev-pill ev-pill-wrap" [style.background]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
+            <span class="ev-pill ev-pill-wrap" [style.--ev-soft]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
           </td>
           <td class="up-desc" [class.has-comment]="!!task.comments?.length" [attr.title]="state.commentTip(task.comments)">{{ task.description }}
             <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>

@@ -348,7 +348,8 @@ button.kpi:hover { border-color: var(--primary); }
 .next-ev { display: flex; gap: 12px; align-items: center; padding: 10px 0; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; color: var(--text); }
 .next-ev:hover b { color: var(--primary-text); }
 .next-ev .progress { margin-top: 6px; }
-.date-tile { width: 46px; text-align: center; border-radius: 10px; padding: 4px 0; flex: none; color: #161a26; background: var(--ev-soft, #cfe0ff); }
+.next-ev .progress > span { background: var(--ev-color, var(--primary)); }
+.date-tile { width: 46px; text-align: center; border-radius: 10px; padding: 4px 0; flex: none; color: var(--ev-ink, #161a26); background: var(--ev-soft, #cfe0ff); }
 .date-tile b { display: block; font-size: 1.1rem; line-height: 1.1; }
 .date-tile small { font-size: 0.66rem; text-transform: uppercase; font-weight: 700; }
 
@@ -431,7 +432,7 @@ button.tl-name b { overflow: hidden; text-overflow: ellipsis; }
 .tl-tick { position: absolute; top: 16px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--ev-color, var(--primary)); opacity: .75; }
 .tl-tick.done { opacity: .3; }
 .tl-bar {
-  position: absolute; top: 9px; height: 22px; transform: translateX(-50%); border-radius: 6px; color: #161a26; background: var(--ev-soft, #cfe0ff); border: 1px solid var(--ev-color, transparent); font-size: 0.7rem;
+  position: absolute; top: 9px; height: 22px; transform: translateX(-50%); border-radius: 6px; color: var(--ev-ink, #161a26); background: var(--ev-soft, #cfe0ff); border: 1px solid var(--ev-color, transparent); font-size: 0.7rem;
   font-weight: 700; padding: 0 8px; display: flex; align-items: center; white-space: nowrap; cursor: grab; box-shadow: var(--shadow-sm); user-select: none;
   touch-action: none; z-index: 2;
 }
@@ -453,7 +454,7 @@ button.tl-name b { overflow: hidden; text-overflow: ellipsis; }
 .kcard:hover { box-shadow: var(--shadow); transform: translateY(-1px); }
 .kcard.dragging { opacity: .4; }
 .kcard.cancelled .kcard-title { color: var(--faint); text-decoration: line-through; }
-.ev-tag { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: var(--radius-full); color: #161a26; background: var(--ev-soft, #cfe0ff); margin-bottom: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-tag { display: inline-block; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: var(--radius-full); color: var(--ev-ink, #161a26); background: var(--ev-soft, #cfe0ff); margin-bottom: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kcard-title { display: block; font-weight: 600; margin-bottom: 10px; overflow-wrap: anywhere; }
 .kcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .due { font-size: 0.75rem; font-weight: 700; color: var(--muted); white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
@@ -573,7 +574,21 @@ html.android-app .shell.comfort .row { padding-block: 12px; }
 }
 
 /* ===================== Couleurs propres aux données et listes déroulantes (thème sombre compris) ===================== */
-.ev-pill, .app-shell input.ev-pill, .note-highlight-sample { color: #161a26; }
+/* Couleurs d'un événement : posées par les gabarits dans --ev-color (Jour J, plus foncée : bords, points, barres) et
+   --ev-soft (tâches, claire : pastilles, tuiles), jamais en style direct — l'interrupteur « Couleurs des événements »
+   les remplace ci-dessous par les gris du thème. --ev-ink : texte posé sur --ev-soft. */
+.ev-pill, .app-shell input.ev-pill, .app-shell input.ev-pill:hover, .app-shell input.ev-pill:focus, .app-shell input.ev-pill:disabled {
+  background: var(--ev-soft, transparent); color: var(--ev-ink, #161a26);
+}
+.note-highlight-sample { color: #161a26; }
+.todo-item .ti.ev-ti { background: var(--ev-soft, #cfe0ff); color: var(--ev-ink, #1a2233); }
+.my-task.ev-edge, .data-table.card-table tbody td.ev-edge:first-child { border-left-color: var(--ev-color, var(--border-strong)); }
+/* Interrupteur « Couleurs des événements » désactivé (AppearanceService.setEventColors : classe sur <html>) : gris du
+   thème, lisibles en clair comme en sombre. Les gabarits posent ces variables en style direct sur l'élément : seule une
+   règle !important les remplace. Les couleurs de statut (en retard, fait, annulé) ne passent pas par elles et restent,
+   comme le choix de la couleur d'un événement (components/color-picker), qui montre la donnée modifiée. */
+html.no-event-colors, html.no-event-colors [style*="--ev-color"] { --ev-color: var(--muted) !important; }
+html.no-event-colors [style*="--ev-soft"] { --ev-soft: var(--surface-3) !important; --ev-ink: var(--text); }
 .admin-cat.active .admin-cat-count { background: var(--surface); color: var(--text); }
 .up-rel { color: var(--text); opacity: .85; }
 .late-task .up-rel, .todo-table tr.todo-late .up-rel { color: var(--danger); opacity: 1; }
