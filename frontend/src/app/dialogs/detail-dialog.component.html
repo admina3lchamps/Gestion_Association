@@ -68,6 +68,8 @@
                      [disabled]="!detail.detailEditable"
                      [value]="tasks.taskCalendarValue(panel.draft)"
                      (change)="tasks.onTaskCalendarPick(panel.draft, detailTaskDatePicker.value, detailOffsetInput)" />
+              <button type="button" class="offset-today-btn" [disabled]="!detail.detailEditable" (click)="tasks.setTaskToday(panel.draft, detailOffsetInput)"
+                      title="Mettre la tâche à la date d'aujourd'hui (décalage recalculé)" aria-label="Aujourd'hui : date de la tâche">Aujourd'hui</button>
             </span>
           </div>
           <div class="form-row">

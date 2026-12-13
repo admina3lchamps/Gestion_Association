@@ -227,7 +227,7 @@
     <div class="form-grid-2">
       <div class="form-row">
         <label>Date de naissance</label>
-        <app-date-input ariaLabel="Date de naissance (JJ/MM/AAAA)" [(ngModel)]="gym.participantDraft.birthDate"
+        <app-date-input ariaLabel="Date de naissance (JJ/MM/AAAA)" [todayButton]="false" [(ngModel)]="gym.participantDraft.birthDate"
                         [disabled]="!gym.canEdit"></app-date-input>
       </div>
       <div class="form-row" *ngIf="gym.participantDraft.medicalCertificate">

@@ -42,7 +42,7 @@
     <div class="poll-draft-row" *ngFor="let row of polls.draftOptions; let idx = index">
       <ng-container *ngIf="polls.draftType === 'DATE'; else choiceRowTpl">
         <div class="poll-date-inputs">
-          <app-date-input [ariaLabel]="'Date proposée ' + (idx + 1)" [(ngModel)]="row.optionDate"></app-date-input>
+          <app-date-input [ariaLabel]="'Date proposée ' + (idx + 1)" [todayButton]="false" [(ngModel)]="row.optionDate"></app-date-input>
           <input type="text" [(ngModel)]="row.timeHint" maxlength="60" placeholder="Horaire (ex. 20h30)"
                  [attr.aria-label]="'Horaire pour la date ' + (idx + 1)" />
         </div>

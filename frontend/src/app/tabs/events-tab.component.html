@@ -56,7 +56,7 @@
         <app-favorite-star kind="event" [id]="ev.id" [label]="ev.name"></app-favorite-star></span>
       </td>
       <td>
-        <app-date-input appearance="inline" ariaLabel="Date (JJ/MM/AAAA)" [(ngModel)]="ev.dateJ" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (dateChange)="events.onEventChange(ev)"></app-date-input>
+        <app-date-input appearance="inline" ariaLabel="Date (JJ/MM/AAAA)" [todayButton]="false" [(ngModel)]="ev.dateJ" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (dateChange)="events.onEventChange(ev)"></app-date-input>
       </td>
       <td>
         <input type="text" aria-label="Période indicative" class="inline-input" [(ngModel)]="ev.periodLabel" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', ev.id)" (change)="events.onEventChange(ev)" />

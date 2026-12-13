@@ -723,6 +723,11 @@ export class TasksService {
     }
   }
 
+  /** « Aujourd'hui » à côté du calendrier : comme la date du jour choisie au calendrier (décalage recalculé, sinon date fixe). */
+  setTaskToday(draft: Partial<PlanningTask>, offsetInputEl?: HTMLInputElement): void {
+    this.onTaskCalendarPick(draft, todayIso(), offsetInputEl);
+  }
+
   /**
    * Date choisie dans le calendrier : la tâche prend exactement cette date. Décalage (-9..+9, jours, semaines ou mois)
    * s'il tombe juste dessus, sinon date fixe.

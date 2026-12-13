@@ -54,6 +54,8 @@
         <input #newTaskDatePicker type="date" class="offset-cal-native" tabindex="-1" aria-hidden="true"
                [value]="tasks.taskCalendarValue(tasks.newTask)"
                (change)="tasks.onTaskCalendarPick(tasks.newTask, newTaskDatePicker.value, newOffsetInput)" />
+        <button type="button" class="offset-today-btn" (click)="tasks.setTaskToday(tasks.newTask, newOffsetInput)"
+                title="Mettre la tâche à la date d'aujourd'hui (décalage recalculé)" aria-label="Aujourd'hui : date de la tâche">Aujourd'hui</button>
       </span>
     </div>
     <div class="form-row">
