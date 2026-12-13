@@ -767,6 +767,27 @@ html.has-overlay .scroll-top { display: none; }
   .team-edit .input, .team-add select.input { flex: 1 1 100%; }
   .team-edit .team-accounting { flex: 1 1 100%; padding-left: 38px; }
 }
+/* Ordinateur (au-delà de 768 px) : les lignes partagent les colonnes de la liste (sous-grille) — pastille, nom, fonction,
+   corbeille, droit comptable —, chacune au même endroit et de la même largeur d'une ligne à l'autre, quels que soient
+   la longueur du nom, de la fonction et du nom du compte. Un second compte relié passe sous le premier, dans la colonne
+   du droit comptable. Ligne d'ajout dans les mêmes colonnes : membre sous les noms, fonction sous les fonctions.
+   Navigateur sans sous-grille : les lignes souples ci-dessus. */
+@supports (grid-template-columns: subgrid) {
+  @media (min-width: 769px) {
+    .team-list { display: grid; grid-template-columns: auto minmax(8rem, max-content) minmax(10rem, 1fr) auto minmax(12rem, 1fr); column-gap: 12px; }
+    .team-list > .team-edit, .team-list > .team-add { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; gap: 4px normal; }
+    .team-edit > app-person { grid-column: 1; grid-row: 1; }
+    .team-edit .team-name { grid-column: 2; grid-row: 1; max-width: 16rem; }
+    .team-edit .team-function { grid-column: 3; grid-row: 1; width: 100%; box-sizing: border-box; }
+    .team-edit .team-remove { grid-column: 4; grid-row: 1; }
+    .team-edit .team-accounting { grid-column: 5; }
+    .team-edit .team-accounting.needs-match { padding-left: 0; }
+    .team-edit .team-accounting > label { white-space: normal; }
+    .team-add .team-add-member { grid-column: 1 / 3; width: 100%; box-sizing: border-box; }
+    .team-add .team-add-function { grid-column: 3; width: 100%; box-sizing: border-box; }
+    .team-add .team-add-btn { grid-column: 4 / -1; justify-self: start; }
+  }
+}
 .bureau-team .hint { margin: 10px 0 0; color: var(--muted); font-size: 0.8rem; }
 
 /* Accueil : encadrés « À faire » et « Mes événements » */
@@ -1476,6 +1497,10 @@ video.photo-full { width: 100%; height: 100%; max-height: 100dvh; background: #1
 /* Administration : dossier des photos */
 .set-row .photos-folder-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
 .set-row .photos-folder-ctl .input { width: min(100%, 260px); }
+/* Smartphone : à gauche, comme les autres réglages (.set-row .ctl) */
+@media (max-width: 768px) {
+  .set-row .photos-folder-ctl { justify-content: flex-start; }
+}
 
 /* ===================== Galerie photos : filtres repliables, plein écran, présentation par jour ===================== */
 .app-shell .photo-filters-toggle { display: inline-flex; align-items: center; gap: 6px; }
@@ -2902,15 +2927,34 @@ html.motion-reduce .pull-refresh.busy app-icon {
 .festival-form textarea { resize: vertical; }
 
 /* ===== Bureau porté par les membres =====
-   Comptes › Membres (shell/members-admin) : poste au bureau de chaque membre — liste, et champ « Autre… » à côté —,
-   entre ce qui le décrit et ses actions ; il passe dessous quand la place manque. La ligne garde sa place et sa
-   hauteur ne dépend pas du choix (le champ « Autre… » tient sur la même ligne que la liste dès 360 px). */
+   Comptes › Membres (shell/members-admin) : poste au bureau de chaque membre — liste, et champ « Autre… » à côté
+   (dessous sur ordinateur : voir plus bas) —, entre ce qui le décrit et ses actions ; il passe dessous quand la place
+   manque. Sur smartphone, la ligne garde sa place et sa hauteur ne dépend pas du choix (le champ « Autre… » tient sur
+   la même ligne que la liste dès 360 px). */
 .ma-post { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .app-shell .ma-post select.ma-post-select { min-width: 0; max-width: 100%; width: 12rem; box-sizing: border-box; }
 .app-shell .ma-post input.ma-post-other { min-width: 0; width: 12rem; max-width: 100%; box-sizing: border-box; }
 @media (max-width: 768px) {
   .ma-post { flex: 1 1 100%; }
   .app-shell .ma-post select.ma-post-select, .app-shell .ma-post input.ma-post-other { flex: 1 1 9rem; width: auto; min-height: 44px; }
+}
+/* Ordinateur (au-delà de 768 px) : les cartes partagent les colonnes de la liste (sous-grille) — ce qui décrit le membre,
+   son poste, puis une colonne par action (Désactiver / Réactiver, Transférer…, Remplacer…, Supprimer) — : le poste et
+   chaque bouton sont au même endroit d'une carte à l'autre, même quand une carte n'a pas « Transférer… » ou
+   « Supprimer » (sa place reste vide). Le champ « Autre… » passe sous la liste du poste, pour ne pas élargir la colonne
+   de toutes les cartes. Navigateur sans sous-grille : les cartes souples ci-dessus. */
+@supports (grid-template-columns: subgrid) {
+  @media (min-width: 769px) {
+    .ma-list { display: grid; grid-template-columns: minmax(12rem, 1fr) auto repeat(4, auto); gap: 8px 16px; }
+    .ma-list > .ma-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; column-gap: normal; }
+    .ma-list > .ma-empty { grid-column: 1 / -1; }
+    .ma-row > .ma-post { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+    .ma-row > .ma-actions { grid-column: 3 / -1; display: grid; grid-template-columns: subgrid; column-gap: 6px; }
+    .ma-actions > .ma-toggle { grid-column: 1; }
+    .ma-actions > .ma-transfer { grid-column: 2; }
+    .ma-actions > .ma-replace { grid-column: 3; }
+    .ma-actions > .ma-delete { grid-column: 4; }
+  }
 }
 /* Administration › Bureau (pages/bureau-team) : lecture en échec, rappel des anciennes fonctions des fiches adhérents */
 .bureau-team .hint.bureau-team-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }

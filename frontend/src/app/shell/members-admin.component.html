@@ -20,14 +20,14 @@
     </div>
     <!-- Poste au bureau : écrit dès le choix ; « Autre… » ouvre un champ (Entrée ou sortie du champ pour enregistrer) -->
     <div class="ma-post" [title]="postLockReason(l)">
-      <select #post class="ma-post-select" [id]="'ma-post-' + l.member.id" [disabled]="saving || postLocked(l)"
+      <select #post class="input ma-post-select" [id]="'ma-post-' + l.member.id" [disabled]="saving || postLocked(l)"
               [attr.aria-label]="'Poste au bureau de ' + l.member.name" (change)="choosePost(l, post.value, post)">
         <option value="" [selected]="l.post === ''">Hors bureau</option>
         <option value="__nofn__" *ngIf="l.member.bureau && !l.member.bureauFunction" [selected]="l.post === '__nofn__'">Au bureau, sans fonction</option>
         <option *ngFor="let f of functions; index as i" [value]="'f:' + i" [selected]="l.post === 'f:' + i">{{ f }}</option>
         <option value="__other__" [selected]="l.post === '__other__'">Autre…</option>
       </select>
-      <input #other *ngIf="l.post === '__other__'" type="text" class="ma-post-other" [id]="'ma-post-other-' + l.member.id"
+      <input #other *ngIf="l.post === '__other__'" type="text" class="input ma-post-other" [id]="'ma-post-other-' + l.member.id"
              maxlength="100" autocomplete="off" placeholder="Fonction au bureau" [value]="l.other"
              [disabled]="saving || postLocked(l)" [attr.aria-label]="'Autre fonction au bureau de ' + l.member.name"
              (change)="setOther(l, other, post)" (keydown.enter)="other.blur()" (keydown.escape)="escapeOther(l, other, post)" />

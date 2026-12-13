@@ -55,44 +55,47 @@ interface TeamLine {
         <p class="muted" *ngIf="editorsLoading">Chargement des comptes autorisés…</p>
         <p class="hint warn" *ngIf="editorsError">La liste des comptes n'a pas pu être actualisée ; leurs droits affichés peuvent être périmés.</p>
         <p class="muted" *ngIf="members && team.length === 0">Personne ne fait encore partie du bureau pour cette saison.</p>
-        <div class="team team-edit" *ngFor="let t of team; trackBy: trackLine" [attr.data-member-id]="t.member.id">
-          <app-person [name]="t.member.name" [person]="t.member.personId" [compact]="true" [inactive]="t.member.inactive"></app-person>
-          <b class="team-name">{{ t.member.name }}<span class="person-off" *ngIf="t.member.inactive"> (désactivé)</span></b>
-          <!-- Smartphone : corbeille au bout de la ligne du nom, fonction dessous sur toute la largeur.
-               Ordinateur : nom, fonction, corbeille sur une ligne. L'ordre du modèle suit l'ordre affiché (tabulation). -->
-          <ng-container *ngIf="canEdit && appearance.isMobile" [ngTemplateOutlet]="removeButton" [ngTemplateOutletContext]="{ $implicit: t.member }"></ng-container>
-          <input #fn type="text" class="input team-function" [value]="t.member.bureauFunction || ''" maxlength="100" list="bureau-functions"
-                 [disabled]="!canEdit || saving" placeholder="Fonction (ex. Président·e)" [attr.aria-label]="'Fonction de ' + t.member.name"
-                 (change)="setFunction(t.member, fn)" (keydown.enter)="fn.blur()" />
-          <ng-container *ngIf="canEdit && !appearance.isMobile" [ngTemplateOutlet]="removeButton" [ngTemplateOutletContext]="{ $implicit: t.member }"></ng-container>
-          <div class="team-accounting" *ngFor="let a of t.accounts; trackBy: trackEditor" [attr.data-username]="a.username">
-            <label>
-              <input type="checkbox" class="switch accounting-switch" [checked]="a.editor"
-                     [disabled]="saving || editorsLoading || editorsError || !canEdit"
-                     [attr.aria-label]="'Autoriser ' + a.displayName + ' (compte de ' + t.member.name + ') à modifier la comptabilité'"
-                     (change)="setEditor(a, $any($event.target).checked, $any($event.target))" />
-              <span>Modifier la comptabilité<ng-container *ngIf="t.accounts.length > 1 || a.displayName !== t.member.name"> — {{ a.displayName }}</ng-container></span>
-            </label>
+        <!-- Ordinateur : les lignes partagent les colonnes de cette liste (redesign.css, « Administration › Bureau ») -->
+        <div class="team-list">
+          <div class="team team-edit" *ngFor="let t of team; trackBy: trackLine" [attr.data-member-id]="t.member.id">
+            <app-person [name]="t.member.name" [person]="t.member.personId" [compact]="true" [inactive]="t.member.inactive"></app-person>
+            <b class="team-name">{{ t.member.name }}<span class="person-off" *ngIf="t.member.inactive"> (désactivé)</span></b>
+            <!-- Smartphone : corbeille au bout de la ligne du nom, fonction dessous sur toute la largeur.
+                 Ordinateur : nom, fonction, corbeille sur une ligne. L'ordre du modèle suit l'ordre affiché (tabulation). -->
+            <ng-container *ngIf="canEdit && appearance.isMobile" [ngTemplateOutlet]="removeButton" [ngTemplateOutletContext]="{ $implicit: t.member }"></ng-container>
+            <input #fn type="text" class="input team-function" [value]="t.member.bureauFunction || ''" maxlength="100" list="bureau-functions"
+                   [disabled]="!canEdit || saving" placeholder="Fonction (ex. Président·e)" [attr.aria-label]="'Fonction de ' + t.member.name"
+                   (change)="setFunction(t.member, fn)" (keydown.enter)="fn.blur()" />
+            <ng-container *ngIf="canEdit && !appearance.isMobile" [ngTemplateOutlet]="removeButton" [ngTemplateOutletContext]="{ $implicit: t.member }"></ng-container>
+            <div class="team-accounting" *ngFor="let a of t.accounts; trackBy: trackEditor" [attr.data-username]="a.username">
+              <label>
+                <input type="checkbox" class="switch accounting-switch" [checked]="a.editor"
+                       [disabled]="saving || editorsLoading || editorsError || !canEdit"
+                       [attr.aria-label]="'Autoriser ' + a.displayName + ' (compte de ' + t.member.name + ') à modifier la comptabilité'"
+                       (change)="setEditor(a, $any($event.target).checked, $any($event.target))" />
+                <span>Modifier la comptabilité<ng-container *ngIf="t.accounts.length > 1 || a.displayName !== t.member.name"> — {{ a.displayName }}</ng-container></span>
+              </label>
+            </div>
+            <div class="team-accounting needs-match" *ngIf="editorsReady && t.accounts.length === 0">
+              <span class="team-accounting-hint">Aucun compte relié à ce membre : le droit de modifier la comptabilité ne peut pas lui être
+                ouvert. Reliez son compte dans {{ nav.pathLabel('admin', 'accounts') }} (« Gérer les comptes… »).</span>
+            </div>
           </div>
-          <div class="team-accounting needs-match" *ngIf="editorsReady && t.accounts.length === 0">
-            <span class="team-accounting-hint">Aucun compte relié à ce membre : le droit de modifier la comptabilité ne peut pas lui être
-              ouvert. Reliez son compte dans {{ nav.pathLabel('admin', 'accounts') }} (« Gérer les comptes… »).</span>
+
+          <div class="team-add" *ngIf="canEdit && members">
+            <select class="input team-add-member" [(ngModel)]="newId" aria-label="Membre à ajouter au bureau">
+              <option [ngValue]="null">Ajouter un membre…</option>
+              <option *ngFor="let m of candidates; trackBy: trackMember" [ngValue]="m.id">{{ m.name }}</option>
+            </select>
+            <input type="text" class="input team-add-function" [(ngModel)]="newFunction" maxlength="100" list="bureau-functions"
+                   placeholder="Fonction" aria-label="Fonction au bureau" (keydown.enter)="add()" />
+            <button type="button" class="btn primary team-add-btn" [disabled]="newId === null || saving" (click)="add()"><app-icon class="sm" name="plus"></app-icon>Ajouter</button>
           </div>
         </div>
         <ng-template #removeButton let-m>
           <button type="button" class="icon-btn team-remove" [disabled]="saving" (click)="remove(m)" [attr.aria-label]="'Retirer ' + m.name + ' du bureau'"
                   title="Retirer du bureau"><app-icon class="sm" name="trash"></app-icon></button>
         </ng-template>
-
-        <div class="team-add" *ngIf="canEdit && members">
-          <select class="input team-add-member" [(ngModel)]="newId" aria-label="Membre à ajouter au bureau">
-            <option [ngValue]="null">Ajouter un membre…</option>
-            <option *ngFor="let m of candidates; trackBy: trackMember" [ngValue]="m.id">{{ m.name }}</option>
-          </select>
-          <input type="text" class="input team-add-function" [(ngModel)]="newFunction" maxlength="100" list="bureau-functions"
-                 placeholder="Fonction" aria-label="Fonction au bureau" (keydown.enter)="add()" />
-          <button type="button" class="btn primary team-add-btn" [disabled]="newId === null || saving" (click)="add()"><app-icon class="sm" name="plus"></app-icon>Ajouter</button>
-        </div>
         <div class="accounting-orphans" *ngIf="orphanEditors.length">
           <h4>Droit comptable d'un compte relié à aucun membre du bureau</h4>
           <p class="hint">Ce droit ne peut plus être ouvert à ces comptes, mais il n'est pas retiré automatiquement. Décochez un compte pour
