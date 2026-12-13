@@ -47,6 +47,8 @@ import { ChatPageComponent } from './pages/chat-page.component';
 import { BureauTeamComponent } from './pages/bureau-team.component';
 import { ChatShareDialogComponent } from './dialogs/chat-share-dialog.component';
 import { PollEditDialogComponent } from './dialogs/poll-edit-dialog.component';
+import { AttachmentViewerDialogComponent } from './dialogs/attachment-viewer-dialog.component';
+import { TaskAttachmentsService } from './services/task-attachments.service';
 import { BureauOverviewComponent } from './pages/bureau-overview.component';
 import { AdminOverviewComponent } from './pages/admin-overview.component';
 import { PlanningTimelineComponent } from './tabs/planning-timeline.component';
@@ -134,7 +136,7 @@ interface BrowserCloseWatcher {
     AdherentsTabComponent, CrTabComponent, NotesTabComponent, StocksTabComponent, FestivalTabComponent, FestivalStocksTabComponent, FestivalAdminTabComponent, PollsTabComponent, GymTabComponent, AccountingTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
     AddAdminDialogComponent, DetailDialogComponent, PopupMessageDialogComponent, MemberLinksDialogComponent,
     AboutDialogComponent, AccountDialogComponent, AddMemberDialogComponent, AdherentDialogComponent,
-    AddCrDialogComponent, MyTasksDialogComponent, ChatShareDialogComponent, PollEditDialogComponent],
+    AddCrDialogComponent, MyTasksDialogComponent, ChatShareDialogComponent, PollEditDialogComponent, AttachmentViewerDialogComponent],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.css', './redesign.css'],
   // Styles globaux : app.component.css s'applique aussi aux composants enfants (tabs/, dialogs/, shell/)
@@ -158,6 +160,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
     protected readonly notes: NotesService,
     protected readonly stocks: StocksService,
     protected readonly polls: PollsService,
+    protected readonly taskFiles: TaskAttachmentsService,
     protected readonly gym: GymService,
     private readonly push: AndroidNotificationsService,
     protected readonly changeHistory: ChangeHistoryService,

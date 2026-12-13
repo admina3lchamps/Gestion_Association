@@ -74,6 +74,13 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
 - Liens enregistrés : `https://` uniquement, validés côté serveur (URI complète, hôte présent, longueur bornée).
 - Fichiers et images reçus : type vérifié par la signature du contenu, type MIME renvoyé choisi dans une liste fixe
   (jamais `image/svg+xml` ni un type fourni par le client), taille bornée.
+- Pièces jointes (justificatifs, fichiers des tâches : `attachment/AttachmentType`) : liste fermée reconnue par le
+  contenu — un document Office se reconnaît par le répertoire central de l'archive (jamais décompressée), macros,
+  anciens .doc/.xls, HTML et SVG refusés, texte UTF-8 qui ne commence pas par une balise ; toujours servies en
+  téléchargement. Fichiers d'une tâche (`TaskAttachmentService`) : lus par tout membre, ajoutés ou retirés selon les
+  droits de modification de la tâche (saison en cours, verrou d'édition), identifiant de la pièce jointe vérifié
+  **avec celui de la tâche de l'adresse** (404 sinon), dossier `Taches` distinct de `Comptabilite` (un justificatif ne
+  se lit jamais comme fichier d'une tâche), 30 dépôts par 24 heures pour un simple membre (`ActivityMonitor`).
 - Image décodée par le serveur (logo de l'association, `config/OrganizationLogo`) : dimensions lues **avant** le
   décodage, côtés et nombre de pixels bornés (`MAX_SOURCE_PIXELS` : un JPEG progressif de 400 Ko en 8192 × 8192 fait
   réserver plus de 200 Mo hors du tas), image ré-encodée — jamais les octets reçus ; test `OrganizationLogoLimitsTests`.

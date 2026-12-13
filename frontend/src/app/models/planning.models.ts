@@ -48,6 +48,22 @@ export interface AssociationEvent extends PresenceThresholdOverride {
 }
 
 /** Tâche du planning, rattachée à une activité. */
+/** Pièce jointe d'une tâche (photo, PDF, document), relue par GET /api/tasks/{id}/attachments. */
+export interface TaskAttachment {
+  id: number;
+  name: string;
+  contentType: string;
+  size: number;
+  createdAt: string | null;
+  createdBy: string | null;
+}
+
+/** Pièces jointes d'une tâche ; `enabled` : le stockage (SharePoint) est configuré, sinon rien ne peut être ajouté. */
+export interface TaskAttachments {
+  enabled: boolean;
+  attachments: TaskAttachment[];
+}
+
 export interface PlanningTask {
   id?: number;
   eventId: number;

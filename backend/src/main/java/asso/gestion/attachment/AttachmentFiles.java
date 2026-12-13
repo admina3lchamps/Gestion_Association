@@ -10,8 +10,8 @@ import java.io.ByteArrayOutputStream;
 import java.util.List;
 
 /**
- * Ce que les pièces jointes ont en commun — justificatifs de la comptabilité ({@code AccountingReceiptService}) :
- * limites (10 Mo par fichier, 5 par élément), type reconnu par le
+ * Ce que les pièces jointes ont en commun — justificatifs de la comptabilité ({@code AccountingReceiptService}) et
+ * fichiers des tâches ({@link TaskAttachmentService}) : limites (10 Mo par fichier, 5 par élément), type reconnu par le
  * contenu ({@link AttachmentType}), dépôt et lecture dans le {@link ReceiptStore}, chacun dans son dossier. Les droits,
  * l'index en base et l'Historique restent à chaque module.
  */

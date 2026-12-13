@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/htt
 import { catchError, Observable, of, switchMap, throwError } from 'rxjs';
 import { FavoriteKind, Favorites, OrganizationCustom, OrganizationIdentity, OrganizationIdentityResult, AvatarEntry, OwnChange } from '../models/planning.models';
 import { AccountingEditor, AccountingAt, AccountingMergePlan, AccountingOverview, BureauLegacy, BureauMember } from '../models/planning.models';
+import { TaskAttachments } from '../models/planning.models';
 import { Photo, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoPage, PhotoTarget, PhotoUploadResult } from '../models/planning.models';
 import {
   AdminAccount,
@@ -463,6 +464,34 @@ export class PlanningApiService {
   /** DELETE /api/tasks/{id}. Qui : membres. */
   deleteTask(id: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/tasks/${id}`);
+  }
+
+  /** GET /api/tasks/{id}/attachments — pièces jointes de la tâche. Qui : membres. */
+  taskAttachments(taskId: number): Observable<TaskAttachments> {
+    return this.http.get<TaskAttachments>(`${this.baseUrl}/tasks/${taskId}/attachments`);
+  }
+
+  /**
+   * POST /api/tasks/{id}/attachments (multipart) — photo, PDF ou document joint à la tâche (10 Mo, 5 par tâche ; type
+   * reconnu par le serveur). Qui : membres, saison en cours.
+   */
+  addTaskAttachment(taskId: number, file: Blob, name: string): Observable<TaskAttachments> {
+    const form = new FormData();
+    form.append('file', file, name);
+    return this.http.post<TaskAttachments>(`${this.baseUrl}/tasks/${taskId}/attachments`, form);
+  }
+
+  /**
+   * GET /api/tasks/{id}/attachments/{attachmentId}/content — octets d'une pièce jointe, servie en téléchargement :
+   * l'écran affiche la photo, ou enregistre le PDF ou le document. Qui : membres.
+   */
+  getTaskAttachment(taskId: number, attachmentId: number): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/tasks/${taskId}/attachments/${attachmentId}/content`, { responseType: 'blob' });
+  }
+
+  /** DELETE /api/tasks/{id}/attachments/{attachmentId} — retire la pièce jointe (le fichier reste dans SharePoint). Qui : membres. */
+  removeTaskAttachment(taskId: number, attachmentId: number): Observable<TaskAttachments> {
+    return this.http.delete<TaskAttachments>(`${this.baseUrl}/tasks/${taskId}/attachments/${attachmentId}`);
   }
 
   // ===== Membres et présences =====

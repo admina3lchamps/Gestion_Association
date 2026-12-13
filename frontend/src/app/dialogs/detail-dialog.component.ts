@@ -16,6 +16,7 @@ import { FavoriteStarComponent } from '../components/favorite-star.component';
 import { DateInputComponent } from '../components/date-input.component';
 import { ColorPickerComponent } from '../components/color-picker.component';
 import { CommentsComponent } from '../components/comments.component';
+import { TaskAttachmentsComponent } from '../components/task-attachments.component';
 import { AutoGrowDirective } from '../components/auto-grow.directive';
 import { AdminFieldsComponent } from './admin-fields.component';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
@@ -29,7 +30,7 @@ import { KeepUnitsPipe } from '../components/keep-units.pipe';
 @Component({
   selector: 'div[app-detail-dialog]',
   standalone: true,
-  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, ColorPickerComponent, CommentsComponent, AutoGrowDirective, AdminFieldsComponent,
+  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, ColorPickerComponent, CommentsComponent, TaskAttachmentsComponent, AutoGrowDirective, AdminFieldsComponent,
     KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './detail-dialog.component.html'

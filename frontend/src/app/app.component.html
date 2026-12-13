@@ -395,6 +395,9 @@
   <!-- ===== Fenêtre : fiche détaillée d'une ligne (clic ou toucher) ; modifiable selon les droits et le verrou ===== -->
   <div class="modal-backdrop" *ngIf="detail.panel" app-detail-dialog></div>
 
+  <!-- ===== Fenêtre : photo jointe à une tâche, en grand au-dessus de la fiche (TaskAttachmentsService) ===== -->
+  <div class="modal-backdrop" *ngIf="taskFiles.viewer" app-attachment-viewer-dialog (click)="taskFiles.closeViewer()"></div>
+
   <!-- ===== Fenêtre : message du bureau à l'ouverture de l'application ===== -->
   <div class="modal-backdrop message-backdrop" *ngIf="messages.popupMessage" app-popup-message-dialog></div>
 

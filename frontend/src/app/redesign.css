@@ -2956,3 +2956,12 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
 .my-task.up-dayj-card:hover { background: var(--up-tint-hover); }
 .up-dayj-label { display: inline-flex; align-items: center; gap: 0.45rem; min-width: 0; font-size: 0.88rem; font-weight: 700; }
 .up-dayj-text { min-width: 0; overflow-wrap: anywhere; }
+
+/* ===================== Pièces jointes d'une tâche (fiche de la tâche, sous les commentaires) ===================== */
+/* Lignes et bouton d'ajout : ceux des justificatifs de la comptabilité (.acc-line, .gym-actions) */
+.task-files { margin-top: 0.9rem; }
+.task-files-head { font-weight: 600; font-size: 0.85rem; margin-bottom: 0.3rem; }
+.task-files-count { color: var(--muted); font-weight: 500; }
+.task-files-list { list-style: none; margin: 0; padding: 0; }
+.task-files .hint { margin: 0.2rem 0; }
+.task-files .gym-actions { margin-top: 0.4rem; }

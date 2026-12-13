@@ -2,6 +2,7 @@ package asso.gestion;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import asso.gestion.attachment.SampleFiles;
 import asso.gestion.mail.MailSender;
 import asso.gestion.security.Roles;
 import org.junit.jupiter.api.Test;
@@ -84,7 +85,7 @@ class SeasonReadOnlyTests {
     }
 
     /** Tables dont chaque ligne appartient à une saison (directement ou par son activité, son participant, son sondage). */
-    private static final List<String> SEASON_TABLES = List.of("seasons", "association_events", "planning_tasks", "comments",
+    private static final List<String> SEASON_TABLES = List.of("seasons", "association_events", "planning_tasks", "comments", "task_attachments",
             "members", "member_attendances", "adherents", "gym_participants", "gym_payments", "gym_sessions",
             "gym_ledger_entries", "cr_links", "polls", "poll_options", "poll_votes");
 
@@ -108,6 +109,7 @@ class SeasonReadOnlyTests {
     private long pastMember;
     private long pastOtherMember;
     private long pastComment;
+    private long pastAttachment;
     private long pastAdherent;
     private long pastParticipant;
     private long pastPayment;
@@ -359,6 +361,10 @@ class SeasonReadOnlyTests {
         list.add(new Attempt("commentaire d'une tâche : modification", MEMBRE,
                 () -> body(put("/api/comments/" + pastComment), "{\"body\":\"Récrit\"}")));
         list.add(new Attempt("commentaire d'une tâche : suppression", MEMBRE, () -> delete("/api/comments/" + pastComment)));
+        list.add(new Attempt("pièce jointe d'une tâche : ajout", MEMBRE, () -> multipart("/api/tasks/" + pastTask + "/attachments")
+                .file(new MockMultipartFile("file", "devis.pdf", "application/pdf", SampleFiles.pdf()))));
+        list.add(new Attempt("pièce jointe d'une tâche : retrait", MEMBRE,
+                () -> delete("/api/tasks/" + pastTask + "/attachments/" + pastAttachment)));
 
         // Membres (bureau) et présences (membres)
         list.add(new Attempt("membre : ajout", BUREAU,
@@ -465,6 +471,9 @@ class SeasonReadOnlyTests {
 
         ok(post("/api/comments").with(membre()), "{\"targetType\":\"TASK\",\"targetId\":" + pastTask + ",\"body\":\"Commentaire d'époque\"}");
         pastComment = jdbc.queryForObject("SELECT id FROM comments WHERE task_id = ?", Long.class, pastTask);
+        jdbc.update("INSERT INTO task_attachments (task_id, item_id, file_name, content_type, file_size) "
+                + "VALUES (?, 'fichier-ancien', 'Devis.pdf', 'application/pdf', 10)", pastTask);
+        pastAttachment = jdbc.queryForObject("SELECT id FROM task_attachments WHERE task_id = ?", Long.class, pastTask);
         ok(put("/api/attendances").with(membre()), "{\"memberId\":" + pastMember + ",\"eventId\":" + pastEvent + ",\"status\":\"Présent\"}");
         pastAdherent = ok(post("/api/adherents").with(bureau()), "{\"lastName\":\"Durand\",\"firstName\":\"Léa\"}").get("id").asLong();
         ok(put("/api/adherents/" + pastAdherent + "/fee").with(bureau()), "{\"paid\":true}");
@@ -545,6 +554,7 @@ class SeasonReadOnlyTests {
         }
         filters.put("planning_tasks", "event_id IN " + events);
         filters.put("comments", "task_id IN " + tasks);
+        filters.put("task_attachments", "task_id IN " + tasks);
         filters.put("member_attendances", "event_id IN " + events);
         filters.put("gym_payments", "participant_id IN " + participants);
         filters.put("poll_options", "poll_id IN " + polls);

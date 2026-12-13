@@ -67,7 +67,7 @@ public class ChangeLogService {
     /** Tables métier, des tables "parents" vers les tables "enfants" (ordre des clés étrangères). */
     static final List<String> TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
-            "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "note_sections", "note_pages",
+            "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "task_attachments", "note_sections", "note_pages",
             "stock_categories", "stock_references", "stock_items", "festival_references", "festival_participants",
             "festival_stock_categories", "festival_stock_items", "festival_admin_categories", "festival_admin_entries",
             "polls", "poll_options", "poll_votes",
@@ -91,6 +91,8 @@ public class ChangeLogService {
      * (règle d'annulation : {@code accounting.AccountingUndoRule}).
      */
     private static final Set<String> OWN_CALENDAR_TABLES = Set.of("accounting_entries");
+    /** Tables dont les lignes appartiennent à la saison de leur tâche (colonne task_id). */
+    private static final Set<String> TASK_CHILD_TABLES = Set.of("task_attachments");
     private static final List<String> EVENT_THRESHOLD_COLUMNS = List.of("presence_warn_pct", "presence_alert_pct");
     /** Poste au bureau d'un membre : réglé par les administrateurs seuls, annulé de même. */
     private static final List<String> MEMBER_BUREAU_COLUMNS = List.of("bureau", "bureau_function");
@@ -151,6 +153,7 @@ public class ChangeLogService {
             Map.entry("cr_links", "Compte rendu"),
             Map.entry("todo_items", "À faire"),
             Map.entry("comments", "Commentaire"),
+            Map.entry("task_attachments", "Pièce jointe d'une tâche"),
             Map.entry("note_sections", "Section de notes"),
             Map.entry("note_pages", "Page de notes"),
             Map.entry("stock_categories", "Catégorie des stocks"),
@@ -654,10 +657,14 @@ public class ChangeLogService {
         return known;
     }
 
-    /** Saisons auxquelles ces lignes sont rattachées : colonne season_id, ou saison de l'événement désigné par event_id. */
+    /**
+     * Saisons auxquelles ces lignes sont rattachées : colonne season_id, saison de l'événement désigné par event_id,
+     * ou, pour une pièce jointe, de l'événement de sa tâche (task_id).
+     */
     private Set<Long> seasonsOf(List<RowChange> rows) {
         Set<Long> seasons = new LinkedHashSet<>();
         Set<Long> events = new LinkedHashSet<>();
+        Set<Long> tasks = new LinkedHashSet<>();
         for (RowChange r : rows) {
             if (OWN_CALENDAR_TABLES.contains(r.table())) {
                 continue;
@@ -672,7 +679,14 @@ public class ChangeLogService {
                 if (state.get("event_id") instanceof Number event) {
                     events.add(event.longValue());
                 }
+                if (TASK_CHILD_TABLES.contains(r.table()) && state.get("task_id") instanceof Number task) {
+                    tasks.add(task.longValue());
+                }
             }
+        }
+        for (Long task : tasks) {
+            seasons.addAll(jdbc.queryForList("SELECT e.season_id FROM planning_tasks t JOIN association_events e ON e.id = t.event_id "
+                    + "WHERE t.id = ?", Long.class, task));
         }
         for (Long event : events) {
             seasons.addAll(jdbc.queryForList(
@@ -1073,7 +1087,7 @@ public class ChangeLogService {
             case "poll_options", "accounting_exercises" -> "« " + row.get("label") + " »";
             // Comptabilité : jamais le libellé ni le montant d'une écriture, seulement sa date
             case "accounting_entries" -> "du " + formatValue("entry_date", row.get("entry_date"), names);
-            case "accounting_attachments" -> "« " + row.get("file_name") + " »";
+            case "accounting_attachments", "task_attachments" -> "« " + row.get("file_name") + " »";
             case "accounting_gym_forecast" -> "";
             case "accounting_gym_salary_rates" -> "à partir du " + formatValue("effective_from", row.get("effective_from"), names)
                     + " (activité " + formatValue("activity_id", row.get("activity_id"), names) + ")";

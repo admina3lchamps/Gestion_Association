@@ -119,6 +119,7 @@
           <app-comments targetType="task" [targetId]="panel.draft.id" [comments]="panel.draft.comments || []"
                       [canAdd]="detail.detailEditable" [maxLength]="state.maxCommentLength"
                       (commentsChange)="detail.onDetailComments($event)" (failed)="detail.onCommentError($event)"></app-comments>
+          <app-task-attachments [taskId]="panel.draft.id" [canEdit]="detail.detailEditable"></app-task-attachments>
         </div>
         </div>
       </ng-container>
