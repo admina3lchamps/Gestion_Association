@@ -19,7 +19,9 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Pièces jointes d'une tâche du planning : photo (tableau blanc, plan, affiche), PDF ou document (devis en Word,
@@ -31,11 +33,15 @@ import java.util.List;
  * <p>Droits : tout membre qui voit la tâche lit ses pièces jointes ; les ajouter ou les retirer suit les droits de
  * modification de la tâche (tout membre — SecurityConfig, {@code /api/tasks/**} —, saison non terminée, tâche qu'un
  * autre n'est pas en train de modifier). Un simple membre dépose au plus {@value #MEMBER_FILES_PER_DAY} fichiers en
- * 24 heures ({@link ActivityMonitor}). Ajout et retrait sont inscrits dans l'Historique, donc annulables.
+ * 24 heures ({@link ActivityMonitor}) : chaque envoi est compté avant le dépôt, même s'il échoue ensuite. Ajout et
+ * retrait sont inscrits dans l'Historique, donc annulables.
  *
- * <p>Comme pour les justificatifs : fichier d'abord (hors du verrou de l'Historique), index ensuite ; un fichier n'est
- * jamais supprimé — retirer une pièce jointe, supprimer la tâche ou son événement n'en retire que la ligne. Dupliquer
- * une tâche ou un événement, ou préparer la saison suivante, ne copie pas les pièces jointes.
+ * <p>Comme pour les justificatifs : fichier d'abord (hors du verrou de l'Historique), index ensuite. Avant le dépôt,
+ * la place sur la tâche et l'envoi dans la limite du jour sont réservés sous un verrou ({@link #reserve}) : des envois
+ * simultanés ne passent pas tous les contrôles. Un fichier déposé dont l'index n'est pas écrit est retiré du stockage
+ * ({@link AttachmentFiles#putIndexed}) ; un fichier indexé n'est jamais supprimé — retirer une pièce jointe, supprimer
+ * la tâche ou son événement n'en retire que la ligne. Dupliquer une tâche ou un événement, ou préparer la saison
+ * suivante, ne copie pas les pièces jointes.
  */
 @Service
 public class TaskAttachmentService {
@@ -63,6 +69,8 @@ public class TaskAttachmentService {
     private final EditLockService locks;
     private final CurrentUserService currentUser;
     private final ActivityMonitor monitor;
+    /** Envois en cours par tâche (réservés, pas encore indexés) ; verrou des réservations. */
+    private final Map<Long, Integer> sending = new HashMap<>();
 
     public TaskAttachmentService(JdbcTemplate jdbc, ChangeLogService changeLog, AttachmentFiles files, SeasonService seasons,
                                  EditLockService locks, CurrentUserService currentUser, ActivityMonitor monitor) {
@@ -90,27 +98,58 @@ public class TaskAttachmentService {
         TaskInfo task = writable(taskId);
         CurrentUser author = currentUser.current();
         boolean limited = monitor.monitored(author);
-        if (limited && monitor.count(author.username(), ACTIVITY, Duration.ofHours(24)) >= MEMBER_FILES_PER_DAY) {
-            monitor.alert(author.username(), ActivityMonitor.Signal.WRITES,
-                    "limite de " + MEMBER_FILES_PER_DAY + " pièces jointes de tâches déposées en 24 heures atteinte");
-            throw new IllegalArgumentException("Vous avez déjà joint " + MEMBER_FILES_PER_DAY + " fichiers aux tâches en 24 heures : réessayez demain");
+        if (limited) {
+            requireDailyRoom(author);
         }
         files.requireEnabled();
         AttachmentType type = AttachmentFiles.check(content);
-        requireRoom(count(taskId));
         String name = displayName(originalName, type);
-        ReceiptStore.Stored stored = files.put(Area.TASKS, List.of("Saison " + task.startYear() + "-" + (task.startYear() + 1)),
-                "t" + taskId + "_" + name, type, content);
-        changeLog.record("Ajout de la pièce jointe « " + name + " » à la tâche " + task.label(), () -> {
-            // Pendant l'envoi, la tâche a pu être supprimée, sa saison terminée, d'autres fichiers ajoutés
-            writable(taskId);
-            requireRoom(count(taskId));
-            jdbc.update("INSERT INTO task_attachments (task_id, item_id, file_name, content_type, file_size, created_at, created_by) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?)", taskId, stored.itemId(), name, type.contentType(), content.length,
-                    Timestamp.valueOf(LocalDateTime.now(ZoneId.of("Europe/Paris")).withNano(0)), author.displayName());
-        });
-        if (limited) {
-            monitor.record(author.username(), ACTIVITY, 1);
+        reserve(taskId, author, limited);
+        try {
+            files.putIndexed(Area.TASKS, List.of("Saison " + task.startYear() + "-" + (task.startYear() + 1)), "t" + taskId + "_" + name,
+                    type, content, stored -> changeLog.record("Ajout de la pièce jointe « " + name + " » à la tâche " + task.label(), () -> {
+                        // Pendant l'envoi, la tâche a pu être supprimée, sa saison terminée, d'autres fichiers ajoutés
+                        writable(taskId);
+                        requireRoom(count(taskId));
+                        jdbc.update("INSERT INTO task_attachments (task_id, item_id, file_name, content_type, file_size, created_at, "
+                                + "created_by) VALUES (?, ?, ?, ?, ?, ?, ?)", taskId, stored.itemId(), name, type.contentType(),
+                                content.length, Timestamp.valueOf(LocalDateTime.now(ZoneId.of("Europe/Paris")).withNano(0)),
+                                author.displayName());
+                    }), this::indexed);
+        } finally {
+            release(taskId);
+        }
+    }
+
+    /**
+     * Réserve, sous un verrou et avant le dépôt, la place du fichier sur la tâche (lignes de l'index et envois en cours)
+     * et le compte dans la limite du jour d'un simple membre : des envois simultanés ne passent pas tous les contrôles
+     * avant que l'un d'eux soit compté. Un envoi compté le reste, même si le dépôt ou l'index échoue ensuite.
+     */
+    private void reserve(long taskId, CurrentUser author, boolean limited) {
+        synchronized (sending) {
+            if (limited) {
+                requireDailyRoom(author);
+            }
+            requireRoom(count(taskId) + sending.getOrDefault(taskId, 0));
+            if (limited) {
+                monitor.record(author.username(), ACTIVITY, 1);
+            }
+            sending.merge(taskId, 1, Integer::sum);
+        }
+    }
+
+    private void release(long taskId) {
+        synchronized (sending) {
+            sending.computeIfPresent(taskId, (id, n) -> n > 1 ? n - 1 : null);
+        }
+    }
+
+    private void requireDailyRoom(CurrentUser author) {
+        if (monitor.count(author.username(), ACTIVITY, Duration.ofHours(24)) >= MEMBER_FILES_PER_DAY) {
+            monitor.alert(author.username(), ActivityMonitor.Signal.WRITES,
+                    "limite de " + MEMBER_FILES_PER_DAY + " pièces jointes de tâches déposées en 24 heures atteinte");
+            throw new IllegalArgumentException("Vous avez déjà joint " + MEMBER_FILES_PER_DAY + " fichiers aux tâches en 24 heures : réessayez demain");
         }
     }
 
@@ -169,6 +208,12 @@ public class TaskAttachmentService {
         return jdbc.query("SELECT item_id, file_name, content_type FROM task_attachments WHERE id = ? AND task_id = ?",
                         (rs, i) -> new Indexed(rs.getString("item_id"), rs.getString("file_name"), rs.getString("content_type")), id, taskId)
                 .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pièce jointe introuvable"));
+    }
+
+    /** Une ligne de l'index désigne ce fichier du stockage. */
+    private boolean indexed(String itemId) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM task_attachments WHERE item_id = ?", Integer.class, itemId);
+        return n != null && n > 0;
     }
 
     private int count(long taskId) {

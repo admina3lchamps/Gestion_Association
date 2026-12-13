@@ -130,8 +130,8 @@
  * {@link asso.gestion.accounting.ReceiptStore} : dans SharePoint, sous « Comptabilite » du dossier réservé aux
  * sauvegardes (hors de l'arborescence des membres, réservé aux administrateurs ; une comptabilité à part y a son
  * sous-dossier, « nom (identifiant) »), déposés et relus au nom de l'application. La base ne garde que l'index ; un
- * fichier n'est jamais supprimé par l'application. Un échec du stockage ne sort jamais en 403 (les refus répétés
- * alertent les administrateurs).
+ * fichier indexé n'est jamais supprimé par l'application (seul l'est un fichier déposé dont l'index a échoué). Un
+ * échec du stockage ne sort jamais en 403 (les refus répétés alertent les administrateurs).
  *
  * <p><b>« Annuler ».</b> L'annulation par l'auteur remet des lignes dans leur état d'avant : elle est soumise aux
  * mêmes limites que la saisie par {@link asso.gestion.accounting.AccountingUndoRule}, appréciées dans la comptabilité

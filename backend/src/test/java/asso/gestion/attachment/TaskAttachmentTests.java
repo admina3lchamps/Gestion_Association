@@ -24,6 +24,12 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -115,6 +121,46 @@ class TaskAttachmentTests {
 
     private int rows() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM task_attachments", Integer.class);
+    }
+
+    /** Pièces jointes de tâches comptées à ce compte dans la limite du jour. */
+    private int counted(String username) {
+        return jdbc.queryForObject("SELECT COALESCE(SUM(amount), 0) FROM member_activity WHERE username = ? AND kind = ?",
+                Integer.class, username, TaskAttachmentService.ACTIVITY);
+    }
+
+    /**
+     * Envois simultanés d'un même membre, un par tâche donnée : chaque envoi qui arrive au dépôt y attend les autres
+     * (une seconde au plus), comme des requêtes parallèles qui ont toutes passé les contrôles du début. Rend le statut
+     * de chaque réponse ; {@code puts} compte les dépôts commencés.
+     */
+    private List<Integer> simultaneous(List<Long> taskIds, AtomicInteger puts) throws Exception {
+        CountDownLatch arrived = new CountDownLatch(taskIds.size());
+        store.beforePut(() -> {
+            puts.incrementAndGet();
+            arrived.countDown();
+            try {
+                arrived.await(1, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        ExecutorService pool = Executors.newFixedThreadPool(taskIds.size());
+        try {
+            List<Future<Integer>> sent = new ArrayList<>();
+            for (long taskId : taskIds) {
+                sent.add(pool.submit(() -> upload(taskId, membre(), "devis.pdf", "application/pdf", SampleFiles.pdf())
+                        .andReturn().getResponse().getStatus()));
+            }
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> response : sent) {
+                statuses.add(response.get(30, TimeUnit.SECONDS));
+            }
+            return statuses;
+        } finally {
+            pool.shutdownNow();
+            store.beforePut(null);
+        }
     }
 
     @Test
@@ -320,5 +366,54 @@ class TaskAttachmentTests {
                 Integer.class, TaskAttachmentService.ACTIVITY));
         assertEquals(0, jdbc.queryForObject("SELECT COALESCE(SUM(amount), 0) FROM member_activity WHERE username = 'bureau' AND kind = ?",
                 Integer.class, TaskAttachmentService.ACTIVITY));
+    }
+
+    @Test
+    void envoisSimultanesSurUneTachePresquePleine() throws Exception {
+        long task = tasks().get(0);
+        for (int i = 0; i < 4; i++) {
+            ok(upload(task, membre(), "devis.pdf", "application/pdf", SampleFiles.pdf()));
+        }
+        AtomicInteger puts = new AtomicInteger(4);
+        List<Integer> statuses = simultaneous(List.of(task, task, task, task), puts);
+
+        // Une seule place : un envoi passe, les autres sont refusés (400)
+        assertEquals(List.of(200, 400, 400, 400), statuses.stream().sorted().toList());
+        assertEquals(5, rows());
+        // Aucun fichier sans ligne dans l'index, et tout fichier déposé est compté dans la limite du jour
+        assertEquals(rows(), store.items().size(), "fichiers déposés sans ligne dans l'index");
+        assertTrue(counted("membre") >= puts.get(), "dépôts " + puts.get() + ", comptés " + counted("membre"));
+    }
+
+    @Test
+    void envoisSimultanesBornesParJour() throws Exception {
+        List<Long> five = tasks().subList(0, 5);
+        jdbc.update("INSERT INTO member_activity (username, kind, amount, created_at) VALUES ('membre', ?, ?, CURRENT_TIMESTAMP)",
+                TaskAttachmentService.ACTIVITY, TaskAttachmentService.MEMBER_FILES_PER_DAY - 2);
+        List<Integer> statuses = simultaneous(five, new AtomicInteger());
+
+        // Deux fichiers restaient permis : deux envois passent, les autres sont refusés, sans rien laisser dans le stockage
+        assertEquals(List.of(200, 200, 400, 400, 400), statuses.stream().sorted().toList());
+        assertEquals(2, rows());
+        assertEquals(rows(), store.items().size(), "fichiers déposés sans ligne dans l'index");
+        assertEquals(TaskAttachmentService.MEMBER_FILES_PER_DAY, counted("membre"));
+    }
+
+    @Test
+    void fichierRetireDuStockageQuandLIndexEchoue() throws Exception {
+        long task = tasks().get(0);
+        long season = currentSeason();
+        int year = startYear();
+        // Pendant l'envoi, la saison de la tâche se termine : l'index est refusé (409), le fichier déposé est retiré
+        store.beforePut(() -> {
+            jdbc.update("UPDATE seasons SET start_year = 2019 WHERE id = ?", season);
+            jdbc.update("INSERT INTO seasons (start_year) VALUES (?)", year + 1);
+        });
+        upload(task, membre(), "devis.pdf", "application/pdf", SampleFiles.pdf()).andExpect(status().isConflict());
+        store.beforePut(null);
+        assertEquals(0, rows());
+        assertEquals(List.of(), store.items(), "fichier déposé sans ligne dans l'index");
+        // L'envoi est compté : un dépôt a eu lieu
+        assertEquals(1, counted("membre"));
     }
 }

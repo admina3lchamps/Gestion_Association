@@ -242,17 +242,34 @@ public class GraphFiles {
      * désigner ce qui peut être lu. Ailleurs, le fichier est « introuvable ».
      */
     void content(String token, String itemId, List<String> under, OutputStream out) {
+        String url = SharePointService.text(fileUnder(token, itemId, under), "@microsoft.graph.downloadUrl");
+        if (url == null) {
+            throw new SharePointException(HttpStatus.NOT_FOUND, FILE_NOT_FOUND);
+        }
+        stream(url, out);
+    }
+
+    /**
+     * Envoie à la corbeille un fichier, seulement s'il se trouve sous {@code under} (chemin depuis la racine de la
+     * bibliothèque), comme {@link #content(String, String, List, OutputStream)} ; ailleurs, il est « introuvable ».
+     */
+    void delete(String token, String itemId, List<String> under) {
+        fileUnder(token, itemId, under);
+        delete(token, itemId);
+    }
+
+    /** Fichier (pas un dossier) rangé sous {@code under} ; « introuvable » sinon. */
+    private JsonNode fileUnder(String token, String itemId, List<String> under) {
         JsonNode item = sharePoint.call(HttpMethod.GET, items(token) + "/" + id(itemId), token, null, null, FILE_NOT_FOUND, null);
-        String url = SharePointService.text(item, "@microsoft.graph.downloadUrl");
         String parent = SharePointService.text(item.path("parentReference"), "path");
         String folder = parent == null ? null : SharePointService.libraryPath(parent);
         String prefix = String.join("/", under);
         boolean inside = folder != null && (folder.equalsIgnoreCase(prefix)
                 || folder.regionMatches(true, 0, prefix + "/", 0, prefix.length() + 1));
-        if (url == null || item.has("folder") || !inside) {
+        if (item.has("folder") || !inside) {
             throw new SharePointException(HttpStatus.NOT_FOUND, FILE_NOT_FOUND);
         }
-        stream(url, out);
+        return item;
     }
 
     /** Contenu direct d'un dossier. */

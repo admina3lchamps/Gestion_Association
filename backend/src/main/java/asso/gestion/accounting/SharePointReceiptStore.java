@@ -22,7 +22,8 @@ import java.util.function.Supplier;
  * membres parcourent, masqué et refusé à toute opération faite au nom d'un utilisateur, et réservé aux administrateurs
  * dans SharePoint. Dépôt et lecture se font donc <em>au nom de l'application</em> : le bureau ne voit un justificatif,
  * un membre le fichier d'une tâche, que par l'application, qui ne lit rien hors du sous-dossier demandé (un
- * justificatif ne se lit pas comme fichier d'une tâche). L'environnement de développement dépose sous
+ * justificatif ne se lit pas comme fichier d'une tâche). Le retrait d'un fichier déposé mais non indexé suit la même
+ * règle : rien n'est retiré hors du sous-dossier demandé. L'environnement de développement dépose sous
  * « Comptabilite/dev » et « Taches/dev ».
  */
 @Component
@@ -70,11 +71,19 @@ public class SharePointReceiptStore implements ReceiptStore {
         });
     }
 
+    @Override
+    public void delete(Area area, String itemId) {
+        run(true, () -> {
+            reserved.deleteUnder(List.of(area.folder()), itemId);
+            return null;
+        });
+    }
+
     /**
      * Un refus de SharePoint (401, 403) tient à l'accès de l'application au dossier, pas à la personne : il sort en
      * « indisponible », jamais en refus — les refus répétés alertent les administrateurs.
      *
-     * @param reading une lecture : un fichier absent est « introuvable » (pour un dépôt, c'est une panne)
+     * @param reading une lecture ou un retrait : un fichier absent est « introuvable » (pour un dépôt, c'est une panne)
      */
     private <T> T run(boolean reading, Supplier<T> action) {
         if (!reserved.enabled()) {

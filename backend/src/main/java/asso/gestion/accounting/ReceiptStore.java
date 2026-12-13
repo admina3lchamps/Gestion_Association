@@ -7,8 +7,9 @@ import java.util.List;
  * Stockage des pièces jointes : justificatifs de la comptabilité (tickets de caisse, factures) et fichiers joints aux
  * tâches. Chaque sorte a son dossier ({@link Area}) ; les dossiers passés sont relatifs à celui-ci (ex.
  * {@code ["Exercice du 2026-10-17"]}) : une réalisation ne lit ni n'écrit jamais ailleurs, et ne lit un fichier que
- * sous le dossier demandé. Un fichier déposé n'est jamais supprimé par l'application : retirer une pièce jointe n'en
- * retire que la ligne, qu'une annulation dans l'Historique peut rétablir. Toute erreur sort en
+ * sous le dossier demandé. Un fichier indexé n'est jamais supprimé par l'application : retirer une pièce jointe n'en
+ * retire que la ligne, qu'une annulation dans l'Historique peut rétablir. Seul un fichier déposé dont l'index n'a pas pu
+ * être écrit est retiré ({@link #delete}) : sans ligne, rien ne le montrerait ni ne le compterait. Toute erreur sort en
  * {@link ReceiptStoreException}.
  */
 public interface ReceiptStore {
@@ -41,6 +42,12 @@ public interface ReceiptStore {
 
     /** Copie le fichier vers {@code out} ; un fichier absent, ou hors du dossier {@code area}, est introuvable. */
     void content(Area area, String itemId, OutputStream out);
+
+    /**
+     * Retire un fichier que l'on vient de déposer et qu'aucune ligne n'indexe (index refusé ou en échec) ; un fichier
+     * absent, ou hors du dossier {@code area}, est introuvable et rien n'est retiré.
+     */
+    void delete(Area area, String itemId);
 
     /** Justificatif de la comptabilité. */
     default Stored put(List<String> folders, String fileName, String contentType, byte[] content) {

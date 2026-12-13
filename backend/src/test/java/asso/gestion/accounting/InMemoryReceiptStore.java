@@ -35,6 +35,7 @@ public class InMemoryReceiptStore implements ReceiptStore {
     private int sequence;
     private boolean enabled = true;
     private ReceiptStoreException.Reason failNext;
+    private volatile Runnable beforePut;
 
     /** Le prochain appel échoue avec ce motif (puis le double redevient normal). */
     public synchronized void failNext(ReceiptStoreException.Reason reason) {
@@ -44,6 +45,14 @@ public class InMemoryReceiptStore implements ReceiptStore {
     /** Comme une installation sans SharePoint. */
     public synchronized void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    /**
+     * Action jouée au début de chaque dépôt, hors du verrou du double (null : aucune) : pour tenir des envois
+     * simultanés au moment du dépôt, ou changer la base pendant un envoi.
+     */
+    public void beforePut(Runnable hook) {
+        this.beforePut = hook;
     }
 
     public synchronized List<Entry> items() {
@@ -56,7 +65,15 @@ public class InMemoryReceiptStore implements ReceiptStore {
     }
 
     @Override
-    public synchronized Stored put(Area area, List<String> folders, String fileName, String contentType, byte[] content) {
+    public Stored put(Area area, List<String> folders, String fileName, String contentType, byte[] content) {
+        Runnable hook = beforePut;
+        if (hook != null) {
+            hook.run();
+        }
+        return store(area, folders, fileName, contentType, content);
+    }
+
+    private synchronized Stored store(Area area, List<String> folders, String fileName, String contentType, byte[] content) {
         fail();
         if (!enabled) {
             throw new ReceiptStoreException(ReceiptStoreException.Reason.DISABLED, "Aucun stockage");
@@ -84,6 +101,16 @@ public class InMemoryReceiptStore implements ReceiptStore {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    @Override
+    public synchronized void delete(Area area, String itemId) {
+        fail();
+        Entry entry = items.get(itemId);
+        if (entry == null || entry.area() != area) {
+            throw new ReceiptStoreException(ReceiptStoreException.Reason.NOT_FOUND, "Fichier introuvable");
+        }
+        items.remove(itemId);
     }
 
     private boolean taken(Area area, List<String> folders, String name) {

@@ -22,8 +22,9 @@ import java.time.ZoneId;
  * stockage sont communs avec les fichiers des tâches ({@link AttachmentFiles}).
  *
  * <p>Ordre des écritures : fichier d'abord — hors du verrou de l'Historique, un envoi peut durer —, index ensuite. Un
- * fichier n'est jamais supprimé : retirer un justificatif, ou supprimer son écriture, n'en retire que la ligne (une
- * annulation la rétablit) ; un dépôt dont l'index échoue laisse un fichier sans ligne, que rien ne montre.
+ * fichier indexé n'est jamais supprimé : retirer un justificatif, ou supprimer son écriture, n'en retire que la ligne
+ * (une annulation la rétablit) ; un dépôt dont l'index échoue (écriture complète, supprimée ou exercice clos pendant
+ * l'envoi, panne) est retiré du stockage ({@link AttachmentFiles#putIndexed}).
  */
 @Service
 public class AccountingReceiptService {
@@ -58,15 +59,16 @@ public class AccountingReceiptService {
         int already = count(entryId);
         requireRoom(already);
         String name = entry.date() + "_e" + entryId + "_" + (already + 1) + type.extension();
-        ReceiptStore.Stored stored = files.put(Area.ACCOUNTING, entry.folders(), name, type, content);
-        changeLog.record(accounting.prefix(bookId) + "ajout d'un justificatif", () -> {
-            // Pendant l'envoi, l'écriture a pu être supprimée, son exercice clos, d'autres justificatifs ajoutés
-            accounting.editable(bookId, entryId);
-            requireRoom(count(entryId));
-            jdbc.update("INSERT INTO accounting_attachments (entry_id, item_id, file_name, content_type, file_size, created_at, created_by) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?)", entryId, stored.itemId(), stored.name(), type.contentType(), content.length,
-                    Timestamp.valueOf(LocalDateTime.now(ZoneId.of("Europe/Paris")).withNano(0)), currentUser.current().displayName());
-        });
+        files.putIndexed(Area.ACCOUNTING, entry.folders(), name, type, content, stored ->
+                changeLog.record(accounting.prefix(bookId) + "ajout d'un justificatif", () -> {
+                    // Pendant l'envoi, l'écriture a pu être supprimée, son exercice clos, d'autres justificatifs ajoutés
+                    accounting.editable(bookId, entryId);
+                    requireRoom(count(entryId));
+                    jdbc.update("INSERT INTO accounting_attachments (entry_id, item_id, file_name, content_type, file_size, created_at, "
+                            + "created_by) VALUES (?, ?, ?, ?, ?, ?, ?)", entryId, stored.itemId(), stored.name(), type.contentType(),
+                            content.length, Timestamp.valueOf(LocalDateTime.now(ZoneId.of("Europe/Paris")).withNano(0)),
+                            currentUser.current().displayName());
+                }), this::indexed);
     }
 
     /** Retire un justificatif d'une écriture d'un exercice ouvert ; le fichier reste dans le stockage. */
@@ -90,6 +92,12 @@ public class AccountingReceiptService {
                         (rs, i) -> new Indexed(rs.getLong("entry_id"), rs.getString("item_id"), rs.getString("file_name"),
                                 rs.getString("content_type")), id).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Justificatif introuvable"));
+    }
+
+    /** Une ligne de l'index désigne ce fichier du stockage. */
+    private boolean indexed(String itemId) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM accounting_attachments WHERE item_id = ?", Integer.class, itemId);
+        return n != null && n > 0;
     }
 
     private int count(long entryId) {

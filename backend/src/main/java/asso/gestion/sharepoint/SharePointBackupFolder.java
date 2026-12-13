@@ -123,6 +123,18 @@ public class SharePointBackupFolder {
         });
     }
 
+    /**
+     * Envoie à la corbeille de SharePoint un fichier rangé sous ce sous-dossier du dossier ; ailleurs, il est
+     * « introuvable » et rien n'est retiré, comme pour {@link #content}.
+     */
+    public void deleteUnder(List<String> folders, String itemId) {
+        List<String> path = SharePointService.concat(List.of(name()), folders);
+        asApplication(token -> {
+            files.delete(token, itemId, path);
+            return null;
+        });
+    }
+
     /** Fichiers du dossier, sans ses sous-dossiers ; aucun si le dossier n'existe pas encore. */
     public List<GraphFiles.Entry> files() {
         return asApplication(token -> files.findFolder(token, List.of(name()))

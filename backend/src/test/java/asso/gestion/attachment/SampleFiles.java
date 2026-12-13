@@ -4,12 +4,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /** Fichiers d'essai, construits comme le feraient Word, Excel, LibreOffice ou un éditeur de texte. */
 public final class SampleFiles {
+
+    private static final long ENTRY_TIME = Instant.parse("2026-01-01T12:00:00Z").toEpochMilli();
 
     private SampleFiles() {
     }
@@ -101,7 +104,10 @@ public final class SampleFiles {
         return bytes;
     }
 
-    /** Archive ZIP ; avec {@code mimetype}, un premier fichier « mimetype » non compressé, comme OpenDocument. */
+    /**
+     * Archive ZIP ; avec {@code mimetype}, un premier fichier « mimetype » non compressé, comme OpenDocument. Date des
+     * fichiers fixe : deux appels rendent les mêmes octets, même à cheval sur un changement de seconde.
+     */
     private static byte[] zip(String mimetype, String... names) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
@@ -113,12 +119,15 @@ public final class SampleFiles {
                 CRC32 crc = new CRC32();
                 crc.update(type);
                 entry.setCrc(crc.getValue());
+                entry.setTime(ENTRY_TIME);
                 zip.putNextEntry(entry);
                 zip.write(type);
                 zip.closeEntry();
             }
             for (String name : names) {
-                zip.putNextEntry(new ZipEntry(name));
+                ZipEntry entry = new ZipEntry(name);
+                entry.setTime(ENTRY_TIME);
+                zip.putNextEntry(entry);
                 zip.write(("<contenu de " + name + "/>").getBytes(StandardCharsets.UTF_8));
                 zip.closeEntry();
             }

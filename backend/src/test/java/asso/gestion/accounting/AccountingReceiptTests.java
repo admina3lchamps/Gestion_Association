@@ -25,6 +25,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -77,6 +82,46 @@ class AccountingReceiptTests extends AccountingTestSupport {
 
     private int attachmentRows() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM accounting_attachments", Integer.class);
+    }
+
+    @Test
+    void envoisSimultanesSurUneEcriturePresquePleine() throws Exception {
+        enable();
+        long courant = accountId(overview(), "Compte courant");
+        openExercise(day(400));
+        long expense = add(entry("EXPENSE", day(300), courant, "84.30", "Lots du loto"));
+        for (int i = 0; i < 4; i++) {
+            ok(upload(expense, bureau(), "ticket.jpg", "image/jpeg", file(100, JPEG)));
+        }
+        // Quatre envois simultanés pour la dernière place : chacun attend les autres au moment du dépôt
+        CountDownLatch arrived = new CountDownLatch(4);
+        store.beforePut(() -> {
+            arrived.countDown();
+            try {
+                arrived.await(1, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        List<Integer> statuses = new ArrayList<>();
+        try {
+            List<Future<Integer>> sent = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                sent.add(pool.submit(() -> upload(expense, bureau(), "ticket.jpg", "image/jpeg", file(100, JPEG))
+                        .andReturn().getResponse().getStatus()));
+            }
+            for (Future<Integer> response : sent) {
+                statuses.add(response.get(30, TimeUnit.SECONDS));
+            }
+        } finally {
+            pool.shutdownNow();
+            store.beforePut(null);
+        }
+        assertEquals(List.of(200, 400, 400, 400), statuses.stream().sorted().toList());
+        assertEquals(5, attachmentRows());
+        // Les envois refusés après le dépôt ne laissent aucun fichier sans ligne dans l'index
+        assertEquals(attachmentRows(), store.items().size(), "fichiers déposés sans ligne dans l'index");
     }
 
     @Test

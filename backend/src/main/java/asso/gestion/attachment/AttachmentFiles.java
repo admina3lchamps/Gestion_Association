@@ -4,16 +4,21 @@ import asso.gestion.accounting.ReceiptStore;
 import asso.gestion.accounting.ReceiptStore.Area;
 import asso.gestion.accounting.ReceiptStoreException;
 import asso.gestion.accounting.ReceiptStoreException.Reason;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Ce que les pièces jointes ont en commun — justificatifs de la comptabilité ({@code AccountingReceiptService}) et
  * fichiers des tâches ({@link TaskAttachmentService}) : limites (10 Mo par fichier, 5 par élément), type reconnu par le
  * contenu ({@link AttachmentType}), dépôt et lecture dans le {@link ReceiptStore}, chacun dans son dossier. Les droits,
- * l'index en base et l'Historique restent à chaque module.
+ * l'index en base et l'Historique restent à chaque module ; un fichier déposé dont l'index n'est pas écrit est retiré
+ * du stockage ({@link #putIndexed}).
  */
 @Service
 public class AttachmentFiles {
@@ -24,6 +29,8 @@ public class AttachmentFiles {
 
     /** Fichier relu, prêt à être servi : type pris dans la liste fermée. */
     public record Content(String name, String contentType, byte[] bytes) {}
+
+    private static final Logger log = LoggerFactory.getLogger(AttachmentFiles.class);
 
     private final ReceiptStore store;
 
@@ -61,9 +68,33 @@ public class AttachmentFiles {
         }
     }
 
-    /** Dépose le fichier (type déjà vérifié par {@link #check}) ; le nom final est celui que le stockage a retenu. */
-    public ReceiptStore.Stored put(Area area, List<String> folders, String fileName, AttachmentType type, byte[] content) {
-        return store.put(area, folders, fileName, type.contentType(), content);
+    /**
+     * Dépose le fichier (type déjà vérifié par {@link #check}), puis écrit son index : {@code index} reçoit le fichier
+     * déposé — nom final retenu par le stockage — et écrit sa ligne. Fichier d'abord, hors du verrou de l'Historique (un
+     * envoi peut durer), index ensuite. Si l'index n'est pas écrit — élément supprimé ou complet pendant l'envoi, saison
+     * ou exercice terminé, panne —, le fichier est retiré du stockage avant que l'erreur ne reparte : sans ligne, rien ne
+     * le montrerait, ne le compterait ni ne le retirerait plus tard. {@code indexed} dit si une ligne désigne malgré tout
+     * le fichier (identifiant du stockage) : il reste alors, comme dans le doute.
+     */
+    public void putIndexed(Area area, List<String> folders, String fileName, AttachmentType type, byte[] content,
+                           Consumer<ReceiptStore.Stored> index, Predicate<String> indexed) {
+        ReceiptStore.Stored stored = store.put(area, folders, fileName, type.contentType(), content);
+        try {
+            index.accept(stored);
+        } catch (RuntimeException e) {
+            removeUnindexed(area, stored.itemId(), indexed);
+            throw e;
+        }
+    }
+
+    private void removeUnindexed(Area area, String itemId, Predicate<String> indexed) {
+        try {
+            if (!indexed.test(itemId)) {
+                store.delete(area, itemId);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Pièce jointe déposée mais non indexée, et son retrait du stockage a échoué : {}", e.getMessage());
+        }
     }
 
     /** Relit un fichier de ce dossier ; le type renvoyé reste pris dans la liste (l'index a pu venir d'une sauvegarde). */

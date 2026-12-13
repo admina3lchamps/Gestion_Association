@@ -255,6 +255,44 @@ class SharePointReceiptStoreTests {
     }
 
     @Test
+    void retraitDUnFichierNonIndexeSeulementDansSonDossier() {
+        ReceiptStore.Stored task = store.put(ReceiptStore.Area.TASKS, List.of("Saison 2025-2026"), "t12_devis.pdf", "application/pdf", bytes(30, 1));
+        ReceiptStore.Stored receipt = store.put(List.of("Exercice du 2025-10-17"), "ticket.jpg", "image/jpeg", bytes(30, 2));
+        SharePointReceiptStore dev = new SharePointReceiptStore(reserved, new AppEnvironment("dev"));
+        ReceiptStore.Stored devTask = dev.put(ReceiptStore.Area.TASKS, List.of("Saison 2025-2026"), "t12_essai.pdf", "application/pdf", bytes(5, 3));
+
+        // Rien n'est retiré hors du dossier demandé : ni une sauvegarde, ni un document des membres, ni un justificatif
+        // désigné comme fichier d'une tâche, ni un dossier, ni un identifiant inventé
+        Node backup = put("Sauvegardes_Application/gestion-association-2026-11-22.json", bytes(20, 4));
+        Node document = put("Bureau/Planning.xlsx", bytes(20, 5));
+        Node folderNode = at("Sauvegardes_Application/Taches/Saison 2025-2026");
+        int before = nodes.size();
+        for (String id : List.of(backup.id, document.id, receipt.itemId(), folderNode.id, "inconnu", "")) {
+            assertEquals(ReceiptStoreException.Reason.NOT_FOUND, refusal(() -> store.delete(ReceiptStore.Area.TASKS, id)), "identifiant " + id);
+        }
+        assertEquals(before, nodes.size());
+        assertTrue(calls.stream().noneMatch(c -> c.method().equals("DELETE")), calls.toString());
+
+        // Fichier de son dossier : retiré, au nom de l'application
+        store.delete(ReceiptStore.Area.TASKS, task.itemId());
+        dev.delete(ReceiptStore.Area.TASKS, devTask.itemId());
+        store.delete(ReceiptStore.Area.ACCOUNTING, receipt.itemId());
+        assertFalse(nodes.containsKey(task.itemId()));
+        assertFalse(nodes.containsKey(devTask.itemId()));
+        assertFalse(nodes.containsKey(receipt.itemId()));
+        assertEquals(before - 3, nodes.size());
+        assertTrue(calls.stream().allMatch(c -> c.authorization() == null || c.authorization().equals("Bearer jeton-application")),
+                "au nom de l'application : " + calls);
+
+        // Graph en panne : indisponible, jamais un refus
+        ReceiptStore.Stored other = store.put(ReceiptStore.Area.TASKS, List.of("Saison 2025-2026"), "t13.pdf", "application/pdf", bytes(5, 4));
+        failWith = 503;
+        assertEquals(ReceiptStoreException.Reason.UNAVAILABLE, refusal(() -> store.delete(ReceiptStore.Area.TASKS, other.itemId())));
+        failWith = 0;
+        assertTrue(nodes.containsKey(other.itemId()));
+    }
+
+    @Test
     void jetonPerimeRenouveleEtPannesSansRefus() {
         List<String> folder = List.of("Exercice du 2025-10-17");
         // Jeton délivré avant l'ajout de la permission sur les fichiers : refusé, oublié, redemandé une fois
