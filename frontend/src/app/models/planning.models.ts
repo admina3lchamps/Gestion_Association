@@ -823,6 +823,12 @@ export interface Adherent {
   role?: AdherentRole | null;
   /** Fonction au bureau (« Président·e », « Trésorier·e »…), uniquement pour le statut BUREAU */
   bureauFunction?: string | null;
+  /**
+   * Pastille : clé de l'image du compte dont l'identifiant ou l'adresse personnelle est l'adresse de l'adhérent (calculée
+   * par le serveur, pour le bureau seulement), et personne du seul membre de la saison qui porte ses prénom et nom
+   */
+  avatarKey?: string | null;
+  personId?: number | null;
 }
 
 /** Statut d'un adhérent dans l'association */

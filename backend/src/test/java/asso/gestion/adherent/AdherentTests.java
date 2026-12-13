@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import asso.gestion.model.Season;
 import asso.gestion.repository.SeasonRepository;
+import asso.gestion.security.AvatarController;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -59,6 +60,63 @@ class AdherentTests {
     private JsonNode list(RequestPostProcessor who, String query) throws Exception {
         return json.readTree(mvc.perform(get("/api/adherents" + query).with(who)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
+    }
+
+    /**
+     * Pastille d'un adhérent : image du compte dont l'identifiant ou l'adresse personnelle est l'adresse de l'adhérent
+     * (calculé par le serveur, pour le bureau seulement : l'adresse n'est pas montrée aux autres), sinon personne du
+     * membre de sa saison qui porte exactement ses prénom et nom (un seul).
+     */
+    @Test
+    void adherentIsLinkedToTheAccountOfItsEmailOrToTheMemberOfItsName() throws Exception {
+        String png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar) VALUES ('justine@example.org', 'Justine M.', CURRENT_TIMESTAMP, ?)", png);
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar, external_email) "
+                + "VALUES ('paul', 'Paul', CURRENT_TIMESTAMP, ?, 'paul.perso@example.org')", png);
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen) VALUES ('sans@example.org', 'Sans image', CURRENT_TIMESTAMP)");
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar, hidden) VALUES ('retire@example.org', 'Retiré', CURRENT_TIMESTAMP, ?, TRUE)", png);
+        // Deux comptes avec image qui portent la même adresse : on ne devine pas lequel
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar, external_email) "
+                + "VALUES ('double1', 'Double 1', CURRENT_TIMESTAMP, ?, 'double@example.org'), ('double2', 'Double 2', CURRENT_TIMESTAMP, ?, 'double@example.org')", png, png);
+
+        JsonNode justine = create("{\"lastName\":\"Masson\",\"firstName\":\"Justine\",\"email\":\" Justine@Example.org \"}");
+        assertEquals(AvatarController.keyOf("justine@example.org"), justine.get("avatarKey").asText(), "réponse de l'écriture");
+        create("{\"lastName\":\"Perso\",\"firstName\":\"Paul\",\"email\":\"Paul.Perso@example.org\"}");
+        create("{\"lastName\":\"Image\",\"firstName\":\"Sans\",\"email\":\"sans@example.org\"}");
+        create("{\"lastName\":\"Retiré\",\"firstName\":\"Compte\",\"email\":\"retire@example.org\"}");
+        create("{\"lastName\":\"Double\",\"firstName\":\"Adresse\",\"email\":\"double@example.org\"}");
+        long season = justine.get("seasonId").asLong();
+        jdbc.update("INSERT INTO members (season_id, name, category, display_order) VALUES (?, 'Rose Lenoir', 'MEMBRE', 90)", season);
+        long rose = jdbc.queryForObject("SELECT COALESCE(person_id, id) FROM members WHERE season_id = ? AND name = 'Rose Lenoir'", Long.class, season);
+        create("{\"lastName\":\"LENOIR\",\"firstName\":\"rose\"}");
+        jdbc.update("INSERT INTO members (season_id, name, category, display_order) VALUES (?, 'Léa Brun', 'MEMBRE', 91), (?, 'léa brun', 'MEMBRE', 92)", season, season);
+        create("{\"lastName\":\"Brun\",\"firstName\":\"Léa\"}");
+
+        JsonNode full = list(bureau(), "?seasonId=" + season);
+        assertEquals(AvatarController.keyOf("justine@example.org"), byName(full, "Masson").get("avatarKey").asText());
+        assertEquals(AvatarController.keyOf("paul"), byName(full, "Perso").get("avatarKey").asText(), "adresse personnelle du compte");
+        for (String none : List.of("Image", "Retiré", "Double", "Lenoir", "Brun")) {
+            assertTrue(byName(full, none).get("avatarKey").isNull(), none + " : aucun compte avec image désigné sans ambiguïté");
+        }
+        assertEquals(rose, byName(full, "Lenoir").get("personId").asLong(), "membre qui porte ses prénom et nom");
+        assertTrue(byName(full, "Brun").get("personId").isNull(), "nom porté par deux membres : personne");
+        assertTrue(byName(full, "Masson").get("personId").isNull());
+
+        // Membre hors bureau : l'adresse ne lui est pas montrée, aucun lien n'en est tiré ; le nom, si
+        JsonNode members = list(membre(), "?seasonId=" + season);
+        for (JsonNode a : members) {
+            assertTrue(a.get("avatarKey").isNull(), a.toString());
+        }
+        assertEquals(rose, byName(members, "Lenoir").get("personId").asLong());
+    }
+
+    private static JsonNode byName(JsonNode list, String lastName) {
+        for (JsonNode a : list) {
+            if (lastName.equals(a.get("lastName").asText())) {
+                return a;
+            }
+        }
+        throw new AssertionError(lastName + " absent : " + list);
     }
 
     @Test

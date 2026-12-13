@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
 import { AdherentsService } from '../services/adherents.service';
+import { PersonComponent } from '../components/person.component';
 
 /**
  * Onglet Adhérents : adhérents de la saison et cotisations (AdherentsService : GET /api/adherents, cotisation
@@ -13,7 +14,7 @@ import { AdherentsService } from '../services/adherents.service';
 @Component({
   selector: 'section[app-adherents-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PersonComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './adherents-tab.component.html'
 })

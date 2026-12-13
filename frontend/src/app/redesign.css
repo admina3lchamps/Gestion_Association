@@ -907,6 +907,11 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 
 /* ===================== Adhérents : statut (Membre, Bureau · fonction) sous le nom ===================== */
 .role-badge { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
+/* Pastille avant le nom (image de profil du compte ou du membre correspondant, sinon initiales) ; le statut et le
+   verrou s'alignent sous le nom, pas sous la pastille (28 px et 8 px d'écart) */
+.adherent-who { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.adherent-who > .adherent-name, .adherent-who > .entry-card-title { min-width: 0; overflow-wrap: anywhere; }
+.adherent-who ~ .role-badge, td > .adherent-who ~ .lock-badge { padding-left: 36px; }
 
 /* ===================== Présences : le tableau occupe la hauteur restante de l'écran ===================== */
 [data-page="people:presences"] { display: flex; flex-direction: column; height: calc(100dvh - 60px); padding-bottom: 20px; }
