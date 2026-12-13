@@ -114,7 +114,7 @@ interface Order {
  */
 type OrderWrites = Map<number | undefined, LatestWrite<Order, Answer<AccountingOverview>>>;
 
-/** Justificatif prêt à l'envoi (photo déjà réduite, ou PDF). */
+/** Justificatif prêt à l'envoi (photo déjà réduite, PDF ou document). */
 export interface Receipt {
   name: string;
   blob: Blob;
@@ -1682,7 +1682,7 @@ export class AccountingService {
     return MAX_RECEIPTS - (this.editing?.attachments.length ?? 0) - this.pendingReceipts.length;
   }
 
-  /** Photo ou PDF choisi (appareil photo, galerie, fichiers) : réduit s'il s'agit d'une photo, puis envoyé ou mis en attente. */
+  /** Photo, PDF ou document choisi (appareil photo, galerie, fichiers) : réduit s'il s'agit d'une photo, puis envoyé ou mis en attente. */
   async addReceipts(input: HTMLInputElement): Promise<void> {
     const files = Array.from(input.files ?? []);
     input.value = '';
@@ -1716,7 +1716,7 @@ export class AccountingService {
     }
   }
 
-  /** Affiche une image en grand, ou enregistre un PDF : le fichier est lu par l'application, jamais ouvert par une adresse. */
+  /** Affiche une image en grand, ou enregistre un PDF ou un document : le fichier est lu par l'application, jamais ouvert par une adresse. */
   openAttachment(a: AccountingAttachment): void {
     if (this.openingAttachment != null) {
       return;

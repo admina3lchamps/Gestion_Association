@@ -16,18 +16,20 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Justificatifs dans SharePoint, sous « Comptabilite » dans le dossier réservé aux sauvegardes de l'application
+ * Pièces jointes dans SharePoint, sous « Comptabilite » (justificatifs) ou « Taches » (fichiers des tâches,
+ * {@link ReceiptStore.Area}) dans le dossier réservé aux sauvegardes de l'application
  * ({@link SharePointBackupFolder}) : ce dossier est à la racine de la bibliothèque, hors de l'arborescence que les
  * membres parcourent, masqué et refusé à toute opération faite au nom d'un utilisateur, et réservé aux administrateurs
- * dans SharePoint. Dépôt et lecture se font donc <em>au nom de l'application</em> : le bureau ne voit un justificatif
- * que par l'application, qui ne lit rien hors de ce sous-dossier. L'environnement de développement dépose sous
- * « Comptabilite/dev ».
+ * dans SharePoint. Dépôt et lecture se font donc <em>au nom de l'application</em> : le bureau ne voit un justificatif,
+ * un membre le fichier d'une tâche, que par l'application, qui ne lit rien hors du sous-dossier demandé (un
+ * justificatif ne se lit pas comme fichier d'une tâche). L'environnement de développement dépose sous
+ * « Comptabilite/dev » et « Taches/dev ».
  */
 @Component
 public class SharePointReceiptStore implements ReceiptStore {
 
-    /** Sous-dossier du dossier réservé ; sans accent : il entre dans des adresses. */
-    static final String FOLDER = "Comptabilite";
+    /** Sous-dossier des justificatifs dans le dossier réservé. */
+    static final String FOLDER = Area.ACCOUNTING.folder();
     /** Sous-dossier des dépôts de l'environnement de développement (lus par les deux environnements). */
     static final String DEV_FOLDER = "dev";
 
@@ -47,8 +49,8 @@ public class SharePointReceiptStore implements ReceiptStore {
     }
 
     @Override
-    public Stored put(List<String> folders, String fileName, String contentType, byte[] content) {
-        List<String> path = new ArrayList<>(List.of(FOLDER));
+    public Stored put(Area area, List<String> folders, String fileName, String contentType, byte[] content) {
+        List<String> path = new ArrayList<>(List.of(area.folder()));
         // L'application de développement partage la bibliothèque de la production : ses essais ont leur dossier
         if (environment.dev()) {
             path.add(DEV_FOLDER);
@@ -61,9 +63,9 @@ public class SharePointReceiptStore implements ReceiptStore {
     }
 
     @Override
-    public void content(String itemId, OutputStream out) {
+    public void content(Area area, String itemId, OutputStream out) {
         run(true, () -> {
-            reserved.content(List.of(FOLDER), itemId, out);
+            reserved.content(List.of(area.folder()), itemId, out);
             return null;
         });
     }
@@ -83,15 +85,15 @@ public class SharePointReceiptStore implements ReceiptStore {
         } catch (SharePointException e) {
             HttpStatus status = e.getStatus();
             if (reading && status == HttpStatus.NOT_FOUND) {
-                throw new ReceiptStoreException(Reason.NOT_FOUND, "Justificatif introuvable dans SharePoint");
+                throw new ReceiptStoreException(Reason.NOT_FOUND, "Fichier introuvable dans SharePoint");
             }
-            log.warn("Justificatifs : SharePoint a répondu {} ({})", status.value(), e.getMessage());
+            log.warn("Pièces jointes : SharePoint a répondu {} ({})", status.value(), e.getMessage());
             throw new ReceiptStoreException(Reason.UNAVAILABLE, status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN
                     ? "L'application n'a pas accès au dossier réservé de SharePoint : à régler par un administrateur (Administration › Sauvegarde)"
                     : "SharePoint ne répond pas : réessayez dans un instant");
         } catch (IllegalArgumentException e) {
-            log.warn("Justificatifs : dossier ou nom refusé ({})", e.getMessage());
-            throw new ReceiptStoreException(Reason.UNAVAILABLE, "Le justificatif n'a pas pu être rangé dans SharePoint");
+            log.warn("Pièces jointes : dossier ou nom refusé ({})", e.getMessage());
+            throw new ReceiptStoreException(Reason.UNAVAILABLE, "Le fichier n'a pas pu être rangé dans SharePoint");
         }
     }
 }

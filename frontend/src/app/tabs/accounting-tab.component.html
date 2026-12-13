@@ -802,7 +802,7 @@
         {{ acc.depositCheques.length === 0 ? 'Ils ont été reçus' : 'Les autres ont été reçus' }} pendant un exercice précédent.</p>
     </div>
 
-    <!-- Justificatifs : photo d'un ticket de caisse, facture en PDF -->
+    <!-- Justificatifs : photo d'un ticket de caisse, facture en PDF, document (Word, Excel…) -->
     <div class="acc-block">
       <h4>Justificatifs</h4>
       <div class="acc-line" *ngFor="let a of acc.editing?.attachments ?? []; trackBy: trackById">
@@ -822,13 +822,13 @@
                 title="Ne pas envoyer ce fichier" [attr.aria-label]="'Ne pas envoyer ' + p.name">✕</button>
       </div>
       <p class="hint" *ngIf="!acc.editing?.attachments?.length && acc.pendingReceipts.length === 0">
-        {{ acc.entryLocked ? 'Aucun justificatif.' : acc.overview?.receipts ? 'Aucun pour le moment : photographiez le ticket de caisse, ou joignez la facture.'
+        {{ acc.entryLocked ? 'Aucun justificatif.' : acc.overview?.receipts ? 'Aucun pour le moment : photographiez le ticket de caisse, ou joignez la facture ou le devis.'
           : 'Le dépôt de justificatifs demande SharePoint, qui n\'est pas configuré sur ce serveur.' }}</p>
       <div class="gym-actions" *ngIf="!acc.entryLocked && acc.overview?.receipts">
         <button type="button" class="btn btn-outline-dark" [disabled]="acc.uploading || acc.receiptRoom <= 0" (click)="receiptFile.click()"
-                [title]="acc.receiptRoom <= 0 ? 'Une écriture porte cinq justificatifs au plus' : 'Photo (appareil photo, galerie) ou PDF, 10\u00a0Mo au plus'">
-          <app-icon class="sm" name="clip"></app-icon> Ajouter une photo ou un PDF</button>
-        <input #receiptFile type="file" hidden accept="image/*,application/pdf" multiple (change)="acc.addReceipts(receiptFile)" />
+                [title]="acc.receiptRoom <= 0 ? 'Une écriture porte cinq justificatifs au plus' : attachmentHint">
+          <app-icon class="sm" name="clip"></app-icon> Ajouter une photo ou un document</button>
+        <input #receiptFile type="file" hidden [accept]="attachmentAccept" multiple (change)="acc.addReceipts(receiptFile)" />
         <button type="button" class="btn btn-outline-dark" *ngIf="acc.editing && acc.pendingReceipts.length > 0 && !acc.uploading"
                 [disabled]="acc.saving" (click)="acc.sendReceipts()">Réessayer l'envoi</button>
       </div>

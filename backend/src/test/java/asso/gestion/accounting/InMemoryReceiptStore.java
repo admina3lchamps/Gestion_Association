@@ -13,13 +13,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Double de {@link ReceiptStore} pour les tests et le serveur local ({@code DevUiApplication}) : les justificatifs
- * restent en mémoire, perdus à l'arrêt. Jamais livré (sources de test).
+ * Double de {@link ReceiptStore} pour les tests et le serveur local ({@code DevUiApplication}) : les justificatifs et
+ * les fichiers des tâches restent en mémoire, perdus à l'arrêt. Comme SharePoint, un fichier ne se lit que dans le
+ * dossier où il a été déposé. Jamais livré (sources de test).
  */
 public class InMemoryReceiptStore implements ReceiptStore {
 
-    /** Fichier déposé ; {@code folders} est relatif au dossier de la comptabilité. */
-    public record Entry(String id, String name, List<String> folders, String contentType, byte[] bytes) {}
+    /** Fichier déposé ; {@code folders} est relatif au dossier {@code area}. */
+    public record Entry(String id, String name, List<String> folders, String contentType, byte[] bytes, Area area) {}
 
     @TestConfiguration(proxyBeanMethods = false)
     public static class Config {
@@ -55,27 +56,27 @@ public class InMemoryReceiptStore implements ReceiptStore {
     }
 
     @Override
-    public synchronized Stored put(List<String> folders, String fileName, String contentType, byte[] content) {
+    public synchronized Stored put(Area area, List<String> folders, String fileName, String contentType, byte[] content) {
         fail();
         if (!enabled) {
             throw new ReceiptStoreException(ReceiptStoreException.Reason.DISABLED, "Aucun stockage");
         }
         // Comme SharePoint : un nom déjà pris dans le dossier est numéroté
         String name = fileName;
-        for (int n = 1; taken(folders, name); n++) {
+        for (int n = 1; taken(area, folders, name); n++) {
             int dot = fileName.lastIndexOf('.');
             name = dot < 0 ? fileName + " " + n : fileName.substring(0, dot) + " " + n + fileName.substring(dot);
         }
         String id = "r" + ++sequence;
-        items.put(id, new Entry(id, name, List.copyOf(folders), contentType, content.clone()));
+        items.put(id, new Entry(id, name, List.copyOf(folders), contentType, content.clone(), area));
         return new Stored(id, name);
     }
 
     @Override
-    public synchronized void content(String itemId, OutputStream out) {
+    public synchronized void content(Area area, String itemId, OutputStream out) {
         fail();
         Entry entry = items.get(itemId);
-        if (entry == null) {
+        if (entry == null || entry.area() != area) {
             throw new ReceiptStoreException(ReceiptStoreException.Reason.NOT_FOUND, "Fichier introuvable");
         }
         try {
@@ -85,8 +86,8 @@ public class InMemoryReceiptStore implements ReceiptStore {
         }
     }
 
-    private boolean taken(List<String> folders, String name) {
-        return items.values().stream().anyMatch(e -> e.folders().equals(folders) && e.name().equalsIgnoreCase(name));
+    private boolean taken(Area area, List<String> folders, String name) {
+        return items.values().stream().anyMatch(e -> e.area() == area && e.folders().equals(folders) && e.name().equalsIgnoreCase(name));
     }
 
     private void fail() {

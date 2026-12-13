@@ -16,6 +16,7 @@ import asso.gestion.accounting.AccountingService.OrderPayload;
 import asso.gestion.accounting.AccountingService.Overview;
 import asso.gestion.accounting.AccountingService.ReconciledPayload;
 import asso.gestion.accounting.AccountingScopeService.ScopePayload;
+import asso.gestion.attachment.AttachmentFiles;
 import asso.gestion.security.ApiPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ContentDisposition;
@@ -380,18 +381,21 @@ public class AccountingController {
 
     // ===== Justificatifs et export =====
 
-    /** Photo d'un ticket ou d'une facture, ou facture en PDF (10 Mo, 5 par écriture) : champ « file ». */
+    /**
+     * Photo d'un ticket ou d'une facture, facture en PDF, ou document (Word, Excel, PowerPoint, OpenDocument, texte) —
+     * 10 Mo, 5 par écriture : champ « file ».
+     */
     @PostMapping(path = "/entries/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Overview addAttachment(@RequestParam(required = false) Long bookId, @RequestParam(required = false) Long exerciseId, @PathVariable long id,
                                   @RequestParam("file") MultipartFile file) throws IOException {
         if (file.getSize() > AccountingReceiptService.MAX_BYTES) {
-            throw new IllegalArgumentException("Fichier trop volumineux (10 Mo au plus)");
+            throw new IllegalArgumentException(AttachmentFiles.TOO_BIG);
         }
         receipts.add(bookId, id, file.getBytes());
         return accounting.overview(bookId, exerciseId);
     }
 
-    /** Fichier d'un justificatif, toujours en téléchargement : l'écran l'affiche lui-même (image) ou l'enregistre (PDF). */
+    /** Fichier d'un justificatif, toujours en téléchargement : l'écran l'affiche lui-même (image) ou l'enregistre (PDF, document). */
     @GetMapping("/attachments/{id}/content")
     public ResponseEntity<byte[]> attachment(@PathVariable long id) {
         AccountingReceiptService.Receipt receipt = receipts.read(id);

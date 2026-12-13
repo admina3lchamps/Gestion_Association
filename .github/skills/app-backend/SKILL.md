@@ -521,7 +521,10 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   sous `Comptabilite` du dossier réservé aux sauvegardes (`SharePointBackupFolder.putUnder` / `content`, qui vérifie
   que le fichier lu est bien sous ce dossier : l'index peut venir d'une sauvegarde importée), `Comptabilite/dev` dans
   l'environnement de développement ; `InMemoryReceiptStore` (sources de test) pour les tests et `DevUiApplication`.
-  Type reconnu par la signature du fichier (JPEG, PNG, WebP, PDF), 10 Mo, 5 par écriture ; fichier d'abord, index
+  Types, limites et dépôt communs (`attachment/AttachmentFiles`, `AttachmentType`) : type reconnu par le contenu —
+  JPEG, PNG, WebP, PDF, DOCX, XLSX, PPTX (archive ZIP lue par son répertoire central, sans décompression, avec
+  `[Content_Types].xml` et la partie principale), ODT, ODS (fichier `mimetype` en tête), texte UTF-8 ; macros, ancien
+  .doc/.xls, HTML, SVG refusés —, 10 Mo, 5 par écriture ; un dossier par sorte (`ReceiptStore.Area`) ; fichier d'abord, index
   ensuite ; l'application ne supprime jamais un fichier. Lecture servie en téléchargement (`Content-Disposition:
   attachment`, type pris dans une liste fermée, `nosniff`, `no-store`) : l'écran affiche lui-même l'image. Panne ou
   refus du stockage : 502 avec message, stockage absent : 409, fichier absent : 404 — **jamais 403**.

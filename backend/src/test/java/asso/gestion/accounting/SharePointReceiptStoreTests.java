@@ -239,6 +239,19 @@ class SharePointReceiptStoreTests {
         ByteArrayOutputStream fromDev = new ByteArrayOutputStream();
         dev.content(stored.itemId(), fromDev);
         assertArrayEquals(ticket, fromDev.toByteArray());
+
+        // Pièces jointes des tâches : sous « Taches » du même dossier réservé ; chaque dossier ne lit que ses fichiers
+        String docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        ReceiptStore.Stored task = store.put(ReceiptStore.Area.TASKS, List.of("Saison 2025-2026"), "t12_Devis.docx", docx, bytes(30, 8));
+        assertEquals("Sauvegardes_Application/Taches/Saison 2025-2026/t12_Devis.docx", pathOf(nodes.get(task.itemId())));
+        ByteArrayOutputStream taskFile = new ByteArrayOutputStream();
+        store.content(ReceiptStore.Area.TASKS, task.itemId(), taskFile);
+        assertArrayEquals(bytes(30, 8), taskFile.toByteArray());
+        assertEquals(ReceiptStoreException.Reason.NOT_FOUND, refusal(() -> read(task.itemId())), "fichier d'une tâche lu comme justificatif");
+        assertEquals(ReceiptStoreException.Reason.NOT_FOUND, refusal(() -> store.content(ReceiptStore.Area.TASKS, stored.itemId(),
+                new ByteArrayOutputStream())), "justificatif lu comme fichier d'une tâche");
+        ReceiptStore.Stored devTask = dev.put(ReceiptStore.Area.TASKS, List.of("Saison 2025-2026"), "t12_essai.txt", "text/plain", bytes(5, 1));
+        assertEquals("Sauvegardes_Application/Taches/dev/Saison 2025-2026/t12_essai.txt", pathOf(nodes.get(devTask.itemId())));
     }
 
     @Test

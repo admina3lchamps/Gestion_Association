@@ -1,5 +1,6 @@
 package asso.gestion.accounting;
 
+import asso.gestion.attachment.SampleFiles;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -42,7 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Justificatifs d'une écriture (photo d'un ticket, facture en PDF), sur un stockage en mémoire, et export Excel d'un
+ * Justificatifs d'une écriture (photo d'un ticket, facture en PDF, document), sur un stockage en mémoire, et export Excel d'un
  * exercice (feuilles « Bilan » et « Journal »).
  */
 @SpringBootTest
@@ -126,8 +127,8 @@ class AccountingReceiptTests extends AccountingTestSupport {
         assertEquals(List.of("_1.jpg", "_2.pdf", "_3.png", "_4.webp"), names);
         assertEquals(List.of("image/jpeg", "application/pdf", "image/png", "image/webp"), types);
 
-        // Refusés : ni image ni PDF (le nom et le type annoncés ne comptent pas), fichier vide, plus de 10 Mo
-        for (byte[] bad : List.of("Bonjour".getBytes(StandardCharsets.UTF_8),
+        // Refusés : type non accepté (le nom et le type annoncés ne comptent pas), fichier vide, plus de 10 Mo
+        for (byte[] bad : List.of(SampleFiles.exe(), SampleFiles.fakeDocx(),
                 "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes(StandardCharsets.UTF_8),
                 "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8), new byte[0])) {
             upload(expense, bureau(), "ticket.jpg", "image/jpeg", bad).andExpect(status().isBadRequest());
@@ -200,6 +201,24 @@ class AccountingReceiptTests extends AccountingTestSupport {
         send(post(URL + "/entries"), admin(), entry("EXPENSE", day(40), courant, "7.00", "Enveloppes")).andExpect(status().isOk());
         upload(lastEntry(), admin(), "ticket.jpg", "image/jpeg", ticket).andExpect(status().isOk());
         assertEquals(6, attachmentRows());
+
+        // Documents : devis en Word, tableau OpenDocument, texte — reconnus par leur contenu, toujours en téléchargement
+        long devisEntry = lastEntry();
+        for (byte[] document : List.of(SampleFiles.docx(), SampleFiles.ods(), SampleFiles.txt())) {
+            upload(devisEntry, admin(), "devis", "application/octet-stream", document).andExpect(status().isOk());
+        }
+        List<String> documentTypes = jdbc.queryForList("SELECT content_type FROM accounting_attachments WHERE entry_id = ? ORDER BY id",
+                String.class, devisEntry);
+        assertEquals(List.of("image/jpeg", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.oasis.opendocument.spreadsheet", "text/plain"), documentTypes);
+        long docx = jdbc.queryForObject("SELECT MIN(id) FROM accounting_attachments WHERE entry_id = ? AND file_name LIKE '%.docx'",
+                Long.class, devisEntry);
+        mvc.perform(get(URL + "/attachments/" + docx + "/content").with(admin())).andExpect(status().isOk())
+                .andExpect(content().bytes(SampleFiles.docx()))
+                .andExpect(header().string("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                .andExpect(header().string("Content-Disposition", containsString("attachment")))
+                .andExpect(header().string("Content-Disposition", containsString(".docx")))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
     }
 
     @Test

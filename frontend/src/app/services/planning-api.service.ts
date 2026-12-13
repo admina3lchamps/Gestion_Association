@@ -1510,7 +1510,7 @@ export class PlanningApiService {
     return this.http.get<AccountingMergePlan>(`${this.baseUrl}/accounting/books/${bookId}/merge`);
   }
 
-  /** POST /api/accounting/entries/{id}/attachments (multipart) — justificatif d'une écriture : photo ou PDF. Qui : bureau. */
+  /** POST /api/accounting/entries/{id}/attachments (multipart) — justificatif d'une écriture : photo, PDF ou document. Qui : bureau. */
   addAccountingAttachment(entryId: number, file: Blob, name: string, at?: AccountingAt): Observable<AccountingOverview> {
     const form = new FormData();
     form.append('file', file, name);
@@ -1520,7 +1520,7 @@ export class PlanningApiService {
 
   /**
    * GET /api/accounting/attachments/{id}/content — octets d'un justificatif. Le serveur ne le sert qu'en
-   * téléchargement : c'est l'écran qui affiche l'image, ou enregistre le PDF. Qui : bureau.
+   * téléchargement : c'est l'écran qui affiche l'image, ou enregistre le PDF ou le document. Qui : bureau.
    */
   getAccountingAttachment(id: number): Observable<Blob> {
     return this.http.get(`${this.baseUrl}/accounting/attachments/${id}/content`, { responseType: 'blob' });

@@ -9,6 +9,7 @@ import { DateInputComponent } from '../components/date-input.component';
 import { RowSortDirective } from '../components/row-sort.directive';
 import { MultiChoiceComponent } from '../components/multi-choice.component';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
+import { ATTACHMENT_ACCEPT, ATTACHMENT_HINT } from '../utils/attachment-types';
 
 /** Application restée en arrière-plan plus longtemps que cela : l'écran est relu au retour (un autre membre a pu saisir). */
 const STALE_AFTER_MS = 60_000;
@@ -31,6 +32,9 @@ const SETTINGS_MARGIN = 12;
 })
 export class AccountingTabComponent implements OnInit, DoCheck, AfterViewChecked, OnDestroy {
   protected readonly acc = inject(AccountingService);
+  /** Justificatifs : types proposés par le sélecteur de fichiers, et infobulle du bouton d'ajout. */
+  protected readonly attachmentAccept = ATTACHMENT_ACCEPT;
+  protected readonly attachmentHint = ATTACHMENT_HINT;
   protected readonly nav = inject(NavService);
   /** Smartphone : listes déroulantes à la place des puces (comptabilités) et des onglets (rubriques) */
   protected readonly appearance = inject(AppearanceService);

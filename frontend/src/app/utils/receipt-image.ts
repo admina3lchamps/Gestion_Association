@@ -1,7 +1,8 @@
 /**
- * Justificatif de la comptabilité prêt à l'envoi : une photo (ticket de caisse, facture) est réduite — plus grand côté
+ * Pièce jointe prête à l'envoi (justificatif de la comptabilité, fichier d'une tâche) : une photo (ticket de caisse,
+ * facture, tableau blanc) est réduite — plus grand côté
  * `maxSide` pixels — et convertie en JPEG, sur fond blanc ; l'envoi est rapide même en 4G et le fichier reste lisible.
- * Tout autre fichier (PDF), ou une image que le navigateur ne sait pas lire, part tel quel : le serveur décide.
+ * Tout autre fichier (PDF, document), ou une image que le navigateur ne sait pas lire, part tel quel : le serveur décide.
  */
 export async function shrinkReceipt(file: File, maxSide = 2000, quality = 0.85): Promise<{ blob: Blob; name: string }> {
   if (!file.type.startsWith('image/')) {
