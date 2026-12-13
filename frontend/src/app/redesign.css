@@ -2471,14 +2471,20 @@ span.acc-scope-name { padding: 0.3rem 0; }
 .acc-scope-track { grid-column: 2; grid-row: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 2rem; font-size: 0.82rem; color: var(--muted); cursor: pointer; }
 /* « .admin-cat-row input » étire tout champ de la ligne : la case, elle, garde sa taille */
 .acc-scope-row .acc-scope-track input { flex: none; margin: 0; padding: 0; }
-.acc-scope-row .acc-scope-opening { grid-column: 3 / span 2; grid-row: 2; width: 8.5rem; }
+/* Solde de départ calé à droite, sous le nombre et la croix, sans élargir leurs colonnes : nombre et croix restent au
+   même endroit d'une ligne à l'autre, que le solde soit suivi ou non. La case partage cette zone, à gauche, à sa
+   largeur (elle ne passe pas sous le solde : la colonne du nom est large) */
+.acc-scope-row .acc-scope-opening { grid-column: 2 / -1; grid-row: 2; justify-self: end; width: 8.5rem; }
+.acc-scope-row .acc-scope-track { justify-self: start; }
+/* « Section Gym », sans croix : la même place, vide */
+.acc-scope-nomove { grid-column: 4; grid-row: 1; visibility: hidden; }
 @media (max-width: 768px) {
   /* La case sur toute la largeur (son libellé tient sur une ligne) ; le solde de départ dessous : son libellé et son
      champ se lisent en entier */
   .acc-scope-row .row-grip, .acc-scope-nogrip { grid-row: 1 / span 3; }
   .acc-scope-nogrip { width: 40px; }
-  .acc-scope-row .acc-scope-track { grid-column: 2 / span 3; }
-  .acc-scope-row .acc-scope-opening { grid-column: 2 / span 3; grid-row: 3; width: auto; }
+  .acc-scope-row .acc-scope-track { grid-column: 2 / span 3; justify-self: stretch; }
+  .acc-scope-row .acc-scope-opening { grid-column: 2 / span 3; grid-row: 3; justify-self: stretch; width: auto; }
 }
 
 /* Fenêtre « Modes de paiement » : les modes d'origine, fixes, puis ceux qu'ajoute le trésorier */
@@ -2885,7 +2891,13 @@ html.motion-reduce .pull-refresh.busy app-icon {
   .gym-activities-card { width: min(100%, 560px); }
   .gym-activity-create .btn { min-height: 44px; }
   .gym-activity-actions > .btn, .gym-activity-actions > .btn-danger-sm { flex: 1 1 auto; min-height: 44px; }
+  /* Recherche et filtre des participants l'un sous l'autre, sur toute la largeur (comme les autres barres d'outils) :
+     .gym-toolbar centrait le filtre */
+  .gym-toolbar { align-items: stretch; }
 }
+/* Adhérents, smartphone : case de la cotisation au même endroit d'une carte à l'autre, que l'état soit « Payée » ou
+   « Non payée » (largeur du plus long) */
+.entry-card-side .fee-check .fee-status { min-width: 5.4em; }
 
 /* ===================== Administration : seuils de présence ===================== */
 .presence-settings {

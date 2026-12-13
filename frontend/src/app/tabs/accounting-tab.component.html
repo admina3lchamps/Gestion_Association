@@ -957,11 +957,12 @@
     <p class="hint">En plus des événements du planning. « Suivre son solde » : la part du rattachement dans l'argent des comptes,
       affichée après le total sans s'y ajouter.
       {{ acc.openingsFrozen ? 'Un exercice est clos : les soldes de départ ne se modifient plus.' : '' }}</p>
-    <!-- « Section Gym » : ni renommée, ni déplacée, ni supprimée (la place de la poignée reste vide : les noms sont alignés) -->
+    <!-- « Section Gym » : ni renommée, ni déplacée, ni supprimée (les places de la poignée et de la croix restent vides : noms et nombres alignés) -->
     <div class="tile-row admin-cat-row acc-scope-row acc-scope-fixed" *ngIf="acc.gymShare as g">
       <span class="acc-scope-nogrip" *ngIf="acc.canEdit" aria-hidden="true"></span>
       <span class="acc-scope-name">Section Gym</span>
       <span class="admin-cat-count" [title]="g.entryCount + ' écriture(s)'">{{ g.entryCount }}</span>
+      <span class="tile-move acc-scope-nomove" *ngIf="acc.canEdit" aria-hidden="true"></span>
       <label class="acc-scope-track">
         <input #gymTrack type="checkbox" [checked]="g.tracked" [disabled]="!acc.canEdit" (change)="acc.setScopeTracked(g, gymTrack)" />
         <span>Suivre son solde</span><span class="visually-hidden"> : Section Gym</span>
