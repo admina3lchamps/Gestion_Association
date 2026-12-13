@@ -249,6 +249,45 @@ class GymTests {
         assertEquals(0, activityOverview.get("sessions").size());
     }
 
+    /**
+     * Issue #24 : enregistrer la fiche d'un participant (participant importé, paiement sans date, sans date de
+     * naissance) renvoyait une erreur 500. Fiche modifiée dans l'activité historique et dans une autre activité, sans
+     * toucher le participant de même identifiant de l'autre stockage.
+     */
+    @Test
+    void participantSheetIsSavedInEachActivityStorage() throws Exception {
+        long activityId = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Pilates\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        MockMultipartFile csv = new MockMultipartFile("file", "liste.csv", "text/csv",
+                "Nom;Prénom;Total payé\nDurand;Léa;80\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        JsonNode imported = json.readTree(mvc.perform(multipart("/api/gym/import").file(csv).with(bureau()).with(csrf()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("overview");
+        JsonNode lea = imported.get("participants").get(0);
+        assertTrue(lea.get("payments").get(0).get("paidOn").isNull(), "paiement importé sans date");
+        long legacyParticipant = lea.get("id").asLong();
+        long activityParticipant = send(post("/api/gym/participants").param("activityId", String.valueOf(activityId)),
+                "{\"lastName\":\"Martin\",\"feeDue\":60}").get("participants").get(0).get("id").asLong();
+        assertEquals(legacyParticipant, activityParticipant, "les identifiants coïncident dans les deux stockages");
+
+        String sheet = "{\"lastName\":\"Durand\",\"firstName\":\"Léa\",\"phone\":\"\",\"email\":\"\",\"address\":\"\","
+                + "\"city\":\"\",\"birthDate\":null,\"registrationForm\":true,\"medicalCertificate\":false,"
+                + "\"certificateDate\":null,\"feeDue\":80,\"insuranceAmount\":23.45,\"coach\":false,\"comment\":\"\"}";
+        JsonNode saved = send(put("/api/gym/participants/" + legacyParticipant), sheet).get("participants").get(0);
+        assertTrue(saved.get("registrationForm").asBoolean());
+        assertEquals(23.45, saved.get("insuranceAmount").asDouble());
+        assertEquals(80, saved.get("totalPaid").asDouble());
+
+        JsonNode other = send(put("/api/gym/participants/" + activityParticipant)
+                        .param("activityId", String.valueOf(activityId)),
+                "{\"lastName\":\"Martin\",\"firstName\":\"Paul\",\"feeDue\":65,\"registrationForm\":true}")
+                .get("participants").get(0);
+        assertEquals("Paul", other.get("firstName").asText());
+        assertEquals(65, other.get("feeDue").asDouble());
+        assertEquals("Léa", jdbc.queryForObject("SELECT first_name FROM gym_participants WHERE id = ?",
+                String.class, legacyParticipant), "l'autre stockage n'est pas touché");
+    }
+
     @Test
     void legacyRoutesWithoutActivityIdUseOnlyGym() throws Exception {
         long activityId = json.readTree(mvc.perform(post("/api/gym/activities").with(bureau()).with(csrf())

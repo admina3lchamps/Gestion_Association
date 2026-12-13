@@ -162,10 +162,10 @@ public class GymService {
                                 + "city = ?, birth_date = ?, registration_form = ?, medical_certificate = ?, certificate_date = ?, "
                                 + "fee_due = ?, insurance_amount = ?, coach = ?, comment = ?, updated_at = ?, updated_by = ? WHERE id = ?"
                                 + activityFilter(storage, null),
-                        p.lastName(), p.firstName(), p.phone(), p.email(), p.address(), p.city(), sqlDate(p.birthDate()),
-                        p.registrationForm(), p.medicalCertificate(), sqlDate(p.certificateDate()), p.feeDue(),
-                        p.insuranceAmount(), p.coach(), p.comment(), now(), author(),
-                        activityArgs(storage, activity.id(), id)));
+                        activityArgs(storage, activity.id(), p.lastName(), p.firstName(), p.phone(), p.email(),
+                                p.address(), p.city(), sqlDate(p.birthDate()), p.registrationForm(),
+                                p.medicalCertificate(), sqlDate(p.certificateDate()), p.feeDue(), p.insuranceAmount(),
+                                p.coach(), p.comment(), now(), author(), id)));
         return overview(season, activity.id());
     }
 
