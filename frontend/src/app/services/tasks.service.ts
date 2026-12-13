@@ -9,7 +9,7 @@ import { applyPickedTaskDate, clampTaskOffset, computeTaskDate, nearestTaskOffse
 import { scrollBehavior } from '../utils/motion';
 import { OTHER_TASK_CATEGORY, sortTaskCategories, TASK_CATEGORIES, taskCategoryIcon, taskCategoryName } from '../utils/task-categories';
 import { NBSP } from '../utils/typography';
-import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
+import { TASK_STATUSES, TASK_TODO, isTaskCancelled, isTaskClosed, taskStatusTone } from '../utils/task-status';
 
 /** Planning : une catégorie de tâches d'une activité (dépliable). */
 export interface TaskCategoryGroup {
@@ -104,12 +104,15 @@ export class TasksService {
   filterStatuses: string[] = [];
 
   /** Choix du filtre « Statut » */
-  readonly statusFilterOptions: MultiSelectOption<string>[] = [
-    { value: 'À faire', label: 'À faire' },
-    { value: 'En cours', label: 'En cours' },
-    { value: 'Fait', label: 'Fait' },
-    { value: 'Annulé', label: 'Annulé' }
-  ];
+  readonly statusFilterOptions: MultiSelectOption<string>[] = TASK_STATUSES.map((value) => ({ value, label: value }));
+
+  /** Choix des listes « Statut » (fiche, nouvelle tâche, À venir) : la liste commune, Annulé compris */
+  readonly statuses = TASK_STATUSES;
+
+  /** Couleur de la liste « Statut » d'une ligne (st-todo, st-prog, st-done, st-cancel) */
+  statusClass(status?: string | null): string {
+    return 'st-' + taskStatusTone(status);
+  }
 
   /** Onglet « À venir » : les tâches faites ou annulées n'y figurent pas, ces statuts n'y sont donc pas proposés */
   readonly upcomingStatusFilterOptions = this.statusFilterOptions.filter((o) => !isTaskClosed({ status: o.value }));
@@ -261,7 +264,7 @@ export class TasksService {
     comment: '',
     offsetValue: -1,
     offsetUnit: 'semaines',
-    status: 'À faire',
+    status: TASK_TODO,
     responsible: 'À définir'
   };
 

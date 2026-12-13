@@ -9,7 +9,7 @@ import { PersonComponent } from '../components/person.component';
 import { StatusChipComponent } from '../components/status-chip.component';
 import { PlanningTask } from '../models/planning.models';
 import { relativeDayLabel, todayIso } from '../utils/dates';
-import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
+import { TASK_STATUSES, isTaskCancelled, isTaskClosed, taskStatusTone } from '../utils/task-status';
 
 interface Column {
   status: string;
@@ -73,8 +73,8 @@ export class PlanningBoardComponent {
       this.source = groups;
       const all = groups.flatMap((g) => g.categories.flatMap((c) => c.tasks))
         .sort((a, b) => (a.taskDate ?? '').localeCompare(b.taskDate ?? ''));
-      this.cache = [['À faire', 'todo'], ['En cours', 'prog'], ['Fait', 'done'], ['Annulé', 'cancel']]
-        .map(([status, tone]) => ({ status, tone, cards: all.filter((t) => t.status === status) }));
+      this.cache = TASK_STATUSES
+        .map((status) => ({ status, tone: taskStatusTone(status), cards: all.filter((t) => t.status === status) }));
     }
     return this.cache;
   }

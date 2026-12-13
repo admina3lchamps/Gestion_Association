@@ -45,10 +45,8 @@
       <span class="entry-card-side" (click)="$event.stopPropagation()">
         <select [(ngModel)]="task.status" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)"
                 class="status-select" aria-label="Statut"
-                [ngClass]="{ 'st-done': task.status === 'Fait', 'st-prog': task.status === 'En cours', 'st-todo': task.status === 'À faire' }">
-          <option value="À faire">À faire</option>
-          <option value="En cours">En cours</option>
-          <option value="Fait">Fait</option>
+                [ngClass]="tasks.statusClass(task.status)">
+          <option *ngFor="let s of tasks.statuses" [value]="s">{{ s }}</option>
         </select>
       </span>
     </div>
@@ -109,10 +107,8 @@
           <td>
             <select [(ngModel)]="task.status" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)"
                     class="status-select" aria-label="Statut"
-                    [ngClass]="{ 'st-done': task.status === 'Fait', 'st-prog': task.status === 'En cours', 'st-todo': task.status === 'À faire' }">
-              <option value="À faire">À faire</option>
-              <option value="En cours">En cours</option>
-              <option value="Fait">Fait</option>
+                    [ngClass]="tasks.statusClass(task.status)">
+              <option *ngFor="let s of tasks.statuses" [value]="s">{{ s }}</option>
             </select>
           </td>
           <td [class.unassigned-cell]="state.isUnassigned(task.responsible)">

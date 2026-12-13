@@ -70,9 +70,7 @@
     <div class="form-row">
       <label>Statut</label>
       <select [(ngModel)]="tasks.newTask.status">
-        <option value="À faire">À faire</option>
-        <option value="En cours">En cours</option>
-        <option value="Fait">Fait</option>
+        <option *ngFor="let s of tasks.statuses" [value]="s">{{ s }}</option>
       </select>
     </div>
     <div class="form-row">

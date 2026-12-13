@@ -233,6 +233,13 @@ app-root {
   color: var(--muted);
 }
 
+/* Annulé : contour seul, comme la pastille de statut (.status.cancel) */
+.st-cancel {
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--border-strong);
+}
+
 /* Ligne teintée (en retard) : les fonds translucides du thème sombre se posent sur la surface, pas sur la teinte
    rouge de la ligne, sinon le texte du statut passe sous 4,5:1 */
 .late-task .status-select.st-prog,
@@ -243,6 +250,11 @@ app-root {
 .late-task .status-select.st-done,
 .todo-late .status-select.st-done {
   background: linear-gradient(var(--success-soft), var(--success-soft)) var(--surface);
+}
+
+.late-task .status-select.st-cancel,
+.todo-late .status-select.st-cancel {
+  background: var(--surface);
 }
 
 /* ===================== Boutons ===================== */
