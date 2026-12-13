@@ -39,10 +39,11 @@ interface Drag {
 }
 
 /**
- * Menu latéral de l'ordinateur rangé par chacun (posée sur `<aside class="side">`, app.component.html). Les lignes sont
- * repérées par `data-nav-key` (menu : « planning » ; onglet : « planning:todo », avec `data-nav-menu` = le menu qui
- * l'affiche). L'organisation est PERSONNELLE : `NavService.arrange` l'applique et l'enregistre avec les préférences de
- * l'ordinateur ; les règles sont celles de l'organisation des administrateurs (`moveInNavLayout`).
+ * Menu latéral de l'ordinateur rangé par chacun (posée sur la zone qui défile du menu, `.side-scroll`, sous le logo :
+ * app.component.html). Les lignes sont repérées par `data-nav-key` (menu : « planning » ; onglet : « planning:todo »,
+ * avec `data-nav-menu` = le menu qui l'affiche). L'organisation est PERSONNELLE : `NavService.arrange` l'applique et
+ * l'enregistre avec les préférences de l'ordinateur ; les règles sont celles de l'organisation des administrateurs
+ * (`moveInNavLayout`).
  *
  *  - SOURIS ou STYLET (pas le doigt : le toucher garde son comportement) : on glisse la ligne elle-même. Un clic simple
  *    ouvre toujours l'écran ; le glisser commence après {@link START_PX} px, bouton enfoncé. Un trait montre où la ligne

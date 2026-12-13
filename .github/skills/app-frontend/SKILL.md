@@ -32,7 +32,8 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   le service, puis `nav.goFiltered` — pas `nav.go` (ex. `adherents.showList('unpaid')`, `events.showWithoutLead()`).
   **Deux couches d'organisation** : celle des administrateurs, pour tous et par appareil (`state.navOrders` /
   `state.navMoves`), et, sur ORDINATEUR seulement, celle que chacun range pour lui en glissant les lignes de son menu
-  latéral (`shell/side-reorder.directive.ts`, posée sur `<aside class="side">` ; lignes repérées par `data-nav-key` et
+  latéral (`shell/side-reorder.directive.ts`, posée sur `.side-scroll`, la seule zone du `<aside class="side">` qui
+  défile — le logo `.side-brand` reste au-dessus, hors défilement ; lignes repérées par `data-nav-key` et
   `data-nav-menu` ; clavier Alt + ↑ / ↓ ; `nav.arrange(key, menu, before)`, `nav.resetArrangement()` = « Rétablir mon
   menu »). L'organisation personnelle est une photographie complète `{ order, moves }` gardée dans les préférences de
   l'ordinateur (`appearance.navLayout`, `DeviceAppearance.navLayout`, validée par `PersonalNavLayout.java`) ;

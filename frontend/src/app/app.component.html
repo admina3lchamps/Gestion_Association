@@ -11,17 +11,19 @@
 <div class="app-shell shell" [class.rail]="railCollapsed" [class.compact]="appearance.uiDensity === 'compact'" [class.comfort]="appearance.uiDensity === 'comfort'">
   <!-- ==================== BARRE LATÉRALE ==================== -->
   <!-- Sur ordinateur, chacun range SON menu : il glisse une ligne (souris, stylet) ou la déplace par Alt + ↑ / ↓
-       (shell/side-reorder.directive.ts, qui repère les lignes par data-nav-key ; NavService.arrange). -->
-  <aside class="side" aria-label="Navigation principale" appSideReorder (unfold)="openSideGroup($event)"
-         [attr.aria-describedby]="nav.canArrange ? 'side-reorder-help' : null">
+       (shell/side-reorder.directive.ts, posée sur la zone qui défile, repère les lignes par data-nav-key ; NavService.arrange). -->
+  <aside class="side" aria-label="Navigation principale" [attr.aria-describedby]="nav.canArrange ? 'side-reorder-help' : null">
     <p class="visually-hidden" id="side-reorder-help">Pour ranger votre menu : sur une ligne, Alt + flèche haut ou bas la déplace ; à la souris, faites-la glisser.</p>
-    <div class="visually-hidden" aria-live="polite" aria-atomic="true" data-side-announce></div>
-    <!-- Logo et nom de l'association : un clic ramène à l'Accueil -->
+    <!-- Logo et nom de l'association : un clic ramène à l'Accueil. Hors de la zone qui défile : il reste en place, comme
+         la barre du haut, quand le menu est plus haut que l'écran -->
     <button type="button" class="side-brand" (click)="nav.go('home')" [title]="nav.labelOf('home')">
       <img class="side-logo" [src]="state.logoUrl" alt="" />
       <span class="visually-hidden">{{ nav.labelOf('home') }} : </span>
       <span class="side-brand-text"><span class="side-name" [title]="state.org.shortName">{{ state.org.shortName }}</span>&ngsp;<span class="side-sub" [title]="state.org.name">{{ state.org.name }}</span></span>
     </button>
+    <!-- Menus : seule cette zone défile, sous le logo -->
+    <div class="side-scroll" appSideReorder (unfold)="openSideGroup($event)">
+    <div class="visually-hidden" aria-live="polite" aria-atomic="true" data-side-announce></div>
     <!-- Un menu : son bouton (ouvre le premier onglet ; sur le menu affiché, replie ou déplie ses onglets), un
          chevron qui déplie ses onglets sans y aller, puis ses onglets — ceux que les administrateurs y ont rangés : ils
          peuvent venir d'une autre rubrique (s.page), d'où nav.go(s.page, s.id) et nav.isCurrent(s).
@@ -76,6 +78,7 @@
             [attr.aria-expanded]="!railCollapsed">
       <app-icon name="sidebar"></app-icon><span class="side-label">Réduire le menu</span>
     </button>
+    </div>
   </aside>
 
   <!-- ==================== BARRE SUPÉRIEURE ==================== -->

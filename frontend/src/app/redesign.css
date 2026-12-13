@@ -29,12 +29,18 @@
   flex-direction: column;
   padding: 12px;
   gap: 4px;
-  overflow: hidden auto;
+  overflow: hidden;
   transition: width .25s var(--ease);
   z-index: 30;
 }
+/* Seuls les menus défilent, sous le logo qui reste en place (comme la barre du haut) ; la zone déborde sur la marge
+   intérieure du menu, pour garder sa barre de défilement au bord et les contours de focus entiers */
+.side-scroll {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; position: relative;
+  overflow: hidden auto; overscroll-behavior: contain; margin: 0 -12px -12px; padding: 0 12px 12px;
+}
 
-.side-brand { display: flex; align-items: center; gap: 10px; padding: 6px 6px 16px; }
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 6px 6px 16px; flex: none; }
 .side-logo { width: 36px; height: 36px; border-radius: 10px; object-fit: contain; flex: none; background: var(--surface-2); }
 .side-name { font-weight: 700; font-size: 0.94rem; white-space: nowrap; }
 .side-sub { color: var(--muted); font-size: 0.75rem; white-space: nowrap; }

@@ -4,7 +4,8 @@
 
 > **Interface (refonte).** L'application s'organise en **rubriques** : **menu latéral** sur ordinateur, où chaque rubrique se
 > déplie sur ses onglets (la rubrique affichée est dépliée ; un nouveau clic sur son libellé la replie, le suivant la redéplie ; le chevron en déplie d'autres sans changer d'écran ; menu
-> réductible aux icônes, automatiquement réduit sur tablette : les onglets s'affichent alors en haut de la page),
+> réductible aux icônes, automatiquement réduit sur tablette : les onglets s'affichent alors en haut de la page ; le logo de l'association
+> reste en place en haut du menu, comme la barre du haut, et seuls les menus défilent dessous quand ils dépassent la hauteur de l'écran),
 > **barre du bas**, onglets en haut de la page (figés pendant le défilement) et **bouton flottant « + »** sur smartphone. Sur ordinateur,
 > la Chronologie, les Présences, les Ressources (Notes comprises) et les Photos occupent toute la largeur de l'écran ; dans Planning › Liste, les
 > catégories sont en retrait de l'activité et les tâches en retrait de leur catégorie. Sur smartphone, les onglets d'une rubrique peuvent aussi
