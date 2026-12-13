@@ -319,6 +319,8 @@ export class AccountingService {
   gymForecastOpen = false;
   private readonly forecastRateDrafts = new Map<number, ForecastRateDraft>();
   scopeRows: TotalsRow[] = [];
+  /** Un des rattachements a son solde suivi : les autres lignes réservent la place de Début et de Solde */
+  scopeRowsTracked = false;
   categoryRows: TotalsRow[] = [];
   eventGroups: { season: string; events: AccountingEventRef[] }[] = [];
   accountIds: string[] = [];
@@ -2934,6 +2936,7 @@ export class AccountingService {
         return totals(`event:${t.eventId}`, event?.name ?? 'Événement', event ? this.eventSub(event) : '', t);
       }).sort((a, b) => a.label.localeCompare(b.label, 'fr'))
     ];
+    this.scopeRowsTracked = this.scopeRows.some((r) => r.balance != null);
     const order = new Map((o?.categories ?? []).map((c, i) => [c.id, i]));
     this.categoryRows = !s ? [] : [...s.byCategory]
       .sort((a, b) => (a.categoryId == null ? 1e9 : order.get(a.categoryId) ?? 1e8) - (b.categoryId == null ? 1e9 : order.get(b.categoryId) ?? 1e8))

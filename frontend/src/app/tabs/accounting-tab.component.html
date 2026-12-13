@@ -54,12 +54,16 @@
   </div>
 </ng-template>
 
-<ng-template #figures let-t>
+<!-- pad : la liste a un rattachement suivi (Début, Solde) ; les autres lignes y gardent ces deux places vides, pour que
+     chaque chiffre reste dans sa colonne d'une ligne à l'autre (cachées sur smartphone, où les chiffres passent dessous) -->
+<ng-template #figures let-t let-pad="pad">
+  <span class="acc-fig acc-fig-pad" aria-hidden="true" *ngIf="t.opening == null && pad"></span>
   <span class="acc-fig" *ngIf="t.opening != null"><small>Début</small>{{ acc.money(t.opening) }}</span>
   <span class="acc-fig"><small>Recettes</small>{{ acc.money(t.income) }}</span>
   <span class="acc-fig"><small>Dépenses</small>{{ acc.money(t.expense) }}</span>
   <span class="acc-fig strong" [class.neg]="t.result < 0" [class.pos]="t.result > 0"><small>Résultat</small>{{ acc.money(t.result) }}</span>
   <span class="acc-fig strong" *ngIf="t.balance != null" [class.neg]="t.balance < 0" [class.pos]="t.balance > 0"><small>Solde</small>{{ acc.money(t.balance) }}</span>
+  <span class="acc-fig acc-fig-pad" aria-hidden="true" *ngIf="t.balance == null && pad"></span>
 </ng-template>
 
 <ng-container *ngIf="acc.overview as o">
@@ -356,7 +360,7 @@
           <div class="stock-card-title">{{ s.label }}</div>
           <div class="acc-entry-sub" *ngIf="s.sub">{{ s.sub }}</div>
         </div>
-        <div class="acc-figs" [class.wide]="s.balance != null"><ng-container *ngTemplateOutlet="figures; context: { $implicit: s }"></ng-container></div>
+        <div class="acc-figs" [class.wide]="s.balance != null"><ng-container *ngTemplateOutlet="figures; context: { $implicit: s, pad: acc.scopeRowsTracked }"></ng-container></div>
       </div>
     </div>
   </ng-container>
@@ -572,7 +576,7 @@
           <div class="stock-card-title">{{ s.label }}</div>
           <div class="acc-entry-sub" *ngIf="s.sub">{{ s.sub }}</div>
         </div>
-        <div class="acc-figs" [class.wide]="s.balance != null"><ng-container *ngTemplateOutlet="figures; context: { $implicit: s }"></ng-container></div>
+        <div class="acc-figs" [class.wide]="s.balance != null"><ng-container *ngTemplateOutlet="figures; context: { $implicit: s, pad: acc.scopeRowsTracked }"></ng-container></div>
       </div>
     </div>
     <p class="hint acc-note acc-pending-memo" *ngIf="acc.pendingMemo as memo">Pour mémoire : {{ memo }}.</p>

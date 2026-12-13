@@ -2311,6 +2311,7 @@ app-favorite-star:empty { display: none; }
 .acc-fig.strong { font-weight: 700; }
 .acc-fig.neg { color: var(--danger); }
 .acc-figs-total { background: var(--surface-2); }
+.acc-fig-pad { visibility: hidden; }
 .acc-gym-actions, .acc-summary-actions { margin: 0.2rem 0 0.8rem; }
 .acc-summary-actions { margin-top: 1rem; }
 @media (max-width: 768px) {
@@ -2321,6 +2322,7 @@ app-favorite-star:empty { display: none; }
   .acc-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); }
   .acc-figs { flex: 1 1 100%; justify-content: flex-start; gap: 4px 14px; }
   .acc-fig { align-items: flex-start; min-width: 5.6rem; }
+  .acc-fig-pad { display: none; }
 }
 
 /* Fenêtre d'une écriture */
