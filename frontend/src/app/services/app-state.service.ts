@@ -692,7 +692,9 @@ export class AppStateService {
         if (!this.dashboard) {
           this.errorMessage = offline
             ? "Connexion impossible : vérifiez votre connexion internet, puis réessayez."
-            : "Le serveur ne répond pas pour le moment. Réessayez dans quelques instants.";
+            : AppStateService.unreachable(err) || err.status < 500
+              ? "Le serveur ne répond pas pour le moment. Réessayez dans quelques instants."
+              : "Erreur du serveur : les données n'ont pas pu être chargées. Si elle se reproduit, signalez-la à un administrateur.";
         }
         this.showToast(offline ? 'Pas de connexion internet : données non actualisées' : 'Les données n\'ont pas pu être chargées',
           AppStateService.ERROR_TOAST_MS);
@@ -1001,13 +1003,25 @@ export class AppStateService {
       this.showToast(serverMessage, AppStateService.ERROR_TOAST_MS);
     } else if (e.status === 403) {
       this.showToast('Action réservée aux membres du bureau', AppStateService.ERROR_TOAST_MS);
-    } else if (e.status >= 500) {
+    } else if (AppStateService.unreachable(e)) {
       this.showToast('Le serveur ne répond pas : la modification n\'a pas été enregistrée. Réessayez dans un instant.',
         AppStateService.ERROR_TOAST_MS);
+    } else if (e.status >= 500) {
+      this.showToast('Erreur du serveur : la modification n\'a pas été enregistrée. Si elle se reproduit, '
+        + 'signalez-la à un administrateur.', AppStateService.ERROR_TOAST_MS);
     } else if (e.status !== 401) {
       this.showToast("La modification n'a pas pu être enregistrée", AppStateService.ERROR_TOAST_MS);
     }
     this.loadDashboard();
+  }
+
+  /**
+   * Serveur injoignable ou trop lent : 502, 503 et 504 viennent du serveur d'entrée (application qui redémarre, en
+   * cours de mise à jour ou qui n'a pas répondu à temps) — réessayer a un sens. Un 500, lui, est une réponse : une
+   * erreur du serveur, qu'un nouvel essai reproduira sans doute.
+   */
+  private static unreachable(e: HttpErrorResponse): boolean {
+    return e.status === 502 || e.status === 503 || e.status === 504;
   }
 
   /** Durée d'affichage d'un message d'erreur (plus longue : il faut avoir le temps de le lire) */
