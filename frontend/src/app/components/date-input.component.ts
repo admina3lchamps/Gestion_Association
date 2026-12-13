@@ -39,7 +39,9 @@ import { todayIso } from '../utils/dates';
     :host(.fluid) .di-text { flex: 1 1 auto; min-width: 0; width: auto; }
     /* « Aujourd'hui » à droite du 📅, ou dessous quand la place manque */
     .di { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 0.15rem; width: 100%; }
-    .di-field { position: relative; display: inline-flex; align-items: center; gap: 0.15rem; flex: 1 1 auto; min-width: 0; }
+    .di-field { position: relative; display: inline-flex; align-items: center; gap: 0.15rem; flex: 0 1 auto; min-width: 0; }
+    /* Le champ ne s'étire que s'il prend toute la largeur : « Aujourd'hui » reste collé au 📅 */
+    :host(.fluid) .di-field { flex: 1 1 auto; }
     .di-text {
       width: 7.2rem; box-sizing: border-box; padding: 0.45rem 0.65rem;
       border: 1px solid var(--border); border-radius: 6px; font: inherit; font-size: 0.88rem;
@@ -68,7 +70,7 @@ import { todayIso } from '../utils/dates';
       opacity: 0; pointer-events: none; border: 0; padding: 0;
     }
     @media (max-width: 768px) {
-      .di-field { flex-basis: 9.5rem; }
+      .di-field { flex: 1 1 9.5rem; }
       .di-text { flex: 1 1 auto; min-width: 0; width: 100%; font-size: 16px; }
     }
   `]
