@@ -191,6 +191,12 @@ export class ChatPageComponent implements OnInit, AfterViewChecked, OnDestroy {
     return hueOf(name);
   }
 
+  /** Conversation à deux : clé de l'image de l'autre personne (son compte), pour sa pastille. */
+  directKey(c: ChatConversation): string | null {
+    const me = (this.state.me?.viewAsUser?.username ?? this.state.me?.username ?? '').toLowerCase();
+    return c.members.find((m) => m.username.toLowerCase() !== me)?.key ?? null;
+  }
+
   subtitle(c: ChatConversation): string {
     if (c.kind === 'GENERAL') {
       return 'Tous les membres de l\'association';

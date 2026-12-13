@@ -1,5 +1,7 @@
 package asso.gestion.mytasks;
 
+import asso.gestion.security.AvatarController;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import asso.gestion.config.Organization;
 import asso.gestion.admin.AdminEntryService;
 import asso.gestion.mail.ExternalEmail;
@@ -42,7 +44,13 @@ public class MemberLinkAdminController {
      */
     public record AccountLink(String username, String displayName, LocalDateTime lastSeen, String memberName, Long personId,
                               boolean linked, boolean needsRelink, String status, String confirmedBy, String externalEmail,
-                              String externalEmailSource, String mailFrequency) {}
+                              String externalEmailSource, String mailFrequency) {
+    /** Clé de l'image de profil du compte ({@link AvatarController#keyOf}) : la pastille la retrouve par le compte. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String key() {
+        return AvatarController.keyOf(username);
+    }
+    }
 
     /**
      * @param members noms des membres de la saison en cours (dans l'ordre de la liste)

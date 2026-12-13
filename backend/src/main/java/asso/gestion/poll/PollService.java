@@ -1,5 +1,7 @@
 package asso.gestion.poll;
 
+import asso.gestion.security.AvatarController;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import asso.gestion.config.Organization;
 import asso.gestion.safety.ActivityMonitor;
 import asso.gestion.history.ChangeLogService;
@@ -52,7 +54,13 @@ public class PollService {
     public record PollDto(Long id, String title, String description, String pollType, boolean allowMultiple,
                           boolean closed, Long winningOptionId, String createdBy, String createdByUsername,
                           LocalDateTime createdAt, LocalDateTime updatedAt, boolean canManage,
-                          int totalVoters, List<PollOptionDto> options) {}
+                          int totalVoters, List<PollOptionDto> options) {
+    /** Clé de l'image de profil de l'auteur du sondage ({@link AvatarController#keyOf}) : la pastille la retrouve par le compte. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String createdByKey() {
+        return AvatarController.keyOf(createdByUsername);
+    }
+    }
 
     public record OptionInput(String label, LocalDate optionDate) {}
 

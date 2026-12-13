@@ -608,8 +608,15 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
 L'image choisie dans « Mon compte » (`app_users.avatar`, « data URL » de 300 000 caractères au plus) est visible de
 tous les membres. Deux lectures : `GET /api/avatars`, annuaire **sans les images** (identifiant, version, noms sous
 lesquels la personne est affichée : nom Microsoft, nom choisi par un administrateur, membre relié au compte par
-un administrateur, `MyTasksService.linkedMembers`), et `GET /api/avatars/{id}`, l'image, en cache privé d'un an (son adresse porte la version,
-qui change avec l'image). L'identifiant ne dit pas le compte (empreinte tronquée). Type renvoyé lu dans le contenu
+un administrateur, `MyTasksService.linkedMembers` ; `person` : personne reliée par un lien confirmé ; entrées du
+compte ouvert le plus récemment au plus ancien), et `GET /api/avatars/{id}`, l'image, en cache privé d'un an (son adresse porte la version,
+qui change avec l'image). L'identifiant ne dit pas le compte (empreinte tronquée). C'est aussi la **clé du compte**
+(`AvatarController.keyOf(username)`, casse et espaces ignorés) : toute réponse qui nomme un compte la porte
+(`CommentDto.createdByKey`, `ChangeEntryDto.avatarKey`, `ChatService.Person.key`, `Message.senderKey`,
+`PollDto.createdByKey`, commentaire de photo `authorKey`, `AccountLink.key`, `ownerKey` des entrées administratives),
+et une ligne de membre porte `personId` (`MemberRowDto`) : la pastille retrouve l'image par l'identifiant, pas par le
+nom affiché. Un nouveau DTO qui nomme un compte ajoute sa clé (méthode `@JsonProperty(access = READ_ONLY)` d'un
+record, comme `ChangeEntryDto.avatarKey`). Type renvoyé lu dans le contenu
 (`photo/ImageSignature`), jamais dans l'en-tête enregistré ; un compte retiré (`hidden`) n'y figure pas. Ne jamais
 mettre l'image dans un DTO : toute réponse qui nomme une personne en serait alourdie. Test : `security/AvatarDirectoryTests`.
 

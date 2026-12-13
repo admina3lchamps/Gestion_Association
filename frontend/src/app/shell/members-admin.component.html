@@ -13,7 +13,7 @@
 <div class="ma-list" *ngIf="loaded">
   <div class="ma-row" *ngFor="let l of lines; trackBy: trackLine" [class.off]="l.member.inactive" [attr.data-member-id]="l.member.id">
     <div class="ma-who">
-      <span class="ma-name"><app-person [name]="l.member.name" [inline]="true"></app-person></span>
+      <span class="ma-name"><app-person [name]="l.member.name" [person]="l.member.personId" [inline]="true"></app-person></span>
       <span class="ma-off" *ngIf="l.member.inactive">Désactivé</span>
       <span class="ma-accounts">{{ l.accounts }}</span>
       <span class="ma-charge">{{ l.charge }}</span>

@@ -1,5 +1,7 @@
 package asso.gestion.history;
 
+import asso.gestion.security.AvatarController;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -25,4 +27,9 @@ public record ChangeEntryDto(
         int deletes,
         List<String> details
 ) {
+    /** Clé de l'image de profil du compte qui a fait la modification ({@link AvatarController#keyOf}) : la pastille la retrouve par le compte. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String avatarKey() {
+        return AvatarController.keyOf(username);
+    }
 }

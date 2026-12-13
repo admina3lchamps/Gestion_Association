@@ -1,5 +1,7 @@
 package asso.gestion.admin;
 
+import asso.gestion.security.AvatarController;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import asso.gestion.comment.CommentService.CommentDto;
 import asso.gestion.model.AdminAccount;
 
@@ -34,6 +36,12 @@ public record AdminEntryDto(
         Long categoryId,
         String categoryName
 ) {
+    /** Clé de l'image de profil du propriétaire de l'entrée ({@link AvatarController#keyOf}) : la pastille la retrouve par le compte. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String ownerKey() {
+        return AvatarController.keyOf(ownerUsername);
+    }
+
     /**
      * @param password   mot de passe déchiffré, ou null s'il ne doit pas être transmis
      * @param categoryId catégorie effective (celle de l'entrée, ou la catégorie par défaut)

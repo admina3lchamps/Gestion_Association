@@ -23,6 +23,8 @@ public record MemberMatrixDto(
     /**
      * @param inactive    membre désactivé : plus désigné, plus compté, présences lisibles mais plus modifiables
      * @param attendances statut de présence par identifiant d'activité (chaîne vide : non renseigné)
+     * @param personId    personne qu'est ce membre, stable d'une saison à l'autre ({@code MemberIdentity}) : sa pastille
+     *                    porte l'image du compte relié à cette personne
      */
     public record MemberRowDto(
         Long id,
@@ -30,6 +32,7 @@ public record MemberMatrixDto(
         String category,
         Integer displayOrder,
         boolean inactive,
-        Map<Long, String> attendances
+        Map<Long, String> attendances,
+        Long personId
     ) {}
 }

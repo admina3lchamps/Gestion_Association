@@ -1,5 +1,6 @@
 package asso.gestion.comment;
 
+import asso.gestion.security.AvatarController;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.security.CurrentUserService.CurrentUser;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,9 +51,10 @@ public class CommentService {
     /**
      * @param createdBy nom de l'auteur (null : commentaire repris d'une ancienne version, auteur inconnu)
      * @param editable  l'utilisateur courant peut modifier ou supprimer ce commentaire (auteur, bureau, administrateurs)
+     * @param createdByKey clé de l'image de profil de l'auteur ({@link AvatarController#keyOf} ; null : auteur inconnu)
      */
     public record CommentDto(Long id, String body, String createdBy, LocalDateTime createdAt, String updatedBy,
-                             LocalDateTime updatedAt, boolean editable) {}
+                             LocalDateTime updatedAt, boolean editable, String createdByKey) {}
 
     /** Commentaire existant : élément commenté et auteur. */
     record Existing(long id, Target target, long targetId, String authorUsername) {}
@@ -151,7 +153,8 @@ public class CommentService {
         Timestamp updated = rs.getTimestamp("updated_at");
         return new CommentDto(rs.getLong("id"), rs.getString("body"), rs.getString("created_by"),
                 rs.getTimestamp("created_at").toLocalDateTime(), rs.getString("updated_by"),
-                updated == null ? null : updated.toLocalDateTime(), canChange(rs.getString("created_by_username"), user));
+                updated == null ? null : updated.toLocalDateTime(), canChange(rs.getString("created_by_username"), user),
+                AvatarController.keyOf(rs.getString("created_by_username")));
     }
 
     private static Timestamp now() {

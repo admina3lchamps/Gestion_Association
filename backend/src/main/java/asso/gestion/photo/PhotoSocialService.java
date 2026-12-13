@@ -1,5 +1,7 @@
 package asso.gestion.photo;
 
+import asso.gestion.security.AvatarController;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -25,7 +27,13 @@ import asso.gestion.security.CurrentUserService.CurrentUser;
 @Service
 public class PhotoSocialService {
 
-    public record Comment(long id, String author, String authorName, String body, LocalDateTime createdAt, boolean deletable) {}
+    public record Comment(long id, String author, String authorName, String body, LocalDateTime createdAt, boolean deletable) {
+    /** Clé de l'image de profil de l'auteur du commentaire ({@link AvatarController#keyOf}) : la pastille la retrouve par le compte. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String authorKey() {
+        return AvatarController.keyOf(author);
+    }
+    }
 
     public record Reaction(String username, String name, String emoji) {}
 

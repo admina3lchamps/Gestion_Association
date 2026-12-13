@@ -18,6 +18,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,11 +43,14 @@ import java.util.regex.Pattern;
 public class AvatarController {
 
     /**
-     * Une image : identifiant de son adresse, version (change quand l'image change) et noms sous lesquels la personne
-     * peut être affichée — nom du compte Microsoft, nom choisi par un administrateur, nom du membre du planning relié
-     * au compte par un administrateur ({@link MyTasksService#linkedMembers} : identifiant de personne, jamais le nom).
+     * Une image : identifiant de son adresse (c'est aussi la clé du compte, {@link #keyOf}), version (change quand
+     * l'image change), noms sous lesquels la personne peut être affichée — nom du compte Microsoft, nom choisi par un
+     * administrateur, nom du membre du planning relié au compte par un administrateur ({@link MyTasksService#linkedMembers} :
+     * identifiant de personne, jamais le nom) — et personne reliée au compte par un administrateur
+     * ({@code user_member_links.person_id}, null sans lien confirmé). Les entrées sont rangées du compte ouvert le plus
+     * récemment au plus ancien : une personne reliée à plusieurs comptes qui ont chacun une image prend celle du premier.
      */
-    public record Entry(String id, String v, List<String> names) {}
+    public record Entry(String id, String v, List<String> names, Long person) {}
 
     private static final Pattern DATA_URL = Pattern.compile("^data:image/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$");
 
@@ -63,8 +67,15 @@ public class AvatarController {
     public List<Entry> directory() {
         List<Entry> entries = new ArrayList<>();
         Map<String, MyTasksService.LinkedMember> linked = myTasks.linkedMembers();
+        // Personne reliée par un administrateur, même absente de la saison en cours (lien confirmé seulement)
+        Map<String, Long> persons = new HashMap<>();
+        jdbc.query("SELECT username, person_id FROM user_member_links WHERE admin_confirmed = TRUE AND person_id IS NOT NULL",
+                rs -> {
+                    persons.put(rs.getString("username").strip().toLowerCase(Locale.ROOT), rs.getLong("person_id"));
+                });
         jdbc.query("SELECT username, display_name, custom_name, CHAR_LENGTH(avatar) AS size, RIGHT(avatar, 24) AS tail "
-                + "FROM app_users WHERE avatar IS NOT NULL AND hidden = FALSE ORDER BY username", rs -> {
+                + "FROM app_users WHERE avatar IS NOT NULL AND hidden = FALSE "
+                + "ORDER BY CASE WHEN last_seen IS NULL THEN 1 ELSE 0 END, last_seen DESC, username", rs -> {
             String username = rs.getString("username");
             String microsoftName = rs.getString("display_name");
             String chosenName = rs.getString("custom_name");
@@ -78,7 +89,8 @@ public class AvatarController {
             Optional.ofNullable(linked.get(username.toLowerCase(Locale.ROOT))).map(m -> m.name().trim())
                     .filter(name -> !name.isEmpty()).ifPresent(names::add);
             String version = Integer.toHexString((rs.getInt("size") + ":" + rs.getString("tail")).hashCode());
-            entries.add(new Entry(idOf(username), version, List.copyOf(names)));
+            entries.add(new Entry(keyOf(username), version, List.copyOf(names),
+                    persons.get(username.strip().toLowerCase(Locale.ROOT))));
         });
         return entries;
     }
@@ -88,7 +100,7 @@ public class AvatarController {
     public ResponseEntity<byte[]> image(@PathVariable String id) {
         for (String username : jdbc.queryForList(
                 "SELECT username FROM app_users WHERE avatar IS NOT NULL AND hidden = FALSE", String.class)) {
-            if (!idOf(username).equals(id)) {
+            if (!id.equals(keyOf(username))) {
                 continue;
             }
             List<String> stored = jdbc.queryForList("SELECT avatar FROM app_users WHERE username = ?", String.class, username);
@@ -112,6 +124,15 @@ public class AvatarController {
             }
         }
         throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+
+    /**
+     * Clé de l'image d'un compte (identifiant de l'annuaire), portée par les réponses qui nomment ce compte (auteur
+     * d'un commentaire, d'une modification, d'un message…) : la pastille retrouve l'image par le compte, pas par le nom
+     * affiché. Calculée qu'il ait une image ou non ; null sans compte.
+     */
+    public static String keyOf(String username) {
+        return username == null || username.isBlank() ? null : idOf(username.strip().toLowerCase(Locale.ROOT));
     }
 
     /** Identifiant stable d'une image, qui ne permet pas de retrouver le compte. */

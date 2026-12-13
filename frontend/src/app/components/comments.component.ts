@@ -28,7 +28,7 @@ import { AutoGrowDirective } from './auto-grow.directive';
         <ng-container *ngIf="editingId !== c.id; else editTpl">
           <div class="cm-body">{{ c.body }}</div>
           <div class="cm-meta">
-            <span><app-person *ngIf="c.createdBy; else unknownAuthor" [name]="c.createdBy" [inline]="true"></app-person><ng-template #unknownAuthor>Auteur inconnu</ng-template> · {{ c.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
+            <span><app-person *ngIf="c.createdBy; else unknownAuthor" [name]="c.createdBy" [account]="c.createdByKey" [inline]="true"></app-person><ng-template #unknownAuthor>Auteur inconnu</ng-template> · {{ c.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
             <span *ngIf="c.updatedAt" class="cm-updated">· modifié par {{ c.updatedBy }} le {{ c.updatedAt | date:'dd/MM/yyyy HH:mm' }}</span>
             <span class="cm-actions" *ngIf="canAdd && c.editable">
               <button type="button" class="cm-link" (click)="startEdit(c)" [disabled]="busy">✏️ Modifier</button>

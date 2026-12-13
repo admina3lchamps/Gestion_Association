@@ -45,7 +45,7 @@ import { screenRefresh } from '../utils/screen-refresh';
         <div class="card-body last-seen-list">
           <div class="skeleton" style="height: 48px" *ngIf="loading"></div>
           <p class="muted" *ngIf="!loading && shown.length === 0">{{ onlyNever ? 'Tous les comptes ont déjà ouvert l\'application.' : 'Aucun compte.' }}</p>
-          <div class="team" *ngFor="let a of shown; trackBy: trackByUsername"><app-person [name]="a.displayName" [compact]="true"></app-person>
+          <div class="team" *ngFor="let a of shown; trackBy: trackByUsername"><app-person [name]="a.displayName" [account]="a.key" [compact]="true"></app-person>
             <div class="tx"><b>{{ a.displayName }}</b>
               <small *ngIf="a.lastSeen; else neverTpl" [class.stale]="isStale(a)">Dernière connexion le {{ a.lastSeen | date:'d MMMM yyyy' }} à {{ a.lastSeen | date:'HH:mm' }}</small>
               <ng-template #neverTpl><small class="never">Jamais connecté(e)</small></ng-template></div></div>

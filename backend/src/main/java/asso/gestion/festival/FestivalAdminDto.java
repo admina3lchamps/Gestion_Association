@@ -1,5 +1,7 @@
 package asso.gestion.festival;
 
+import asso.gestion.security.AvatarController;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import asso.gestion.admin.AdminEntryDto;
 
 import java.time.LocalDateTime;
@@ -34,6 +36,12 @@ public record FestivalAdminDto(
         Long categoryId,
         String categoryName
 ) {
+    /** Clé de l'image de profil du propriétaire de l'entrée ({@link AvatarController#keyOf}) : la pastille la retrouve par le compte. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String ownerKey() {
+        return AvatarController.keyOf(ownerUsername);
+    }
+
     /**
      * Corps des requêtes de création et de modification (mêmes noms de champs que l'Administratif général).
      * Catégorie absente : catégorie par défaut à la création, inchangée à la modification. Mot de passe : pris en

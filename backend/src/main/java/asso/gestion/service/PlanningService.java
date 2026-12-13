@@ -171,7 +171,7 @@ public class PlanningService {
                 }
             }
             rows.add(new MemberMatrixDto.MemberRowDto(m.getId(), m.getName(), m.getCategory(), m.getDisplayOrder(),
-                    m.isInactive(), memberAtt));
+                    m.isInactive(), memberAtt, MemberIdentity.personOf(m)));
         }
 
         return new MemberMatrixDto(eventCols, rows, totalMembersPresent, totalAllPresent);

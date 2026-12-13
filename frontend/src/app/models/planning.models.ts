@@ -18,6 +18,8 @@ export interface ItemComment {
   updatedAt?: string | null;
   /** Auteur, bureau ou administrateurs */
   editable: boolean;
+  /** Clé de l'image de profil de l'auteur (`AvatarsService.urlFor`) */
+  createdByKey?: string | null;
 }
 
 /** Type d'élément commenté : tâche du planning, élément « À faire » ou entrée « Administratif ». */
@@ -113,6 +115,8 @@ export interface MemberRow {
   inactive?: boolean;
   /** Présence par activité : « Présent », « Absent », « Peut-être » (absent de l'objet : non renseigné) */
   attendances: { [eventId: string]: string };
+  /** Personne qu'est ce membre, stable d'une saison à l'autre (image de profil du compte relié) */
+  personId?: number | null;
 }
 
 /** Administration › Comptes, « Membres » : un membre de la saison en cours, son compte et ce dont il a la charge. */
@@ -200,6 +204,8 @@ export interface AdminAccount {
   /** Propriétaire (créateur) : peut modifier l'entrée même s'il n'est que membre */
   ownerUsername?: string | null;
   ownerName?: string | null;
+  /** Clé de l'image de profil du propriétaire */
+  ownerKey?: string | null;
   /** L'utilisateur courant peut modifier l'entrée (calculé par le serveur) */
   editable?: boolean;
   /** Dernière modification (ISO, heure de Paris) ; null pour les entrées jamais modifiées dans l'application */
@@ -435,6 +441,8 @@ export interface ChangeEntry {
   createdAt: string;
   username: string;
   displayName: string;
+  /** Clé de l'image de profil du compte */
+  avatarKey?: string | null;
   /** Libellé (« Modification de la tâche … ») ; l'onglet d'origine en est déduit (utils/change-tabs.ts) */
   label: string;
   /** Modification déjà annulée (identifiant de l'annulation) */
@@ -615,6 +623,8 @@ export interface ChatAttachmentRequest {
 export interface ChatPerson {
   username: string;
   name: string;
+  /** Clé de l'image de profil du compte */
+  key?: string | null;
 }
 
 /** Messagerie : message d'une conversation (`image` : une photo est jointe, servie par /api/chat/messages/{id}/image). */
@@ -622,6 +632,8 @@ export interface ChatMessage {
   id: number;
   sender: string;
   senderName: string;
+  /** Clé de l'image de profil de l'expéditeur */
+  senderKey?: string | null;
   body: string;
   image: boolean;
   createdAt: string;
@@ -717,6 +729,8 @@ export interface MyTasks {
 export interface AccountLink {
   username: string;
   displayName: string;
+  /** Clé de l'image de profil du compte */
+  key?: string | null;
   lastSeen?: string | null;
   /**
    * Membre de la saison en cours relié au compte ; à relier de nouveau (`needsRelink`) : dernier nom enregistré ;
@@ -853,6 +867,8 @@ export interface FestivalAdminEntry {
   displayOrder?: number | null;
   ownerUsername?: string | null;
   ownerName?: string | null;
+  /** Clé de l'image de profil du propriétaire */
+  ownerKey?: string | null;
   updatedAt?: string | null;
   /** L'utilisateur courant peut modifier la fiche (calculé par le serveur) */
   editable?: boolean;
@@ -1034,6 +1050,8 @@ export interface Poll {
   closed: boolean;
   winningOptionId?: number | null;
   createdBy?: string | null;
+  /** Clé de l'image de profil de l'auteur */
+  createdByKey?: string | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   canManage: boolean;
@@ -1087,6 +1105,8 @@ export interface Photo {
 export interface PhotoComment {
   id: number;
   authorName: string;
+  /** Clé de l'image de profil de l'auteur */
+  authorKey?: string | null;
   body: string;
   createdAt: string;
   /** Auteur du commentaire ou bureau */
@@ -1192,9 +1212,12 @@ export interface Favorites {
 
 /** Image de profil d'un compte, telle que l'annuaire la désigne (GET /api/avatars) : identifiant et version de son adresse, noms sous lesquels la personne est affichée. */
 export interface AvatarEntry {
+  /** Identifiant de l'image, qui est aussi la clé du compte (`…Key` des autres réponses) */
   id: string;
   v: string;
   names: string[];
+  /** Personne reliée au compte par un administrateur (null : aucune) ; entrées rangées du compte ouvert le plus récemment au plus ancien */
+  person?: number | null;
 }
 
 /** Une de mes actions encore annulable (bouton « Annuler » de la barre du haut, GET /api/my-changes/last). */

@@ -154,7 +154,7 @@
                 <div class="card-head"><h3>Activité récente</h3><button type="button" class="link" (click)="nav.go('admin', 'history')">{{ nav.pathLabel('admin', 'history') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
                 <div class="card-body">
                   <div class="activity" *ngFor="let c of firstRows('activity', history.changes)">
-                    <app-person [name]="c.displayName" [compact]="true"></app-person>
+                    <app-person [name]="c.displayName" [account]="c.avatarKey" [compact]="true"></app-person>
                     <div class="tx"><b>{{ c.label | keepUnits }}</b><small>{{ c.displayName }} · {{ c.createdAt | date:'d MMM, HH:mm' }}</small></div>
                   </div>
                 </div>

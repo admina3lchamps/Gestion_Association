@@ -122,6 +122,99 @@ class AvatarDirectoryTests {
         mvc.perform(get("/api/avatars/" + fake).with(membre())).andExpect(status().isNotFound());
     }
 
+    /**
+     * L'image se retrouve par le compte et par la personne, pas seulement par le nom affiché : l'annuaire dit la
+     * personne reliée à chaque compte, et les réponses qui nomment un compte portent la clé de son image.
+     */
+    @Test
+    void imageIsFoundByAccountAndPersonWhateverTheDisplayedName() throws Exception {
+        long odile = jdbc.queryForObject("SELECT COALESCE(person_id, id) FROM members WHERE season_id = 1 AND name = 'Odile'", Long.class);
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen) VALUES ('membre', 'Prénom Sans Rapport', CURRENT_TIMESTAMP)");
+        setAvatar(PNG_1);
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) VALUES ('membre', 'Odile', ?, TRUE)", odile);
+
+        JsonNode entry = onlyEntry(autre());
+        String key = entry.get("id").asText();
+        assertEquals(odile, entry.get("person").asLong(), entry.toString());
+        assertEquals(key, AvatarController.keyOf(" Membre "), "la clé ne dépend ni de la casse ni des espaces");
+
+        // Deux comptes de la même personne, chacun avec son image : celui ouvert le plus récemment est le premier
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen) VALUES ('membre2', 'Odile bis', TIMESTAMP '2020-01-01 00:00:00')");
+        mvc.perform(put("/api/me/avatar").with(user("membre2").roles("MEMBRE")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"image\":\"data:image/png;base64," + PNG_2 + "\"}")).andExpect(status().isOk());
+        jdbc.update("UPDATE app_users SET last_seen = TIMESTAMP '2020-01-01 00:00:00' WHERE username = 'membre2'");
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, admin_confirmed) VALUES ('membre2', 'Odile', ?, TRUE)", odile);
+        JsonNode both = directory(autre());
+        assertEquals(2, both.size());
+        assertEquals(key, both.get(0).get("id").asText(), both.toString());
+        assertEquals(odile, both.get(1).get("person").asLong());
+        // Lien non confirmé par un administrateur : aucune personne
+        jdbc.update("UPDATE user_member_links SET admin_confirmed = FALSE WHERE username = 'membre2'");
+        assertTrue(directory(autre()).get(1).get("person").isNull());
+
+        // Commentaire : la clé de l'image de son auteur
+        JsonNode comments = json.readTree(mvc.perform(post("/api/comments").with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetType\":\"task\",\"targetId\":1,\"body\":\"Salle réservée\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(key, comments.get(0).get("createdByKey").asText(), comments.toString());
+
+        // Historique : la clé du compte qui a fait la modification
+        JsonNode changes = json.readTree(mvc.perform(get("/api/changes").with(user("admin").roles("MEMBRE", "BUREAU", "ADMIN")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode change = null;
+        for (JsonNode c : changes) {
+            if ("membre".equals(c.get("username").asText())) {
+                change = c;
+            }
+        }
+        assertNotNull(change, changes.toString());
+        assertEquals(key, change.get("avatarKey").asText());
+
+        // Présences : chaque ligne porte la personne du membre
+        JsonNode rows = json.readTree(mvc.perform(get("/api/dashboard").with(autre())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("memberMatrix").get("rows");
+        boolean found = false;
+        for (JsonNode row : rows) {
+            assertTrue(row.hasNonNull("personId"), row.toString());
+            if ("Odile".equals(row.get("name").asText())) {
+                found = odile == row.get("personId").asLong();
+            }
+        }
+        assertTrue(found, rows.toString());
+
+        // Comptes et membres (administrateurs) : la clé de chaque compte
+        JsonNode accounts = json.readTree(mvc.perform(get("/api/member-links").with(user("admin").roles("MEMBRE", "BUREAU", "ADMIN")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("accounts");
+        boolean linked = false;
+        for (JsonNode a : accounts) {
+            assertEquals(AvatarController.keyOf(a.get("username").asText()), a.get("key").asText());
+            linked |= "membre".equals(a.get("username").asText());
+        }
+        assertTrue(linked, accounts.toString());
+
+        // Messagerie : la clé de l'expéditeur et de chaque personne
+        long general = jdbc.queryForObject("SELECT id FROM chat_conversations WHERE kind = 'GENERAL'", Long.class);
+        JsonNode sent = json.readTree(mvc.perform(post("/api/chat/conversations/" + general + "/messages").with(membre()).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"Bonjour\"}")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertEquals(key, sent.get("senderKey").asText(), sent.toString());
+        JsonNode page = json.readTree(mvc.perform(get("/api/chat/conversations/" + general + "/messages").with(autre()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(key, page.get("messages").get(0).get("senderKey").asText(), page.toString());
+        JsonNode people = json.readTree(mvc.perform(get("/api/chat/users").with(autre())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        for (JsonNode p : people) {
+            assertEquals(AvatarController.keyOf(p.get("username").asText()), p.get("key").asText(), p.toString());
+        }
+
+        // Sondage : la clé de son auteur
+        JsonNode poll = json.readTree(mvc.perform(post("/api/polls").with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Date\",\"description\":\"\",\"pollType\":\"CHOICE\",\"allowMultiple\":false,"
+                                + "\"options\":[{\"label\":\"A\"},{\"label\":\"B\"}]}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(key, poll.get("createdByKey").asText(), poll.toString());
+    }
+
     private void setAvatar(String base64) throws Exception {
         mvc.perform(put("/api/me/avatar").with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"image\":\"data:image/png;base64," + base64 + "\"}")).andExpect(status().isOk());

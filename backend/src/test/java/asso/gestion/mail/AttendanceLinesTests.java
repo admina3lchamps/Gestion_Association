@@ -17,12 +17,12 @@ class AttendanceLinesTests {
         LocalDate today = LocalDate.of(2026, 3, 2);
         var event = new MemberMatrixDto.EventColumnDto(7L, "Loto", today.plusDays(10).toString(), null, null);
         var rows = List.of(
-                new MemberMatrixDto.MemberRowDto(1L, "Alix", "MEMBRE", 1, false, Map.of(7L, "Présent")),
-                new MemberMatrixDto.MemberRowDto(2L, "Bertille", "MEMBRE", 2, false, Map.of()),
+                new MemberMatrixDto.MemberRowDto(1L, "Alix", "MEMBRE", 1, false, Map.of(7L, "Présent"), 1L),
+                new MemberMatrixDto.MemberRowDto(2L, "Bertille", "MEMBRE", 2, false, Map.of(), 2L),
                 // Désactivés : ni l'une, présente avant son départ, ni l'autre, qui ne répondra plus
-                new MemberMatrixDto.MemberRowDto(3L, "Camille", "MEMBRE", 3, true, Map.of(7L, "Présent")),
-                new MemberMatrixDto.MemberRowDto(4L, "Daphné", "MEMBRE", 4, true, Map.of()),
-                new MemberMatrixDto.MemberRowDto(5L, "Renfort", "BENEVOLE", 5, false, Map.of(7L, "Présent")));
+                new MemberMatrixDto.MemberRowDto(3L, "Camille", "MEMBRE", 3, true, Map.of(7L, "Présent"), 3L),
+                new MemberMatrixDto.MemberRowDto(4L, "Daphné", "MEMBRE", 4, true, Map.of(), 4L),
+                new MemberMatrixDto.MemberRowDto(5L, "Renfort", "BENEVOLE", 5, false, Map.of(7L, "Présent"), 5L));
         var matrix = new MemberMatrixDto(List.of(event), rows, Map.of(7L, 1), Map.of(7L, 2));
 
         var line = MailDigestService.attendanceLines(matrix, "Alix", today).get(0);

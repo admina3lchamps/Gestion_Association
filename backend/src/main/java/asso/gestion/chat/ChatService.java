@@ -1,5 +1,7 @@
 package asso.gestion.chat;
 
+import asso.gestion.security.AvatarController;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import asso.gestion.safety.ActivityMonitor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -63,7 +65,13 @@ import java.util.regex.Pattern;
 @Service
 public class ChatService {
 
-    public record Person(String username, String name) {}
+    public record Person(String username, String name) {
+        /** Clé de l'image de profil de cette personne ({@link AvatarController#keyOf}) : la pastille la retrouve par le compte. */
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        public String key() {
+            return AvatarController.keyOf(username);
+        }
+    }
 
     /**
      * Pièce jointe d'un message : sondage (POLL) ou message du bureau (MESSAGE) partagé — titre et texte copiés au
@@ -78,7 +86,13 @@ public class ChatService {
     public record AttachmentPayload(String kind, Long id, String name, String url, List<Long> ids) {}
 
     public record Message(long id, long conversationId, String sender, String senderName, String body, boolean image,
-                          LocalDateTime createdAt, boolean mine, Attachment attachment) {}
+                          LocalDateTime createdAt, boolean mine, Attachment attachment) {
+    /** Clé de l'image de profil de l'expéditeur ({@link AvatarController#keyOf}) : la pastille la retrouve par le compte. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String senderKey() {
+        return AvatarController.keyOf(sender);
+    }
+    }
 
     /** {@code canManage} : groupe géré par la personne (nom, participants, suppression). */
     public record Conversation(long id, String kind, String title, List<Person> members, boolean canManage, Message last,

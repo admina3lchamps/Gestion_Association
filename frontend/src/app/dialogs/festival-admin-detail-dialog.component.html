@@ -28,7 +28,7 @@
       <option *ngFor="let o of fadmin.ownerOptions" [value]="o.username">{{ o.displayName }} ({{ o.username }})</option>
     </select>
     <ng-template #ownerText>
-      <span class="owner-text"><app-person *ngIf="panel.ownerName; else noOwner" [name]="panel.ownerName" [inline]="true"></app-person>
+      <span class="owner-text"><app-person *ngIf="panel.ownerName; else noOwner" [name]="panel.ownerName" [account]="panel.ownerKey" [inline]="true"></app-person>
         <ng-template #noOwner>Aucun — modifiable par le bureau et les administrateurs uniquement</ng-template></span>
     </ng-template>
   </div>

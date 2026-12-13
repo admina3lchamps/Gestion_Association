@@ -75,7 +75,7 @@ import { screenRefresh } from '../utils/screen-refresh';
             <p class="muted" *ngIf="team && team.length === 0">Personne ne fait encore partie du bureau pour cette saison. Un administrateur
               le compose dans {{ nav.pathLabel('admin', 'bureau') }}.</p>
             <div class="team" *ngFor="let m of team; trackBy: trackMember" [attr.data-member-id]="m.id">
-              <app-person [name]="m.name" [compact]="true" [inactive]="m.inactive"></app-person>
+              <app-person [name]="m.name" [person]="m.personId" [compact]="true" [inactive]="m.inactive"></app-person>
               <div class="tx"><b>{{ m.name }}</b><small>{{ m.function || 'Membre du bureau' }}</small></div></div>
           </div></section>
       </div>

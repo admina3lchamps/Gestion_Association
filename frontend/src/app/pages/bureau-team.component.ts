@@ -56,7 +56,7 @@ interface TeamLine {
         <p class="hint warn" *ngIf="editorsError">La liste des comptes n'a pas pu être actualisée ; leurs droits affichés peuvent être périmés.</p>
         <p class="muted" *ngIf="members && team.length === 0">Personne ne fait encore partie du bureau pour cette saison.</p>
         <div class="team team-edit" *ngFor="let t of team; trackBy: trackLine" [attr.data-member-id]="t.member.id">
-          <app-person [name]="t.member.name" [compact]="true" [inactive]="t.member.inactive"></app-person>
+          <app-person [name]="t.member.name" [person]="t.member.personId" [compact]="true" [inactive]="t.member.inactive"></app-person>
           <b class="team-name">{{ t.member.name }}<span class="person-off" *ngIf="t.member.inactive"> (désactivé)</span></b>
           <!-- Smartphone : corbeille au bout de la ligne du nom, fonction dessous sur toute la largeur.
                Ordinateur : nom, fonction, corbeille sur une ligne. L'ordre du modèle suit l'ordre affiché (tabulation). -->

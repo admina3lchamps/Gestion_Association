@@ -1,9 +1,10 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Title } from '@angular/platform-browser';
 import { Observable, Subject, finalize, tap } from 'rxjs';
 import { PlanningApiService } from './planning-api.service';
 import { AppearanceService } from './appearance.service';
+import { AvatarsService } from './avatars.service';
 import {
   AppSettings,
   CurrentUser,
@@ -72,6 +73,8 @@ export class AppStateService {
   readonly settingsApplied = new Subject<void>();
   /** Une autre personne a terminé son édition (refreshLocks) : listes relues */
   readonly locksReleased = new Subject<void>();
+
+  private readonly avatars = inject(AvatarsService);
 
   constructor(
     private api: PlanningApiService,
@@ -719,6 +722,8 @@ export class AppStateService {
     this.inactiveMembersCache = members.filter((r) => r.inactive);
     this.inactiveKeys = new Set(this.inactiveMembersCache.map((r) => memberKey(r.name)));
     this.volunteerMembersCache = data.memberMatrix.rows.filter((r) => r.category !== 'MEMBRE');
+    // Pastilles : un nom de membre de la saison affichée désigne sa personne (image du compte relié)
+    this.avatars.setMembers(data.memberMatrix.rows);
     this.computePresenceLevels();
     this.loading = false;
     // Listes du Planning et filtres (TasksService)
