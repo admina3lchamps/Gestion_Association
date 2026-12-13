@@ -384,6 +384,13 @@ button.kpi:hover { border-color: var(--primary); }
 .ev-progress .progress { width: 120px; }
 .ev-progress .progress > span { background: var(--ev-color, var(--primary)); }
 .ev-empty { margin: 0; padding: 12px 20px; color: var(--muted); border-top: 1px solid var(--border); }
+/* Ordinateur : nom, date et responsable global au même endroit d'une activité à l'autre — nom et date dans une largeur
+   commune (le nom passe à la ligne plutôt que de pousser la date ; une date plus longue que sa place la prend).
+   Smartphone : voir « Liste sur smartphone : en-tête d'activité ». */
+@media (min-width: 769px) {
+  .ev-head .ev-name { flex: 0 0 14rem; min-width: 0; overflow-wrap: anywhere; }
+  .ev-head .ev-date { flex: 0 0 auto; min-width: 13.5rem; }
+}
 
 .cat-head {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 16px 8px 20px; min-height: 38px; border: 0; border-top: 1px solid var(--border);
@@ -2895,6 +2902,9 @@ html.motion-reduce .pull-refresh.busy app-icon {
      .gym-toolbar centrait le filtre */
   .gym-toolbar { align-items: stretch; }
 }
+/* Gym, fiche d'un participant : montants des paiements alignés à droite dans une largeur commune — le mode et la note
+   commencent au même endroit d'une ligne à l'autre */
+.gym-payment-amount { min-width: 5.5rem; text-align: right; }
 /* Adhérents, smartphone : case de la cotisation au même endroit d'une carte à l'autre, que l'état soit « Payée » ou
    « Non payée » (largeur du plus long) */
 .entry-card-side .fee-check .fee-status { min-width: 5.4em; }
