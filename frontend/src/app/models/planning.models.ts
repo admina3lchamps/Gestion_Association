@@ -826,6 +826,8 @@ export interface Adherent {
   /**
    * Pastille : clé de l'image du compte dont l'identifiant ou l'adresse personnelle est l'adresse de l'adhérent (calculée
    * par le serveur, pour le bureau seulement), et personne du seul membre de la saison qui porte ses prénom et nom
+   * (« Prénom Nom » ou « Nom Prénom ») ou, pour un adhérent au statut Membre, son prénom seul ou suivi de l'initiale de
+   * son nom quand aucun autre adhérent ne peut le porter
    */
   avatarKey?: string | null;
   personId?: number | null;

@@ -110,6 +110,67 @@ class AdherentTests {
         assertEquals(rose, byName(members, "Lenoir").get("personId").asLong());
     }
 
+    /**
+     * Adhérent au statut Membre (issue #26) : les membres du planning portent le plus souvent leur prénom seul
+     * (« Clarisse »), parfois « Nom Prénom » ou « Prénom N. », et l'adhérent est saisi avec son adresse personnelle,
+     * qui n'est pas celle de son compte. Il est relié à la personne du membre — dont l'image est celle du compte relié
+     * par un administrateur — tant qu'aucune ambiguïté n'existe ; sinon il garde ses initiales.
+     */
+    @Test
+    void memberAdherentIsLinkedToThePlanningMemberOfItsFirstName() throws Exception {
+        String png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+        JsonNode clarisseAdherent = create("{\"lastName\":\"Dupont\",\"firstName\":\"Clarisse\",\"email\":\"clarisse.perso@example.org\",\"role\":\"MEMBRE\"}");
+        long season = clarisseAdherent.get("seasonId").asLong();
+        // Membres des données initiales : « Clarisse », « Sébastien », « Karine », « Odile » (prénom seul), « Cyril »
+        // (bénévole) ; en plus, un « Nom Prénom » et un « Prénom N. »
+        jdbc.update("INSERT INTO members (season_id, name, category, display_order) VALUES "
+                + "(?, 'Lenoir Rose', 'MEMBRE', 90), (?, 'Hugo B.', 'MEMBRE', 91)", season, season);
+        long clarisse = personOf(season, "Clarisse");
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar) "
+                + "VALUES ('clarisse.dupont@association.example', 'Clarisse', CURRENT_TIMESTAMP, ?)", png);
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, updated_at, admin_confirmed, confirmed_by) "
+                + "VALUES ('clarisse.dupont@association.example', 'Clarisse', ?, CURRENT_TIMESTAMP, TRUE, 'admin')", clarisse);
+
+        create("{\"lastName\":\"Lenoir\",\"firstName\":\"Rose\"}");
+        create("{\"lastName\":\"Bernard\",\"firstName\":\"Hugo\",\"role\":\"MEMBRE\"}");
+        // Deux adhérents « Sébastien » : on ne devine pas lequel est le membre « Sébastien »
+        create("{\"lastName\":\"Tessier\",\"firstName\":\"Sébastien\",\"role\":\"MEMBRE\"}");
+        create("{\"lastName\":\"Lemoine\",\"firstName\":\"Sébastien\",\"role\":\"MEMBRE\"}");
+        // Simple adhérent : le prénom seul ne suffit pas
+        create("{\"lastName\":\"Petit\",\"firstName\":\"Karine\"}");
+        // Prénom porté aussi par un simple adhérent : ambigu
+        create("{\"lastName\":\"Roux\",\"firstName\":\"Odile\",\"role\":\"MEMBRE\"}");
+        create("{\"lastName\":\"Blanc\",\"firstName\":\"Odile\"}");
+        // Bénévole : pas un membre de l'association
+        create("{\"lastName\":\"Morel\",\"firstName\":\"Cyril\",\"role\":\"MEMBRE\"}");
+
+        JsonNode full = list(bureau(), "?seasonId=" + season);
+        assertEquals(clarisse, byName(full, "Dupont").get("personId").asLong(), "membre « Clarisse » : prénom seul");
+        assertEquals(personOf(season, "Lenoir Rose"), byName(full, "Lenoir").get("personId").asLong(), "« Nom Prénom »");
+        assertEquals(personOf(season, "Hugo B."), byName(full, "Bernard").get("personId").asLong(), "« Prénom N. »");
+        for (String none : List.of("Tessier", "Lemoine", "Petit", "Roux", "Blanc", "Morel")) {
+            assertTrue(byName(full, none).get("personId").isNull(), none + " : aucun membre désigné sans ambiguïté");
+        }
+        assertEquals(clarisse, byName(list(membre(), "?seasonId=" + season), "Dupont").get("personId").asLong(),
+                "le membre voit la même pastille (noms et statut lui sont visibles)");
+
+        // L'image servie à la pastille est bien celle du compte relié à cette personne
+        JsonNode avatars = json.readTree(mvc.perform(get("/api/avatars").with(bureau())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        JsonNode entry = null;
+        for (JsonNode e : avatars) {
+            if (e.get("person").isNumber() && e.get("person").asLong() == clarisse) {
+                entry = e;
+            }
+        }
+        assertNotNull(entry, avatars.toString());
+        assertEquals(AvatarController.keyOf("clarisse.dupont@association.example"), entry.get("id").asText());
+    }
+
+    private long personOf(long season, String name) {
+        return jdbc.queryForObject("SELECT COALESCE(person_id, id) FROM members WHERE season_id = ? AND name = ?", Long.class, season, name);
+    }
+
     private static JsonNode byName(JsonNode list, String lastName) {
         for (JsonNode a : list) {
             if (lastName.equals(a.get("lastName").asText())) {

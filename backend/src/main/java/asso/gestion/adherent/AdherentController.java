@@ -364,8 +364,12 @@ public class AdherentController {
      *       exactement l'adresse de l'adhérent, sans tenir compte de la casse ; deux comptes : aucun. Tiré de l'adresse,
      *       il n'est calculé que pour qui voit l'adresse ({@code full}) ;</li>
      *   <li>{@code personId} : le seul membre de l'association de la saison de l'adhérent qui porte exactement ses
-     *       prénom et nom (casse et espaces ignorés) ; deux : aucun. L'image est alors celle du compte relié à ce membre
-     *       par un administrateur (annuaire des images).</li>
+     *       prénom et nom, dans un ordre ou l'autre (« Prénom Nom », « Nom Prénom » ; casse et espaces ignorés) ; deux :
+     *       aucun. À défaut, pour un adhérent au statut Membre seulement (les membres du planning portent le plus
+     *       souvent leur prénom seul) : le membre nommé par son prénom seul ou suivi de l'initiale de son nom
+     *       (« Clarisse », « Clarisse D », « Clarisse D. »), si aucun autre adhérent de la saison, quel que soit son
+     *       statut, ne peut porter ce nom. L'image est alors celle du compte relié à ce membre par un administrateur
+     *       (annuaire des images).</li>
      * </ul>
      */
     private List<AdherentDto> withPersons(List<AdherentDto> adherents, boolean full) {
@@ -402,16 +406,69 @@ public class AdherentController {
             persons.put(key, person);
         }, seasonIds.toArray());
         persons.keySet().removeAll(sharedNames);
+        // Noms de membre que chaque adhérent de ces saisons pourrait porter : un nom abrégé (prénom seul…) que deux
+        // adhérents pourraient porter ne désigne personne
+        Map<String, Integer> claims = new HashMap<>();
+        jdbc.query("SELECT season_id, first_name, last_name FROM adherents WHERE season_id IN ("
+                + String.join(",", java.util.Collections.nCopies(seasonIds.size(), "?")) + ")", rs -> {
+            long season = rs.getLong("season_id");
+            Set<String> keys = new HashSet<>(exactNames(season, rs.getString("first_name"), rs.getString("last_name")));
+            keys.addAll(shortNames(season, rs.getString("first_name"), rs.getString("last_name")));
+            keys.forEach(key -> claims.merge(key, 1, Integer::sum));
+        }, seasonIds.toArray());
         return adherents.stream().map(a -> {
             String address = a.email() == null ? "" : a.email().strip().toLowerCase(Locale.ROOT);
             String username = address.isEmpty() ? null : accounts.get(address);
-            Long person = persons.get(a.seasonId() + "|" + nameKey(fullFirstLast(a.firstName(), a.lastName())));
-            return a.withPerson(AvatarController.keyOf(username), person);
+            return a.withPerson(AvatarController.keyOf(username), personOf(a, persons, sharedNames, claims));
         }).toList();
     }
 
-    private static String fullFirstLast(String firstName, String lastName) {
-        return (firstName == null ? "" : firstName) + " " + (lastName == null ? "" : lastName);
+    /** Personne du membre qui désigne l'adhérent sans ambiguïté (règles de {@link #withPersons}) ; null : aucune. */
+    private static Long personOf(AdherentDto a, Map<String, Long> persons, Set<String> sharedNames,
+                                 Map<String, Integer> claims) {
+        Set<Long> exact = new HashSet<>();
+        for (String key : exactNames(a.seasonId(), a.firstName(), a.lastName())) {
+            if (sharedNames.contains(key)) {
+                return null;
+            }
+            if (persons.containsKey(key)) {
+                exact.add(persons.get(key));
+            }
+        }
+        if (!exact.isEmpty()) {
+            return exact.size() == 1 ? exact.iterator().next() : null;
+        }
+        if (!"MEMBRE".equals(a.role()) && !"BUREAU".equals(a.role())) {
+            return null;
+        }
+        Set<Long> found = new HashSet<>();
+        for (String key : shortNames(a.seasonId(), a.firstName(), a.lastName())) {
+            if (persons.containsKey(key) && claims.getOrDefault(key, 0) == 1) {
+                found.add(persons.get(key));
+            }
+        }
+        return found.size() == 1 ? found.iterator().next() : null;
+    }
+
+    /** Noms complets d'un adhérent, clés de la saison : « Prénom Nom » et « Nom Prénom ». */
+    private static List<String> exactNames(long season, String firstName, String lastName) {
+        String first = firstName == null ? "" : firstName;
+        String last = lastName == null ? "" : lastName;
+        return List.of(season + "|" + nameKey(first + " " + last), season + "|" + nameKey(last + " " + first));
+    }
+
+    /** Noms abrégés d'un adhérent, clés de la saison : prénom seul, suivi de l'initiale du nom, avec ou sans point. */
+    private static List<String> shortNames(long season, String firstName, String lastName) {
+        String first = nameKey(firstName);
+        String last = nameKey(lastName);
+        if (first.isEmpty()) {
+            return List.of();
+        }
+        if (last.isEmpty()) {
+            return List.of(season + "|" + first);
+        }
+        String initial = last.substring(0, last.offsetByCodePoints(0, 1));
+        return List.of(season + "|" + first, season + "|" + first + " " + initial, season + "|" + first + " " + initial + ".");
     }
 
     /** Clé de comparaison d'un nom : minuscules, espaces réduits. */
