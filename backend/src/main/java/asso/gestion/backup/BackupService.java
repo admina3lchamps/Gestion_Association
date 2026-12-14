@@ -13,6 +13,7 @@ import asso.gestion.admin.AdminCategoryService;
 import asso.gestion.crypto.PasswordCipher;
 import asso.gestion.favorite.FavoriteService;
 import asso.gestion.festival.FestivalAdminCategoryService;
+import asso.gestion.history.AuthorAccountConversion;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.note.NoteHtmlSanitizer;
 import asso.gestion.security.CurrentUserService;
@@ -49,7 +50,8 @@ import java.util.stream.Stream;
  * cas d'erreur), et est enregistré dans l'Historique : il peut donc être annulé. Les rappels Flyway propres à
  * l'installation sont ensuite rejoués ({@link InstallationReminders}) : une sauvegarde plus ancienne est réconciliée
  * sans attendre le démarrage suivant, de même que la conversion des liens compte → membre d'un fichier d'avant
- * l'identifiant de personne ({@link MemberLinkConversion}). Les mots de passe « Administratif »,
+ * l'identifiant de personne ({@link MemberLinkConversion}) et le compte de l'auteur des lignes qui n'en ont pas,
+ * retrouvé dans l'Historique ({@link AuthorAccountConversion} : fichier d'avant V66). Les mots de passe « Administratif »,
  * chiffrés en base, figurent en clair dans le fichier (sauvegarde portable) et sont chiffrés de nouveau à l'import.
  * L'historique lui-même, le journal des ouvertures (rapport hebdomadaire), la messagerie (voulu), les notifications,
  * les appareils enregistrés, le suivi d'activité (limites et alertes), les verrous d'édition, le lien SharePoint
@@ -170,12 +172,14 @@ public class BackupService {
     private final InstallationReminders reminders;
     private final SeasonService seasons;
     private final MemberLinkConversion memberLinks;
+    private final AuthorAccountConversion authors;
 
     public BackupService(JdbcTemplate jdbc, ObjectMapper json, ChangeLogService changeLog, CurrentUserService currentUser,
                          PasswordCipher cipher, Organization organization, OrganizationStore organizationStore,
                          OrganizationLogo organizationLogo, BackupName name, InstallationReminders reminders,
-                         SeasonService seasons, MemberLinkConversion memberLinks) {
+                         SeasonService seasons, MemberLinkConversion memberLinks, AuthorAccountConversion authors) {
         this.memberLinks = memberLinks;
+        this.authors = authors;
         this.reminders = reminders;
         this.name = name;
         this.seasons = seasons;
@@ -271,6 +275,9 @@ public class BackupService {
             // Liens compte → membre d'un fichier d'avant l'identifiant de personne : convertis, une fois ; un fichier récent
             // ne convertit rien (une erreur est seulement journalisée : l'import reste fait)
             memberLinks.afterImport(legacyLinks);
+            // Lignes sans le compte de leur auteur (fichier d'avant V66) : retrouvé dans l'Historique s'il ne laisse
+            // aucun doute — jamais pour ce que l'import vient de créer (une erreur est seulement journalisée)
+            authors.afterImport();
         } finally {
             // Identité de l'association : relue tout de suite, que l'import ait abouti ou non
             organizationLogo.forget();

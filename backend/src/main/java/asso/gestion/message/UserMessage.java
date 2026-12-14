@@ -34,6 +34,9 @@ public class UserMessage {
 
     private String createdBy;
 
+    /** Compte de l'auteur (sa pastille retrouve son image par ce compte, jamais par {@link #createdBy}) ; null : inconnu. */
+    private String createdByUsername;
+
     @Column(nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -62,6 +65,9 @@ public class UserMessage {
 
     public String getCreatedBy() { return createdBy; }
     public void setCreatedBy(String createdBy) { this.createdBy = createdBy; }
+
+    public String getCreatedByUsername() { return createdByUsername; }
+    public void setCreatedByUsername(String createdByUsername) { this.createdByUsername = createdByUsername; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

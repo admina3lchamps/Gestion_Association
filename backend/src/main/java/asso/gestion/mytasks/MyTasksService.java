@@ -38,9 +38,11 @@ public class MyTasksService {
      * @param tasks      tâches non terminées du membre, par date croissante
      * @param adminConfirmed le lien enregistré a été fixé par un administrateur
      * @param startupWindow fenêtre « Mes tâches à venir » affichée à l'ouverture de l'application (réglage des administrateurs)
+     * @param memberPersonId personne du membre relié ({@link MemberIdentity} ; null : aucun) : sa pastille retrouve son
+     *                       image par elle, jamais par le nom
      */
     public record MyTasksDto(String memberName, boolean confirmed, List<String> members, List<PlanningTaskDto> tasks,
-                             boolean adminConfirmed, boolean startupWindow) {}
+                             boolean adminConfirmed, boolean startupWindow, Long memberPersonId) {}
 
     /**
      * Compte relié à un membre de la saison lue (celle en cours, sauf {@link #linkedMembers(long)}).
@@ -92,10 +94,12 @@ public class MyTasksService {
         List<String> members = currentMembers(season);
         List<Map<String, Object>> stored = jdbc.queryForList("SELECT admin_confirmed FROM user_member_links WHERE username = ?",
                 user.username().toLowerCase(Locale.ROOT));
-        String memberName = linked(season, user.username()).map(LinkedMember::name).orElse(null);
+        Optional<LinkedMember> member = linked(season, user.username());
+        String memberName = member.map(LinkedMember::name).orElse(null);
         List<PlanningTaskDto> tasks = memberName == null ? List.of() : openTasksOf(season, memberName);
         boolean adminConfirmed = !stored.isEmpty() && Boolean.TRUE.equals(stored.get(0).get("admin_confirmed"));
-        return new MyTasksDto(memberName, !stored.isEmpty(), members, tasks, adminConfirmed, settings.myTasksStartup());
+        return new MyTasksDto(memberName, !stored.isEmpty(), members, tasks, adminConfirmed, settings.myTasksStartup(),
+                member.map(LinkedMember::personId).orElse(null));
     }
 
     /** Tâches encore à faire (ni faites ni annulées) dont le membre est responsable, par date croissante (sans date en dernier). */

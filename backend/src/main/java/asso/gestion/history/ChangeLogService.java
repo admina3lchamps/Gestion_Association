@@ -380,6 +380,20 @@ public class ChangeLogService {
     }
 
     /**
+     * Écriture hors de l'Historique dans une table suivie, sous le même verrou que {@link #record} : aucune action en
+     * cours ne la compte parmi ses lignes, et elle ne s'annule pas (compte de l'auteur d'une ligne ancienne,
+     * {@link AuthorAccountConversion}).
+     */
+    <T> T untracked(Supplier<T> action) {
+        writeLock.lock();
+        try {
+            return transactionTemplate.execute(status -> action.get());
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    /**
      * Inscrit une simple mention dans l'historique (auteur, date, libellé), sans ligne métier : pour une action dont les
      * données ne sont pas suivies (message de la messagerie supprimé). Une mention ne s'annule pas.
      */
@@ -485,11 +499,24 @@ public class ChangeLogService {
                     after.putIfAbsent(column, null);
                 }
             }
-            if (!Objects.equals(current, after)) {
+            if (!Objects.equals(withoutAuthorAccount(current), withoutAuthorAccount(after))) {
                 conflicts.add(describe(new RowChange(row.table(), row.rowId(), row.after(), current), names));
             }
         }
         return conflicts;
+    }
+
+    /**
+     * Ligne sans le compte de son auteur : écrit à la création, ou plus tard hors de l'Historique pour une ligne qui
+     * l'a précédé ({@link AuthorAccountConversion}), il ne dit jamais que la ligne a été modifiée depuis.
+     */
+    private static Map<String, Object> withoutAuthorAccount(Map<String, Object> row) {
+        if (row == null || !row.containsKey(AuthorAccountConversion.ACCOUNT)) {
+            return row;
+        }
+        Map<String, Object> copy = new TreeMap<>(row);
+        copy.remove(AuthorAccountConversion.ACCOUNT);
+        return copy;
     }
 
     // ---- Annulation par l'auteur lui-même (bouton « Annuler » de la barre du haut) ------------------------
@@ -1138,7 +1165,7 @@ public class ChangeLogService {
      * Ligne comparable quelle que soit sa provenance (JDBC ou JSON) : noms de colonnes en minuscules, triés, et
      * valeurs ramenées à quelques types simples (nombres entiers en Long, dates en texte ISO…).
      */
-    private static Map<String, Object> normalizeRow(Map<String, Object> raw) {
+    static Map<String, Object> normalizeRow(Map<String, Object> raw) {
         Map<String, Object> row = new TreeMap<>();
         raw.forEach((k, v) -> row.put(k.toLowerCase(Locale.ROOT), normalizeValue(v)));
         return row;

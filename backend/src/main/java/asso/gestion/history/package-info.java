@@ -10,5 +10,9 @@
  * « Annuler » de la barre du haut ({@link asso.gestion.history.MyChangesController}, {@code /api/my-changes}).
  * <p>
  * Toute écriture de données métier doit passer par {@code changeLog.record(...)} (voir les contrôleurs).
+ * <p>
+ * {@link asso.gestion.history.AuthorAccountConversion} retrouve dans l'Historique, par l'identifiant de la ligne et
+ * jamais par un nom, le compte de l'auteur des comptes rendus, messages du bureau et « À faire » écrits avant qu'il
+ * soit enregistré avec eux (V66) — seulement quand l'Historique ne laisse aucun doute.
  */
 package asso.gestion.history;

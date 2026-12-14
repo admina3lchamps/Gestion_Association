@@ -1,5 +1,6 @@
 package asso.gestion.message;
 
+import asso.gestion.security.AvatarController;
 import asso.gestion.security.CurrentUserService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -40,9 +41,13 @@ public class UserMessageService {
     public record ActiveMessageDto(Long id, String title, String body, LocalDate startDate, LocalDate endDate,
                                    boolean pinned, boolean popupDismissed, boolean pinDismissed, boolean current) {}
 
-    /** Message tel que géré par le bureau. */
+    /**
+     * Message tel que géré par le bureau.
+     *
+     * @param createdByKey clé de l'image de profil de l'auteur ({@link AvatarController#keyOf} ; null : compte inconnu)
+     */
     public record MessageDto(Long id, String title, String body, LocalDate startDate, LocalDate endDate, boolean pinned,
-                             String createdBy, LocalDateTime createdAt, String state) {}
+                             String createdBy, String createdByKey, LocalDateTime createdAt, String state) {}
 
     public record MessagePayload(String title, String body, LocalDate startDate, LocalDate endDate, Boolean pinned) {}
 
@@ -134,7 +139,9 @@ public class UserMessageService {
     public MessageDto create(MessagePayload payload) {
         UserMessage m = new UserMessage();
         apply(payload, m);
-        m.setCreatedBy(currentUser.current().displayName());
+        CurrentUserService.CurrentUser author = currentUser.current();
+        m.setCreatedBy(author.displayName());
+        m.setCreatedByUsername(author.username());
         m.setCreatedAt(LocalDateTime.now(clock));
         return toDto(save(m), today());
     }
@@ -207,6 +214,6 @@ public class UserMessageService {
         String state = m.isActiveOn(today) ? "ACTIVE"
                 : m.getStartDate() != null && today.isBefore(m.getStartDate()) ? "UPCOMING" : "EXPIRED";
         return new MessageDto(m.getId(), m.getTitle(), m.getBody(), m.getStartDate(), m.getEndDate(), m.isPinned(),
-                m.getCreatedBy(), m.getCreatedAt(), state);
+                m.getCreatedBy(), AvatarController.keyOf(m.getCreatedByUsername()), m.getCreatedAt(), state);
     }
 }

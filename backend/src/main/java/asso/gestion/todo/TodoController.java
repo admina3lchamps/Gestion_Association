@@ -7,6 +7,7 @@ import asso.gestion.history.ChangeLogService;
 import asso.gestion.member.InactiveMembers;
 import asso.gestion.lock.EditLock.Type;
 import asso.gestion.lock.EditLockService;
+import asso.gestion.security.AvatarController;
 import asso.gestion.security.CurrentUserService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,7 +28,9 @@ import java.util.Objects;
 /**
  * Onglet « À faire » : décisions à prendre et choses à faire (ex. « Achat d'un pétrin »), communes à toutes les saisons,
  * avec ou sans lien avec un événement. Ajout et modification par tous les membres ; suppression par le bureau et les
- * administrateurs (règles d'accès HTTP). Enregistré dans l'Historique.
+ * administrateurs (règles d'accès HTTP). Enregistré dans l'Historique. L'auteur est gardé par son compte
+ * ({@code created_by_username}) en plus de son nom affiché : la pastille retrouve son image par la clé du compte
+ * ({@code createdByKey}), jamais par le nom.
  * <p>
  * Pas de service ni d'entité JPA : accès direct à la table {@code todo_items} par JdbcTemplate. Les commentaires sont
  * gérés par {@link CommentService} (cible TODO).
@@ -36,16 +39,17 @@ import java.util.Objects;
 @RequestMapping("/api/todos")
 public class TodoController {
 
+    /** @param createdByKey clé de l'image de profil de l'auteur ({@link AvatarController#keyOf} ; null : compte inconnu) */
     public record TodoItem(Long id, String title, LocalDate todoDate, LocalDate dueDate, Long eventId, String eventName,
                            String eventColor, String responsible, boolean done, List<CommentDto> comments,
-                           String createdBy, LocalDateTime updatedAt) {}
+                           String createdBy, String createdByKey, LocalDateTime updatedAt) {}
 
     /** {@code comment} : création uniquement, premier commentaire (les suivants via /api/comments). */
     public record TodoPayload(String title, LocalDate todoDate, LocalDate dueDate, Long eventId, String responsible,
                               Boolean done, String comment) {}
 
     private static final String SELECT = "SELECT t.id, t.title, t.todo_date, t.due_date, t.event_id, e.name AS event_name, "
-            + "e.task_color AS event_color, t.responsible, t.done, t.created_by, t.updated_at "
+            + "e.task_color AS event_color, t.responsible, t.done, t.created_by, t.created_by_username, t.updated_at "
             + "FROM todo_items t LEFT JOIN association_events e ON e.id = t.event_id";
 
     /** Longueurs maximales (colonnes title et responsible de todo_items). */
@@ -101,21 +105,23 @@ public class TodoController {
     @PostMapping
     public TodoItem create(@RequestBody TodoPayload payload) {
         TodoPayload p = validate(payload);
-        String author = currentUser.current().displayName();
+        CurrentUserService.CurrentUser author = currentUser.current();
         Long id = changeLog.record("À faire : ajout de « " + p.title() + " »", () -> {
             inactiveMembers.requireDesignableToday(p.responsible(), null);
             GeneratedKeyHolder keys = new GeneratedKeyHolder();
             jdbc.update(con -> {
                 PreparedStatement ps = con.prepareStatement("INSERT INTO todo_items (title, todo_date, due_date, event_id, "
-                        + "responsible, done, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", new String[]{"id"});
+                        + "responsible, done, created_by, created_by_username, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        new String[]{"id"});
                 ps.setString(1, p.title());
                 ps.setObject(2, sqlDate(p.todoDate() == null ? today() : p.todoDate()), Types.DATE);
                 ps.setObject(3, sqlDate(p.dueDate()), Types.DATE);
                 ps.setObject(4, p.eventId(), Types.BIGINT);
                 ps.setString(5, p.responsible());
                 ps.setBoolean(6, Boolean.TRUE.equals(p.done()));
-                ps.setString(7, author);
-                ps.setTimestamp(8, now());
+                ps.setString(7, author.displayName());
+                ps.setString(8, author.username());
+                ps.setTimestamp(9, now());
                 return ps;
             }, keys);
             long newId = keys.getKeyList().get(0).entrySet().stream()
@@ -175,7 +181,8 @@ public class TodoController {
             return new TodoItem(rs.getLong("id"), rs.getString("title"), rs.getObject("todo_date", LocalDate.class),
                     rs.getObject("due_date", LocalDate.class), eventId, rs.getString("event_name"),
                     rs.getString("event_color"), rs.getString("responsible"), rs.getBoolean("done"),
-                    all.getOrDefault(rs.getLong("id"), List.of()), rs.getString("created_by"), updated == null ? null : updated.toLocalDateTime());
+                    all.getOrDefault(rs.getLong("id"), List.of()), rs.getString("created_by"),
+                    AvatarController.keyOf(rs.getString("created_by_username")), updated == null ? null : updated.toLocalDateTime());
         });
     }
 

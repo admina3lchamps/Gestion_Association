@@ -1,6 +1,7 @@
 package asso.gestion.cr;
 
 import asso.gestion.history.ChangeLogService;
+import asso.gestion.security.AvatarController;
 import asso.gestion.security.CurrentUserService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,7 +21,9 @@ import java.util.List;
  * Onglet « CR » : liens vers les comptes rendus (SharePoint, OneDrive…), rangés par saison (consultation seule
  * sur une saison terminée).
  * Lecture par tous les membres ; ajout, modification (titre, date, lien) et suppression par le bureau et les
- * administrateurs (règles d'accès HTTP), enregistrés dans l'Historique.
+ * administrateurs (règles d'accès HTTP), enregistrés dans l'Historique. L'auteur est gardé par son compte
+ * ({@code created_by_username}) en plus de son nom affiché : la pastille retrouve son image par la clé du compte
+ * ({@code createdByKey}), jamais par le nom.
  * <p>
  * Pas de service ni d'entité JPA : accès direct à la table {@code cr_links} par JdbcTemplate (fonction simple).
  */
@@ -28,8 +31,9 @@ import java.util.List;
 @RequestMapping("/api/cr-links")
 public class CrLinkController {
 
-    public record CrLink(Long id, String title, String url, LocalDate meetingDate, String createdBy, LocalDateTime createdAt,
-                         Long seasonId) {}
+    /** @param createdByKey clé de l'image de profil de l'auteur ({@link AvatarController#keyOf} ; null : compte inconnu) */
+    public record CrLink(Long id, String title, String url, LocalDate meetingDate, String createdBy, String createdByKey,
+                         LocalDateTime createdAt, Long seasonId) {}
 
     public record CrLinkPayload(String title, String url, LocalDate meetingDate) {}
 
@@ -63,10 +67,11 @@ public class CrLinkController {
 
     /** Tous les comptes rendus, du plus récent au plus ancien (date de réunion, puis date d'ajout). */
     private List<CrLink> list() {
-        return jdbc.query("SELECT id, title, url, meeting_date, created_by, created_at, season_id FROM cr_links "
-                        + "ORDER BY CASE WHEN meeting_date IS NULL THEN 1 ELSE 0 END, meeting_date DESC, id DESC",
+        return jdbc.query("SELECT id, title, url, meeting_date, created_by, created_by_username, created_at, season_id "
+                        + "FROM cr_links ORDER BY CASE WHEN meeting_date IS NULL THEN 1 ELSE 0 END, meeting_date DESC, id DESC",
                 (rs, i) -> new CrLink(rs.getLong("id"), rs.getString("title"), rs.getString("url"),
                         rs.getObject("meeting_date", LocalDate.class), rs.getString("created_by"),
+                        AvatarController.keyOf(rs.getString("created_by_username")),
                         rs.getTimestamp("created_at").toLocalDateTime(), rs.getObject("season_id", Long.class)));
     }
 
@@ -77,19 +82,21 @@ public class CrLinkController {
         seasons.requireEditable(season);
         String title = validateTitle(payload.title());
         String url = validateUrl(payload.url());
-        String author = currentUser.current().displayName();
+        CurrentUserService.CurrentUser author = currentUser.current();
         Long id = changeLog.record("Ajout du compte rendu « " + title + " »", () -> {
             GeneratedKeyHolder keys = new GeneratedKeyHolder();
             jdbc.update(con -> {
                 PreparedStatement ps = con.prepareStatement(
-                        "INSERT INTO cr_links (title, url, meeting_date, created_by, created_at, season_id) VALUES (?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO cr_links (title, url, meeting_date, created_by, created_by_username, created_at, season_id) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?)",
                         new String[]{"id"});
                 ps.setString(1, title);
                 ps.setString(2, url);
                 ps.setObject(3, payload.meetingDate() == null ? null : Date.valueOf(payload.meetingDate()));
-                ps.setString(4, author);
-                ps.setTimestamp(5, Timestamp.valueOf(LocalDateTime.now(ZoneId.of("Europe/Paris")).withNano(0)));
-                ps.setLong(6, season);
+                ps.setString(4, author.displayName());
+                ps.setString(5, author.username());
+                ps.setTimestamp(6, Timestamp.valueOf(LocalDateTime.now(ZoneId.of("Europe/Paris")).withNano(0)));
+                ps.setLong(7, season);
                 return ps;
             }, keys);
             return keys.getKeyList().get(0).entrySet().stream()
