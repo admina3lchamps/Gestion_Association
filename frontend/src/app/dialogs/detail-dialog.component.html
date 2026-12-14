@@ -247,7 +247,7 @@
           <app-comments targetType="todo" [targetId]="panel.draft.id" [comments]="panel.draft.comments || []"
                       [canAdd]="detail.detailEditable" [maxLength]="state.maxCommentLength"
                       (commentsChange)="detail.onDetailComments($event)" (failed)="detail.onCommentError($event)"></app-comments>
-          <p class="detail-sub" *ngIf="panel.draft.createdBy">Ajouté par <app-person [name]="panel.draft.createdBy" [inline]="true"></app-person></p>
+          <p class="detail-sub" *ngIf="panel.draft.createdBy">Ajouté par <app-person [name]="panel.draft.createdBy" [account]="panel.draft.createdByKey" [inline]="true"></app-person></p>
         </div>
         </div>
       </ng-container>

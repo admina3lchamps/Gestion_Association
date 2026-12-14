@@ -35,7 +35,7 @@ Cette partie aide à prendre en main le code.
 | ↳ `admin/`, `todo/`, `cr/`, `message/`, `comment/`, `lock/` | Onglets Administratif, À faire, CR ; messages ; commentaires ; verrous d'édition |
 | ↳ `adherent/`, `gym/`, `stock/`, `poll/`, `note/`, `chat/`, `mytasks/`, `notification/` | Adhérents, Gym, Stocks, Sondages, Notes, messagerie instantanée, « Mes tâches » et liens entre comptes et membres, notifications de l'application Android |
 | ↳ `member/` | Membres d'une saison : identité de la personne d'une saison à l'autre, `COALESCE(person_id, id)` (`MemberIdentity`), nom tel qu'il se compare (`MemberNames`), membre désactivé qui ne se désigne plus (`InactiveMembers`), et ce qu'un administrateur fait d'un membre qui part — désactiver, transférer ce dont il a la charge, remplacer, supprimer —, et le poste au bureau de chacun avec le rappel des anciennes fonctions des fiches adhérents (`MemberAdminService`, `/api/admin/members`) ; composition du bureau lue par le Suivi (`BureauTeamController`, `/api/members/bureau`) |
-| ↳ `history/` | Historique des modifications et annulation |
+| ↳ `history/` | Historique des modifications et annulation ; compte de l'auteur des comptes rendus, messages du bureau et « À faire » écrits avant qu'il soit enregistré, retrouvé dans l'Historique par l'identifiant de la ligne (`AuthorAccountConversion`) |
 | ↳ `safety/` | Sûreté : compteurs d'activité par compte, limites, alerte par e-mail aux administrateurs, refus des écritures d'une rubrique masquée |
 | ↳ `mail/` | E-mails : récapitulatif, e-mail du bureau, rapport hebdomadaire (Microsoft Graph) |
 | ↳ `sharepoint/` | Documents SharePoint (au nom de l'utilisateur connecté) ; `GraphFiles` : fichiers désignés par leur identifiant (galerie photos) |

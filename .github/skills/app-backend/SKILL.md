@@ -95,7 +95,10 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
   La méthode qui appelle `record` ne porte **pas** `@Transactional` : `record` ouvre sa propre transaction sous un
   verrou, et une transaction englobante ne serait validée qu'après la libération du verrou (une écriture concurrente
   se verrait attribuer les lignes de l'autre). Action sur une donnée non suivie (message de la messagerie supprimé) :
-  `changeLog.note("Libellé")`, simple mention sans ligne métier, non annulable.
+  `changeLog.note("Libellé")`, simple mention sans ligne métier, non annulable. Écriture hors de l'Historique sur une
+  table suivie (compte de l'auteur retrouvé, `AuthorAccountConversion`) : `changeLog.untracked(…)` (paquet `history`),
+  sous le même verrou — aucune action en cours ne la compte parmi ses lignes ; `findConflicts` ne tient pas compte de
+  `created_by_username` (une ligne complétée n'est pas « modifiée depuis »).
 - **Annulation par l'auteur** (`history/MyChangesController`, `/api/my-changes/last` et `/{id}/undo`, membres) : le
   bouton « Annuler » de la barre du haut. Chacun annule ses propres actions des 24 dernières heures, sans jamais
   forcer. Les routes sont **hors de `/api/me/`** à dessein (`ReadOnlyModeFilter` laisse passer `/api/me/**` : la
@@ -612,11 +615,22 @@ ancien), et `GET /api/avatars/{id}`, l'image, en cache privé d'un an (son adres
 qui change avec l'image). L'identifiant ne dit pas le compte (empreinte tronquée). C'est aussi la **clé du compte**
 (`AvatarController.keyOf(username)`, casse et espaces ignorés) : toute réponse qui nomme un compte la porte
 (`CommentDto.createdByKey`, `ChangeEntryDto.avatarKey`, `ChatService.Person.key`, `Message.senderKey`,
-`PollDto.createdByKey`, commentaire de photo `authorKey`, `AccountLink.key`, `ownerKey` des entrées administratives),
-et une ligne de membre porte `personId` (`MemberRowDto`), comme un adhérent relié par le bureau
-(`adherents.person_id`, V65, `AdherentDto.personId`) : la pastille retrouve l'image par l'identifiant, pas par le
-nom affiché. **Jamais de rapprochement par le nom (ni par l'adresse) pour relier une personne à un compte ou à une
-image** : une donnée qui ne porte qu'un nom garde ses initiales. Un nouveau DTO qui nomme un compte ajoute sa clé (méthode `@JsonProperty(access = READ_ONLY)` d'un
+`PollDto.createdByKey`, `CrLink.createdByKey`, `MessageDto.createdByKey` des messages du bureau, `TodoItem.createdByKey`,
+commentaire de photo `authorKey`, `AccountLink.key`, `ownerKey` des entrées administratives), et une ligne de membre
+porte `personId` (`MemberRowDto`), comme un adhérent relié par le bureau (`adherents.person_id`, V65,
+`AdherentDto.personId`) ou le membre de « Mes tâches à venir » (`MyTasksDto.memberPersonId`) : la pastille retrouve
+l'image par l'identifiant, pas par le nom affiché. **Jamais de rapprochement par le nom (ni par l'adresse) pour relier
+une personne à un compte ou à une image** : une donnée qui ne porte qu'un nom garde ses initiales.
+**Un auteur se garde par son compte, jamais par son nom seul** : une ligne qui garde son auteur enregistre son compte
+(`created_by_username` = `current().username()`) à côté du nom affiché (`created_by`, qui ne sert qu'à l'affichage) —
+commentaires, sondages, comptes rendus, messages du bureau, « À faire » (V66) — et sa réponse porte `createdByKey`,
+jamais le compte lui-même ; toute nouvelle table qui garde un auteur fait de même dès sa création. Lignes d'avant V66 :
+`history/AuthorAccountConversion` (à chaque démarrage et après un import, sur les lignes encore sans compte) retrouve
+le compte dans l'Historique par la table et l'identifiant de la ligne, jamais par le nom, et seulement sans aucun
+doute : une seule création, en premier, ni annulation (« Annulation : … ») ni import (« Import des données … »),
+aucune suppression, et même `created_at` — sans `created_at` (« À faire ») : chaque action reprend l'état laissé par
+la précédente, la dernière laisse l'état actuel, aucun import n'a changé le contenu. Sinon : initiales. Il ne touche
+jamais `created_by`. Test : `history/AuthorAccountTests`. Un nouveau DTO qui nomme un compte ajoute sa clé (méthode `@JsonProperty(access = READ_ONLY)` d'un
 record, comme `ChangeEntryDto.avatarKey`). Type renvoyé lu dans le contenu
 (`photo/ImageSignature`), jamais dans l'en-tête enregistré ; un compte retiré (`hidden`) n'y figure pas. Ne jamais
 mettre l'image dans un DTO : toute réponse qui nomme une personne en serait alourdie. Test : `security/AvatarDirectoryTests`.

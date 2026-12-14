@@ -242,6 +242,8 @@ export interface TodoItem {
   /** Commentaires, du plus récent au plus ancien */
   comments?: ItemComment[];
   createdBy?: string;
+  /** Clé de l'image de profil de l'auteur (`AvatarsService.urlFor`) ; absente : ses initiales */
+  createdByKey?: string | null;
   updatedAt?: string;
 }
 
@@ -254,6 +256,8 @@ export interface CrLink {
   /** Date de la réunion (tri et affichage) */
   meetingDate?: string | null;
   createdBy?: string;
+  /** Clé de l'image de profil de l'auteur (`AvatarsService.urlFor`) ; absente : ses initiales */
+  createdByKey?: string | null;
   createdAt?: string;
 }
 
@@ -355,6 +359,8 @@ export interface UserMessage {
   endDate?: string | null;
   pinned: boolean;
   createdBy?: string;
+  /** Clé de l'image de profil de l'auteur (`AvatarsService.urlFor`) ; absente : ses initiales */
+  createdByKey?: string | null;
   createdAt?: string;
   /** ACTIVE (affiché aujourd'hui), UPCOMING (à venir) ou EXPIRED (terminé) */
   state?: 'ACTIVE' | 'UPCOMING' | 'EXPIRED';
@@ -722,6 +728,8 @@ export interface EditLock {
 export interface MyTasks {
   /** Nom de membre relié au compte (null : inconnu ou « pas dans la liste ») */
   memberName: string | null;
+  /** Personne de ce membre (`AvatarsService.urlFor`), null sans membre relié */
+  memberPersonId?: number | null;
   /** Fenêtre « Mes tâches à venir » affichée à l'ouverture de l'application (réglage des administrateurs) */
   startupWindow?: boolean;
   tasks: PlanningTask[];
