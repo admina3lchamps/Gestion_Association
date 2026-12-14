@@ -10,6 +10,7 @@ import { MyTasksService } from '../services/my-tasks.service';
 import { DetailService } from '../services/detail.service';
 import { TaskFiltersComponent } from './task-filters.component';
 import { OnlyMineComponent } from './only-mine.component';
+import { MenuOption, MenuSelectComponent, personOptions } from '../components/menu-select.component';
 import { DashboardResponse, PlanningTask } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
 
@@ -32,7 +33,7 @@ export interface UpcomingRow {
 @Component({
   selector: 'section[app-upcoming-tab]',
   standalone: true,
-  imports: [PersonComponent, CommonModule, FormsModule, IconComponent, TaskFiltersComponent, OnlyMineComponent],
+  imports: [PersonComponent, CommonModule, FormsModule, IconComponent, TaskFiltersComponent, OnlyMineComponent, MenuSelectComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './upcoming-tab.component.html'
 })
@@ -42,6 +43,14 @@ export class UpcomingTabComponent {
   protected readonly tasks = inject(TasksService);
   protected readonly detail = inject(DetailService);
   private readonly myTasks = inject(MyTasksService);
+
+  /**
+   * Choix « Responsable » du tableau, chacun avec l'identité de la personne du membre : même menu que dans Planning ›
+   * Liste (mêmes tableaux tant que la liste des membres ne change pas).
+   */
+  get responsibleOptions(): MenuOption[] {
+    return personOptions(this.state.responsibleChoices);
+  }
 
   private rowsCache: UpcomingRow[] = [];
   private rowsTasks?: PlanningTask[];

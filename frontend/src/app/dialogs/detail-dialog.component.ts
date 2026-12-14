@@ -21,6 +21,7 @@ import { AutoGrowDirective } from '../components/auto-grow.directive';
 import { AdminFieldsComponent } from './admin-fields.component';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
 import { CalendarPopupComponent } from '../components/calendar-popup.component';
+import { PersonSelectComponent } from '../components/person-select.component';
 
 /**
  * Fiche détaillée d'une ligne (tâche, événement, entrée administrative, « À faire », membre, modification de
@@ -32,7 +33,7 @@ import { CalendarPopupComponent } from '../components/calendar-popup.component';
   selector: 'div[app-detail-dialog]',
   standalone: true,
   imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, CalendarPopupComponent, ColorPickerComponent, CommentsComponent, TaskAttachmentsComponent, AutoGrowDirective, AdminFieldsComponent,
-    KeepUnitsPipe],
+    KeepUnitsPipe, PersonSelectComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './detail-dialog.component.html'
 })

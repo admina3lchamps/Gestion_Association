@@ -65,6 +65,7 @@ export class EventsService {
     periodLabel: '',
     taskColor: '#9DC3E6',
     globalResponsible: 'À définir',
+    globalResponsiblePersonId: null,
     trackAttendance: true
   };
 
@@ -107,6 +108,7 @@ export class EventsService {
           periodLabel: '',
           taskColor: '#9DC3E6',
           globalResponsible: 'À définir',
+          globalResponsiblePersonId: null,
           trackAttendance: true
         };
         this.state.loadDashboard();
@@ -125,6 +127,16 @@ export class EventsService {
         this.state.showToast(`Événement « ${ev.name} » recalculé`);
       }
     });
+  }
+
+  /**
+   * Responsable global choisi dans un menu (Planning › Liste, tableau des Événements) : le nom et l'identité de la
+   * personne du membre choisi — le serveur enregistre le nom de ce membre ; jamais un nom à rapprocher.
+   */
+  setGlobalResponsible(ev: AssociationEvent, name: string, personId: number | null | undefined): void {
+    ev.globalResponsible = name;
+    ev.globalResponsiblePersonId = personId ?? null;
+    this.onEventChange(ev);
   }
 
   /** Bouton « Supprimer » du tableau des événements : confirmation, comme dans la fiche. */

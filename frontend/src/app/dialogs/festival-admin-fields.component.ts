@@ -1,5 +1,6 @@
 import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { PersonSelectComponent } from '../components/person-select.component';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
 import { FestivalAdminService } from '../services/festival-admin.service';
@@ -15,7 +16,7 @@ import { FestivalAdminEntry } from '../models/planning.models';
 @Component({
   selector: 'div[app-festival-admin-fields]',
   standalone: true,
-  imports: [CommonModule, FormsModule, AutoGrowDirective],
+  imports: [CommonModule, FormsModule, AutoGrowDirective, PersonSelectComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './festival-admin-fields.component.html'
 })

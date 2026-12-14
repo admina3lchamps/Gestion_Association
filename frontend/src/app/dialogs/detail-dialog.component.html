@@ -111,11 +111,11 @@
           </div>
           <div class="form-row">
             <label>Responsable</label>
-            <select [(ngModel)]="panel.draft.responsible" [disabled]="!detail.detailEditable">
-              <!-- Responsable qui n'est plus proposé (membre désactivé) : son nom reste montré, marqué -->
-              <option *ngIf="panel.draft.responsible && !state.responsibleOptions.includes(panel.draft.responsible)" [value]="panel.draft.responsible">{{ state.personLabel(panel.draft.responsible) }}</option>
-              <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
-            </select>
+            <!-- Choix avec l'identité de la personne du membre ; un responsable qui n'est plus proposé (membre désactivé)
+                 reste montré, marqué -->
+            <app-person-select [choices]="state.responsibleChoices" [name]="panel.draft.responsible"
+                               [person]="panel.draft.responsiblePersonId" [disabled]="!detail.detailEditable"
+                               (chosen)="panel.draft.responsible = $event.name; panel.draft.responsiblePersonId = $event.personId"></app-person-select>
           </div>
         </div>
         </div>
@@ -149,10 +149,9 @@
         </div>
         <div class="form-row">
           <label>Responsable global</label>
-          <select [(ngModel)]="panel.draft.globalResponsible" [disabled]="!detail.detailEditable">
-            <option *ngIf="panel.draft.globalResponsible && !state.globalResponsibleOptions.includes(panel.draft.globalResponsible)" [value]="panel.draft.globalResponsible">{{ state.personLabel(panel.draft.globalResponsible) }}</option>
-            <option *ngFor="let r of state.globalResponsibleOptions" [value]="r">{{ r }}</option>
-          </select>
+          <app-person-select [choices]="state.globalResponsibleChoices" [name]="panel.draft.globalResponsible"
+                             [person]="panel.draft.globalResponsiblePersonId" [disabled]="!detail.detailEditable"
+                             (chosen)="panel.draft.globalResponsible = $event.name; panel.draft.globalResponsiblePersonId = $event.personId"></app-person-select>
         </div>
         <div class="form-row">
           <label>Couleur des tâches <span class="char-count">Jour&nbsp;J : même couleur, plus foncée</span></label>
@@ -227,10 +226,9 @@
           </div>
           <div class="form-row">
             <label>Responsable</label>
-            <select [(ngModel)]="panel.draft.responsible" [disabled]="!detail.detailEditable">
-              <option *ngIf="panel.draft.responsible && !state.responsibleOptions.includes(panel.draft.responsible)" [value]="panel.draft.responsible">{{ state.personLabel(panel.draft.responsible) }}</option>
-              <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
-            </select>
+            <app-person-select [choices]="state.responsibleChoices" [name]="panel.draft.responsible"
+                               [person]="panel.draft.responsiblePersonId" [disabled]="!detail.detailEditable"
+                               (chosen)="panel.draft.responsible = $event.name; panel.draft.responsiblePersonId = $event.personId"></app-person-select>
           </div>
         </div>
         <label class="check-row">

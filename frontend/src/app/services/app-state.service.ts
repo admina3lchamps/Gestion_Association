@@ -15,6 +15,7 @@ import {
   MailNotifications,
   MemberRow,
   Organization,
+  PersonChoice,
   PlanningTask,
   PresenceThresholdOverride,
   AssociationEvent,
@@ -28,6 +29,10 @@ import { NBSP, keepUnits } from '../utils/typography';
 import { isTaskClosed } from '../utils/task-status';
 import { formatUrl, initialsOf } from '../utils/text';
 import { localPrefs } from '../utils/storage';
+
+/** Choix « À définir » et « All » des listes de responsables : sans personne. */
+const UNASSIGNED_CHOICE: PersonChoice = { name: 'À définir', personId: null };
+const EVERYONE_CHOICE: PersonChoice = { name: 'All', personId: null };
 
 /**
  * Onglet de la comptabilité (Espace bureau › Comptabilité). Son affichage dans « Menus et onglets » règle aussi son
@@ -645,6 +650,8 @@ export class AppStateService {
   /** Listes « Responsable » (calculées dans applyDashboard) */
   private responsibleOptionsCache: string[] = ['À définir', 'All'];
   private globalResponsibleOptionsCache: string[] = ['À définir'];
+  private responsibleChoicesCache: PersonChoice[] = [UNASSIGNED_CHOICE, EVERYONE_CHOICE];
+  private globalResponsibleChoicesCache: PersonChoice[] = [UNASSIGNED_CHOICE];
 
   private dashboardRequest = 0;
   private displayedSeasonRequest?: number;
@@ -716,6 +723,10 @@ export class AppStateService {
     const memberNames = members.filter((r) => !r.inactive).map((r) => r.name);
     this.responsibleOptionsCache = ['À définir', 'All', ...memberNames];
     this.globalResponsibleOptionsCache = ['À définir', ...memberNames];
+    // Mêmes listes, chaque membre avec l'identité de sa personne : un choix envoie cette identité, jamais un nom à rapprocher
+    const memberChoices: PersonChoice[] = members.filter((r) => !r.inactive).map((r) => ({ name: r.name, personId: r.personId ?? null }));
+    this.responsibleChoicesCache = [UNASSIGNED_CHOICE, EVERYONE_CHOICE, ...memberChoices];
+    this.globalResponsibleChoicesCache = [UNASSIGNED_CHOICE, ...memberChoices];
     this.regularMembersCache = members.filter((r) => !r.inactive);
     this.inactiveMembersCache = members.filter((r) => r.inactive);
     this.inactiveKeys = new Set(this.inactiveMembersCache.map((r) => memberKey(r.name)));
@@ -735,6 +746,45 @@ export class AppStateService {
   get globalResponsibleOptions(): string[] {
     return this.globalResponsibleOptionsCache;
   }
+
+  /**
+   * Choix d'une liste « Responsable » d'une tâche ou d'un « À faire » : les mêmes que `responsibleOptions`, chaque membre
+   * avec l'identité de sa personne (tableau gardé tant que la saison affichée ne change pas).
+   */
+  get responsibleChoices(): PersonChoice[] {
+    return this.responsibleChoicesCache;
+  }
+
+  /** Choix du responsable global d'une activité ou du référent d'une entrée administrative (« À définir » et membres). */
+  get globalResponsibleChoices(): PersonChoice[] {
+    return this.globalResponsibleChoicesCache;
+  }
+
+  /**
+   * Clé d'un responsable dans une liste native : la personne quand elle est connue (`p12`), sinon le nom seul
+   * (`nÀ définir` ; `n` : aucun). Deux choix n'ont la même clé que s'ils désignent la même personne, ou le même nom
+   * sans personne.
+   */
+  choiceKey(name: string | null | undefined, personId: number | null | undefined): string {
+    return personId != null ? `p${personId}` : `n${name ?? ''}`;
+  }
+
+  /**
+   * Le responsable enregistré figure parmi les choix (même personne, ou même nom sans personne) ; sinon, une option de
+   * secours le montre (membre désactivé, d'une autre saison, nom seul).
+   */
+  offersChoice(choices: PersonChoice[], name: string | null | undefined, personId: number | null | undefined): boolean {
+    const key = this.choiceKey(name, personId);
+    return choices.some((c) => this.choiceKey(c.name, c.personId) === key);
+  }
+
+  /** Choix d'une liste native retrouvé par sa clé ; l'option de secours (clé non proposée) rend le responsable enregistré. */
+  choiceOf(choices: PersonChoice[], key: string, current: PersonChoice): PersonChoice {
+    return choices.find((c) => this.choiceKey(c.name, c.personId) === key) ?? current;
+  }
+
+  /** trackBy des choix de responsable */
+  readonly trackChoice = (_index: number, c: PersonChoice): string => this.choiceKey(c.name, c.personId);
 
   /** trackBy des *ngFor : les lignes existantes (et une saisie en cours) sont conservées lors d'un rechargement. */
   trackById(_index: number, item: { id?: number }): number | undefined {

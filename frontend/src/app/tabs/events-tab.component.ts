@@ -28,8 +28,11 @@ export class EventsTabComponent {
   protected readonly events = inject(EventsService);
   protected readonly detail = inject(DetailService);
 
-  /** Choix du responsable global (mêmes tableaux tant que la liste des membres ne change pas). */
+  /**
+   * Choix du responsable global, chacun avec l'identité de la personne du membre (mêmes tableaux tant que la liste des
+   * membres ne change pas).
+   */
   get globalOptions(): MenuOption[] {
-    return personOptions(this.state.globalResponsibleOptions);
+    return personOptions(this.state.globalResponsibleChoices);
   }
 }

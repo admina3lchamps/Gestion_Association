@@ -2,24 +2,28 @@ import { Component, ElementRef, EventEmitter, HostListener, Input, Output, injec
 import { CommonModule } from '@angular/common';
 import { IconComponent } from './icon.component';
 import { PersonComponent } from './person.component';
+import { PersonChoice } from '../models/planning.models';
 
 export interface MenuOption {
   value: string;
   /** Pastille de statut : todo, prog, done, cancel ou late */
   tone?: string;
+  /** Menu de personnes : identité de la personne du membre proposé (null : « À définir », « All ») */
+  personId?: number | null;
 }
 
-const optionsOf = new WeakMap<string[], MenuOption[]>();
+const optionsOf = new WeakMap<PersonChoice[], MenuOption[]>();
 
 /**
- * Choix d'un menu de personnes à partir d'une liste de noms. Le même tableau est rendu tant que la liste des noms est
- * la même : un gabarit peut l'appeler à chaque passe sans recréer les lignes du menu.
+ * Choix d'un menu de personnes, chacun avec l'identité de sa personne (`PersonChoice`, membres de la saison affichée) :
+ * c'est elle que le choix envoie, et elle qui donne l'image de la pastille. Le même tableau est rendu tant que la liste
+ * des choix est la même : un gabarit peut l'appeler à chaque passe sans recréer les lignes du menu.
  */
-export function personOptions(names: string[]): MenuOption[] {
-  let options = optionsOf.get(names);
+export function personOptions(choices: PersonChoice[]): MenuOption[] {
+  let options = optionsOf.get(choices);
   if (!options) {
-    options = names.map((value) => ({ value }));
-    optionsOf.set(names, options);
+    options = choices.map((c) => ({ value: c.name, personId: c.personId }));
+    optionsOf.set(choices, options);
   }
   return options;
 }
@@ -40,16 +44,16 @@ export function personOptions(names: string[]): MenuOption[] {
             [attr.title]="compact ? ariaLabel + ' : ' + (value || 'non attribué') + (inactive ? ' (désactivé)' : '') : ariaLabel">
       <span class="visually-hidden">{{ ariaLabel }} : </span>
       <ng-container *ngIf="kind === 'status'"><span class="status-dot" aria-hidden="true"></span>{{ label || value }}</ng-container>
-      <ng-container *ngIf="kind === 'person'"><app-person [name]="value" [compact]="compact" [inactive]="inactive"></app-person></ng-container>
+      <ng-container *ngIf="kind === 'person'"><app-person [name]="value" [person]="person" [compact]="compact" [inactive]="inactive"></app-person></ng-container>
       <app-icon class="sm pick-caret" name="chev-down" *ngIf="kind !== 'status' && !disabled && !compact"></app-icon>
     </button>
     <div class="popover pick-menu" *ngIf="open" role="listbox" [attr.aria-label]="ariaLabel" [style.top.px]="top" [style.left.px]="left"
          [style.maxHeight.px]="maxHeight" (click)="$event.stopPropagation()">
-      <button type="button" class="menu-item" role="option" *ngFor="let o of options" [attr.aria-selected]="o.value === value"
-              [class.selected]="o.value === value" (click)="pick(o)">
+      <button type="button" class="menu-item" role="option" *ngFor="let o of options" [attr.aria-selected]="isSelected(o)"
+              [class.selected]="isSelected(o)" (click)="pick(o)">
         <span class="status" [ngClass]="o.tone" *ngIf="kind === 'status'"><span class="status-dot" aria-hidden="true"></span>{{ o.value }}</span>
-        <app-person *ngIf="kind === 'person'" [name]="o.value"></app-person>
-        <app-icon class="sm pick-check" name="check" *ngIf="o.value === value"></app-icon>
+        <app-person *ngIf="kind === 'person'" [name]="o.value" [person]="o.personId"></app-person>
+        <app-icon class="sm pick-check" name="check" *ngIf="isSelected(o)"></app-icon>
       </button>
     </div>`,
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -68,7 +72,12 @@ export class MenuSelectComponent {
   @Input() compact = false;
   /** La personne affichée est un membre désactivé : son nom est suivi de « (désactivé) » ; le menu ne la propose plus */
   @Input() inactive = false;
+  /** Menu de personnes : identité de la personne affichée (image de la pastille, choix coché) ; null : nom seul */
+  @Input() person: number | null | undefined = null;
+  /** Valeur choisie (statut) */
   @Output() readonly picked = new EventEmitter<string>();
+  /** Choix fait, avec l'identité de la personne choisie (menu de personnes) */
+  @Output() readonly chosen = new EventEmitter<MenuOption>();
 
   private static current?: MenuSelectComponent;
   private readonly host = inject(ElementRef<HTMLElement>);
@@ -98,10 +107,22 @@ export class MenuSelectComponent {
     this.open = true;
   }
 
+  /**
+   * Choix coché : même personne (menu de personnes, identité connue), sinon même valeur sans personne (« À définir »,
+   * « All », statut). Un nom seul n'est coché nulle part : choisir le membre de ce nom lui donne son identité.
+   */
+  isSelected(o: MenuOption): boolean {
+    if (this.kind !== 'person') {
+      return o.value === this.value;
+    }
+    return this.person != null ? o.personId === this.person : o.personId == null && o.value === this.value;
+  }
+
   pick(o: MenuOption): void {
     this.close();
-    if (o.value !== this.value) {
+    if (!this.isSelected(o)) {
       this.picked.emit(o.value);
+      this.chosen.emit(o);
     }
   }
 

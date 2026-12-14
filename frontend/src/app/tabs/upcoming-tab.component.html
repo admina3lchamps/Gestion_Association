@@ -40,7 +40,7 @@
         <span class="ev-pill ev-pill-wrap" [style.--ev-soft]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
         <span class="my-task-desc">{{ task.description }}
           <span class="row-comments row-attachments" *ngIf="task.attachmentCount" [attr.title]="state.attachmentCountLabel(task.attachmentCount)"><app-icon class="sm" name="clip"></app-icon><span aria-hidden="true">{{ task.attachmentCount }}</span><span class="visually-hidden">{{ state.attachmentCountLabel(task.attachmentCount) }}</span></span></span>
-        <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(task.responsible)"><app-person [name]="task.responsible" [inline]="true" [inactive]="state.isInactiveMember(task.responsible)"></app-person></span>
+        <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(task.responsible)"><app-person [name]="task.responsible" [person]="task.responsiblePersonId" [inline]="true" [inactive]="state.isInactiveMember(task.responsible)"></app-person></span>
         <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
       </span>
       <span class="entry-card-side" (click)="$event.stopPropagation()">
@@ -114,11 +114,12 @@
             </select>
           </td>
           <td [class.unassigned-cell]="state.isUnassigned(task.responsible)">
-            <select aria-label="Responsable" [(ngModel)]="task.responsible" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)" class="inline-select">
-              <!-- Responsable qui n'est plus proposé (membre désactivé) : son nom reste montré, marqué -->
-              <option *ngIf="task.responsible && !state.responsibleOptions.includes(task.responsible)" [value]="task.responsible">{{ state.personLabel(task.responsible) }}</option>
-              <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
-            </select>
+            <!-- Même menu que dans Planning › Liste : pastille de profil (identité de la personne) et nom ; un membre
+                 désactivé qui porte encore la tâche reste montré, marqué -->
+            <app-menu-select kind="person" ariaLabel="Responsable" [options]="responsibleOptions" [value]="task.responsible"
+                             [person]="task.responsiblePersonId" [inactive]="state.isInactiveMember(task.responsible)"
+                             [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)"
+                             (chosen)="tasks.setResponsible(task, $event.value, $event.personId)"></app-menu-select>
           </td>
         </tr>
       </ng-container>

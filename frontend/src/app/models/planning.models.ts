@@ -45,6 +45,11 @@ export interface AssociationEvent extends PresenceThresholdOverride {
   dayJColor: string;
   /** Responsable de l'ensemble de l'activité (« À définir » si personne) */
   globalResponsible: string;
+  /**
+   * Personne du responsable global, choisi dans la liste (`PersonChoice.personId`) : la pastille montre l'image du
+   * compte relié à cette personne. null : « À définir », ou nom seul (initiales) — jamais déduit du nom.
+   */
+  globalResponsiblePersonId?: number | null;
   /** Colonne affichée dans l'onglet Présences */
   trackAttendance?: boolean;
 }
@@ -86,6 +91,8 @@ export interface PlanningTask {
   status: string;
   /** Nom d'un membre, « À définir » (personne) ou « All » (tout le monde) */
   responsible: string;
+  /** Personne du responsable, choisi dans la liste (pastille) ; null : « À définir », « All » ou nom seul */
+  responsiblePersonId?: number | null;
   /** Catégorie dans l'événement (Finances, Achats…) ; vide : « Autres » (voir utils/task-categories.ts) */
   category?: string | null;
   /** Tâche du Jour J lui-même (★, couleur dayJColor dans le Gantt) */
@@ -103,6 +110,16 @@ export interface EventColumn extends PresenceThresholdOverride {
   id: number;
   name: string;
   dateJ: string;
+}
+
+/**
+ * Responsable proposé dans une liste (tâche, événement, « À faire », référent de l'Administratif) : le nom affiché, et
+ * l'identité de la personne du membre (`MemberRow.personId`), que l'écran envoie au serveur avec le choix — le serveur
+ * enregistre le nom de ce membre. null : « À définir », « All », aucun.
+ */
+export interface PersonChoice {
+  name: string;
+  personId: number | null;
 }
 
 /** Ligne du tableau des présences : membre de l'association ou bénévole (participant supplémentaire). */
@@ -199,6 +216,8 @@ export interface AdminAccount {
   /** Transmis uniquement au bureau et aux administrateurs */
   password?: string | null;
   administrator?: string | null;
+  /** Personne du référent, choisi dans la liste (pastille) ; null : aucun référent, ou nom seul */
+  administratorPersonId?: number | null;
   /** Création uniquement : premier commentaire */
   comment?: string | null;
   /** Commentaires, du plus récent au plus ancien */
@@ -236,6 +255,8 @@ export interface TodoItem {
   eventName?: string | null;
   eventColor?: string | null;
   responsible?: string | null;
+  /** Personne du responsable, choisi dans la liste (pastille) ; null : « À définir », aucun ou nom seul */
+  responsiblePersonId?: number | null;
   done: boolean;
   /** Création uniquement : premier commentaire */
   comment?: string | null;
@@ -881,6 +902,8 @@ export interface FestivalAdminEntry {
   identifier?: string | null;
   password?: string | null;
   administrator?: string | null;
+  /** Personne du référent, choisi dans la liste (pastille) ; null : aucun référent, ou nom seul */
+  administratorPersonId?: number | null;
   comment?: string | null;
   displayOrder?: number | null;
   ownerUsername?: string | null;

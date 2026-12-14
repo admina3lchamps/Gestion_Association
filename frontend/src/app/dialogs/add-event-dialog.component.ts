@@ -1,5 +1,6 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { PersonSelectComponent } from '../components/person-select.component';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
@@ -15,7 +16,7 @@ import { ColorPickerComponent } from '../components/color-picker.component';
 @Component({
   selector: 'div[app-add-event-dialog]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, ColorPickerComponent],
+  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, ColorPickerComponent, PersonSelectComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './add-event-dialog.component.html'
 })

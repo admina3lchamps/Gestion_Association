@@ -1,5 +1,6 @@
 import { Component, inject, ChangeDetectionStrategy, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { PersonSelectComponent } from '../components/person-select.component';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
 import { TasksService } from '../services/tasks.service';
@@ -14,7 +15,7 @@ import { CalendarPopupComponent } from '../components/calendar-popup.component';
 @Component({
   selector: 'div[app-add-task-dialog]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, CalendarPopupComponent, AutoGrowDirective],
+  imports: [CommonModule, FormsModule, IconComponent, CalendarPopupComponent, AutoGrowDirective, PersonSelectComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './add-task-dialog.component.html'
 })

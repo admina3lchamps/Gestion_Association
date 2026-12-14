@@ -62,7 +62,8 @@ export class AdminAccountsService {
 
   /** Formulaire « Nouvelle entrée » vide. */
   private static emptyAdmin(): Partial<AdminAccount> {
-    return { name: '', contactPerson: '', email: '', phone: '', website: '', identifier: '', password: '', administrator: '', comment: '' };
+    return { name: '', contactPerson: '', email: '', phone: '', website: '', identifier: '', password: '', administrator: '',
+      administratorPersonId: null, comment: '' };
   }
 
   /** Ouvre la fenêtre « Nouvelle entrée » (formulaire vide, dans la catégorie du sous-onglet affiché). */

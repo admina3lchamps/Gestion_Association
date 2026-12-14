@@ -38,13 +38,16 @@ export class PlanningTabComponent {
   protected readonly detail = inject(DetailService);
   protected readonly appearance = inject(AppearanceService);
 
-  /** Choix « Responsable » (mêmes tableaux tant que la liste des membres ne change pas). */
+  /**
+   * Choix « Responsable », chacun avec l'identité de la personne du membre (mêmes tableaux tant que la liste des membres
+   * ne change pas).
+   */
   get responsibleOptions(): MenuOption[] {
-    return personOptions(this.state.responsibleOptions);
+    return personOptions(this.state.responsibleChoices);
   }
 
   get globalOptions(): MenuOption[] {
-    return personOptions(this.state.globalResponsibleOptions);
+    return personOptions(this.state.globalResponsibleChoices);
   }
 
   /**

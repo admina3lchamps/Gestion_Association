@@ -82,9 +82,8 @@
     </div>
     <div class="form-row">
       <label>Responsable</label>
-      <select [(ngModel)]="tasks.newTask.responsible">
-        <option *ngFor="let r of state.responsibleOptions" [value]="r">{{ r }}</option>
-      </select>
+      <app-person-select [choices]="state.responsibleChoices" [name]="tasks.newTask.responsible" [person]="tasks.newTask.responsiblePersonId"
+                         (chosen)="tasks.newTask.responsible = $event.name; tasks.newTask.responsiblePersonId = $event.personId"></app-person-select>
     </div>
   </div>
   <div class="form-row">

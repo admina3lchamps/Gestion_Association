@@ -29,9 +29,9 @@
   </div>
   <div class="form-row">
     <label>Responsable global</label>
-    <select [(ngModel)]="events.newEvent.globalResponsible">
-      <option *ngFor="let r of state.globalResponsibleOptions" [value]="r">{{ r }}</option>
-    </select>
+    <app-person-select [choices]="state.globalResponsibleChoices" [name]="events.newEvent.globalResponsible"
+                       [person]="events.newEvent.globalResponsiblePersonId"
+                       (chosen)="events.newEvent.globalResponsible = $event.name; events.newEvent.globalResponsiblePersonId = $event.personId"></app-person-select>
   </div>
   <div class="modal-actions">
     <button class="btn btn-outline" (click)="events.showAddEventModal = false">Annuler</button>

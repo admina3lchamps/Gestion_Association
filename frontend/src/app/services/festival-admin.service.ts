@@ -91,7 +91,8 @@ export class FestivalAdminService {
   private sortCacheSource?: FestivalAdminEntry[];
 
   private static emptyEntry(): Partial<FestivalAdminEntry> {
-    return { name: '', contactPerson: '', email: '', phone: '', website: '', identifier: '', password: '', administrator: '', comment: '' };
+    return { name: '', contactPerson: '', email: '', phone: '', website: '', identifier: '', password: '', administrator: '',
+      administratorPersonId: null, comment: '' };
   }
 
   // ===== Lecture =====

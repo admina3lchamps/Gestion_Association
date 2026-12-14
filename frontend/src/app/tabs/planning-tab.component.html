@@ -18,9 +18,9 @@
       <span class="ev-rel">{{ relEvent(tasks.dayJDate(group)) }}</span></button>
     <span class="ev-resp" (click)="$event.stopPropagation()" title="Responsable global">
       <app-menu-select kind="person" ariaLabel="Responsable global" [options]="globalOptions" [value]="group.event.globalResponsible"
-                       [inactive]="state.isInactiveMember(group.event.globalResponsible)"
+                       [person]="group.event.globalResponsiblePersonId" [inactive]="state.isInactiveMember(group.event.globalResponsible)"
                        [compact]="appearance.isMobile" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', group.event.id)"
-                       (picked)="group.event.globalResponsible = $event; events.onEventChange(group.event)"></app-menu-select></span>
+                       (chosen)="events.setGlobalResponsible(group.event, $event.value, $event.personId)"></app-menu-select></span>
     <span class="ev-progress" [attr.aria-label]="done(group) + ' tâches faites sur ' + counted(group)">
       <span class="progress"><span [style.width.%]="pct(group)"></span></span><small>{{ done(group) }}/{{ counted(group) }}</small></span>
     <!-- Toutes les catégories de l'activité dépliées ou repliées d'un coup (sans objet quand un filtre les déplie déjà) -->
@@ -62,7 +62,8 @@
           <span class="row-status"><app-status [task]="task"></app-status></span>
           <span class="row-person">
             <app-menu-select kind="person" ariaLabel="Responsable" [options]="responsibleOptions" [value]="task.responsible"
-                             [inactive]="state.isInactiveMember(task.responsible)" [disabled]="!tasks.canEdit(task)" (picked)="task.responsible = $event; tasks.onTaskChange(task)"></app-menu-select></span>
+                             [person]="task.responsiblePersonId" [inactive]="state.isInactiveMember(task.responsible)"
+                             [disabled]="!tasks.canEdit(task)" (chosen)="tasks.setResponsible(task, $event.value, $event.personId)"></app-menu-select></span>
         </div>
       </ng-container>
     </ng-container>

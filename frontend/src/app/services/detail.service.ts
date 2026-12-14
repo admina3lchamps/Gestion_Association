@@ -175,7 +175,8 @@ export class DetailService {
     this.closeDetail();
     this.panel = {
       kind: 'todo',
-      draft: { title: '', todoDate: todayIso(), dueDate: null, eventId: null, responsible: 'À définir', done: false, comment: '' }
+      draft: { title: '', todoDate: todayIso(), dueDate: null, eventId: null, responsible: 'À définir', responsiblePersonId: null,
+        done: false, comment: '' }
     };
   }
 
@@ -581,7 +582,9 @@ export class DetailService {
       offsetUnit: source.offsetUnit,
       fixedDate: source.fixedDate ?? null,
       status: source.status,
+      // Le responsable est recopié avec l'identité de sa personne
       responsible: source.responsible,
+      responsiblePersonId: source.responsiblePersonId ?? null,
       dayJTask: source.dayJTask,
       category: source.category ?? ''
     };
@@ -646,7 +649,8 @@ export class DetailService {
     const s = d.draft;
     this.saving = true;
     this.api.createTodo({ title: `${s.title.trim()} (copie)`, todoDate: todayIso(), dueDate: s.dueDate ?? null,
-      eventId: s.eventId ?? null, responsible: s.responsible ?? null, done: false }).subscribe({
+      eventId: s.eventId ?? null, responsible: s.responsible ?? null, responsiblePersonId: s.responsiblePersonId ?? null,
+      done: false }).subscribe({
       error: (e: HttpErrorResponse) => {
         this.saving = false;
         this.todos.onTodoError(e);

@@ -265,7 +265,8 @@ export class TasksService {
     offsetValue: -1,
     offsetUnit: 'semaines',
     status: TASK_TODO,
-    responsible: 'À définir'
+    responsible: 'À définir',
+    responsiblePersonId: null
   };
 
   showAddTaskModal = false;
@@ -759,6 +760,17 @@ export class TasksService {
         this.state.showToast('Tâche mise à jour');
       }
     });
+  }
+
+  /**
+   * Responsable choisi dans un menu ou une liste (Planning › Liste, À venir) : le nom et l'identité de la personne du
+   * membre choisi (`PersonChoice`) — le serveur enregistre le nom de ce membre ; jamais un nom à rapprocher.
+   */
+  setResponsible(task: PlanningTask, name: string, personId: number | null | undefined): void {
+    if (!this.canEdit(task)) return;
+    task.responsible = name;
+    task.responsiblePersonId = personId ?? null;
+    this.onTaskChange(task);
   }
 
   /** Change le statut d'une tâche (menu de statut, tableau, case à cocher de l'Accueil). */
