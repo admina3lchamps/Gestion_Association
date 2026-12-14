@@ -18,6 +18,7 @@ import {
   ChangeEntry,
   ActiveMessage,
   CrLink,
+  PinnedCr,
   CommentTarget,
   ItemComment,
   TodoItem,
@@ -1098,6 +1099,26 @@ export class PlanningApiService {
   /** POST /api/cr-links. Qui : bureau. */
   createCrLink(link: CrLink, seasonId?: number): Observable<CrLink> {
     return this.http.post<CrLink>(`${this.baseUrl}/cr-links`, link, { params: seasonId ? { seasonId } : {} });
+  }
+
+  /** GET /api/cr-links/pinned : compte rendu épinglé (null : aucun, réponse 204). Qui : membres. */
+  getPinnedCr(): Observable<PinnedCr | null> {
+    return this.http.get<PinnedCr | null>(`${this.baseUrl}/cr-links/pinned`);
+  }
+
+  /** PUT /api/cr-links/{id}/pin : épingle ce compte rendu à la place de l'autre ; `notify` : prévenir les membres. Qui : bureau. */
+  pinCr(id: number, notify: boolean): Observable<PinnedCr> {
+    return this.http.put<PinnedCr>(`${this.baseUrl}/cr-links/${id}/pin`, { notify });
+  }
+
+  /** DELETE /api/cr-links/{id}/pin : retire l'épingle. Qui : bureau. */
+  unpinCr(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/cr-links/${id}/pin`);
+  }
+
+  /** POST /api/cr-links/pinned/{pinId}/dismiss : ferme le bandeau de l'Accueil pour soi. Qui : membres. */
+  dismissPinnedCr(pinId: number): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/cr-links/pinned/${pinId}/dismiss`, null);
   }
 
   /** PUT /api/cr-links/{id}. Qui : bureau. */

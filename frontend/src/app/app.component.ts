@@ -81,6 +81,7 @@ import { AccountDialogComponent } from './dialogs/account-dialog.component';
 import { AddMemberDialogComponent } from './dialogs/add-member-dialog.component';
 import { AdherentDialogComponent } from './dialogs/adherent-dialog.component';
 import { AddCrDialogComponent } from './dialogs/add-cr-dialog.component';
+import { PinCrDialogComponent } from './dialogs/pin-cr-dialog.component';
 import { MyTasksDialogComponent } from './dialogs/my-tasks-dialog.component';
 import { MemberLinks, Profile } from './models/planning.models';
 import { linkFormLabels, makeTappableFocusable } from './utils/a11y';
@@ -136,7 +137,7 @@ interface BrowserCloseWatcher {
     AdherentsTabComponent, CrTabComponent, NotesTabComponent, StocksTabComponent, FestivalTabComponent, FestivalStocksTabComponent, FestivalAdminTabComponent, PollsTabComponent, GymTabComponent, AccountingTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
     AddAdminDialogComponent, DetailDialogComponent, PopupMessageDialogComponent, MemberLinksDialogComponent,
     AboutDialogComponent, AccountDialogComponent, AddMemberDialogComponent, AdherentDialogComponent,
-    AddCrDialogComponent, MyTasksDialogComponent, ChatShareDialogComponent, PollEditDialogComponent, AttachmentViewerDialogComponent],
+    AddCrDialogComponent, PinCrDialogComponent, MyTasksDialogComponent, ChatShareDialogComponent, PollEditDialogComponent, AttachmentViewerDialogComponent],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.css', './redesign.css'],
   // Styles globaux : app.component.css s'applique aussi aux composants enfants (tabs/, dialogs/, shell/)

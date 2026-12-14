@@ -280,6 +280,29 @@ export interface CrLink {
   /** Clé de l'image de profil de l'auteur (`AvatarsService.urlFor`) ; absente : ses initiales */
   createdByKey?: string | null;
   createdAt?: string;
+  /** Saison du compte rendu (absente : saison en cours) */
+  seasonId?: number | null;
+  /** Compte rendu épinglé par le bureau : en tête de la liste et en haut de l'Accueil */
+  pinned?: boolean;
+}
+
+/** Compte rendu épinglé (GET /api/cr-links/pinned), tel que le voit la personne connectée. */
+export interface PinnedCr {
+  /** Épingle : une nouvelle à chaque épinglage (le bandeau fermé ne vaut que pour elle) */
+  pinId: number;
+  /** Le compte rendu */
+  id: number;
+  title: string;
+  url: string;
+  meetingDate?: string | null;
+  /** Saison du compte rendu (absente : saison en cours) */
+  seasonId?: number | null;
+  /** Les membres ont été prévenus en l'épinglant (téléphone et cloche) */
+  notified: boolean;
+  /** Épinglé par la personne connectée : ni annonce ni notification pour elle */
+  pinnedByMe: boolean;
+  /** Bandeau de l'Accueil fermé par la personne connectée */
+  dismissed: boolean;
 }
 
 /** Page du bloc-notes partagé (onglet « Notes »). */

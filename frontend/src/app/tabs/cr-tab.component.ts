@@ -7,6 +7,7 @@ import { AppearanceService } from '../services/appearance.service';
 import { CrService } from '../services/cr.service';
 import { DateInputComponent } from '../components/date-input.component';
 import { FavoriteStarComponent } from '../components/favorite-star.component';
+import { IconComponent } from '../components/icon.component';
 
 /**
  * Onglet CR : liens vers les comptes rendus (CrService : GET /api/cr-links), ouverts dans un nouvel onglet ;
@@ -15,7 +16,7 @@ import { FavoriteStarComponent } from '../components/favorite-star.component';
 @Component({
   selector: 'section[app-cr-tab]',
   standalone: true,
-  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, DateInputComponent],
+  imports: [PersonComponent, FavoriteStarComponent, IconComponent, CommonModule, FormsModule, DateInputComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './cr-tab.component.html'
 })

@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
-import { CrLink, SharePointItem } from '../models/planning.models';
+import { CrLink, PinnedCr, SharePointItem } from '../models/planning.models';
 import { DOCUMENT_FILE_TYPES, formatFileSize } from '../utils/files';
 
 /**
@@ -11,7 +11,10 @@ import { DOCUMENT_FILE_TYPES, formatFileSize } from '../utils/files';
  *    (GET /api/sharepoint/resolve) pour ouvrir directement le document ;
  *  - fenêtre « Nouveau compte rendu » (AddCrDialogComponent) : fichier choisi dans SharePoint ou envoyé depuis l'appareil
  *    (POST /api/sharepoint/folders et /api/sharepoint/upload), puis POST /api/cr-links ;
- *  - modification et suppression par le bureau (PUT/DELETE /api/cr-links/{id}).
+ *  - modification et suppression par le bureau (PUT/DELETE /api/cr-links/{id}) ;
+ *  - compte rendu épinglé (`pinned`, GET /api/cr-links/pinned, relu avec la liste) : le bureau épingle un compte rendu
+ *    par la fenêtre « Épingler » (PinCrDialogComponent : case « Prévenir les membres », PUT /api/cr-links/{id}/pin) ou
+ *    le désépingle (DELETE /api/cr-links/{id}/pin) ; un seul à la fois.
  */
 @Injectable({ providedIn: 'root' })
 export class CrService {
@@ -41,6 +44,17 @@ export class CrService {
   crDraft?: CrLink;
   /** Ajout ou modification d'un compte rendu en cours : boutons désactivés (pas de double envoi) */
   crSaving = false;
+
+  // ===== Compte rendu épinglé =====
+
+  /** Compte rendu épinglé (null : aucun) */
+  pinned: PinnedCr | null = null;
+  /** Bureau : compte rendu à épingler (fenêtre « Épingler » ouverte) */
+  pinDraft?: CrLink;
+  /** Fenêtre « Épingler » : prévenir les membres (cochée à chaque ouverture) */
+  pinNotify = true;
+  /** Épinglage ou désépinglage en cours : boutons désactivés (pas de double envoi) */
+  pinSaving = false;
 
   /**
    * Adresse d'ouverture des comptes rendus SharePoint (lien de partage → adresse du document, comme dans la fenêtre
@@ -75,6 +89,7 @@ export class CrService {
   /** GET /api/cr-links. */
   loadCrLinks(): void {
     this.crLoading = true;
+    this.loadPinned();
     this.api.getCrLinks(this.state.selectedSeasonId ?? this.state.dashboard?.season?.id).subscribe({
       next: (links) => {
         this.crLinks = links;
@@ -84,6 +99,70 @@ export class CrService {
       error: (e: HttpErrorResponse) => {
         this.crLoading = false;
         this.state.onReadError(e);
+      }
+    });
+  }
+
+  /** GET /api/cr-links/pinned : compte rendu épinglé (relu avec la liste, après chaque modification). */
+  loadPinned(): void {
+    this.api.getPinnedCr().subscribe({
+      next: (pinned) => (this.pinned = pinned ?? null),
+      error: () => undefined
+    });
+  }
+
+  /** Bureau : ouvre la fenêtre « Épingler » pour ce compte rendu (« Prévenir les membres » cochée). */
+  openPinDialog(l: CrLink): void {
+    this.pinNotify = true;
+    this.pinDraft = l;
+  }
+
+  /** Titre du compte rendu épinglé que l'épinglage remplacerait (null : aucun). */
+  get pinReplaces(): string | null {
+    return this.pinned && this.pinned.id !== this.pinDraft?.id ? this.pinned.title : null;
+  }
+
+  /** PUT /api/cr-links/{id}/pin : épingle le compte rendu de la fenêtre, en prévenant les membres si la case est cochée. */
+  confirmPin(): void {
+    const id = this.pinDraft?.id;
+    if (!id || this.pinSaving) {
+      return;
+    }
+    const notify = this.pinNotify;
+    this.pinSaving = true;
+    this.api.pinCr(id, notify).subscribe({
+      next: (pinned) => {
+        this.pinSaving = false;
+        this.pinDraft = undefined;
+        this.pinned = pinned;
+        this.loadCrLinks();
+        this.state.showToast(notify ? 'Compte rendu épinglé — membres prévenus' : 'Compte rendu épinglé');
+      },
+      error: (e: HttpErrorResponse) => {
+        this.pinSaving = false;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  /** DELETE /api/cr-links/{id}/pin : retire l'épingle de ce compte rendu. */
+  unpin(l: CrLink): void {
+    if (!l.id || this.pinSaving) {
+      return;
+    }
+    this.pinSaving = true;
+    this.api.unpinCr(l.id).subscribe({
+      next: () => {
+        this.pinSaving = false;
+        if (this.pinned?.id === l.id) {
+          this.pinned = null;
+        }
+        this.loadCrLinks();
+        this.state.showToast('Compte rendu désépinglé');
+      },
+      error: (e: HttpErrorResponse) => {
+        this.pinSaving = false;
+        this.state.onWriteError(e);
       }
     });
   }

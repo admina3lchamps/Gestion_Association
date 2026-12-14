@@ -20,20 +20,26 @@
       </div>
     </div>
     <ng-template #crMobileCard>
-      <div class="my-task entry-card tappable" (click)="cr.openCr(l)">
+      <div class="my-task entry-card tappable cr-card" [class.cr-pinned]="l.pinned" (click)="cr.openCr(l)">
         <span class="my-task-date">
           {{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : 'Sans date' }}
           <span class="my-task-rel" *ngIf="l.createdBy"><app-person [name]="l.createdBy" [account]="l.createdByKey" [inline]="true"></app-person></span>
         </span>
         <!-- La ligne de la date est prise par « Modifier » et « Supprimer » : l'étoile est au bout de la ligne du titre -->
         <span class="my-task-main fav-end">
+          <span class="cr-pin-marker" *ngIf="l.pinned" title="Épinglé : en haut de l'Accueil de chacun"><app-icon class="sm" name="pin"></app-icon><span class="visually-hidden">Épinglé</span></span>
           <a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link my-task-desc"
              (click)="$event.stopPropagation(); cr.openCr(l, $event)">📄 {{ l.title }}</a>
           <app-favorite-star kind="minutes" [id]="l.id" [label]="l.title"></app-favorite-star>
         </span>
-        <span class="entry-card-side cr-actions" *ngIf="state.canEditSeasonBureau; else crMobileChevron" (click)="$event.stopPropagation()">
-          <button type="button" class="btn btn-outline-dark" (click)="cr.editCrLink(l)" [title]="'Modifier « ' + l.title + ' »'">Modifier</button>
-          <button type="button" class="btn-danger-sm" (click)="cr.deleteCrLink(l)" [title]="'Supprimer le lien « ' + l.title + ' »'">Supprimer</button>
+        <!-- Bureau : épingler (même sur une saison terminée : l'épingle ne modifie pas le compte rendu), modifier, supprimer -->
+        <span class="entry-card-side cr-actions" *ngIf="state.isBureau; else crMobileChevron" (click)="$event.stopPropagation()">
+          <button type="button" class="btn btn-outline-dark cr-pin-btn" (click)="l.pinned ? cr.unpin(l) : cr.openPinDialog(l)" [disabled]="cr.pinSaving"
+                  [title]="(l.pinned ? 'Désépingler « ' : 'Épingler « ') + l.title + ' »'">{{ l.pinned ? 'Désépingler' : 'Épingler' }}</button>
+          <ng-container *ngIf="state.canEditSeasonBureau">
+            <button type="button" class="btn btn-outline-dark" (click)="cr.editCrLink(l)" [title]="'Modifier « ' + l.title + ' »'">Modifier</button>
+            <button type="button" class="btn-danger-sm" (click)="cr.deleteCrLink(l)" [title]="'Supprimer le lien « ' + l.title + ' »'">Supprimer</button>
+          </ng-container>
         </span>
         <ng-template #crMobileChevron>
           <span class="entry-card-side entry-chevron" aria-hidden="true">›</span>
@@ -50,7 +56,7 @@
       <th>Date</th>
       <th>Compte rendu</th>
       <th>Ajouté par</th>
-      <th *ngIf="state.canEditSeasonBureau"></th>
+      <th *ngIf="state.isBureau"><span class="visually-hidden">Actions</span></th>
     </tr>
   </thead>
   <tbody>
@@ -70,17 +76,21 @@
         </td>
       </tr>
       <ng-template #crRow>
-        <tr>
+        <tr [class.cr-pinned]="l.pinned">
           <td class="nowrap">{{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : '—' }}</td>
           <td class="wrap-any">
-            <span class="fav-end"><a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link"
+            <span class="fav-end"><span class="cr-pin-marker" *ngIf="l.pinned" title="Épinglé : en haut de l'Accueil de chacun"><app-icon class="sm" name="pin"></app-icon><span class="visually-hidden">Épinglé</span></span><a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link"
                (click)="$event.stopPropagation(); cr.openCr(l, $event)">📄 {{ l.title }}</a>
             <app-favorite-star kind="minutes" [id]="l.id" [label]="l.title"></app-favorite-star></span>
           </td>
           <td class="owner-cell"><app-person *ngIf="l.createdBy" [name]="l.createdBy" [account]="l.createdByKey" [inline]="true"></app-person> · {{ l.createdAt | date:'dd/MM/yyyy' }}</td>
-          <td *ngIf="state.canEditSeasonBureau" class="center nowrap cr-actions" (click)="$event.stopPropagation()">
-            <button class="btn btn-outline-dark" (click)="cr.editCrLink(l)" [title]="'Modifier « ' + l.title + ' »'">Modifier</button>
-            <button class="btn-danger-sm" (click)="cr.deleteCrLink(l)" [title]="'Supprimer le lien « ' + l.title + ' »'">Supprimer</button>
+          <td *ngIf="state.isBureau" class="center nowrap cr-actions" (click)="$event.stopPropagation()">
+            <button type="button" class="btn btn-outline-dark cr-pin-btn" (click)="l.pinned ? cr.unpin(l) : cr.openPinDialog(l)" [disabled]="cr.pinSaving"
+                  [title]="(l.pinned ? 'Désépingler « ' : 'Épingler « ') + l.title + ' »'">{{ l.pinned ? 'Désépingler' : 'Épingler' }}</button>
+            <ng-container *ngIf="state.canEditSeasonBureau">
+              <button class="btn btn-outline-dark" (click)="cr.editCrLink(l)" [title]="'Modifier « ' + l.title + ' »'">Modifier</button>
+              <button class="btn-danger-sm" (click)="cr.deleteCrLink(l)" [title]="'Supprimer le lien « ' + l.title + ' »'">Supprimer</button>
+            </ng-container>
           </td>
         </tr>
       </ng-template>

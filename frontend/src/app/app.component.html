@@ -422,6 +422,9 @@
   <!-- ===== Fenêtre : nouveau compte rendu (bureau, onglet CR) ===== -->
   <div class="modal-backdrop" *ngIf="cr.showAddCrModal" app-add-cr-dialog></div>
 
+  <!-- ===== Fenêtre : épingler un compte rendu (bureau, onglet CR) ===== -->
+  <div class="modal-backdrop" *ngIf="cr.pinDraft" app-pin-cr-dialog></div>
+
   <!-- ===== Fenêtre : nouveau sondage ou modification (onglet Sondages, et « Sondage » de la messagerie) ===== -->
   <div class="modal-backdrop" *ngIf="polls.modalOpen" app-poll-edit-dialog (click)="polls.closeModal()"></div>
 

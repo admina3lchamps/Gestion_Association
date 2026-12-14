@@ -328,6 +328,27 @@ button.status:not(:disabled):hover { outline: 1px solid var(--border-strong); }
 .pin-more[aria-expanded='true'] app-icon { transform: rotate(180deg); }
 .pinned .pin-close { margin-top: -6px; }
 .pinned .pin-close:hover { background: var(--surface); color: var(--text); }
+/* Comptes rendus : le compte rendu épinglé (en tête de la liste) porte une punaise et un liseré --primary ; fenêtre
+   « Épingler » (dialogs/pin-cr-dialog) */
+.cr-pin-marker { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 6px;
+  border-radius: 6px; background: var(--primary); color: var(--on-primary); vertical-align: middle; flex: none; }
+tr.cr-pinned > td { background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--surface); }
+tr.cr-pinned > td:first-child { box-shadow: inset 4px 0 0 var(--primary); }
+.entry-card.cr-pinned { background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--surface); border-left: 4px solid var(--primary); }
+.pin-cr-replaces { margin: 0 0 12px; font-weight: 600; color: var(--text); }
+/* Ordinateur : « Épingler » et « Désépingler » ont la même largeur et les boutons sont calés à droite de leur cellule :
+   ils restent alignés d'une ligne à l'autre */
+@media (min-width: 769px) {
+  .cr-table td.cr-actions { text-align: right; }
+  .cr-pin-btn { min-width: 8.6em; justify-content: center; }
+}
+/* Smartphone : dans la carte d'un compte rendu, les boutons du bureau forment une rangée sous le titre */
+@media (max-width: 768px) {
+  .cr-card > .entry-card-side.cr-actions { grid-column: 1 / -1; order: 4; justify-self: stretch; justify-content: flex-end; gap: 0.4rem; }
+  .cr-card .cr-actions .btn + .btn-danger-sm { margin: 0; }
+}
+.pin-cr-notify .check-row { min-height: 44px; }
+.pin-cr-notify .hint { margin: 2px 0 0 1.6rem; }
 @media (max-width: 768px) {
   .pinned { gap: 10px; padding: 12px 4px 12px 12px; }
   .pin-ico { width: 30px; height: 30px; border-radius: 8px; }

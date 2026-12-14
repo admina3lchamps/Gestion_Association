@@ -1,0 +1,17 @@
+<div class="modal-card pin-cr-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="pin-cr-title">
+  <button type="button" class="modal-close" (click)="cr.pinDraft = undefined" title="Fermer" aria-label="Fermer">✕</button>
+  <h3 id="pin-cr-title"><app-icon class="win-icon" name="pin"></app-icon> Épingler « {{ cr.pinDraft?.title }} »</h3>
+  <p class="hint">Il passera en tête de la liste et en haut de l'Accueil de chacun.</p>
+  <p class="pin-cr-replaces" *ngIf="cr.pinReplaces as previous">Il remplacera « {{ previous }} ».</p>
+  <div class="form-row pin-cr-notify">
+    <label class="check-row" for="pin-cr-notify">
+      <input id="pin-cr-notify" type="checkbox" [(ngModel)]="cr.pinNotify" aria-describedby="pin-cr-notify-help" />
+      <span>Prévenir les membres</span>
+    </label>
+    <p class="hint" id="pin-cr-notify-help">Ils recevront une notification sur leur téléphone et dans la cloche du site.</p>
+  </div>
+  <div class="modal-actions">
+    <button type="button" class="btn btn-outline" (click)="cr.pinDraft = undefined">Annuler</button>
+    <button type="button" class="btn btn-primary" (click)="cr.confirmPin()" [disabled]="cr.pinSaving">Épingler</button>
+  </div>
+</div>
