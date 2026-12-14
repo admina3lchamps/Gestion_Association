@@ -36,6 +36,13 @@ public class AssociationEvent {
 
     private String globalResponsible;
 
+    /**
+     * Personne du responsable global (identité du membre choisi, {@code member.MemberIdentity}) : c'est elle qui donne
+     * l'image de la pastille. {@code null} : « À définir », ou nom seul (initiales).
+     */
+    @Column(name = "global_responsible_person_id")
+    private Long globalResponsiblePersonId;
+
     private Integer displayOrder;
 
     /** Colonne de l'activité affichée dans la matrice des présences (onglet Membres). */
@@ -84,6 +91,9 @@ public class AssociationEvent {
 
     public String getGlobalResponsible() { return globalResponsible; }
     public void setGlobalResponsible(String globalResponsible) { this.globalResponsible = globalResponsible; }
+
+    public Long getGlobalResponsiblePersonId() { return globalResponsiblePersonId; }
+    public void setGlobalResponsiblePersonId(Long globalResponsiblePersonId) { this.globalResponsiblePersonId = globalResponsiblePersonId; }
 
     public Integer getDisplayOrder() { return displayOrder; }
     public void setDisplayOrder(Integer displayOrder) { this.displayOrder = displayOrder; }

@@ -1,6 +1,7 @@
 package asso.gestion.history;
 
 import asso.gestion.member.MemberIdentity;
+import asso.gestion.member.ResponsiblePersonConversion;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -103,7 +104,7 @@ public class ChangeLogService {
     private static final Set<String> TIMESTAMP_COLUMNS = Set.of("updated_at", "created_at");
     /** Colonnes techniques non détaillées dans l'historique (mais bien restaurées par « Annuler »). */
     private static final Set<String> HIDDEN_COLUMNS = Set.of("updated_at", "created_at", "created_by", "name_key", "legacy_storage",
-            "activity_id",
+            "activity_id", "responsible_person_id", "global_responsible_person_id", "administrator_person_id",
             "created_by_username", "updated_by", "updated_by_username", "task_id", "todo_id", "admin_id",
             "poll_id", "option_id", "voter_username", "participant_id");
     /** Colonnes dont la valeur n'est jamais affichée dans l'historique (remplacée par « •••• »). */
@@ -499,11 +500,30 @@ public class ChangeLogService {
                     after.putIfAbsent(column, null);
                 }
             }
-            if (!Objects.equals(withoutAuthorAccount(current), withoutAuthorAccount(after))) {
+            // Écrits hors de l'Historique pour une ligne qui les a précédés, le compte de l'auteur (V66) et l'identité
+            // du responsable (V67, état enregistré avant elle) ne disent jamais que la ligne a été modifiée depuis
+            if (!Objects.equals(comparable(row.table(), current, after), comparable(row.table(), after, after))) {
                 conflicts.add(describe(new RowChange(row.table(), row.rowId(), row.after(), current), names));
             }
         }
         return conflicts;
+    }
+
+    /**
+     * Ligne telle qu'elle se compare à l'état « après » enregistré ({@code recorded}) : sans le compte de l'auteur
+     * ({@link #withoutAuthorAccount}), et sans l'identité du responsable si l'état enregistré est d'avant V67 (il ne la
+     * porte pas : la conversion l'a posée depuis, hors de l'Historique — {@link ResponsiblePersonConversion}).
+     * « Annuler » remet ensuite l'état d'avant, sans identité ({@link #withResponsiblePerson}).
+     */
+    private static Map<String, Object> comparable(String table, Map<String, Object> row, Map<String, Object> recorded) {
+        Map<String, Object> compared = withoutAuthorAccount(row);
+        String column = ResponsiblePersonConversion.PERSON_COLUMNS.get(table);
+        if (compared == null || column == null || recorded == null || recorded.containsKey(column)) {
+            return compared;
+        }
+        Map<String, Object> copy = new TreeMap<>(compared);
+        copy.remove(column);
+        return copy;
     }
 
     /**
@@ -926,7 +946,9 @@ public class ChangeLogService {
      */
     private void restoreRow(RowChange r) {
         String table = checkTable(r.table());
-        List<String> columns = r.before().keySet().stream()
+        // Ligne d'avant V67 : son responsable n'était qu'un nom, sans identité
+        Map<String, Object> before = withResponsiblePerson(table, r.before());
+        List<String> columns = before.keySet().stream()
                 .filter(c -> c.matches("[a-z_]+"))
                 .toList();
         boolean exists = snapshotRow(table, r.rowId()) != null;
@@ -936,14 +958,30 @@ public class ChangeLogService {
                     + setCols.stream().map(c -> c + " = ?").collect(Collectors.joining(", "))
                     + " WHERE id = ?";
             List<Object> args = new ArrayList<>();
-            setCols.forEach(c -> args.add(toSqlValue(c, r.before().get(c))));
+            setCols.forEach(c -> args.add(toSqlValue(c, before.get(c))));
             args.add(r.rowId());
             jdbc.update(sql, args.toArray());
         } else {
             String sql = "INSERT INTO " + table + " (" + String.join(", ", columns) + ") VALUES ("
                     + columns.stream().map(c -> "?").collect(Collectors.joining(", ")) + ")";
-            jdbc.update(sql, columns.stream().map(c -> toSqlValue(c, r.before().get(c))).toArray());
+            jdbc.update(sql, columns.stream().map(c -> toSqlValue(c, before.get(c))).toArray());
         }
+    }
+
+    /**
+     * Ligne enregistrée avant V67, sans l'identité de la personne de son responsable
+     * ({@link ResponsiblePersonConversion#PERSON_COLUMNS}) : la même, avec une identité absente — le responsable n'était
+     * alors qu'un nom. Restaurer une telle ligne retire donc l'identité, qui n'irait pas avec ce nom. Toute autre ligne
+     * telle quelle.
+     */
+    private static Map<String, Object> withResponsiblePerson(String table, Map<String, Object> row) {
+        String column = ResponsiblePersonConversion.PERSON_COLUMNS.get(table);
+        if (column == null || row == null || row.containsKey(column)) {
+            return row;
+        }
+        Map<String, Object> completed = new TreeMap<>(row);
+        completed.put(column, null);
+        return completed;
     }
 
     /** Enregistre l'entrée change_log et ses lignes change_log_row ; renvoie l'identifiant de l'entrée. */

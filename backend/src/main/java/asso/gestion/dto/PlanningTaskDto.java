@@ -11,6 +11,8 @@ import java.util.List;
  * couleur des tâches) pour éviter une jointure côté navigateur.
  *
  * @param taskDate date calculée : date J de l'événement + décalage ({@code offsetValue} {@code offsetUnit})
+ * @param responsiblePersonId personne du responsable, choisi dans la liste (pastille : image du compte relié à cette
+ *                            personne) ; {@code null} : « À définir », « All » ou nom seul
  * @param category catégorie de la tâche dans son événement ({@code null} : « Autres »)
  * @param comments commentaires, du plus récent au plus ancien (triangle rouge dans le planning s'il y en a)
  * @param attachmentCount nombre de pièces jointes (compteur des listes de tâches ; le détail est lu à l'ouverture de la fiche)
@@ -28,6 +30,7 @@ public record PlanningTaskDto(
     LocalDate taskDate,
     String status,
     String responsible,
+    Long responsiblePersonId,
     Boolean dayJTask,
     Integer displayOrder,
     String category,
@@ -49,6 +52,7 @@ public record PlanningTaskDto(
             task.getCalculatedTaskDate(),
             task.getStatus(),
             task.getResponsible(),
+            task.getResponsiblePersonId(),
             task.getDayJTask(),
             task.getDisplayOrder(),
             task.getCategory(),

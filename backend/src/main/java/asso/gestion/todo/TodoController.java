@@ -5,12 +5,15 @@ import asso.gestion.comment.CommentService.CommentDto;
 import asso.gestion.comment.CommentService.Target;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.member.InactiveMembers;
+import asso.gestion.member.ResponsiblePersons;
+import asso.gestion.member.ResponsiblePersons.Responsible;
 import asso.gestion.lock.EditLock.Type;
 import asso.gestion.lock.EditLockService;
 import asso.gestion.security.AvatarController;
 import asso.gestion.security.CurrentUserService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.web.bind.annotation.*;
 
@@ -33,23 +36,31 @@ import java.util.Objects;
  * ({@code createdByKey}), jamais par le nom.
  * <p>
  * Pas de service ni d'entité JPA : accès direct à la table {@code todo_items} par JdbcTemplate. Les commentaires sont
- * gérés par {@link CommentService} (cible TODO).
+ * gérés par {@link CommentService} (cible TODO). Responsable choisi dans la liste : identité d'un membre de la saison
+ * d'aujourd'hui, dont le nom est enregistré ({@link ResponsiblePersons}) ; un nom seul n'est jamais rapproché d'un membre.
  */
 @RestController
 @RequestMapping("/api/todos")
 public class TodoController {
 
-    /** @param createdByKey clé de l'image de profil de l'auteur ({@link AvatarController#keyOf} ; null : compte inconnu) */
+    /**
+     * @param responsiblePersonId personne du responsable choisi dans la liste (pastille) ; null : nom seul ou aucun
+     * @param createdByKey clé de l'image de profil de l'auteur ({@link AvatarController#keyOf} ; null : compte inconnu)
+     */
     public record TodoItem(Long id, String title, LocalDate todoDate, LocalDate dueDate, Long eventId, String eventName,
-                           String eventColor, String responsible, boolean done, List<CommentDto> comments,
-                           String createdBy, String createdByKey, LocalDateTime updatedAt) {}
+                           String eventColor, String responsible, Long responsiblePersonId, boolean done,
+                           List<CommentDto> comments, String createdBy, String createdByKey, LocalDateTime updatedAt) {}
 
-    /** {@code comment} : création uniquement, premier commentaire (les suivants via /api/comments). */
+    /**
+     * {@code responsiblePersonId} : personne du membre choisi dans la liste (le nom enregistré est alors le sien) ;
+     * {@code comment} : création uniquement, premier commentaire (les suivants via /api/comments).
+     */
     public record TodoPayload(String title, LocalDate todoDate, LocalDate dueDate, Long eventId, String responsible,
-                              Boolean done, String comment) {}
+                              Long responsiblePersonId, Boolean done, String comment) {}
 
     private static final String SELECT = "SELECT t.id, t.title, t.todo_date, t.due_date, t.event_id, e.name AS event_name, "
-            + "e.task_color AS event_color, t.responsible, t.done, t.created_by, t.created_by_username, t.updated_at "
+            + "e.task_color AS event_color, t.responsible, t.responsible_person_id, t.done, t.created_by, t.created_by_username, "
+            + "t.updated_at "
             + "FROM todo_items t LEFT JOIN association_events e ON e.id = t.event_id";
 
     /** Longueurs maximales (colonnes title et responsible de todo_items). */
@@ -62,10 +73,12 @@ public class TodoController {
     private final CommentService comments;
     private final EditLockService locks;
     private final InactiveMembers inactiveMembers;
+    private final ResponsiblePersons responsibles;
 
     public TodoController(JdbcTemplate jdbc, ChangeLogService changeLog, CurrentUserService currentUser, CommentService comments,
-                          EditLockService locks, InactiveMembers inactiveMembers) {
+                          EditLockService locks, InactiveMembers inactiveMembers, ResponsiblePersons responsibles) {
         this.inactiveMembers = inactiveMembers;
+        this.responsibles = responsibles;
         this.locks = locks;
         this.comments = comments;
         this.jdbc = jdbc;
@@ -107,21 +120,24 @@ public class TodoController {
         TodoPayload p = validate(payload);
         CurrentUserService.CurrentUser author = currentUser.current();
         Long id = changeLog.record("À faire : ajout de « " + p.title() + " »", () -> {
-            inactiveMembers.requireDesignableToday(p.responsible(), null);
+            Responsible chosen = responsible(p, null);
+            inactiveMembers.requireDesignableToday(chosen.name(), null);
             GeneratedKeyHolder keys = new GeneratedKeyHolder();
             jdbc.update(con -> {
                 PreparedStatement ps = con.prepareStatement("INSERT INTO todo_items (title, todo_date, due_date, event_id, "
-                        + "responsible, done, created_by, created_by_username, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + "responsible, responsible_person_id, done, created_by, created_by_username, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         new String[]{"id"});
                 ps.setString(1, p.title());
                 ps.setObject(2, sqlDate(p.todoDate() == null ? today() : p.todoDate()), Types.DATE);
                 ps.setObject(3, sqlDate(p.dueDate()), Types.DATE);
                 ps.setObject(4, p.eventId(), Types.BIGINT);
-                ps.setString(5, p.responsible());
-                ps.setBoolean(6, Boolean.TRUE.equals(p.done()));
-                ps.setString(7, author.displayName());
-                ps.setString(8, author.username());
-                ps.setTimestamp(9, now());
+                ps.setString(5, chosen.name());
+                ps.setObject(6, chosen.personId(), Types.BIGINT);
+                ps.setBoolean(7, Boolean.TRUE.equals(p.done()));
+                ps.setString(8, author.displayName());
+                ps.setString(9, author.username());
+                ps.setTimestamp(10, now());
                 return ps;
             }, keys);
             long newId = keys.getKeyList().get(0).entrySet().stream()
@@ -147,12 +163,14 @@ public class TodoController {
                 ? "À faire : « " + before.title() + " » " + (Boolean.TRUE.equals(p.done()) ? "fait" : "à refaire")
                 : "À faire : modification de « " + before.title() + " »";
         changeLog.record(label, () -> {
-            // Un membre désactivé ne se désigne plus ; l'élément qu'il porte déjà s'enregistre encore
-            inactiveMembers.requireDesignableToday(p.responsible(), before.responsible());
+            // La personne choisie est un membre de la saison ; un membre désactivé ne se désigne plus, l'élément qu'il porte
+            // déjà s'enregistre encore
+            Responsible chosen = responsible(p, new Responsible(before.responsible(), before.responsiblePersonId()));
+            inactiveMembers.requireDesignableToday(chosen.name(), before.responsible());
             jdbc.update("UPDATE todo_items SET title = ?, todo_date = ?, due_date = ?, event_id = ?, "
-                            + "responsible = ?, done = ?, updated_at = ? WHERE id = ?",
-                    p.title(), sqlDate(p.todoDate()), sqlDate(p.dueDate()), p.eventId(), p.responsible(),
-                    Boolean.TRUE.equals(p.done()), now(), id);
+                            + "responsible = ?, responsible_person_id = ?, done = ?, updated_at = ? WHERE id = ?",
+                    p.title(), sqlDate(p.todoDate()), sqlDate(p.dueDate()), p.eventId(), chosen.name(),
+                    new SqlParameterValue(Types.BIGINT, chosen.personId()), Boolean.TRUE.equals(p.done()), now(), id);
         });
         return get(id);
     }
@@ -180,8 +198,8 @@ public class TodoController {
             Long eventId = rs.wasNull() ? null : eventIdValue;
             return new TodoItem(rs.getLong("id"), rs.getString("title"), rs.getObject("todo_date", LocalDate.class),
                     rs.getObject("due_date", LocalDate.class), eventId, rs.getString("event_name"),
-                    rs.getString("event_color"), rs.getString("responsible"), rs.getBoolean("done"),
-                    all.getOrDefault(rs.getLong("id"), List.of()), rs.getString("created_by"),
+                    rs.getString("event_color"), rs.getString("responsible"), rs.getObject("responsible_person_id", Long.class),
+                    rs.getBoolean("done"), all.getOrDefault(rs.getLong("id"), List.of()), rs.getString("created_by"),
                     AvatarController.keyOf(rs.getString("created_by_username")), updated == null ? null : updated.toLocalDateTime());
         });
     }
@@ -209,7 +227,16 @@ public class TodoController {
         if (p.eventId() != null && jdbc.queryForObject("SELECT COUNT(*) FROM association_events WHERE id = ?", Integer.class, p.eventId()) == 0) {
             throw new IllegalArgumentException("Événement introuvable : " + p.eventId());
         }
-        return new TodoPayload(title, p.todoDate(), p.dueDate(), p.eventId(), responsible, p.done(), comment);
+        return new TodoPayload(title, p.todoDate(), p.dueDate(), p.eventId(), responsible, p.responsiblePersonId(), p.done(),
+                comment);
+    }
+
+    /**
+     * Responsable à enregistrer : membre de la saison d'aujourd'hui choisi dans la liste (son nom), sinon le nom seul,
+     * jamais rapproché d'un membre ({@link ResponsiblePersons}).
+     */
+    private Responsible responsible(TodoPayload p, Responsible current) {
+        return responsibles.chosenToday(p.responsiblePersonId(), p.responsible(), current);
     }
 
     private static Date sqlDate(LocalDate d) {

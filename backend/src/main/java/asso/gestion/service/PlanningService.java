@@ -10,6 +10,8 @@ import asso.gestion.dto.PlanningTaskDto;
 import asso.gestion.member.InactiveMembers;
 import asso.gestion.member.MemberIdentity;
 import asso.gestion.member.MemberNames;
+import asso.gestion.member.ResponsiblePersons;
+import asso.gestion.member.ResponsiblePersons.Responsible;
 import asso.gestion.model.*;
 import asso.gestion.repository.*;
 import asso.gestion.security.CurrentUserService;
@@ -27,9 +29,12 @@ import java.util.*;
  * enveloppe chaque appel dans {@code ChangeLogService.record}).
  * <p>
  * Les responsables des tâches sont des <em>noms</em> de membres (texte), pas des clés étrangères : renommer un membre
- * met donc à jour les tâches et activités de la saison. Le bureau ne retire plus un membre (il viderait son planning) :
- * un administrateur le désactive, transfère ce dont il a la charge ou le supprime (paquet {@code member}) ; un membre
- * désactivé ne se désigne plus ({@link InactiveMembers}) et ne compte plus dans les présences.
+ * met donc à jour les tâches et activités de la saison. Un responsable choisi dans la liste porte en plus l'identité de
+ * sa personne (V67, {@link ResponsiblePersons} : le nom découle de l'identité, un nom seul n'est jamais rapproché d'un
+ * membre) ; renommage et recopie la gardent avec le nom, « À définir » la retire. Le bureau ne retire plus un membre
+ * (il viderait son planning) : un administrateur le désactive, transfère ce dont il a la charge ou le supprime (paquet
+ * {@code member}) ; un membre désactivé ne se désigne plus ({@link InactiveMembers}) et ne compte plus dans les
+ * présences.
  */
 @Service
 public class PlanningService {
@@ -71,6 +76,7 @@ public class PlanningService {
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final CurrentUserService currentUser;
     private final InactiveMembers inactiveMembers;
+    private final ResponsiblePersons responsibles;
 
     public PlanningService(
             AssociationEventRepository eventRepository,
@@ -83,8 +89,10 @@ public class PlanningService {
             TaskAttachmentService attachmentService,
             org.springframework.jdbc.core.JdbcTemplate jdbc,
             CurrentUserService currentUser,
-            InactiveMembers inactiveMembers) {
+            InactiveMembers inactiveMembers,
+            ResponsiblePersons responsibles) {
         this.inactiveMembers = inactiveMembers;
+        this.responsibles = responsibles;
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.eventRepository = eventRepository;
@@ -211,10 +219,16 @@ public class PlanningService {
 
     /**
      * Crée un événement dans la saison (par défaut : la saison en cours). Valeurs par défaut : date J = début de saison,
-     * dernier rang, couleur bleue, responsable « À définir », présences suivies.
+     * dernier rang, couleur bleue, responsable « À définir », présences suivies. Responsable global choisi dans la liste :
+     * identité d'un membre de la saison, dont le nom est enregistré ({@link ResponsiblePersons}).
      */
     @Transactional
     public AssociationEvent createEvent(Long seasonId, AssociationEvent input) {
+        return createEvent(seasonId, input, false);
+    }
+
+    /** @param copy copie d'un événement : le responsable global (nom et identité) est repris tel quel */
+    private AssociationEvent createEvent(Long seasonId, AssociationEvent input, boolean copy) {
         Season season = seasonService.resolve(seasonId);
         seasonService.requireEditable(season.getId());
         input.setId(null);
@@ -230,9 +244,15 @@ public class PlanningService {
         input.setTaskColor(input.getTaskColor() == null || input.getTaskColor().isBlank()
                 ? DEFAULT_TASK_COLOR : EventColors.normalize(input.getTaskColor()));
         input.setDayJColor(EventColors.dayJColor(input.getTaskColor()));
+        if (!copy) {
+            Responsible chosen = globalResponsible(season.getId(), input, null);
+            input.setGlobalResponsible(chosen.name());
+            input.setGlobalResponsiblePersonId(chosen.personId());
+        }
         if (isUnassigned(input.getGlobalResponsible())) {
             input.setGlobalResponsible(UNASSIGNED);
-        } else {
+            input.setGlobalResponsiblePersonId(null);
+        } else if (!copy) {
             inactiveMembers.requireDesignable(season.getId(), input.getGlobalResponsible(), null);
         }
         if (input.getTrackAttendance() == null) {
@@ -283,17 +303,22 @@ public class PlanningService {
         copy.setPeriodLabel(source.getPeriodLabel());
         copy.setTaskColor(source.getTaskColor());
         // La copie ne confie rien à un membre désactivé : ce qu'il portait y repasse à « À définir »
+        // Le nom et l'identité de la personne sont recopiés ensemble
         Set<String> inactive = inactiveMembers.keys(source.getSeasonId());
-        copy.setGlobalResponsible(inactive.contains(MemberNames.key(source.getGlobalResponsible())) ? UNASSIGNED : source.getGlobalResponsible());
+        if (!inactive.contains(MemberNames.key(source.getGlobalResponsible()))) {
+            copy.setGlobalResponsible(source.getGlobalResponsible());
+            copy.setGlobalResponsiblePersonId(source.getGlobalResponsiblePersonId());
+        }
         copy.setTrackAttendance(source.getTrackAttendance());
-        AssociationEvent created = createEvent(source.getSeasonId(), copy);
+        AssociationEvent created = createEvent(source.getSeasonId(), copy, true);
         for (PlanningTask t : taskRepository.findByEvent_SeasonId(source.getSeasonId())) {
             if (t.getEvent().getId().equals(id)) {
                 PlanningTask task = copyOfTask(t, source.getName(), created.getName());
                 if (inactive.contains(MemberNames.key(task.getResponsible()))) {
                     task.setResponsible(UNASSIGNED);
+                    task.setResponsiblePersonId(null);
                 }
-                createTask(created.getId(), task, null);
+                createTask(created.getId(), task, null, true);
             }
         }
         return created;
@@ -315,6 +340,7 @@ public class PlanningService {
         task.setFixedDate(t.getFixedDate());
         task.setStatus(STATUS_TODO);
         task.setResponsible(t.getResponsible());
+        task.setResponsiblePersonId(t.getResponsiblePersonId());
         task.setDayJTask(t.getDayJTask());
         task.setDisplayOrder(t.getDisplayOrder());
         task.setCategory(t.getCategory());
@@ -328,9 +354,12 @@ public class PlanningService {
         AssociationEvent existing = eventRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Événement introuvable: " + id));
         seasonService.requireEditable(existing.getSeasonId());
-        // Avant de toucher à l'événement : un membre désactivé ne se désigne plus (le garder n'est pas le désigner)
-        if (!isUnassigned(updated.getGlobalResponsible())) {
-            inactiveMembers.requireDesignable(existing.getSeasonId(), updated.getGlobalResponsible(), existing.getGlobalResponsible());
+        // Avant de toucher à l'événement : la personne choisie est un membre de la saison, et un membre désactivé ne se
+        // désigne plus (le garder n'est pas le désigner)
+        Responsible chosen = globalResponsible(existing.getSeasonId(), updated,
+                new Responsible(existing.getGlobalResponsible(), existing.getGlobalResponsiblePersonId()));
+        if (!isUnassigned(chosen.name())) {
+            inactiveMembers.requireDesignable(existing.getSeasonId(), chosen.name(), existing.getGlobalResponsible());
         }
         existing.setName(updated.getName());
         existing.setDateJ(updated.getDateJ());
@@ -339,11 +368,23 @@ public class PlanningService {
             existing.setTaskColor(EventColors.normalize(updated.getTaskColor()));
             existing.setDayJColor(EventColors.dayJColor(existing.getTaskColor()));
         }
-        existing.setGlobalResponsible(isUnassigned(updated.getGlobalResponsible()) ? UNASSIGNED : updated.getGlobalResponsible());
+        existing.setGlobalResponsible(isUnassigned(chosen.name()) ? UNASSIGNED : chosen.name());
+        existing.setGlobalResponsiblePersonId(isUnassigned(chosen.name()) ? null : chosen.personId());
         if (updated.getTrackAttendance() != null) {
             existing.setTrackAttendance(updated.getTrackAttendance());
         }
         return eventRepository.save(existing);
+    }
+
+    /**
+     * Responsable global demandé : membre choisi dans la liste (identité), sinon le nom seul ; sans identité et sans nom,
+     * « À définir » ({@link ResponsiblePersons}).
+     */
+    private Responsible globalResponsible(long seasonId, AssociationEvent input, Responsible current) {
+        if (input.getGlobalResponsiblePersonId() == null && isUnassigned(input.getGlobalResponsible())) {
+            return new Responsible(UNASSIGNED, null);
+        }
+        return responsibles.chosen(seasonId, input.getGlobalResponsiblePersonId(), input.getGlobalResponsible(), current);
     }
 
     private static MemberMatrixDto.EventColumnDto eventColumn(AssociationEvent event) {
@@ -380,6 +421,11 @@ public class PlanningService {
      */
     @Transactional
     public PlanningTaskDto createTask(Long eventId, PlanningTask input, String initialComment) {
+        return createTask(eventId, input, initialComment, false);
+    }
+
+    /** @param copy copie d'une tâche (duplication d'un événement) : le responsable (nom et identité) est repris tel quel */
+    private PlanningTaskDto createTask(Long eventId, PlanningTask input, String initialComment, boolean copy) {
         CommentService.normalize(initialComment);
         AssociationEvent event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Événement introuvable: " + eventId));
@@ -388,9 +434,15 @@ public class PlanningService {
         input.setOffsetValue(clampOffset(input.getOffsetValue() == null ? 0 : input.getOffsetValue()));
         if (input.getOffsetUnit() == null || input.getOffsetUnit().isBlank()) input.setOffsetUnit("jours");
         if (input.getStatus() == null || input.getStatus().isBlank()) input.setStatus(STATUS_TODO);
+        if (!copy) {
+            Responsible chosen = responsible(event.getSeasonId(), input, null);
+            input.setResponsible(chosen.name());
+            input.setResponsiblePersonId(chosen.personId());
+        }
         if (isUnassigned(input.getResponsible())) {
             input.setResponsible(UNASSIGNED);
-        } else {
+            input.setResponsiblePersonId(null);
+        } else if (!copy) {
             inactiveMembers.requireDesignable(event.getSeasonId(), input.getResponsible(), null);
         }
         if (input.getDayJTask() == null) {
@@ -415,9 +467,12 @@ public class PlanningService {
         PlanningTask existing = taskRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Tâche introuvable: " + id));
         seasonService.requireEditable(existing.getEvent().getSeasonId());
-        // Avant de toucher à la tâche : un membre désactivé ne se désigne plus (le garder n'est pas le désigner)
-        if (!isUnassigned(updated.getResponsible())) {
-            inactiveMembers.requireDesignable(existing.getEvent().getSeasonId(), updated.getResponsible(), existing.getResponsible());
+        // Avant de toucher à la tâche : la personne choisie est un membre de la saison, et un membre désactivé ne se
+        // désigne plus (le garder n'est pas le désigner)
+        Responsible chosen = responsible(existing.getEvent().getSeasonId(), updated,
+                new Responsible(existing.getResponsible(), existing.getResponsiblePersonId()));
+        if (!isUnassigned(chosen.name())) {
+            inactiveMembers.requireDesignable(existing.getEvent().getSeasonId(), chosen.name(), existing.getResponsible());
         }
         if (eventId != null && !eventId.equals(existing.getEvent().getId())) {
             AssociationEvent ev = eventRepository.findById(eventId)
@@ -438,7 +493,8 @@ public class PlanningService {
             existing.setFixedDate(null);
         }
         if (updated.getStatus() != null) existing.setStatus(updated.getStatus());
-        existing.setResponsible(isUnassigned(updated.getResponsible()) ? UNASSIGNED : updated.getResponsible().trim());
+        existing.setResponsible(isUnassigned(chosen.name()) ? UNASSIGNED : chosen.name());
+        existing.setResponsiblePersonId(isUnassigned(chosen.name()) ? null : chosen.personId());
         if (updated.getDayJTask() != null) existing.setDayJTask(updated.getDayJTask());
         if (updated.getCategory() != null) {
             existing.setCategory(resolveCategory(updated.getCategory(), existing.getEvent().getSeasonId()));
@@ -456,7 +512,20 @@ public class PlanningService {
         if (Boolean.TRUE.equals(task.getDayJTask())) {
             task.setStatus(STATUS_DONE);
             task.setResponsible(DAY_J_RESPONSIBLE);
+            task.setResponsiblePersonId(null);
         }
+    }
+
+    /**
+     * Responsable d'une tâche demandé : membre choisi dans la liste (identité), sinon le nom seul (bords retirés) ; sans
+     * identité et sans nom, « À définir » ({@link ResponsiblePersons}).
+     */
+    private Responsible responsible(long seasonId, PlanningTask input, Responsible current) {
+        if (input.getResponsiblePersonId() == null && isUnassigned(input.getResponsible())) {
+            return new Responsible(UNASSIGNED, null);
+        }
+        String name = input.getResponsible() == null ? null : input.getResponsible().trim();
+        return responsibles.chosen(seasonId, input.getResponsiblePersonId(), name, current);
     }
 
     /**
@@ -600,23 +669,47 @@ public class PlanningService {
         if (!namesake) {
             replaceResponsible(existing.getSeasonId(), existing.getName(), UNASSIGNED);
         }
+        // Ce qui désignait ce participant par son identité ne désigne plus personne (le nom reste, s'il est celui d'un membre)
+        forgetResponsiblePerson(existing.getSeasonId(), MemberIdentity.personOf(existing));
         attendanceRepository.deleteByMemberId(id);
         memberRepository.delete(existing);
     }
 
     /**
      * Remplace un responsable (comparaison sans tenir compte des majuscules) dans les tâches et activités d'une saison.
-     * Les entités chargées sont modifiées directement : JPA les enregistre à la fin de la transaction.
+     * Les entités chargées sont modifiées directement : JPA les enregistre à la fin de la transaction. Un renommage garde
+     * l'identité de la personne avec le nom ; « À définir » la retire.
      */
     private void replaceResponsible(Long seasonId, String from, String to) {
+        boolean unassigned = isUnassigned(to);
         for (PlanningTask t : taskRepository.findByEvent_SeasonId(seasonId)) {
             if (from.equalsIgnoreCase(t.getResponsible())) {
                 t.setResponsible(to);
+                if (unassigned) {
+                    t.setResponsiblePersonId(null);
+                }
             }
         }
         for (AssociationEvent e : eventRepository.findBySeasonIdOrderByDateJAscDisplayOrderAscIdAsc(seasonId)) {
             if (from.equalsIgnoreCase(e.getGlobalResponsible())) {
                 e.setGlobalResponsible(to);
+                if (unassigned) {
+                    e.setGlobalResponsiblePersonId(null);
+                }
+            }
+        }
+    }
+
+    /** Retire l'identité {@code person} des responsables des tâches et activités d'une saison (le nom reste). */
+    private void forgetResponsiblePerson(Long seasonId, long person) {
+        for (PlanningTask t : taskRepository.findByEvent_SeasonId(seasonId)) {
+            if (Objects.equals(t.getResponsiblePersonId(), person)) {
+                t.setResponsiblePersonId(null);
+            }
+        }
+        for (AssociationEvent e : eventRepository.findBySeasonIdOrderByDateJAscDisplayOrderAscIdAsc(seasonId)) {
+            if (Objects.equals(e.getGlobalResponsiblePersonId(), person)) {
+                e.setGlobalResponsiblePersonId(null);
             }
         }
     }

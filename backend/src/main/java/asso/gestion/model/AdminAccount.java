@@ -28,6 +28,13 @@ public class AdminAccount {
 
     private String administrator;
 
+    /**
+     * Personne du référent (identité du membre choisi, {@code member.MemberIdentity}) : c'est elle qui donne l'image de la
+     * pastille. {@code null} : aucun référent, ou nom seul (initiales).
+     */
+    @Column(name = "administrator_person_id")
+    private Long administratorPersonId;
+
     /** Création uniquement : premier commentaire de l'entrée (non enregistré dans cette table, voir comments) */
     @Transient
     private String comment;
@@ -73,6 +80,9 @@ public class AdminAccount {
 
     public String getAdministrator() { return administrator; }
     public void setAdministrator(String administrator) { this.administrator = administrator; }
+
+    public Long getAdministratorPersonId() { return administratorPersonId; }
+    public void setAdministratorPersonId(Long administratorPersonId) { this.administratorPersonId = administratorPersonId; }
 
     public String getComment() { return comment; }
     public void setComment(String comment) { this.comment = comment; }

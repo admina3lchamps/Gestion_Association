@@ -157,6 +157,8 @@ public class PlanningController {
     // --- Tâches (membres) ---
 
     /**
+     * @param responsiblePersonId personne du membre choisi dans la liste (le nom enregistré est alors le sien) ; absente :
+     *                            « À définir », « All » ou nom seul ({@code member.ResponsiblePersons})
      * @param category catégorie de la tâche ; absente : inchangée, vide ou « Autres » : sans catégorie
      * @param comment  création uniquement : premier commentaire de la tâche (les suivants via /api/comments)
      */
@@ -169,6 +171,7 @@ public class PlanningController {
             Boolean clearFixedDate,
             String status,
             String responsible,
+            Long responsiblePersonId,
             Boolean dayJTask,
             Integer displayOrder,
             String category,
@@ -182,6 +185,7 @@ public class PlanningController {
             task.setFixedDate(fixedDate);
             task.setStatus(status);
             task.setResponsible(responsible);
+            task.setResponsiblePersonId(responsiblePersonId);
             task.setDayJTask(dayJTask);
             task.setDisplayOrder(displayOrder);
             task.setCategory(category);

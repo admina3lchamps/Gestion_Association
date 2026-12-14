@@ -7,7 +7,8 @@ import java.time.LocalDate;
 /**
  * Tâche d'un événement. Sa date n'est pas enregistrée : elle est calculée à partir du Jour J de l'événement et
  * d'un décalage ({@link #getCalculatedTaskDate()}), si bien que déplacer l'événement déplace toutes ses tâches.
- * Le responsable est le <em>nom</em> d'un membre (ou « À définir », ou « All » pour une tâche collective).
+ * Le responsable est le <em>nom</em> d'un membre (ou « À définir », ou « All » pour une tâche collective), et, quand il a
+ * été choisi dans la liste, l'identité de sa personne ({@link #getResponsiblePersonId()}, V67).
  */
 @Entity
 @Table(name = "planning_tasks")
@@ -35,6 +36,13 @@ public class PlanningTask {
 
     @Column(nullable = false)
     private String responsible = "À définir";
+
+    /**
+     * Personne du responsable (identité du membre choisi, {@code member.MemberIdentity}) : c'est elle qui donne l'image de
+     * la pastille. {@code null} : « À définir », « All », ou nom seul (initiales).
+     */
+    @Column(name = "responsible_person_id")
+    private Long responsiblePersonId;
 
     private Boolean dayJTask = false;
 
@@ -105,6 +113,9 @@ public class PlanningTask {
 
     public String getResponsible() { return responsible; }
     public void setResponsible(String responsible) { this.responsible = responsible; }
+
+    public Long getResponsiblePersonId() { return responsiblePersonId; }
+    public void setResponsiblePersonId(Long responsiblePersonId) { this.responsiblePersonId = responsiblePersonId; }
 
     public Boolean getDayJTask() { return dayJTask; }
     public void setDayJTask(Boolean dayJTask) { this.dayJTask = dayJTask; }

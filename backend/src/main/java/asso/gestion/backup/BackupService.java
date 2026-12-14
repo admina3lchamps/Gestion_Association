@@ -1,5 +1,6 @@
 package asso.gestion.backup;
 
+import asso.gestion.member.ResponsiblePersonConversion;
 import asso.gestion.mytasks.MemberLinkConversion;
 import asso.gestion.config.JsonValues;
 import asso.gestion.config.Organization;
@@ -50,8 +51,9 @@ import java.util.stream.Stream;
  * cas d'erreur), et est enregistré dans l'Historique : il peut donc être annulé. Les rappels Flyway propres à
  * l'installation sont ensuite rejoués ({@link InstallationReminders}) : une sauvegarde plus ancienne est réconciliée
  * sans attendre le démarrage suivant, de même que la conversion des liens compte → membre d'un fichier d'avant
- * l'identifiant de personne ({@link MemberLinkConversion}) et le compte de l'auteur des lignes qui n'en ont pas,
- * retrouvé dans l'Historique ({@link AuthorAccountConversion} : fichier d'avant V66). Les mots de passe « Administratif »,
+ * l'identifiant de personne ({@link MemberLinkConversion}), celle des responsables d'un fichier d'avant l'identité de
+ * leur personne ({@link ResponsiblePersonConversion}) et le compte de l'auteur des lignes qui n'en ont pas, retrouvé
+ * dans l'Historique ({@link AuthorAccountConversion} : fichier d'avant V66). Les mots de passe « Administratif »,
  * chiffrés en base, figurent en clair dans le fichier (sauvegarde portable) et sont chiffrés de nouveau à l'import.
  * L'historique lui-même, le journal des ouvertures (rapport hebdomadaire), la messagerie (voulu), les notifications,
  * les appareils enregistrés, le suivi d'activité (limites et alertes), les verrous d'édition, le lien SharePoint
@@ -132,12 +134,14 @@ public class BackupService {
     /**
      * Paramètres qui ne viennent pas du fichier : ancien lien SharePoint (désormais dans la configuration), état de la
      * sauvegarde quotidienne et de l'export hebdomadaire de la comptabilité dans SharePoint (dernière réussite,
-     * dernière erreur), marqueur « base déjà mise en service » ({@link SettingsService#FIRST_START}) et passage de la
-     * conversion des liens compte → membre ({@link MemberLinkConversion#CONVERTED_AT}), propres à chaque serveur. Ils ne
-     * sont pas exportés, et un import ne les remplace pas.
+     * dernière erreur), marqueur « base déjà mise en service » ({@link SettingsService#FIRST_START}), passage de la
+     * conversion des liens compte → membre ({@link MemberLinkConversion#CONVERTED_AT}) et de celle des responsables
+     * ({@link ResponsiblePersonConversion#CONVERTED_AT}, {@link ResponsiblePersonConversion#CONVERTED_IDS}), propres à
+     * chaque serveur. Ils ne sont pas exportés, et un import ne les remplace pas.
      */
     private static final Set<String> IGNORED_SETTINGS = Stream.of(Stream.of("sharepoint_url", SettingsService.FIRST_START,
-                            MemberLinkConversion.CONVERTED_AT),
+                            MemberLinkConversion.CONVERTED_AT, ResponsiblePersonConversion.CONVERTED_AT,
+                            ResponsiblePersonConversion.CONVERTED_IDS),
                     SettingsService.BACKUP_STATE_KEYS.stream(), SettingsService.ACCOUNTING_EXPORT_STATE_KEYS.stream())
             .flatMap(keys -> keys).collect(Collectors.toUnmodifiableSet());
 
@@ -172,13 +176,16 @@ public class BackupService {
     private final InstallationReminders reminders;
     private final SeasonService seasons;
     private final MemberLinkConversion memberLinks;
+    private final ResponsiblePersonConversion responsiblePersons;
     private final AuthorAccountConversion authors;
 
     public BackupService(JdbcTemplate jdbc, ObjectMapper json, ChangeLogService changeLog, CurrentUserService currentUser,
                          PasswordCipher cipher, Organization organization, OrganizationStore organizationStore,
                          OrganizationLogo organizationLogo, BackupName name, InstallationReminders reminders,
-                         SeasonService seasons, MemberLinkConversion memberLinks, AuthorAccountConversion authors) {
+                         SeasonService seasons, MemberLinkConversion memberLinks,
+                         ResponsiblePersonConversion responsiblePersons, AuthorAccountConversion authors) {
         this.memberLinks = memberLinks;
+        this.responsiblePersons = responsiblePersons;
         this.authors = authors;
         this.reminders = reminders;
         this.name = name;
@@ -258,6 +265,7 @@ public class BackupService {
         boolean oldSalaryHistory = salaryRates == null || salaryRates.isNull();
         Map<String, Long> previousMaxIds = maxIds();
         List<String> legacyLinks = legacyMemberLinks(data);
+        Map<String, List<Long>> legacyResponsibles = legacyResponsibles(data);
         ImportSummary summary;
         RuntimeException remindersFailure = null;
         try {
@@ -275,6 +283,8 @@ public class BackupService {
             // Liens compte → membre d'un fichier d'avant l'identifiant de personne : convertis, une fois ; un fichier récent
             // ne convertit rien (une erreur est seulement journalisée : l'import reste fait)
             memberLinks.afterImport(legacyLinks);
+            // Responsables d'un fichier d'avant l'identité de leur personne (V67) : convertis, une fois ; de même
+            responsiblePersons.afterImport(legacyResponsibles);
             // Lignes sans le compte de leur auteur (fichier d'avant V66) : retrouvé dans l'Historique s'il ne laisse
             // aucun doute — jamais pour ce que l'import vient de créer (une erreur est seulement journalisée)
             authors.afterImport();
@@ -300,6 +310,22 @@ public class BackupService {
         }
         return rows.stream().filter(row -> !row.has("person_id")).map(row -> JsonValues.text(row.path("username"), ""))
                 .filter(u -> !u.isBlank()).toList();
+    }
+
+    /**
+     * Lignes des responsables d'un fichier d'avant V67, par table : identifiants des lignes sans la colonne de l'identité
+     * de la personne ({@link ResponsiblePersonConversion#PERSON_COLUMNS}) ; vide pour un fichier récent.
+     */
+    private static Map<String, List<Long>> legacyResponsibles(Map<String, List<JsonNode>> data) {
+        Map<String, List<Long>> legacy = new HashMap<>();
+        ResponsiblePersonConversion.PERSON_COLUMNS.forEach((table, column) -> {
+            List<Long> ids = data.getOrDefault(table, List.of()).stream().filter(row -> !row.has(column))
+                    .map(row -> JsonValues.asLong(row.path("id"), 0)).filter(id -> id > 0).toList();
+            if (!ids.isEmpty()) {
+                legacy.put(table, ids);
+            }
+        });
+        return legacy;
     }
 
     // ------------------------------------------------------------------------------------------------

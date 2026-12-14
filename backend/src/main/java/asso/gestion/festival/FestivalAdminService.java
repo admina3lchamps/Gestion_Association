@@ -4,17 +4,21 @@ import asso.gestion.admin.AdminEntryService;
 import asso.gestion.admin.AdminEntryService.OwnerOption;
 import asso.gestion.crypto.PasswordCipher;
 import asso.gestion.festival.FestivalAdminDto.Payload;
+import asso.gestion.member.ResponsiblePersons;
+import asso.gestion.member.ResponsiblePersons.Responsible;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.security.CurrentUserService.CurrentUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.sql.Types;
 import java.text.Collator;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -36,7 +40,9 @@ import java.util.TreeMap;
  *   <li>catégorie ({@link FestivalAdminCategoryService}) : choisie à la création, modifiable par toute personne
  *       pouvant modifier la fiche ;</li>
  *   <li>mot de passe : lu et modifié uniquement par le bureau et les administrateurs ; chiffré en base
- *       ({@link PasswordCipher}).</li>
+ *       ({@link PasswordCipher}) ;</li>
+ *   <li>référent (« administrateur » de la fiche) choisi dans la liste : identité d'un membre de la saison d'aujourd'hui,
+ *       dont le nom est enregistré ({@link ResponsiblePersons}) ; un nom seul n'est jamais rapproché d'un membre.</li>
  * </ul>
  * L'interlocuteur (contact_enc) et le commentaire (notes_enc) sont chiffrés en base. Pas de commentaires multiples
  * ni de favoris. Une fiche inexistante est introuvable (404). Les écritures passent par
@@ -50,18 +56,18 @@ public class FestivalAdminService {
 
     private record Entry(long id, String name, String contactEnc, String notesEnc, String email, String phone,
                          String website, String identifier, String password, String administrator,
-                         String ownerUsername, String ownerName, LocalDateTime updatedAt, Long categoryId,
-                         Integer displayOrder) {}
+                         Long administratorPersonId, String ownerUsername, String ownerName, LocalDateTime updatedAt,
+                         Long categoryId, Integer displayOrder) {}
 
     private static final String SELECT = """
             SELECT id, name, contact_enc, notes_enc, email, phone, website, identifier, password, administrator,
-                   owner_username, owner_name, updated_at, category_id, display_order
+                   administrator_person_id, owner_username, owner_name, updated_at, category_id, display_order
             FROM festival_admin_entries
             """;
     private static final RowMapper<Entry> ENTRY = (rs, row) -> new Entry(rs.getLong("id"), rs.getString("name"),
             rs.getString("contact_enc"), rs.getString("notes_enc"), rs.getString("email"), rs.getString("phone"),
             rs.getString("website"), rs.getString("identifier"), rs.getString("password"), rs.getString("administrator"),
-            rs.getString("owner_username"), rs.getString("owner_name"),
+            rs.getObject("administrator_person_id", Long.class), rs.getString("owner_username"), rs.getString("owner_name"),
             rs.getObject("updated_at", LocalDateTime.class), rs.getObject("category_id", Long.class),
             rs.getObject("display_order", Integer.class));
 
@@ -70,10 +76,13 @@ public class FestivalAdminService {
     private final PasswordCipher cipher;
     private final FestivalAdminCategoryService categories;
     private final AdminEntryService adminEntries;
+    private final ResponsiblePersons responsibles;
 
     public FestivalAdminService(JdbcTemplate jdbc, CurrentUserService currentUser, PasswordCipher cipher,
-                                FestivalAdminCategoryService categories, AdminEntryService adminEntries) {
+                                FestivalAdminCategoryService categories, AdminEntryService adminEntries,
+                                ResponsiblePersons responsibles) {
         this.jdbc = jdbc;
+        this.responsibles = responsibles;
         this.currentUser = currentUser;
         this.cipher = cipher;
         this.categories = categories;
@@ -124,10 +133,11 @@ public class FestivalAdminService {
         Integer max = jdbc.queryForObject("SELECT MAX(display_order) FROM festival_admin_entries", Integer.class);
         long id = insert("""
                         INSERT INTO festival_admin_entries (name, contact_enc, notes_enc, email, phone, website, identifier,
-                            password, administrator, owner_username, owner_name, updated_at, category_id, display_order)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            password, administrator, administrator_person_id, owner_username, owner_name, updated_at, category_id,
+                            display_order)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """, fields.name(), fields.contactEnc(), fields.notesEnc(), fields.email(), fields.phone(), fields.website(),
-                fields.identifier(), fields.password(), fields.administrator(), user.username(),
+                fields.identifier(), fields.password(), fields.administrator(), fields.administratorPersonId(), user.username(),
                 user.displayName(), now(), category, (max == null ? 0 : max) + 1);
         return dto(find(id), user);
     }
@@ -143,10 +153,12 @@ public class FestivalAdminService {
         Fields fields = fields(input, existing, user);
         jdbc.update("""
                         UPDATE festival_admin_entries SET name = ?, contact_enc = ?, notes_enc = ?, email = ?, phone = ?,
-                            website = ?, identifier = ?, password = ?, administrator = ?, updated_at = ?, category_id = ?
+                            website = ?, identifier = ?, password = ?, administrator = ?, administrator_person_id = ?, updated_at = ?,
+                            category_id = ?
                         WHERE id = ?
                         """, fields.name(), fields.contactEnc(), fields.notesEnc(), fields.email(), fields.phone(), fields.website(),
-                fields.identifier(), fields.password(), fields.administrator(), now(),
+                fields.identifier(), fields.password(), fields.administrator(),
+                new SqlParameterValue(Types.BIGINT, fields.administratorPersonId()), now(),
                 input.categoryId() != null ? input.categoryId() : existing.categoryId(), id);
         return dto(find(id), user);
     }
@@ -196,7 +208,7 @@ public class FestivalAdminService {
 
     /** Valeurs à enregistrer, validées et chiffrées. */
     private record Fields(String name, String contactEnc, String notesEnc, String email, String phone, String website,
-                          String identifier, String password, String administrator) {}
+                          String identifier, String password, String administrator, Long administratorPersonId) {}
 
     /**
      * Champs modifiables ; le mot de passe n'est calculé que pour le bureau et les administrateurs (sinon la valeur
@@ -221,11 +233,14 @@ public class FestivalAdminService {
             }
             password = storedPassword(password, plain);
         }
+        // Référent : membre choisi dans la liste (son nom), sinon le nom seul ; le même que celui enregistré reste
+        Responsible administrator = responsibles.chosenToday(from.administratorPersonId(), text(from.administrator(), 255),
+                existing == null ? null : new Responsible(existing.administrator(), existing.administratorPersonId()));
         return new Fields(name,
                 secured(existing == null ? null : existing.contactEnc(), text(from.contactPerson(), 160)),
                 secured(existing == null ? null : existing.notesEnc(), text(from.comment(), 2000)),
                 text(from.email(), 255), text(from.phone(), 255), text(from.website(), 255),
-                text(from.identifier(), 255), password, text(from.administrator(), 255));
+                text(from.identifier(), 255), password, administrator.name(), administrator.personId());
     }
 
     /**
@@ -269,7 +284,7 @@ public class FestivalAdminService {
         Long categoryId = e.categoryId() != null && categoryNames.containsKey(e.categoryId()) ? e.categoryId() : defaultCategory;
         return new FestivalAdminDto(e.id(), e.name(), blankToNull(clear(e.contactEnc())), e.email(), e.phone(),
                 e.website(), e.identifier(), user.bureau() ? cipher.decryptOrNull(e.password()) : null,
-                e.administrator(), blankToNull(clear(e.notesEnc())), e.displayOrder(), e.ownerUsername(), e.ownerName(),
+                e.administrator(), e.administratorPersonId(), blankToNull(clear(e.notesEnc())), e.displayOrder(), e.ownerUsername(), e.ownerName(),
                 e.updatedAt(), canEdit(e, user), categoryId, categoryId == null ? null : categoryNames.get(categoryId));
     }
 

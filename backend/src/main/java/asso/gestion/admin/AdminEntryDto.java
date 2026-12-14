@@ -12,6 +12,8 @@ import java.util.List;
  * Entrée administrative telle qu'envoyée à l'interface.
  *
  * @param password mot de passe : uniquement pour le bureau et les administrateurs (null pour les membres)
+ * @param administratorPersonId personne du référent choisi dans la liste (pastille : image du compte relié à cette
+ *                              personne) ; null : aucun référent, ou nom seul
  * @param comments commentaires, du plus récent au plus ancien
  * @param editable l'utilisateur courant peut modifier l'entrée (bureau, administrateur ou propriétaire)
  * @param categoryId catégorie (sous-onglet) ; une entrée sans catégorie reçoit la catégorie par défaut « Administratif »
@@ -27,6 +29,7 @@ public record AdminEntryDto(
         String identifier,
         String password,
         String administrator,
+        Long administratorPersonId,
         List<CommentDto> comments,
         Integer displayOrder,
         String ownerUsername,
@@ -49,7 +52,7 @@ public record AdminEntryDto(
     static AdminEntryDto of(AdminAccount a, String password, boolean editable,
                             List<CommentDto> comments, Long categoryId, String categoryName) {
         return new AdminEntryDto(a.getId(), a.getName(), a.getContactPerson(), a.getEmail(), a.getPhone(),
-                a.getWebsite(), a.getIdentifier(), password, a.getAdministrator(),
+                a.getWebsite(), a.getIdentifier(), password, a.getAdministrator(), a.getAdministratorPersonId(),
                 comments == null ? List.of() : comments, a.getDisplayOrder(), a.getOwnerUsername(), a.getOwnerName(), a.getUpdatedAt(), editable,
                 categoryId, categoryName);
     }

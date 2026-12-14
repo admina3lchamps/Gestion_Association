@@ -44,7 +44,8 @@ import java.util.Objects;
  * arrête le transfert avant toute écriture (409) : sa fiche réécrirait l'ancien responsable.
  * <p>
  * Le responsable est un <b>nom</b> : la charge d'un membre, ce sont les lignes qui portent son nom, comparé en Java
- * ({@link MemberNames}). Un champ qui cite deux noms n'est celui de personne.
+ * ({@link MemberNames}). Un champ qui cite deux noms n'est celui de personne. Transfert et remplacement écrivent avec le
+ * nom de celui qui reprend la charge l'identité de sa personne ({@link ResponsiblePersons}, V67).
  */
 @Service
 public class MemberAdminService {
@@ -371,7 +372,7 @@ public class MemberAdminService {
             if (charge.empty()) {
                 throw new IllegalArgumentException("« " + source.name() + " » n'a la charge de rien : il n'y a rien à transférer");
             }
-            move(charge, taker.name());
+            move(charge, taker.name(), taker.personId());
         });
         return list();
     }
@@ -400,7 +401,7 @@ public class MemberAdminService {
             // Le nouvel arrivant est une nouvelle personne (MemberIdentity) : rien de l'ancien, ni compte ni poste au bureau
             long created = Objects.requireNonNull(keys.getKey()).longValue();
             jdbc.update("UPDATE members SET person_id = ? WHERE id = ?", created, created);
-            move(charge, name);
+            move(charge, name, created);
             jdbc.update("UPDATE members SET inactive = TRUE WHERE id = ?", id);
         });
         return list();
@@ -469,22 +470,25 @@ public class MemberAdminService {
     }
 
     /**
-     * Donne à {@code name} tout ce que cite la charge. Rien n'est écrit si l'une de ces lignes est ouverte par quelqu'un
-     * d'autre ; une écriture qui échoue annule les précédentes (transaction de l'Historique).
+     * Donne à {@code name} — et à sa personne, {@code person} ({@link MemberIdentity}) — tout ce que cite la charge. Rien
+     * n'est écrit si l'une de ces lignes est ouverte par quelqu'un d'autre ; une écriture qui échoue annule les
+     * précédentes (transaction de l'Historique).
      */
-    private void move(Charge charge, String name) {
+    private void move(Charge charge, String name, long person) {
         charge.tasks.forEach(task -> locks.checkNotLockedByOther(Type.TASK, task));
         charge.events.forEach(event -> locks.checkNotLockedByOther(Type.EVENT, event));
         charge.todos.forEach(todo -> locks.checkNotLockedByOther(Type.TODO, todo));
         for (Long task : charge.tasks) {
-            jdbc.update("UPDATE planning_tasks SET responsible = ? WHERE id = ?", name, task);
+            jdbc.update("UPDATE planning_tasks SET responsible = ?, responsible_person_id = ? WHERE id = ?", name, person, task);
         }
         for (Long event : charge.events) {
-            jdbc.update("UPDATE association_events SET global_responsible = ? WHERE id = ?", name, event);
+            jdbc.update("UPDATE association_events SET global_responsible = ?, global_responsible_person_id = ? WHERE id = ?",
+                    name, person, event);
         }
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
         for (Long todo : charge.todos) {
-            jdbc.update("UPDATE todo_items SET responsible = ?, updated_at = ? WHERE id = ?", name, now, todo);
+            jdbc.update("UPDATE todo_items SET responsible = ?, responsible_person_id = ?, updated_at = ? WHERE id = ?",
+                    name, person, now, todo);
         }
     }
 }

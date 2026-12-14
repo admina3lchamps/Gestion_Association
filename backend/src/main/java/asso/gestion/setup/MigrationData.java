@@ -83,17 +83,20 @@ final class MigrationData {
             // V2 : saison 2026–2027 d'exemple
             new Seed("seasons", true, "SELECT start_year FROM seasons",
                     1, "14b2be9615f1af340a9657347e0589dfcb6f46d2b70d997fcce3726284206ccc"),
-            // V2 (couleurs normalisées par V9, seuils hérités depuis V58) : les 13 activités de la saison
+            // V2 (couleurs normalisées par V9, seuils hérités depuis V58) : les 13 activités de la saison ; V67 : sans
+            // identité de personne du responsable (posée par l'application seule)
             new Seed("association_events", true,
                     "SELECT s.start_year, e.name, e.datej, e.period_label, e.task_color, e.dayjcolor, e.global_responsible, "
-                            + "e.display_order, e.track_attendance, e.presence_warn_pct, e.presence_alert_pct "
-                            + "FROM association_events e JOIN seasons s ON s.id = e.season_id",
-                    13, "d4f11fec29cf22a2d530109875e7c7723875cf366616f564d47d87fb409e9b63"),
-            // V2 : les 143 tâches (V53 : Jour J fait, pour tous) de ces activités (catégorie de V32 non comparée)
+                            + "e.display_order, e.track_attendance, e.presence_warn_pct, e.presence_alert_pct, "
+                            + "e.global_responsible_person_id FROM association_events e JOIN seasons s ON s.id = e.season_id",
+                    13, "7417080f76de5a360ca96648aca786282fbd653628788007fe0aea197b1763a0"),
+            // V2 : les 143 tâches (V53 : Jour J fait, pour tous) de ces activités (catégorie de V32 non comparée) ; V67 :
+            // sans identité de personne du responsable (posée par l'application seule)
             new Seed("planning_tasks", true,
                     "SELECT e.name, t.description, t.offset_value, t.offset_unit, t.status, t.responsible, t.dayjtask, "
-                            + "t.display_order, t.fixed_date FROM planning_tasks t JOIN association_events e ON e.id = t.event_id",
-                    143, "1e1b26f3f7a5de57eecc63d4288d8d2f6bda458436d07a2895c105c384f0304d"),
+                            + "t.display_order, t.fixed_date, t.responsible_person_id "
+                            + "FROM planning_tasks t JOIN association_events e ON e.id = t.event_id",
+                    143, "7e2b510a23a634e513c7cc4a8b4722943f7393f22cc8e9112e09631c5ab758a0"),
             // V2 : 17 membres et 7 bénévoles (prénoms inventés) ; V50 : tous actifs ; V63 : sans identifiant de
             // personne (posé par l'application seule) et hors du bureau
             new Seed("members", true,
@@ -105,11 +108,12 @@ final class MigrationData {
                     "SELECT m.name, e.name, a.status FROM member_attendances a JOIN members m ON m.id = a.member_id "
                             + "JOIN association_events e ON e.id = a.event_id",
                     64, "8d56a8c95b4f2c23c78b388824e2613d44e3f31f090ba5a2f81c5fc3cff6aceb"),
-            // V2 (11 comptes) et V7 (7 contacts fusionnés) : onglet Administratif (catégorie de V21 non comparée)
+            // V2 (11 comptes) et V7 (7 contacts fusionnés) : onglet Administratif (catégorie de V21 non comparée) ; V67 :
+            // sans identité de personne du référent (posée par l'application seule)
             new Seed("admin_accounts", true,
                     "SELECT name, website, identifier, administrator, contact_person, email, phone, password, owner_username, "
-                            + "owner_name, display_order FROM admin_accounts",
-                    18, "f43cc0dde94aa005beb33314894652b11b39bae688743a2f6f80997b82707930"),
+                            + "owner_name, display_order, administrator_person_id FROM admin_accounts",
+                    18, "78062eabf3a7196ea5e7ad165cf1ff375b5c68282b96380664e68970d29f8059"),
             // V12 : commentaires repris des entrées de l'onglet Administratif
             new Seed("comments", true,
                     "SELECT c.body, c.created_by, c.created_by_username, c.updated_by, c.updated_by_username, t.description, "

@@ -2,6 +2,8 @@ package asso.gestion.admin;
 
 import asso.gestion.comment.CommentService;
 import asso.gestion.crypto.PasswordCipher;
+import asso.gestion.member.ResponsiblePersons;
+import asso.gestion.member.ResponsiblePersons.Responsible;
 import asso.gestion.model.AdminAccount;
 import asso.gestion.repository.AdminAccountRepository;
 import asso.gestion.security.CurrentUserService;
@@ -31,7 +33,9 @@ import java.util.function.BiConsumer;
  *   <li>catégorie (sous-onglet, {@link AdminCategoryService}) : choisie à la création, modifiable par toute personne
  *       pouvant modifier l'entrée ;</li>
  *   <li>mot de passe : lu et modifié uniquement par le bureau et les administrateurs ; chiffré en base
- *       (voir {@link PasswordCipher}).</li>
+ *       (voir {@link PasswordCipher}) ;</li>
+ *   <li>référent (« administrateur » de l'entrée) choisi dans la liste : identité d'un membre de la saison d'aujourd'hui,
+ *       dont le nom est enregistré ({@link ResponsiblePersons}) ; un nom seul n'est jamais rapproché d'un membre.</li>
  * </ul>
  * Les écritures passent par {@link AdminEntryController}, qui les enregistre dans l'historique et vérifie les verrous
  * d'édition. Les commentaires des entrées sont gérés par {@link CommentService} (cible ADMIN).
@@ -51,10 +55,13 @@ public class AdminEntryService {
     private final JdbcTemplate jdbc;
     private final PasswordCipher cipher;
     private final AdminCategoryService categories;
+    private final ResponsiblePersons responsibles;
 
     public AdminEntryService(AdminAccountRepository repository, CurrentUserService currentUser, JdbcTemplate jdbc,
-                             CommentService comments, PasswordCipher cipher, AdminCategoryService categories) {
+                             CommentService comments, PasswordCipher cipher, AdminCategoryService categories,
+                             ResponsiblePersons responsibles) {
         this.categories = categories;
+        this.responsibles = responsibles;
         this.cipher = cipher;
         this.comments = comments;
         this.repository = repository;
@@ -240,7 +247,11 @@ public class AdminEntryService {
         to.setPhone(blankToNull(from.getPhone()));
         to.setWebsite(blankToNull(from.getWebsite()));
         to.setIdentifier(blankToNull(from.getIdentifier()));
-        to.setAdministrator(blankToNull(from.getAdministrator()));
+        // Référent : membre choisi dans la liste (son nom), sinon le nom seul ; le même que celui enregistré reste
+        Responsible administrator = responsibles.chosenToday(from.getAdministratorPersonId(), blankToNull(from.getAdministrator()),
+                new Responsible(to.getAdministrator(), to.getAdministratorPersonId()));
+        to.setAdministrator(administrator.name());
+        to.setAdministratorPersonId(administrator.personId());
         // Catégorie absente de la requête : inchangée
         if (from.getCategoryId() != null) {
             categories.checkExists(from.getCategoryId());
