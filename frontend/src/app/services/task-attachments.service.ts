@@ -21,6 +21,7 @@ interface PendingFile {
  * s'affiche en grand dans la fenêtre `AttachmentViewerDialogComponent`, posée par la coquille au-dessus de la fiche
  * (une fenêtre dans la fiche serait floutée avec elle) ; un PDF ou un document s'enregistre sur l'appareil. Le fichier
  * est toujours lu par l'application, jamais ouvert par une adresse. Les droits sont vérifiés par le serveur.
+ * Chaque liste relue (ouverture, ajout, retrait) met à jour le compteur de la tâche dans les listes (`attachmentCount`).
  */
 @Injectable({ providedIn: 'root' })
 export class TaskAttachmentsService {
@@ -65,6 +66,7 @@ export class TaskAttachmentsService {
         if (visit === this.visit) {
           this.loading = false;
           this.apply(list.enabled, list.attachments);
+          this.syncCount(taskId, list.attachments.length);
         }
       },
       error: (e: HttpErrorResponse) => {
@@ -121,6 +123,7 @@ export class TaskAttachmentsService {
     this.busyId = a.id;
     this.api.removeTaskAttachment(taskId, a.id).subscribe({
       next: (list) => {
+        this.syncCount(taskId, list.attachments.length);
         if (visit === this.visit) {
           this.busyId = undefined;
           this.apply(list.enabled, list.attachments);
@@ -189,6 +192,7 @@ export class TaskAttachmentsService {
     this.sending = next;
     this.api.addTaskAttachment(taskId, next.blob, next.name).subscribe({
       next: (list) => {
+        this.syncCount(taskId, list.attachments.length);
         if (visit !== this.visit) {
           return;
         }
@@ -216,6 +220,17 @@ export class TaskAttachmentsService {
         }
       }
     });
+  }
+
+  /**
+   * Compteur de la tâche dans les listes (Planning, À venir) recalé sur la liste du serveur — même si la fiche a été
+   * fermée pendant l'envoi : la réponse décrit toujours cette tâche.
+   */
+  private syncCount(taskId: number, count: number): void {
+    const task = this.state.dashboard?.tasks.find((t) => t.id === taskId);
+    if (task) {
+      task.attachmentCount = count;
+    }
   }
 
   /** Liste relue : nouvelle référence seulement si elle a changé (liste *ngFor stable). */

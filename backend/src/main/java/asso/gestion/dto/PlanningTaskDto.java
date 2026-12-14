@@ -13,6 +13,7 @@ import java.util.List;
  * @param taskDate date calculée : date J de l'événement + décalage ({@code offsetValue} {@code offsetUnit})
  * @param category catégorie de la tâche dans son événement ({@code null} : « Autres »)
  * @param comments commentaires, du plus récent au plus ancien (triangle rouge dans le planning s'il y en a)
+ * @param attachmentCount nombre de pièces jointes (compteur des listes de tâches ; le détail est lu à l'ouverture de la fiche)
  */
 public record PlanningTaskDto(
     Long id,
@@ -30,9 +31,10 @@ public record PlanningTaskDto(
     Boolean dayJTask,
     Integer displayOrder,
     String category,
-    List<CommentDto> comments
+    List<CommentDto> comments,
+    int attachmentCount
 ) {
-    public static PlanningTaskDto fromEntity(PlanningTask task, List<CommentDto> comments) {
+    public static PlanningTaskDto fromEntity(PlanningTask task, List<CommentDto> comments, Integer attachmentCount) {
         var ev = task.getEvent();
         return new PlanningTaskDto(
             task.getId(),
@@ -50,7 +52,8 @@ public record PlanningTaskDto(
             task.getDayJTask(),
             task.getDisplayOrder(),
             task.getCategory(),
-            comments == null ? List.of() : comments
+            comments == null ? List.of() : comments,
+            attachmentCount == null ? 0 : attachmentCount
         );
     }
 }

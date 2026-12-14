@@ -48,8 +48,11 @@
           <!-- L'étoile a sa place à elle, hors du nom (redesign.css, « Place de l'étoile dans les lignes ») -->
           <app-favorite-star kind="task" [id]="task.id" [label]="task.description"></app-favorite-star>
           <span class="row-desc">{{ task.description }}
+            <!-- Compteurs de commentaires et de pièces jointes : masqués à zéro ; le clic ouvre la fiche (clic de la ligne) -->
             <span class="row-comments" *ngIf="task.comments?.length" [attr.title]="state.commentTip(task.comments)">
-              <app-icon class="sm" name="comment"></app-icon>{{ task.comments?.length }}</span>
+              <app-icon class="sm" name="comment"></app-icon><span aria-hidden="true">{{ task.comments?.length }}</span><span class="visually-hidden">{{ state.commentCountLabel(task.comments?.length) }}</span></span>
+            <span class="row-comments row-attachments" *ngIf="task.attachmentCount" [attr.title]="state.attachmentCountLabel(task.attachmentCount)">
+              <app-icon class="sm" name="clip"></app-icon><span aria-hidden="true">{{ task.attachmentCount }}</span><span class="visually-hidden">{{ state.attachmentCountLabel(task.attachmentCount) }}</span></span>
             <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who"><app-icon class="sm" name="lock"></app-icon>{{ who }} modifie</span>
           </span>
           <span class="row-date">{{ task.taskDate | date:'d MMM' }}</span>

@@ -1,5 +1,6 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { PersonComponent } from '../components/person.component';
+import { IconComponent } from '../components/icon.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -31,7 +32,7 @@ export interface UpcomingRow {
 @Component({
   selector: 'section[app-upcoming-tab]',
   standalone: true,
-  imports: [PersonComponent, CommonModule, FormsModule, TaskFiltersComponent, OnlyMineComponent],
+  imports: [PersonComponent, CommonModule, FormsModule, IconComponent, TaskFiltersComponent, OnlyMineComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './upcoming-tab.component.html'
 })

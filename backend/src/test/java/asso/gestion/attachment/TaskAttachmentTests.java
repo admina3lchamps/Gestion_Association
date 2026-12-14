@@ -23,7 +23,9 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -325,6 +327,54 @@ class TaskAttachmentTests {
         assertEquals(2, rows());
         mvc.perform(get(url(task) + "/" + attachment + "/content").with(membre())).andExpect(status().isOk())
                 .andExpect(content().bytes(SampleFiles.pdf()));
+    }
+
+    /** Nombre de pièces jointes de chaque tâche de la saison en cours, tel que le tableau de bord le donne. */
+    private Map<Long, Integer> dashboardCounts() throws Exception {
+        Map<Long, Integer> counts = new HashMap<>();
+        ok(mvc.perform(get("/api/dashboard").with(membre()))).get("tasks")
+                .forEach(t -> counts.put(t.get("id").asLong(), t.get("attachmentCount").asInt()));
+        return counts;
+    }
+
+    @Test
+    void compteurDesPiecesJointesDansLaListeDesTaches() throws Exception {
+        long task = tasks().get(0);
+        long other = tasks().get(1);
+        assertTrue(dashboardCounts().values().stream().allMatch(n -> n == 0), "aucune pièce jointe au départ");
+
+        ok(upload(task, membre(), "Plan de salle.pdf", "application/pdf", SampleFiles.pdf()));
+        assertEquals(1, dashboardCounts().get(task));
+        assertEquals(0, dashboardCounts().get(other));
+
+        ok(upload(task, autreMembre(), "IMG_0001.jpg", "image/jpeg", SampleFiles.jpeg()));
+        ok(upload(task, membre(), "Liste.txt", "text/plain", SampleFiles.txt()));
+        ok(upload(other, membre(), "Devis.pdf", "application/pdf", SampleFiles.pdf()));
+        Map<Long, Integer> counts = dashboardCounts();
+        assertEquals(3, counts.get(task));
+        assertEquals(1, counts.get(other));
+        assertEquals(4, counts.values().stream().mapToInt(Integer::intValue).sum(), "chaque fichier compté une fois, sur sa tâche");
+
+        // Tâche modifiée : sa réponse garde le compte
+        JsonNode dashboardTask = null;
+        for (JsonNode t : ok(mvc.perform(get("/api/dashboard").with(membre()))).get("tasks")) {
+            if (t.get("id").asLong() == task) {
+                dashboardTask = t;
+            }
+        }
+        JsonNode updated = ok(mvc.perform(put("/api/tasks/" + task).with(membre()).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(dashboardTask.toString())));
+        assertEquals(3, updated.get("attachmentCount").asInt());
+
+        // Après un retrait
+        long first = list(task).get("attachments").get(0).get("id").asLong();
+        ok(mvc.perform(delete(url(task) + "/" + first).with(membre()).with(csrf())));
+        assertEquals(2, dashboardCounts().get(task));
+        assertEquals(1, dashboardCounts().get(other));
+
+        // Qui ne voit pas la tâche ne voit pas non plus le compte
+        mvc.perform(get("/api/dashboard")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/dashboard").with(invite())).andExpect(status().isForbidden());
     }
 
     @Test

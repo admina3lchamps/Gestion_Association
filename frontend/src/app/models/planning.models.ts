@@ -94,6 +94,8 @@ export interface PlanningTask {
   comment?: string | null;
   /** Commentaires, du plus récent au plus ancien */
   comments?: ItemComment[];
+  /** Nombre de pièces jointes (compteur des listes ; la liste elle-même est lue à l'ouverture de la fiche) */
+  attachmentCount?: number;
 }
 
 /** Colonne du tableau des présences (activité suivie). */

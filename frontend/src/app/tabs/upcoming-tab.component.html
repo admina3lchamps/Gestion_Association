@@ -38,7 +38,8 @@
       </span>
       <span class="my-task-main">
         <span class="ev-pill ev-pill-wrap" [style.--ev-soft]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
-        <span class="my-task-desc">{{ task.description }}</span>
+        <span class="my-task-desc">{{ task.description }}
+          <span class="row-comments row-attachments" *ngIf="task.attachmentCount" [attr.title]="state.attachmentCountLabel(task.attachmentCount)"><app-icon class="sm" name="clip"></app-icon><span aria-hidden="true">{{ task.attachmentCount }}</span><span class="visually-hidden">{{ state.attachmentCountLabel(task.attachmentCount) }}</span></span></span>
         <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(task.responsible)"><app-person [name]="task.responsible" [inline]="true" [inactive]="state.isInactiveMember(task.responsible)"></app-person></span>
         <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
       </span>
@@ -102,6 +103,7 @@
             <span class="ev-pill ev-pill-wrap" [style.--ev-soft]="state.eventOf(task)?.taskColor">{{ state.eventOf(task)?.name }}</span>
           </td>
           <td class="up-desc" [class.has-comment]="!!task.comments?.length" [attr.title]="state.commentTip(task.comments)">{{ task.description }}
+            <span class="row-comments row-attachments" *ngIf="task.attachmentCount" [attr.title]="state.attachmentCountLabel(task.attachmentCount)"><app-icon class="sm" name="clip"></app-icon><span aria-hidden="true">{{ task.attachmentCount }}</span><span class="visually-hidden">{{ state.attachmentCountLabel(task.attachmentCount) }}</span></span>
             <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
           </td>
           <td>

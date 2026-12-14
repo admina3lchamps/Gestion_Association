@@ -93,6 +93,25 @@ public class TaskAttachmentService {
         return new TaskAttachments(files.enabled(), attachments);
     }
 
+    /**
+     * Nombre de pièces jointes de chaque tâche d'une saison (compteur des listes de tâches), en une seule requête :
+     * tâche → nombre ; une tâche sans pièce jointe n'y figure pas. Mêmes lecteurs que les tâches elles-mêmes.
+     */
+    public Map<Long, Integer> countsBySeason(long seasonId) {
+        Map<Long, Integer> counts = new HashMap<>();
+        jdbc.query("SELECT a.task_id, COUNT(*) AS n FROM task_attachments a JOIN planning_tasks t ON t.id = a.task_id "
+                + "JOIN association_events e ON e.id = t.event_id WHERE e.season_id = ? GROUP BY a.task_id",
+                rs -> {
+                    counts.put(rs.getLong("task_id"), rs.getInt("n"));
+                }, seasonId);
+        return counts;
+    }
+
+    /** Nombre de pièces jointes d'une tâche. */
+    public int countOf(long taskId) {
+        return count(taskId);
+    }
+
     /** Ajoute un fichier à une tâche ; {@code originalName} : nom choisi sur l'appareil (seule sa base est gardée). */
     public void add(long taskId, String originalName, byte[] content) {
         TaskInfo task = writable(taskId);

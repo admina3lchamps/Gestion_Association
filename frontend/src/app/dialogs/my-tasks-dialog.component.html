@@ -20,7 +20,8 @@
       </span>
       <span class="my-task-main">
         <span class="ev-pill ev-pill-wrap" [style.--ev-soft]="t.eventTaskColor">{{ t.eventName }}</span>
-        <span class="my-task-desc">{{ t.description }}</span>
+        <span class="my-task-desc">{{ t.description }}
+          <span class="row-comments row-attachments" *ngIf="t.attachmentCount" [attr.title]="state.attachmentCountLabel(t.attachmentCount)"><app-icon class="sm" name="clip"></app-icon><span aria-hidden="true">{{ t.attachmentCount }}</span><span class="visually-hidden">{{ state.attachmentCountLabel(t.attachmentCount) }}</span></span></span>
       </span>
       <span class="status-select my-task-status"
             [ngClass]="{ 'st-prog': t.status === 'En cours', 'st-todo': t.status !== 'En cours' }">{{ t.status }}</span>

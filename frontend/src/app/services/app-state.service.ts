@@ -935,6 +935,16 @@ export class AppStateService {
     }).join('\n\n');
   }
 
+  /** Compteur de commentaires d'une ligne, tel que le lit un lecteur d'écran : « 1 commentaire », « 3 commentaires ». */
+  commentCountLabel(count?: number): string {
+    return `${count ?? 0}${NBSP}commentaire${count === 1 ? '' : 's'}`;
+  }
+
+  /** Compteur de pièces jointes d'une tâche (texte lu et infobulle) : « 1 pièce jointe », « 3 pièces jointes ». */
+  attachmentCountLabel(count?: number): string {
+    return count === 1 ? `1${NBSP}pièce jointe` : `${count ?? 0}${NBSP}pièces jointes`;
+  }
+
   // ===== Verrous d'édition des autres personnes =====
 
   /** Lignes en cours d'édition par d'autres personnes : « type:id » → nom affiché */

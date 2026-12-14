@@ -1,6 +1,7 @@
 package asso.gestion.service;
 
 import asso.gestion.admin.AdminEntryService;
+import asso.gestion.attachment.TaskAttachmentService;
 import asso.gestion.comment.CommentService;
 import asso.gestion.controller.EventTemplates;
 import asso.gestion.dto.DashboardResponseDto;
@@ -66,6 +67,7 @@ public class PlanningService {
     private final AdminEntryService adminEntryService;
     private final SeasonService seasonService;
     private final CommentService commentService;
+    private final TaskAttachmentService attachmentService;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final CurrentUserService currentUser;
     private final InactiveMembers inactiveMembers;
@@ -78,6 +80,7 @@ public class PlanningService {
             AdminEntryService adminEntryService,
             SeasonService seasonService,
             CommentService commentService,
+            TaskAttachmentService attachmentService,
             org.springframework.jdbc.core.JdbcTemplate jdbc,
             CurrentUserService currentUser,
             InactiveMembers inactiveMembers) {
@@ -91,11 +94,12 @@ public class PlanningService {
         this.adminEntryService = adminEntryService;
         this.seasonService = seasonService;
         this.commentService = commentService;
+        this.attachmentService = attachmentService;
     }
 
     /**
      * Toutes les données d'une saison pour l'interface (par défaut : la saison en cours) : activités, tâches avec leurs
-     * commentaires, matrice des présences et entrées administratives.
+     * commentaires et leur nombre de pièces jointes, matrice des présences et entrées administratives.
      */
     @Transactional(readOnly = true)
     public DashboardResponseDto getFullDashboard(Long seasonId) {
@@ -105,7 +109,9 @@ public class PlanningService {
         List<AssociationEvent> events = eventRepository.findBySeasonIdOrderByDateJAscDisplayOrderAscIdAsc(season.getId());
         List<PlanningTask> tasks = sortedTasks(season.getId(), events);
         Map<Long, List<CommentService.CommentDto>> comments = commentService.all(CommentService.Target.TASK);
-        List<PlanningTaskDto> taskDtos = tasks.stream().map(t -> PlanningTaskDto.fromEntity(t, comments.get(t.getId()))).toList();
+        Map<Long, Integer> attachments = attachmentService.countsBySeason(season.getId());
+        List<PlanningTaskDto> taskDtos = tasks.stream()
+                .map(t -> PlanningTaskDto.fromEntity(t, comments.get(t.getId()), attachments.get(t.getId()))).toList();
 
         List<Member> members = memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(season.getId());
         MemberMatrixDto matrix = buildMemberMatrix(season.getId(), events, members);
@@ -397,7 +403,7 @@ public class PlanningService {
         normalizeDayJ(input);
         PlanningTask saved = taskRepository.save(input);
         commentService.add(CommentService.Target.TASK, saved.getId(), initialComment);
-        return PlanningTaskDto.fromEntity(saved, commentService.of(CommentService.Target.TASK, saved.getId()));
+        return PlanningTaskDto.fromEntity(saved, commentService.of(CommentService.Target.TASK, saved.getId()), 0);
     }
 
     /**
@@ -438,7 +444,8 @@ public class PlanningService {
             existing.setCategory(resolveCategory(updated.getCategory(), existing.getEvent().getSeasonId()));
         }
         normalizeDayJ(existing);
-        return PlanningTaskDto.fromEntity(taskRepository.save(existing), commentService.of(CommentService.Target.TASK, id));
+        return PlanningTaskDto.fromEntity(taskRepository.save(existing), commentService.of(CommentService.Target.TASK, id),
+                attachmentService.countOf(id));
     }
 
     /**
