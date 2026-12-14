@@ -231,6 +231,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
     // Action annulée : tout ce qui est affiché se relit
     this.undo.undone.subscribe(() => {
       this.state.loadDashboard();
+      this.cr.loadPinned();
       if (this.stocks.loaded) {
         this.stocks.loadStocks(false);
       }

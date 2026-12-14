@@ -98,10 +98,6 @@ public class ChangeLogService {
     /** Poste au bureau d'un membre : réglé par les administrateurs seuls, annulé de même. */
     private static final List<String> MEMBER_BUREAU_COLUMNS = List.of("bureau", "bureau_function");
 
-    private static final Set<String> DATE_COLUMNS = Set.of("datej", "start_date", "end_date", "meeting_date", "todo_date", "due_date",
-            "fee_paid_at", "fixed_date", "borrowed_since", "option_date", "birth_date", "certificate_date", "paid_on",
-            "session_date", "entry_date", "effective_from");
-    private static final Set<String> TIMESTAMP_COLUMNS = Set.of("updated_at", "created_at");
     /** Colonnes techniques non détaillées dans l'historique (mais bien restaurées par « Annuler »). */
     private static final Set<String> HIDDEN_COLUMNS = Set.of("updated_at", "created_at", "created_by", "name_key", "legacy_storage",
             "activity_id", "responsible_person_id", "global_responsible_person_id", "administrator_person_id",
@@ -953,20 +949,35 @@ public class ChangeLogService {
                 .filter(c -> c.matches("[a-z_]+"))
                 .toList();
         boolean exists = snapshotRow(table, r.rowId()) != null;
+        Map<String, Integer> types = columnTypes(table);
         if (exists) {
             List<String> setCols = columns.stream().filter(c -> !c.equals("id")).toList();
             String sql = "UPDATE " + table + " SET "
                     + setCols.stream().map(c -> c + " = ?").collect(Collectors.joining(", "))
                     + " WHERE id = ?";
             List<Object> args = new ArrayList<>();
-            setCols.forEach(c -> args.add(toSqlValue(c, before.get(c))));
+            setCols.forEach(c -> args.add(toSqlValue(types.get(c), before.get(c))));
             args.add(r.rowId());
             jdbc.update(sql, args.toArray());
         } else {
             String sql = "INSERT INTO " + table + " (" + String.join(", ", columns) + ") VALUES ("
                     + columns.stream().map(c -> "?").collect(Collectors.joining(", ")) + ")";
-            jdbc.update(sql, columns.stream().map(c -> toSqlValue(c, before.get(c))).toArray());
+            jdbc.update(sql, columns.stream().map(c -> toSqlValue(types.get(c), before.get(c))).toArray());
         }
+    }
+
+    /** Types JDBC des colonnes de chaque table suivie (minuscules), lus une fois dans le schéma réel. */
+    private final Map<String, Map<String, Integer>> columnTypes = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private Map<String, Integer> columnTypes(String table) {
+        return columnTypes.computeIfAbsent(table, t -> jdbc.query("SELECT * FROM " + t + " WHERE 1 = 0", rs -> {
+            java.sql.ResultSetMetaData md = rs.getMetaData();
+            Map<String, Integer> types = new HashMap<>();
+            for (int i = 1; i <= md.getColumnCount(); i++) {
+                types.put(md.getColumnLabel(i).toLowerCase(Locale.ROOT), md.getColumnType(i));
+            }
+            return types;
+        }));
     }
 
     /**
@@ -1230,14 +1241,19 @@ public class ChangeLogService {
         return v.toString();
     }
 
-    private static Object toSqlValue(String column, Object value) {
-        if (value != null && DATE_COLUMNS.contains(column)) {
-            return java.sql.Date.valueOf(value.toString());
+    /**
+     * Valeur enregistrée en JSON, remise au type de sa colonne : une date ou une date-heure y est gardée en texte, que
+     * PostgreSQL refuse dans une colonne DATE ou TIMESTAMP (H2, lui, convertit sans rien dire).
+     */
+    private static Object toSqlValue(Integer type, Object value) {
+        if (value == null || type == null) {
+            return value;
         }
-        if (value != null && TIMESTAMP_COLUMNS.contains(column)) {
-            return toTimestamp(value.toString());
-        }
-        return value;
+        return switch (type) {
+            case Types.DATE -> java.sql.Date.valueOf(value.toString());
+            case Types.TIMESTAMP -> toTimestamp(value.toString());
+            default -> value;
+        };
     }
 
     /** « 2026-11-07 14:05:00.0 » (java.sql.Timestamp) ou « 2026-11-07T14:05 » (ISO) → Timestamp. */

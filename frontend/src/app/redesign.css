@@ -352,7 +352,9 @@ tr.cr-focus > td:last-child { box-shadow: inset -2px 2px 0 var(--primary), inset
 }
 /* Smartphone : dans la carte d'un compte rendu, les boutons du bureau forment une rangée sous le titre */
 @media (max-width: 768px) {
-  .cr-card > .entry-card-side.cr-actions { grid-column: 1 / -1; order: 4; justify-self: stretch; justify-content: flex-end; gap: 0.4rem; }
+  /* Décalée de 0,8 rem : la zone tactile de l'étoile, au bout de la ligne du titre, en reste à 10 px au moins de 85 à
+     150 % (plus près, Chrome donne au bouton l'appui posé au bas de l'étoile, ou l'inverse) */
+  .cr-card > .entry-card-side.cr-actions { grid-column: 1 / -1; order: 4; justify-self: stretch; justify-content: flex-end; gap: 0.4rem; margin-top: 0.8rem; }
   .cr-card .cr-actions .btn + .btn-danger-sm { margin: 0; }
 }
 .pin-cr-notify .check-row { min-height: 44px; }
@@ -2024,8 +2026,9 @@ app-favorite-star:empty { display: none; }
   .my-task.fav-card:has(> .entry-chevron) > app-favorite-star .fav-star::after { inset: calc(13px - 1.03rem) -14px calc(1.03rem + 15px - min(44px, 2.875rem)) -2px; }
   /* … et, dans une entrée administrative, vers le bord de la carte : elle ne revient pas sur le nom */
   .admin-entry > app-favorite-star .fav-star::after { inset: -8px -12px -8px -4px; }
-  /* Carte d'un compte rendu : vers le bas, elle ne remonte pas sur « Modifier » et « Supprimer » (à 0,5 rem − 6 px
-     au-dessus de l'étoile : 1 px d'écart), ni sur le lien. Sous l'étoile, quand le nom tient sur une ligne, la carte
+  /* Carte d'un compte rendu : vers le haut, elle s'arrête à 0,5 rem − 7 px au-dessus de l'étoile ; elle ne revient pas
+     sur le lien. Pour le bureau, la rangée « Épingler / Modifier / Supprimer » passe sous le titre, décalée pour rester à
+     10 px au moins de cette zone (voir « .cr-card > .entry-card-side.cr-actions »). Sous l'étoile, quand le nom tient sur une ligne, la carte
      suivante est à 9 px (85 %), 12 px (100 %), 18 px (120 %) : la zone s'arrête 10 px avant elle (plus près, Chrome lui
      donnait l'appui posé sur le haut de la carte du dessous), mais descend d'au moins 4,4 px sous l'étoile (2,5 px à
      85 % : « Supprimer » de la carte du dessous est à 12 px de son bord, la zone doit en être plus loin que lui) —

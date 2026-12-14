@@ -524,14 +524,19 @@ export class AppStateService {
     });
   }
 
-  /** Affiche une autre saison (mémorisée sur l'appareil) ; le filtre « Événement » est vidé. */
-  selectSeason(season: Season): void {
+  /**
+   * Affiche une autre saison, mémorisée sur l'appareil sauf `remember = false` (saison montrée le temps d'un lien
+   * direct) ; le filtre « Événement » est vidé.
+   */
+  selectSeason(season: Season, remember = true): void {
     this.showSeasonMenu = false;
     if (season.id === this.season?.id && !this.dashboardSeasonChanging) {
       return;
     }
     this.selectedSeasonId = season.id;
-    localPrefs.set(AppStateService.SEASON_STORAGE_KEY, String(season.id));
+    if (remember) {
+      localPrefs.set(AppStateService.SEASON_STORAGE_KEY, String(season.id));
+    }
     this.loadDashboard();
     this.seasonSelected.next(season);
   }

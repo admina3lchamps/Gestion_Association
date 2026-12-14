@@ -5,6 +5,7 @@ import { AppStateService } from './app-state.service';
 import { StocksService } from './stocks.service';
 import { GymService } from './gym.service';
 import { PollsService } from './polls.service';
+import { CrService } from './cr.service';
 import { MultiSelectOption } from '../components/multi-select.component';
 import { ChangeEntry } from '../models/planning.models';
 import { CHANGE_TABS, tabOfChangeLabel } from '../utils/change-tabs';
@@ -22,7 +23,8 @@ export class ChangeHistoryService {
     private state: AppStateService,
     private stocks: StocksService,
     private gym: GymService,
-    private polls: PollsService
+    private polls: PollsService,
+    private cr: CrService
   ) {}
 
   /** Modifications enregistrées (GET /api/changes) */
@@ -141,6 +143,7 @@ export class ChangeHistoryService {
         this.undoInProgress = false;
         this.state.showToast('Modification annulée');
         this.state.loadDashboard();
+        this.cr.loadPinned();
         if (this.stocks.loaded) this.stocks.loadStocks(false);
         if (this.polls.loaded) this.polls.loadPolls(false);
         if (this.gym.loaded) this.gym.load();

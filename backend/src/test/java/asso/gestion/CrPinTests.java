@@ -46,6 +46,10 @@ class CrPinTests {
         return user("bureau").roles("MEMBRE", "BUREAU");
     }
 
+    private static RequestPostProcessor autreBureau() {
+        return user("bureau2").roles("MEMBRE", "BUREAU");
+    }
+
     private static RequestPostProcessor admin() {
         return user("admin").roles("MEMBRE", "BUREAU", "ADMIN");
     }
@@ -157,6 +161,80 @@ class CrPinTests {
     }
 
     @Test
+    void undoingTheDeletionOfAPinnedMinutesBringsItBackPinned() throws Exception {
+        long a = addCr("CR de l'assemblée", "2026-09-24");
+        pin(a, true, bureau()).andExpect(status().isOk());
+        mvc.perform(delete("/api/cr-links/" + a).with(bureau()).with(csrf())).andExpect(status().isNoContent());
+        pinned(membre()).andExpect(status().isNoContent());
+
+        JsonNode last = lastChange();
+        assertEquals("Suppression du compte rendu « CR de l'assemblée »", last.get("label").asText());
+        undo(last);
+        JsonNode back = read(pinned(membre()).andExpect(status().isOk()));
+        assertEquals(a, back.get("id").asLong(), "le compte rendu revient, épinglé");
+        assertTrue(back.get("notified").asBoolean(), "avec sa date de « Prévenir les membres »");
+    }
+
+    @Test
+    void undoNeverLeavesTwoMinutesPinned() throws Exception {
+        long a = addCr("CR de l'assemblée", "2026-09-24");
+        long b = addCr("CR de la réunion du loto", "2026-10-08");
+        pin(a, false, bureau()).andExpect(status().isOk());
+        unpin(a, bureau()).andExpect(status().isNoContent());
+        long unpinA = lastChange().get("id").asLong();
+        pin(b, false, autreBureau()).andExpect(status().isOk());
+
+        // « Annuler » de son auteur : refusé, B reste le seul épinglé
+        String refused = message(mvc.perform(post("/api/my-changes/" + unpinA + "/undo").with(bureau()).with(csrf()))
+                .andExpect(status().isConflict()));
+        assertTrue(refused.contains("« CR de la réunion du loto »"), refused);
+        assertEquals(b, read(pinned(membre()).andExpect(status().isOk())).get("id").asLong());
+
+        // L'Historique des administrateurs n'est pas soumis à cette règle : l'ancienne épingle revient, sans compter
+        undo(unpinA);
+        assertEquals(b, read(pinned(membre()).andExpect(status().isOk())).get("id").asLong(), "la plus récente seule compte");
+        JsonNode list = read(mvc.perform(get("/api/cr-links").with(membre())).andExpect(status().isOk()));
+        assertEquals(2, list.size());
+        assertEquals(b, list.get(0).get("id").asLong());
+        assertTrue(list.get(0).get("pinned").asBoolean());
+        assertFalse(list.get(1).get("pinned").asBoolean(), "une seule punaise");
+
+        // Désépingler retire toutes les épingles : l'ancienne ne revient pas
+        unpin(b, bureau()).andExpect(status().isNoContent());
+        pinned(membre()).andExpect(status().isNoContent());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cr_pins", Integer.class));
+
+        // Le même compte rendu épinglé de nouveau, puis son désépinglage d'avant annulé : il n'apparaît qu'une fois
+        pin(a, false, bureau()).andExpect(status().isOk());
+        unpin(a, bureau()).andExpect(status().isNoContent());
+        long unpinAgain = lastChange().get("id").asLong();
+        pin(a, false, autreBureau()).andExpect(status().isOk());
+        undo(unpinAgain);
+        list = read(mvc.perform(get("/api/cr-links").with(membre())).andExpect(status().isOk()));
+        assertEquals(2, list.size(), "pas de doublon dans la liste");
+        assertEquals(a, list.get(0).get("id").asLong());
+        assertTrue(list.get(0).get("pinned").asBoolean());
+    }
+
+    @Test
+    void membersCloseTheBannerWhenTheAppIsReadOnlyOrTheTabHidden() throws Exception {
+        long a = addCr("CR de l'assemblée", "2026-09-24");
+        pin(a, false, bureau()).andExpect(status().isOk());
+        long pinId = read(pinned(membre()).andExpect(status().isOk())).get("pinId").asLong();
+
+        settings("{\"readOnlyMode\":true}");
+        pin(a, false, bureau()).andExpect(status().isForbidden());
+        dismiss(pinId, membre()).andExpect(status().isNoContent());
+        assertTrue(read(pinned(membre()).andExpect(status().isOk())).get("dismissed").asBoolean(), "fermé en lecture seule");
+        settings("{\"readOnlyMode\":false}");
+
+        settings("{\"hiddenNav\":[\"resources:cr\"],\"hiddenNavMobile\":[\"resources:cr\"]}");
+        unpin(a, bureau()).andExpect(status().isForbidden());
+        dismiss(pinId, bureau()).andExpect(status().isNoContent());
+        assertTrue(read(pinned(bureau()).andExpect(status().isOk())).get("dismissed").asBoolean(), "fermé, rubrique masquée");
+    }
+
+    @Test
     void thePinTravelsWithTheBackup() throws Exception {
         long a = addCr("CR de l'assemblée", "2026-09-24");
         pin(a, false, bureau()).andExpect(status().isOk());
@@ -210,7 +288,16 @@ class CrPinTests {
     }
 
     private void undo(JsonNode change) throws Exception {
-        mvc.perform(post("/api/changes/" + change.get("id").asLong() + "/undo").with(admin()).with(csrf()))
+        undo(change.get("id").asLong());
+    }
+
+    /** Annulation par l'Historique des administrateurs. */
+    private void undo(long changeId) throws Exception {
+        mvc.perform(post("/api/changes/" + changeId + "/undo").with(admin()).with(csrf())).andExpect(status().isOk());
+    }
+
+    private void settings(String body) throws Exception {
+        mvc.perform(put("/api/settings").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());
     }
 

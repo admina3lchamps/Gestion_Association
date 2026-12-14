@@ -26,7 +26,7 @@
           {{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : 'Sans date' }}
           <span class="my-task-rel" *ngIf="l.createdBy"><app-person [name]="l.createdBy" [account]="l.createdByKey" [inline]="true"></app-person></span>
         </span>
-        <!-- La ligne de la date est prise par « Modifier » et « Supprimer » : l'étoile est au bout de la ligne du titre -->
+        <!-- L'étoile est au bout de la ligne du titre ; pour le bureau, la rangée « Épingler / Modifier / Supprimer » passe dessous -->
         <span class="my-task-main fav-end">
           <span class="cr-pin-marker" *ngIf="l.pinned" title="Épinglé : en haut de l'Accueil de chacun"><app-icon class="sm" name="pin"></app-icon><span class="visually-hidden">Épinglé</span></span>
           <a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link my-task-desc"

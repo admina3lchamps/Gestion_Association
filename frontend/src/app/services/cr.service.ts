@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
-import { CrLink, PinnedCr, SharePointItem } from '../models/planning.models';
+import { CrLink, PinnedCr, Season, SharePointItem } from '../models/planning.models';
 import { DOCUMENT_FILE_TYPES, formatFileSize } from '../utils/files';
 import { localPrefs } from '../utils/storage';
 import { scrollBehavior } from '../utils/motion';
@@ -63,6 +63,9 @@ export class CrService {
   pinSaving = false;
   /** Lien direct : compte rendu mis en évidence dans la liste (effacé quand on quitte l'écran) */
   focusId?: number;
+  /** Saison affichée avant qu'un lien direct ne passe à celle du compte rendu (rétablie en quittant l'écran) */
+  private seasonBeforeLink?: Season;
+  private linkSeasonId?: number;
   /** Change à chaque épingle notée « ouverte » sur l'appareil (clé du cache de la cloche) */
   openedVersion = 0;
   private static readonly OPENED_KEY = 'crPinOpened';
@@ -141,7 +144,8 @@ export class CrService {
 
   /**
    * Lien direct ?ouvrir=cr&id= (l'écran est déjà ouvert) : le compte rendu est mis en évidence, amené à l'écran, et son
-   * lien reçoit le focus ; s'il est l'épinglé d'une autre saison que celle affichée, la liste passe à sa saison.
+   * lien reçoit le focus ; s'il est l'épinglé d'une autre saison que celle affichée, la liste passe à sa saison, le
+   * temps de l'écran : elle n'est pas mémorisée, et celle d'avant revient en quittant l'écran (`leave`).
    */
   focusCr(id: number): void {
     this.focusId = id;
@@ -152,13 +156,28 @@ export class CrService {
         const season = pinned?.id === id && pinned.seasonId != null && pinned.seasonId !== shown
           ? this.state.seasons.find((s) => s.id === pinned.seasonId) : undefined;
         if (season) {
-          this.state.selectSeason(season);
+          this.seasonBeforeLink = this.state.season;
+          this.linkSeasonId = season.id;
+          this.state.selectSeason(season, false);
         } else {
           this.revealFocus();
         }
       },
       error: () => this.revealFocus()
     });
+  }
+
+  /**
+   * Écran quitté : plus de mise en évidence ; la saison montrée par un lien direct laisse place à celle d'avant, sauf
+   * si la personne en a choisi une autre entre-temps.
+   */
+  leave(): void {
+    this.focusId = undefined;
+    const before = this.seasonBeforeLink;
+    this.seasonBeforeLink = undefined;
+    if (before && this.state.selectedSeasonId === this.linkSeasonId) {
+      this.state.selectSeason(before, false);
+    }
   }
 
   /** Amène à l'écran le compte rendu mis en évidence et donne le focus à son lien, s'il est dans la liste. */

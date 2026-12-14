@@ -40,7 +40,8 @@ import java.util.Set;
  * comptabilité applique elle-même une règle plus stricte (onglet masqué sur les deux appareils : fermée au bureau,
  * lecture comprise — {@code SettingsService.accountingEnabled}). Exception :
  * Documents masqué laisse passer le fichier joint « depuis l'appareil » de la messagerie et des comptes rendus, qui
- * se dépose par les routes de Documents ({@link #SHARED_FOLDERS}).
+ * se dépose par les routes de Documents ({@link #SHARED_FOLDERS}). Fermer le bandeau du compte rendu épinglé reste
+ * permis : c'est un choix d'affichage personnel, pas une modification des comptes rendus.
  */
 @Component
 public class HiddenNavFilter extends OncePerRequestFilter {
@@ -71,6 +72,8 @@ public class HiddenNavFilter extends OncePerRequestFilter {
 
     private static final String FOLDERS = "/api/sharepoint/folders";
     private static final String UPLOAD = "/api/sharepoint/upload";
+    /** Fermer le bandeau du compte rendu épinglé : un choix d'affichage personnel, comme un message lu, jamais refusé. */
+    private static final String CR_BANNER_DISMISS = "/api/cr-links/pinned/\\d+/dismiss";
     /** Taille au-delà de laquelle le corps d'une création de dossier n'est pas lu : la demande est refusée. */
     private static final int FOLDER_BODY_MAX = 1024;
 
@@ -105,6 +108,9 @@ public class HiddenNavFilter extends OncePerRequestFilter {
     }
 
     private boolean masked(String path) {
+        if (path.matches(CR_BANNER_DISMISS)) {
+            return false;
+        }
         boolean concerned = ROUTES.values().stream().flatMap(List::stream).anyMatch(prefix -> under(path, prefix));
         if (!concerned) {
             return false;

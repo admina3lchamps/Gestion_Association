@@ -52,11 +52,12 @@ public class ReadOnlyModeFilter extends OncePerRequestFilter {
 
     /**
      * Chemins d'écriture toujours autorisés, même en lecture seule (préférences, notifications de l'appareil, verrous,
-     * messages lus, messagerie) — et le classeur Excel de la comptabilité : il se demande par POST pour qu'un simple lien
-     * ne suffise pas à le télécharger, mais ne modifie rien.
+     * messages lus, bandeau du compte rendu épinglé fermé, messagerie) — et le classeur Excel de la comptabilité : il se
+     * demande par POST pour qu'un simple lien ne suffise pas à le télécharger, mais ne modifie rien.
      */
     private static boolean allowed(String path) {
         return path.startsWith("/api/me/") || path.startsWith("/api/device/") || path.startsWith("/api/locks/") || path.startsWith("/api/chat/") || path.startsWith("/api/messages/inbox")
-                || path.matches("/api/messages/\\d+/dismiss") || path.equals("/api/accounting/export");
+                || path.matches("/api/messages/\\d+/dismiss") || path.matches("/api/cr-links/pinned/\\d+/dismiss")
+                || path.equals("/api/accounting/export");
     }
 }

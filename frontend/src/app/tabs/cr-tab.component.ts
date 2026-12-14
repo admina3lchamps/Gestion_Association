@@ -25,8 +25,8 @@ export class CrTabComponent implements OnDestroy {
   protected readonly appearance = inject(AppearanceService);
   protected readonly cr = inject(CrService);
 
-  /** Quitter l'écran efface la mise en évidence d'un lien direct (?ouvrir=cr&id=). */
+  /** Quitter l'écran efface la mise en évidence d'un lien direct (?ouvrir=cr&id=) et rend la saison d'avant. */
   ngOnDestroy(): void {
-    this.cr.focusId = undefined;
+    this.cr.leave();
   }
 }

@@ -71,11 +71,12 @@ public class CrLinkController {
 
     /**
      * Tous les comptes rendus : l'épinglé d'abord, puis du plus récent au plus ancien (date de réunion, puis date
-     * d'ajout).
+     * d'ajout). Seule l'épingle la plus récente compte : « Annuler » dans l'Historique peut en remettre une plus ancienne.
      */
     private List<CrLink> list() {
         return jdbc.query("SELECT c.id, c.title, c.url, c.meeting_date, c.created_by, c.created_by_username, c.created_at, "
-                        + "c.season_id, p.id AS pin_id FROM cr_links c LEFT JOIN cr_pins p ON p.cr_link_id = c.id "
+                        + "c.season_id, p.id AS pin_id FROM cr_links c "
+                        + "LEFT JOIN cr_pins p ON p.cr_link_id = c.id AND p.id = (SELECT MAX(id) FROM cr_pins) "
                         + "ORDER BY CASE WHEN p.id IS NULL THEN 1 ELSE 0 END, CASE WHEN c.meeting_date IS NULL THEN 1 ELSE 0 END, "
                         + "c.meeting_date DESC, c.id DESC",
                 (rs, i) -> new CrLink(rs.getLong("id"), rs.getString("title"), rs.getString("url"),

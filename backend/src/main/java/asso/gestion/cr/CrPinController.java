@@ -94,14 +94,17 @@ public class CrPinController {
         return current().orElseThrow();
     }
 
-    /** Retire l'épingle de ce compte rendu ; rien s'il n'est pas épinglé. */
+    /**
+     * Retire l'épingle de ce compte rendu ; rien s'il n'est pas l'épinglé. Seule l'épingle la plus récente compte
+     * (« Annuler » dans l'Historique peut en remettre une plus ancienne) : désépingler les retire toutes.
+     */
     @DeleteMapping("/{id}/pin")
     public ResponseEntity<Void> unpin(@PathVariable long id) {
         List<String> titles = jdbc.queryForList("SELECT c.title FROM cr_pins p JOIN cr_links c ON c.id = p.cr_link_id "
-                + "WHERE p.cr_link_id = ?", String.class, id);
+                + "WHERE p.id = (SELECT MAX(id) FROM cr_pins) AND p.cr_link_id = ?", String.class, id);
         if (!titles.isEmpty()) {
             changeLog.record("Compte rendu désépinglé : « " + titles.getFirst() + " »",
-                    () -> { jdbc.update("DELETE FROM cr_pins WHERE cr_link_id = ?", id); });
+                    () -> { jdbc.update("DELETE FROM cr_pins"); });
         }
         return ResponseEntity.noContent().build();
     }
