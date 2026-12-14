@@ -51,7 +51,7 @@
   <p *ngIf="edition?.editable === false" class="hint">Saison close : les inscriptions sont en consultation seule.</p>
   <p *ngIf="edition?.participants?.length === 0" class="hint">Aucun participant pour cette édition.</p>
   <article class="card festival-entry" *ngFor="let entry of edition?.participants; trackBy: trackById" [attr.data-festival-participant-id]="entry.id">
-    <app-person [name]="entry.name"></app-person>
+    <app-person [name]="entry.name" [person]="personOf(entry)"></app-person>
     <span>{{ entry.organization }}<ng-container *ngIf="entry.organization && entry.role"> · </ng-container>{{ entry.role }}</span>
     <div class="festival-actions" *ngIf="canEdit && !editing">
       <button type="button" class="btn btn-outline-dark" [attr.aria-label]="'Modifier ' + entry.name" (click)="openPerson(entry)">Modifier</button>

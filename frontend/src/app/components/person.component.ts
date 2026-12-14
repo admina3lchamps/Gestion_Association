@@ -17,9 +17,9 @@ export function hueOf(name: string): number {
 /**
  * Personne : pastille ronde et nom ; « Non attribué » en rouge si personne n'est désigné. La pastille porte l'image
  * de profil choisie par la personne (visible de tous, `AvatarsService`), à défaut ses initiales colorées. L'image se
- * retrouve par le compte (`account` : clé `…Key` de la réponse) ou la personne (`person` : `personId` d'un membre)
- * quand l'écran les connaît, sinon par le nom affiché. Un responsable qui est un membre désactivé garde son nom,
- * suivi de « (désactivé) » (`inactive`).
+ * retrouve uniquement par le compte (`account` : clé `…Key` de la réponse) ou la personne (`person` : `personId`
+ * d'un membre, d'un adhérent relié) ; sans l'un ni l'autre, ses initiales — jamais par le nom affiché. Un responsable
+ * qui est un membre désactivé garde son nom, suivi de « (désactivé) » (`inactive`).
  */
 @Component({
   selector: 'app-person',
@@ -56,7 +56,7 @@ export class PersonComponent {
 
   /** Image de profil de la personne, si elle en a choisi une. */
   get image(): string | null {
-    const url = this.unassigned ? null : this.avatars.urlFor({ account: this.account, person: this.person, name: this.name });
+    const url = this.unassigned ? null : this.avatars.urlFor({ account: this.account, person: this.person });
     return url && url !== this.failed ? url : null;
   }
 

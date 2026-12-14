@@ -12,7 +12,9 @@ import { downloadText, normalizeHeader, parseAmount, parseCsv, parseDateFr, pars
  *  - liste (GET /api/adherents), recherche et filtre de cotisation ; case « Cotisation payée » (PUT /api/adherents/{id}/fee) ;
  *  - fiche d'un adhérent (AdherentDialogComponent) avec verrou d'édition « adherent » (PUT/DELETE /api/locks/adherent/{id}),
  *    enregistrement (POST/PUT /api/adherents) et suppression (DELETE /api/adherents/{id}) ;
- *  - export et import d'un fichier CSV (POST /api/adherents/import).
+ *  - export et import d'un fichier CSV (POST /api/adherents/import) ;
+ *  - lien avec un membre de l'association (`personId`, choisi dans la fiche par le bureau) : la pastille de l'adhérent
+ *    montre l'image du compte relié à ce membre par un administrateur ; jamais déduit du nom ni de l'adresse.
  * Modifications réservées au bureau, sur une saison non terminée.
  */
 @Injectable({ providedIn: 'root' })
@@ -76,6 +78,11 @@ export class AdherentsService {
   adherentLockedBy = '';
   /** Enregistrement de la fiche en cours : bouton désactivé (pas de double envoi) */
   adherentSaving = false;
+  /**
+   * Choix « Membre de l'association » de la fiche ouverte (composés à son ouverture : tableau gardé) : les membres de la
+   * saison de l'adhérent, et le membre déjà relié s'il n'en fait plus partie.
+   */
+  personOptions: { personId: number; label: string }[] = [];
   private adherentLockTimer?: ReturnType<typeof setInterval>;
   private adherentLockId?: number;
 
@@ -176,7 +183,8 @@ export class AdherentsService {
    */
   openAdherent(a?: Adherent): void {
     this.closeAdherent();
-    this.adherentDraft = a ? { ...a } : { lastName: '', firstName: '', email: '', phone: '', feePaid: false, comment: '', role: 'ADHERENT' };
+    this.adherentDraft = a ? { ...a } : { lastName: '', firstName: '', email: '', phone: '', feePaid: false, comment: '', role: 'ADHERENT', personId: null };
+    this.personOptions = this.personChoices(this.adherentDraft);
     const id = a?.id;
     if (!id || !this.canEditAdherents) {
       return;
@@ -205,6 +213,33 @@ export class AdherentsService {
     });
   }
 
+  /**
+   * Membres de l'association (catégorie Membre) de la saison de l'adhérent, par leur identité de personne ; « (désactivé) »
+   * et « relié à … » (autre adhérent de la saison : le serveur refusera ce choix) sont dits dans le libellé. Une personne
+   * déjà reliée qui n'est plus membre de cette saison reste proposée, en tête, comme choix courant.
+   */
+  private personChoices(d: Adherent): { personId: number; label: string }[] {
+    const season = d.seasonId ?? this.state.dashboard?.season?.id;
+    const rows = this.state.dashboard?.season?.id === season ? this.state.dashboard?.memberMatrix.rows ?? [] : [];
+    const linked = new Map<number, string>();
+    for (const a of this.list) {
+      if (a.personId != null && a.id !== d.id) {
+        linked.set(a.personId, this.adherentName(a));
+      }
+    }
+    const options = rows
+      .filter((r) => r.category === 'MEMBRE' && r.personId != null)
+      .map((r) => {
+        const other = linked.get(r.personId!);
+        return { personId: r.personId!, label: r.name + (r.inactive ? ' (désactivé)' : '') + (other ? ` — relié à ${other}` : '') };
+      })
+      .sort((x, y) => x.label.localeCompare(y.label, 'fr'));
+    if (d.personId != null && !options.some((o) => o.personId === d.personId)) {
+      options.unshift({ personId: d.personId, label: `${d.personName ?? 'Membre'} (pas membre de cette saison)` });
+    }
+    return options;
+  }
+
   /** Fiche modifiable : bureau, et pas de verrou pris par une autre personne */
   get adherentEditable(): boolean {
     return this.canEditAdherents && !this.adherentLockedBy;
@@ -219,6 +254,7 @@ export class AdherentsService {
       this.adherentLockId = undefined;
     }
     this.adherentDraft = undefined;
+    this.personOptions = [];
     this.adherentLockedBy = '';
   }
 
@@ -239,6 +275,7 @@ export class AdherentsService {
       email: d.email?.trim() || null,
       phone: d.phone?.trim() || null,
       comment: d.comment?.trim() || null,
+      personId: d.personId ?? null,
       seasonId: this.state.dashboard?.season?.id
     };
     const request = d.id ? this.api.updateAdherent(d.id, payload) : this.api.createAdherent(payload);

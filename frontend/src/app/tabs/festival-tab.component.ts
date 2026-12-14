@@ -217,6 +217,16 @@ export class FestivalTabComponent implements DoCheck {
   }
 
   readonly trackById = (_index: number, item: { id: number }): number => item.id;
+
+  /**
+   * Personne d'un participant qui est un membre (pastille : image du compte relié à cette personne), retrouvée par
+   * l'identifiant du membre parmi ceux de la saison affichée — jamais par le nom. Personne externe ou membre d'une
+   * autre saison : null (initiales).
+   */
+  personOf(entry: FestivalParticipant): number | null {
+    if (entry.memberId == null || this.state.dashboard?.season?.id !== this.edition?.seasonId) return null;
+    return this.state.dashboard?.memberMatrix.rows.find((r) => r.id === entry.memberId)?.personId ?? null;
+  }
   readonly trackByName = (_index: number, name: string): string => name;
 
   private write(source: Observable<unknown>, message = 'Enregistré'): void {

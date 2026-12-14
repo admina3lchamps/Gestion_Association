@@ -826,13 +826,13 @@ export interface Adherent {
   /** Fonction au bureau (« Président·e », « Trésorier·e »…), uniquement pour le statut BUREAU */
   bureauFunction?: string | null;
   /**
-   * Pastille : clé de l'image du compte dont l'identifiant ou l'adresse personnelle est l'adresse de l'adhérent (calculée
-   * par le serveur, pour le bureau seulement), et personne du seul membre de la saison qui porte ses prénom et nom
-   * (« Prénom Nom » ou « Nom Prénom ») ou, pour un adhérent au statut Membre, son prénom seul ou suivi de l'initiale de
-   * son nom quand aucun autre adhérent ne peut le porter
+   * Membre de l'association auquel le bureau a relié l'adhérent (identité de sa personne, `MemberRow.personId`) : la
+   * pastille montre l'image du compte relié à cette personne par un administrateur. Jamais déduit du nom ni de
+   * l'adresse. null : aucun lien (initiales).
    */
-  avatarKey?: string | null;
   personId?: number | null;
+  /** Nom de ce membre (lu par le serveur, par l'identité de la personne) ; seulement en lecture */
+  personName?: string | null;
 }
 
 /** Statut d'un adhérent dans l'association */
@@ -1220,12 +1220,11 @@ export interface Favorites {
   items: FavoriteItem[];
 }
 
-/** Image de profil d'un compte, telle que l'annuaire la désigne (GET /api/avatars) : identifiant et version de son adresse, noms sous lesquels la personne est affichée. */
+/** Image de profil d'un compte, telle que l'annuaire la désigne (GET /api/avatars) : identifiant et version de son adresse, sans aucun nom. */
 export interface AvatarEntry {
   /** Identifiant de l'image, qui est aussi la clé du compte (`…Key` des autres réponses) */
   id: string;
   v: string;
-  names: string[];
   /** Personne reliée au compte par un administrateur (null : aucune) ; entrées rangées du compte ouvert le plus récemment au plus ancien */
   person?: number | null;
 }

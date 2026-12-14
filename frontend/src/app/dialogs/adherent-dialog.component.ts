@@ -27,6 +27,8 @@ export class AdherentDialogComponent {
   protected readonly adherents = inject(AdherentsService);
   protected readonly detail = inject(DetailService);
 
+  protected readonly trackByPerson = (_: number, o: { personId: number }): number => o.personId;
+
   /** Fiche ouverte (la fenêtre n'existe que si une fiche est ouverte) */
   protected get d(): Adherent {
     return this.adherents.adherentDraft!;

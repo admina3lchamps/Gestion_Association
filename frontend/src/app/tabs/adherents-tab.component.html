@@ -36,7 +36,7 @@
        [class.locked-row]="state.lockedBy('adherent', a.id)" [class.has-comment]="!!a.comment"
        (click)="adherents.openAdherent(a)">
     <span class="my-task-date entry-title-col">
-      <span class="adherent-who"><app-person aria-hidden="true" [name]="adherents.adherentName(a)" [account]="a.avatarKey" [person]="a.personId" [compact]="true"></app-person>
+      <span class="adherent-who"><app-person aria-hidden="true" [name]="adherents.adherentName(a)" [person]="a.personId" [compact]="true"></app-person>
         <span class="entry-card-title">{{ a.firstName }} <strong>{{ a.lastName }}</strong></span></span>
       <span class="role-badge" *ngIf="adherents.roleBadge(a) as badge">{{ badge }}</span>
     </span>
@@ -75,7 +75,7 @@
         [class.paid-row]="a.feePaid" [class.unpaid-row]="!a.feePaid" [class.locked-row]="state.lockedBy('adherent', a.id)"
         (click)="adherents.openAdherent(a)">
       <td [class.has-comment]="!!a.comment">
-        <span class="adherent-who"><app-person aria-hidden="true" [name]="adherents.adherentName(a)" [account]="a.avatarKey" [person]="a.personId" [compact]="true"></app-person>
+        <span class="adherent-who"><app-person aria-hidden="true" [name]="adherents.adherentName(a)" [person]="a.personId" [compact]="true"></app-person>
           <span class="adherent-name">{{ a.firstName }} <strong>{{ a.lastName }}</strong></span></span>
         <span class="role-badge" *ngIf="adherents.roleBadge(a) as badge">{{ badge }}</span>
         <span class="lock-badge" *ngIf="state.lockedBy('adherent', a.id) as who">🔒 En cours d'édition par {{ who }}</span>

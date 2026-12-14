@@ -695,12 +695,12 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   (`services/avatars.service.ts`, `avatars` : annuaire lu une fois le compte connu, relu après cinq minutes et au
   changement de sa propre image), sinon ses initiales. **L'image se retrouve par un identifiant dès que l'écran en a
   un** : `[account]="…Key"` (clé du compte que portent les réponses qui nomment un compte : `createdByKey`,
-  `avatarKey`, `senderKey`, `authorKey`, `ownerKey`, `key`) ou `[person]="…personId"` (membre) ; un nom seul passe
-  par les membres de la saison affichée (`avatars.setMembers`, appelé par `applyDashboard` : nom porté par un seul
-  membre → sa personne), puis par les noms de l'annuaire (un nom porté par les comptes de deux personnes différentes
-  garde ses initiales). Tout nouvel affichage d'une personne passe l'identifiant qu'il connaît. `[inline]="true"` dans une phrase ou une ligne de détail (le nom garde la taille du texte voisin),
+  `avatarKey`, `senderKey`, `authorKey`, `ownerKey`, `key`) ou `[person]="…personId"` (membre, adhérent relié par le
+  bureau, participant membre de la Fête retrouvé par `memberId`) ; **jamais de rapprochement par le nom pour relier
+  une personne à un compte ou à une image** : un nom seul (responsable d'une tâche, auteur d'un compte rendu…) garde
+  ses initiales. Tout nouvel affichage d'une personne passe l'identifiant qu'il connaît. `[inline]="true"` dans une phrase ou une ligne de détail (le nom garde la taille du texte voisin),
   `[compact]="true"` pour la pastille seule (nom lu par les lecteurs d'écran). Ne plus écrire un nom de responsable
-  ou d'auteur en texte nu ; une pastille propre à un écran (messagerie) lit `avatars.urlFor({ account, person, name })`.
+  ou d'auteur en texte nu ; une pastille propre à un écran (messagerie) lit `avatars.urlFor({ account, person })`.
   `MenuSelectComponent` a la même entrée `compact` (en-tête d'activité de la Liste sur smartphone). **Un responsable
   qui se choisit dans une liste ou un tableau** passe par `<app-menu-select kind="person">` (Planning, tableau des
   Événements), pas par un `<select>` : ses choix viennent de `personOptions(noms)` (mêmes tableaux tant que la liste

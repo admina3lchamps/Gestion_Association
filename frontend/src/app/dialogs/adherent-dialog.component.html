@@ -33,6 +33,16 @@
     </select>
   </div>
   <ng-container *ngIf="state.isBureau">
+    <!-- Lien avec un membre de l'association, par l'identité de sa personne (jamais par le nom) : image de la pastille -->
+    <div class="form-row">
+      <label for="adherent-person">Membre de l'association</label>
+      <select id="adherent-person" [(ngModel)]="d.personId" [disabled]="!adherents.adherentEditable"
+              aria-describedby="adherent-person-help">
+        <option [ngValue]="null">— Aucun —</option>
+        <option *ngFor="let o of adherents.personOptions; trackBy: trackByPerson" [ngValue]="o.personId">{{ o.label }}</option>
+      </select>
+      <p class="hint" id="adherent-person-help">L'image de profil de l'adhérent est celle du compte relié à ce membre par un administrateur.</p>
+    </div>
     <div class="form-row">
       <label>E-mail</label>
       <input type="email" [(ngModel)]="d.email" maxlength="320" [disabled]="!adherents.adherentEditable" inputmode="email" />
