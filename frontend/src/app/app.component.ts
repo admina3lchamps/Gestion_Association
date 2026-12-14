@@ -245,6 +245,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.loadFor();
     this.state.loadMe(() => {
       this.messages.loadActiveMessages(true);
+      this.cr.loadPinned();
       // Application Android : autorisation des notifications et enregistrement de l'appareil
       this.push.start();
       // Rôle connu : écran d'arrivée (Administration › Vue d'ensemble pour un administrateur), si l'adresse n'en désigne aucun
@@ -279,6 +280,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
         hiddenSince = Date.now();
       } else {
         this.messages.loadActiveMessages(false);
+        this.cr.loadPinned();
         this.state.refreshSettings(AppComponent.SETTINGS_MIN_AGE_MS);
         this.undo.refresh();
         this.avatars.refreshIfOld();
@@ -290,6 +292,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
     });
     onAndroidEvent('resume', () => this.zone.run(() => {
       this.messages.loadActiveMessages(false);
+      this.cr.loadPinned();
       this.state.refreshSettings(AppComponent.SETTINGS_MIN_AGE_MS);
     }));
     // Fermeture de l'onglet : libère le verrou de la fiche ouverte (sinon il expire après 90 s)
@@ -446,6 +449,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.state.loadSeasons();
     this.state.refreshLocks();
     this.messages.loadActiveMessages(false);
+    this.cr.loadPinned();
     this.undo.refresh();
     this.avatars.load();
     this.loadFor(false);
@@ -885,6 +889,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
         this.push.start();
         this.myTasks.loadMyTasks();
         this.messages.loadActiveMessages(false);
+        this.cr.loadPinned();
         // Autre compte : son écran d'arrivée, comme s'il ouvrait l'application
         this.nav.openArrival();
         this.reloadForProfile();

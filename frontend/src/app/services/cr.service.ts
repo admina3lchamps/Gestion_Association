@@ -4,6 +4,8 @@ import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import { CrLink, PinnedCr, SharePointItem } from '../models/planning.models';
 import { DOCUMENT_FILE_TYPES, formatFileSize } from '../utils/files';
+import { localPrefs } from '../utils/storage';
+import { scrollBehavior } from '../utils/motion';
 
 /**
  * Onglet CR : liens vers les comptes rendus (injecté sous le nom `cr`).
@@ -14,7 +16,11 @@ import { DOCUMENT_FILE_TYPES, formatFileSize } from '../utils/files';
  *  - modification et suppression par le bureau (PUT/DELETE /api/cr-links/{id}) ;
  *  - compte rendu épinglé (`pinned`, GET /api/cr-links/pinned, relu avec la liste) : le bureau épingle un compte rendu
  *    par la fenêtre « Épingler » (PinCrDialogComponent : case « Prévenir les membres », PUT /api/cr-links/{id}/pin) ou
- *    le désépingle (DELETE /api/cr-links/{id}/pin) ; un seul à la fois.
+ *    le désépingle (DELETE /api/cr-links/{id}/pin) ; un seul à la fois. Il est aussi en haut de l'Accueil
+ *    (HomePinnedCrComponent : « Lire le compte rendu », ✕ qui le masque pour soi, POST /api/cr-links/pinned/{pinId}/dismiss)
+ *    et dans la cloche (NotificationsService) tant que la personne ne l'a pas ouvert sur cet appareil ;
+ *  - lien direct ?ouvrir=cr&id= (DeepLinkService) : le compte rendu est mis en évidence dans la liste (`focusId`), dans
+ *    sa saison s'il est l'épinglé d'une autre saison.
  */
 @Injectable({ providedIn: 'root' })
 export class CrService {
@@ -55,6 +61,13 @@ export class CrService {
   pinNotify = true;
   /** Épinglage ou désépinglage en cours : boutons désactivés (pas de double envoi) */
   pinSaving = false;
+  /** Lien direct : compte rendu mis en évidence dans la liste (effacé quand on quitte l'écran) */
+  focusId?: number;
+  /** Change à chaque épingle notée « ouverte » sur l'appareil (clé du cache de la cloche) */
+  openedVersion = 0;
+  private static readonly OPENED_KEY = 'crPinOpened';
+  /** Épingles dont le compte rendu a été ouvert sur cet appareil (les plus récentes) : l'annonce de la cloche est retirée */
+  private openedPins: number[] = JSON.parse(localPrefs.get(CrService.OPENED_KEY) || '[]') as number[];
 
   /**
    * Adresse d'ouverture des comptes rendus SharePoint (lien de partage → adresse du document, comme dans la fenêtre
@@ -83,7 +96,82 @@ export class CrService {
   /** Ouvre le compte rendu dans un nouvel onglet (ou l'application Word / PDF du téléphone), comme la fenêtre SharePoint. */
   openCr(l: CrLink, event?: Event): void {
     event?.preventDefault();
+    if (this.pinned && l.id === this.pinned.id) {
+      this.markPinOpened(this.pinned.pinId);
+    }
     window.open(this.crOpenUrl(l), '_blank', 'noopener');
+  }
+
+  /** Bandeau de l'Accueil : le compte rendu épinglé, sauf s'il a été masqué (null : rien à montrer). */
+  get pinnedBanner(): PinnedCr | null {
+    return this.pinned && !this.pinned.dismissed ? this.pinned : null;
+  }
+
+  /** « Lire le compte rendu » (bandeau, cloche) : ouvre le document comme depuis la liste. */
+  openPinned(): void {
+    const p = this.pinned;
+    if (p) {
+      this.openCr({ id: p.id, title: p.title, url: p.url, meetingDate: p.meetingDate });
+    }
+  }
+
+  /** ✕ du bandeau : masqué pour soi, jusqu'à un nouvel épinglage. */
+  dismissPinned(): void {
+    const p = this.pinned;
+    if (!p) {
+      return;
+    }
+    this.pinned = { ...p, dismissed: true };
+    this.api.dismissPinnedCr(p.pinId).subscribe({ error: (e) => console.error(e) });
+  }
+
+  /** Le compte rendu de cette épingle a été ouvert sur cet appareil. */
+  isPinOpened(pinId: number): boolean {
+    return this.openedPins.includes(pinId);
+  }
+
+  private markPinOpened(pinId: number): void {
+    if (this.openedPins.includes(pinId)) {
+      return;
+    }
+    this.openedPins = [...this.openedPins, pinId].slice(-50);
+    localPrefs.set(CrService.OPENED_KEY, JSON.stringify(this.openedPins));
+    this.openedVersion++;
+  }
+
+  /**
+   * Lien direct ?ouvrir=cr&id= (l'écran est déjà ouvert) : le compte rendu est mis en évidence, amené à l'écran, et son
+   * lien reçoit le focus ; s'il est l'épinglé d'une autre saison que celle affichée, la liste passe à sa saison.
+   */
+  focusCr(id: number): void {
+    this.focusId = id;
+    this.api.getPinnedCr().subscribe({
+      next: (pinned) => {
+        this.pinned = pinned ?? null;
+        const shown = this.state.selectedSeasonId ?? this.state.dashboard?.season?.id;
+        const season = pinned?.id === id && pinned.seasonId != null && pinned.seasonId !== shown
+          ? this.state.seasons.find((s) => s.id === pinned.seasonId) : undefined;
+        if (season) {
+          this.state.selectSeason(season);
+        } else {
+          this.revealFocus();
+        }
+      },
+      error: () => this.revealFocus()
+    });
+  }
+
+  /** Amène à l'écran le compte rendu mis en évidence et donne le focus à son lien, s'il est dans la liste. */
+  private revealFocus(): void {
+    const id = this.focusId;
+    if (id === undefined || !this.crLinks.some((l) => l.id === id)) {
+      return;
+    }
+    setTimeout(() => {
+      const row = document.querySelector<HTMLElement>(`[data-cr-id="${id}"]`);
+      row?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+      row?.querySelector<HTMLElement>('.cr-link')?.focus({ preventScroll: true });
+    }, 80);
   }
 
   /** GET /api/cr-links. */
@@ -95,6 +183,7 @@ export class CrService {
         this.crLinks = links;
         this.crLoading = false;
         this.resolveCrLinks(links);
+        this.revealFocus();
       },
       error: (e: HttpErrorResponse) => {
         this.crLoading = false;
@@ -106,7 +195,13 @@ export class CrService {
   /** GET /api/cr-links/pinned : compte rendu épinglé (relu avec la liste, après chaque modification). */
   loadPinned(): void {
     this.api.getPinnedCr().subscribe({
-      next: (pinned) => (this.pinned = pinned ?? null),
+      next: (pinned) => {
+        this.pinned = pinned ?? null;
+        if (pinned) {
+          // Ouvert depuis l'Accueil ou la cloche : même adresse que depuis la liste (document SharePoint résolu)
+          this.resolveCrLinks([{ title: pinned.title, url: pinned.url }]);
+        }
+      },
       error: () => undefined
     });
   }

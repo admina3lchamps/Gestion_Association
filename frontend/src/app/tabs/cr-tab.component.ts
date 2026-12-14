@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy, OnDestroy } from '@angular/core';
 import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -20,8 +20,13 @@ import { IconComponent } from '../components/icon.component';
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './cr-tab.component.html'
 })
-export class CrTabComponent {
+export class CrTabComponent implements OnDestroy {
   protected readonly state = inject(AppStateService);
   protected readonly appearance = inject(AppearanceService);
   protected readonly cr = inject(CrService);
+
+  /** Quitter l'écran efface la mise en évidence d'un lien direct (?ouvrir=cr&id=). */
+  ngOnDestroy(): void {
+    this.cr.focusId = undefined;
+  }
 }

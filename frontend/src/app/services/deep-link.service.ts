@@ -8,6 +8,7 @@ import { PollsService } from './polls.service';
 import { ChatService } from './chat.service';
 import { PhotosService } from './photos.service';
 import { TasksService } from './tasks.service';
+import { CrService } from './cr.service';
 
 /** Écran demandé : un onglet, la fenêtre « Messages », la fiche d'une tâche ou celle du Jour J d'un événement. */
 type Screen = TabId | 'messages' | 'tache' | 'jourj' | 'emails' | 'chat' | 'photos';
@@ -26,7 +27,7 @@ const SCREENS: { [name: string]: Screen } = {
 
 /**
  * Lien direct vers un écran : {@code /?ouvrir=presences}, {@code ?ouvrir=a-venir}, {@code ?ouvrir=a-faire},
- * {@code ?ouvrir=cr}, {@code ?ouvrir=messages} (Échanges › Messages), {@code ?ouvrir=tache&id=123} (fiche de la tâche),
+ * {@code ?ouvrir=cr} ({@code &id=} : compte rendu mis en évidence), {@code ?ouvrir=messages} (Échanges › Messages), {@code ?ouvrir=tache&id=123} (fiche de la tâche),
  * {@code ?ouvrir=jour-j&id=5} (fiche du Jour J de l'événement : sa tâche « Jour J », sinon l'événement),
  * {@code ?ouvrir=emails} (Paramètres › Notifications), {@code ?ouvrir=messagerie&id=4} (conversation de la messagerie),
  * {@code ?ouvrir=photos&id=12} (photo de la galerie)…
@@ -56,7 +57,8 @@ export class DeepLinkService {
     private polls: PollsService,
     private chat: ChatService,
     private photos: PhotosService,
-    private tasks: TasksService
+    private tasks: TasksService,
+    private cr: CrService
   ) {}
 
   /**
@@ -128,6 +130,10 @@ export class DeepLinkService {
     } else if (screen && openTab(screen)) {
       if (screen === 'polls' && id !== undefined) {
         this.polls.focusPoll(id);
+      }
+      if (screen === 'cr' && id !== undefined) {
+        // Notification « Compte rendu à lire » : le compte rendu est mis en évidence (une fenêtre ne s'ouvre pas sans geste)
+        this.cr.focusCr(id);
       }
     } else if (screen) {
       // Onglet masqué ou réservé (Administration › Accès et affichage, profil affiché) : le lien est signalé plutôt qu'ignoré

@@ -6,6 +6,9 @@
 <!-- Message épinglé par le bureau : bandeau, long texte replié avec « Lire la suite » (HomePinnedComponent) -->
 <section app-home-pinned *ngIf="messages.pinnedMessage as m" [message]="m" (dismiss)="messages.closePinned()"></section>
 
+<!-- Compte rendu épinglé par le bureau : bandeau sous le message épinglé (HomePinnedCrComponent) -->
+<section app-home-pinned-cr *ngIf="cr.pinnedBanner as p" [cr]="p" (read)="cr.openPinned()" (dismiss)="cr.dismissPinned()"></section>
+
 <!-- Espaces réservés (bureau, administrateurs), selon le rôle : sur smartphone seulement (sur ordinateur, ils sont dans le menu latéral) -->
 <div class="home-spaces" *ngIf="appearance.isMobile && nav.staffPages.length > 0">
   <button type="button" class="btn" *ngFor="let p of nav.staffPages" (click)="nav.go(p.id)"><app-icon class="sm" [name]="p.icon"></app-icon>{{ p.label }}</button>

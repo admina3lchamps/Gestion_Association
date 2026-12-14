@@ -16,6 +16,8 @@ import { PersonComponent } from '../components/person.component';
 import { HomeWelcomeComponent } from './home-welcome.component';
 import { HomeFavoritesComponent } from './home-favorites.component';
 import { HomePinnedComponent } from './home-pinned.component';
+import { HomePinnedCrComponent } from './home-pinned-cr.component';
+import { CrService } from '../services/cr.service';
 import { FavoritesService } from '../services/favorites.service';
 import { AssociationEvent, DashboardResponse, PlanningTask, TodoItem } from '../models/planning.models';
 import { computeTaskDate, relativeDayLabel, todayIso } from '../utils/dates';
@@ -61,7 +63,7 @@ interface UpcomingEvent {
 @Component({
   selector: 'div[app-home-page]',
   standalone: true,
-  imports: [CommonModule, IconComponent, PersonComponent, HomeWelcomeComponent, HomeFavoritesComponent, HomePinnedComponent, KeepUnitsPipe],
+  imports: [CommonModule, IconComponent, PersonComponent, HomeWelcomeComponent, HomeFavoritesComponent, HomePinnedComponent, HomePinnedCrComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './home-page.component.html'
 })
@@ -74,6 +76,7 @@ export class HomePageComponent implements OnInit, OnDestroy {
   protected readonly myTasks = inject(MyTasksService);
   protected readonly todos = inject(TodosService);
   protected readonly messages = inject(MessagesService);
+  protected readonly cr = inject(CrService);
   protected readonly detail = inject(DetailService);
   protected readonly history = inject(ChangeHistoryService);
   protected readonly welcome = inject(WelcomeService);

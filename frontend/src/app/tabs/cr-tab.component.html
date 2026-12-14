@@ -20,7 +20,8 @@
       </div>
     </div>
     <ng-template #crMobileCard>
-      <div class="my-task entry-card tappable cr-card" [class.cr-pinned]="l.pinned" (click)="cr.openCr(l)">
+      <div class="my-task entry-card tappable cr-card" [class.cr-pinned]="l.pinned" [class.cr-focus]="cr.focusId === l.id"
+           [attr.data-cr-id]="l.id" (click)="cr.openCr(l)">
         <span class="my-task-date">
           {{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : 'Sans date' }}
           <span class="my-task-rel" *ngIf="l.createdBy"><app-person [name]="l.createdBy" [account]="l.createdByKey" [inline]="true"></app-person></span>
@@ -76,7 +77,7 @@
         </td>
       </tr>
       <ng-template #crRow>
-        <tr [class.cr-pinned]="l.pinned">
+        <tr [class.cr-pinned]="l.pinned" [class.cr-focus]="cr.focusId === l.id" [attr.data-cr-id]="l.id">
           <td class="nowrap">{{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : '—' }}</td>
           <td class="wrap-any">
             <span class="fav-end"><span class="cr-pin-marker" *ngIf="l.pinned" title="Épinglé : en haut de l'Accueil de chacun"><app-icon class="sm" name="pin"></app-icon><span class="visually-hidden">Épinglé</span></span><a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link"

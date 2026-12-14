@@ -6,7 +6,8 @@ import { TasksService } from './tasks.service';
 import { TodosService } from './todos.service';
 import { DetailService } from './detail.service';
 import { NavService } from './nav.service';
-import { ActiveMessage, DashboardResponse, PlanningTask, TodoItem } from '../models/planning.models';
+import { CrService } from './cr.service';
+import { ActiveMessage, DashboardResponse, PinnedCr, PlanningTask, TodoItem } from '../models/planning.models';
 import { computeTaskDate, formatDateFr, relativeDayLabel, todayIso } from '../utils/dates';
 import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
 import { localPrefs } from '../utils/storage';
@@ -24,7 +25,8 @@ export interface AppNotification {
 /**
  * Notifications de la cloche : calculées à partir des données déjà chargées (Jour J des événements de la saison
  * affichée, pour tous ; mes tâches en retard ou proches, éléments « À faire » dont je suis responsable arrivés à
- * échéance sans être faits, messages du bureau en cours, et pour le bureau : tâches sans responsable). L'état « lu »
+ * échéance sans être faits, messages du bureau en cours, compte rendu épinglé quand le bureau a prévenu les membres —
+ * jusqu'à ce que la personne l'ouvre —, et pour le bureau : tâches sans responsable). L'état « lu »
  * est mémorisé sur l'appareil.
  * Les éléments « À faire » sont ceux déjà lus par l'Accueil ou par Planning › À faire.
  */
@@ -38,7 +40,7 @@ export class NotificationsService {
   private cache: AppNotification[] = [];
   private cacheSource?: {
     tasks?: PlanningTask[]; todos: TodoItem[]; member?: string | null; messages: ActiveMessage[]; today: string; unassigned: number;
-    dashboard?: DashboardResponse;
+    dashboard?: DashboardResponse; pinnedCr: PinnedCr | null; crOpened: number;
   };
 
   constructor(
@@ -48,7 +50,8 @@ export class NotificationsService {
     private tasks: TasksService,
     private todos: TodosService,
     private detail: DetailService,
-    private nav: NavService
+    private nav: NavService,
+    private cr: CrService
   ) {}
 
   /** Liste mise en cache tant que les données ne changent pas (utilisée par un *ngFor). */
@@ -60,12 +63,14 @@ export class NotificationsService {
     const todos = this.todos.items;
     const member = this.myTasks.myMemberName;
     const dashboard = this.state.dashboard;
+    const pinnedCr = this.cr.pinned;
+    const crOpened = this.cr.openedVersion;
     const prev = this.cacheSource;
     if (prev && prev.tasks === tasks && prev.todos === todos && prev.member === member && prev.messages === messages && prev.today === today
-        && prev.unassigned === unassigned && prev.dashboard === dashboard) {
+        && prev.unassigned === unassigned && prev.dashboard === dashboard && prev.pinnedCr === pinnedCr && prev.crOpened === crOpened) {
       return this.cache;
     }
-    this.cacheSource = { tasks, todos, member, messages, today, unassigned, dashboard };
+    this.cacheSource = { tasks, todos, member, messages, today, unassigned, dashboard, pinnedCr, crOpened };
     const out: AppNotification[] = [];
     // Jour J d'un événement, pour tous : même date que Planning › Liste (celle de la tâche « Jour J » si elle a été
     // déplacée) ; rien si cette tâche est annulée
@@ -105,6 +110,13 @@ export class NotificationsService {
       out.push({
         id: `msg-${m.id}`, icon: m.pinned ? 'pin' : 'msg', tone: 'primary', title: m.title,
         text: (m.body ?? '').slice(0, 90) || 'Message du bureau', open: () => this.nav.go('comms', 'messages')
+      });
+    }
+    // Compte rendu épinglé par le bureau, qui a prévenu les membres : jusqu'à ce qu'il soit ouvert sur cet appareil
+    if (pinnedCr && pinnedCr.notified && !pinnedCr.pinnedByMe && !this.cr.isPinOpened(pinnedCr.pinId)) {
+      out.push({
+        id: `cr-pin-${pinnedCr.pinId}`, icon: 'pin', tone: 'primary', title: 'Compte rendu à lire', text: pinnedCr.title,
+        open: () => this.cr.openPinned()
       });
     }
     if (unassigned > 0) {
