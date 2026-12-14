@@ -372,6 +372,37 @@ class ResponsiblePersonTests extends MemberTestSupport {
 
     // ----- Aides
 
+    @Test
+    void anActionRecordedBeforeThePersonColumnStillUndoesOnceItIsConverted() throws Exception {
+        long alix = addMember("Alix", "MEMBRE");
+        long monique = memberId(season, "Monique");
+        String date = LocalDate.now().plusDays(20).toString();
+        long ev = read(send(post("/api/events").param("template", "aucun"), bureau(), eventBody("Kermesse", date, "Alix", person(alix)))
+                .andExpect(status().isOk())).get("id").asLong();
+        long task = read(send(post("/api/tasks"), membre(), taskBody(ev, "Tenir la buvette", "Alix", person(alix), "À faire"))
+                .andExpect(status().isOk())).get("id").asLong();
+        send(put("/api/tasks/" + task), membre(), taskBody(ev, "Tenir la buvette", "Monique", person(monique), "À faire"))
+                .andExpect(status().isOk());
+        long change = lastChange();
+        // Action enregistrée par une version d'avant V67 : ses états ne portent pas l'identité, que la conversion a posée
+        // depuis sur la ligne (hors de l'Historique)
+        jdbc.query("SELECT id, before_json, after_json FROM change_log_row WHERE change_id = ? AND table_name = 'planning_tasks'",
+                rs -> {
+                    ObjectNode before = (ObjectNode) json.readTree(rs.getString("before_json"));
+                    ObjectNode after = (ObjectNode) json.readTree(rs.getString("after_json"));
+                    before.remove("responsible_person_id");
+                    after.remove("responsible_person_id");
+                    jdbc.update("UPDATE change_log_row SET before_json = ?, after_json = ? WHERE id = ?",
+                            before.toString(), after.toString(), rs.getLong("id"));
+                }, change);
+        assertEquals("Monique|" + person(monique), responsible("planning_tasks", task));
+
+        // L'identité posée par la conversion ne dit pas que la ligne a été modifiée depuis : « Annuler » reste possible,
+        // et remet l'état d'avant tel qu'il était enregistré, sans identité (le nom seul garde les initiales)
+        send(post("/api/changes/" + change + "/undo"), admin(), null).andExpect(status().isOk());
+        assertEquals("Alix|null", responsible("planning_tasks", task));
+    }
+
     private long memberId(long seasonId, String name) {
         return jdbc.queryForObject("SELECT id FROM members WHERE season_id = ? AND name = ?", Long.class, seasonId, name);
     }
