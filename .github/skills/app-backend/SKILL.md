@@ -558,6 +558,34 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   passe par `MemberNames` (`key`, `same` : sans la casse ni les espaces de bord, **en Java**, jamais `LOWER` en SQL).
   Un nom ne se porte qu'une fois dans la saison, membres et participants confondus (`MemberNames.checked`), et ne
   peut pas être « À définir », « All » ni « Non attribué ».
+- **Responsable choisi dans une liste : la personne du membre** (V67 : `planning_tasks.responsible_person_id`,
+  `association_events.global_responsible_person_id`, `todo_items.responsible_person_id`,
+  `admin_accounts.administrator_person_id`, `festival_admin_entries.administrator_person_id`) : l'écran envoie
+  l'identité du membre choisi (`responsiblePersonId`, `globalResponsiblePersonId`, `administratorPersonId`) ;
+  `member/ResponsiblePersons` vérifie que la personne est un membre (membre ou participant) de la saison de l'élément
+  — celle de l'événement ; « À faire », Administratif et fête : celle d'aujourd'hui — (sinon 400) et rend **le nom de ce
+  membre**, écrit dans la colonne du nom (le nom découle de l'identité, jamais l'inverse). Même identité que
+  l'enregistrée : inchangé, sans vérification. Sans identité : nom seul, identité nulle — jamais rapproché d'un membre —,
+  sauf le nom déjà enregistré renvoyé tel quel (un ancien onglet qui change le statut), qui garde l'identité. « À
+  définir », « All », Jour J : identité nulle. **Toute nouvelle écriture d'un responsable passe par
+  `ResponsiblePersons`** et écrit les deux colonnes ensemble ; une recopie (duplication d'un événement, d'une tâche ou
+  d'un « À faire ») garde les deux ; un renommage garde l'identité, « À définir » la retire (`replaceResponsible`,
+  retrait d'un participant), transfert et remplacement écrivent celle du nouveau responsable (`MemberAdminService.move`).
+  Les réponses portent l'identité (`PlanningTaskDto`, entité `AssociationEvent`, `TodoItem`, `AdminEntryDto`,
+  `FestivalAdminDto`). Historique : colonnes masquées dans le détail ; une ligne enregistrée avant V67 se restaure sans
+  identité (`ChangeLogService.withResponsiblePerson`). Les logiques qui comparent encore des noms (« Mes tâches »,
+  charge d'un membre, `InactiveMembers`, notifications) n'ont pas changé. Test : `member/ResponsiblePersonTests`.
+- **Conversion unique des responsables d'avant V67** (`member/ResponsiblePersonConversion`, sur le modèle de
+  `MemberLinkConversion`) : seule exception au « jamais par le nom » pour les responsables — une ligne sans identité
+  dont le nom est **exactement** celui d'un **unique** membre de **la même saison** reçoit son identité. Une fois par
+  ligne : passage noté dans `app_settings` (`responsible_persons_converted_at` et `…_converted_ids`, plus grands
+  identifiants des tâches et des événements ; hors sauvegarde), puis seules les lignes écrites depuis sont regardées —
+  `updated_at` pour « À faire », Administratif et fête ; pour tâches et événements, sans date, les lignes ajoutées depuis
+  et celles dont l'identité ne va plus avec le nom (`MemberNames.same`) : la version précédente, après un retour
+  arrière, change le nom sans l'identité, qui est retirée puis la ligne convertie. Rien n'est fait sur une base où aucun
+  compte n'a ouvert l'application (`app_users` vide : `FirstStart` doit la retrouver telle que les migrations l'ont
+  laissée ; les colonnes d'identité des tables d'exemple sont comparées par `MigrationData.SEEDS`). Après un import :
+  seules les lignes d'un fichier d'avant V67 (sans la colonne) sont converties, et le passage est noté de nouveau.
 - **Identité d'une personne** (`members.person_id`, V63) : la même d'une saison à l'autre ; valeur effective
   `COALESCE(person_id, id)` (une ligne d'avant V63 n'est jamais récrite), lue **uniquement** par
   `member/MemberIdentity` (`PERSON` en SQL, alias `m` ; `person(alias)` ; `personOf(Member)` en Java). Tout nouveau
@@ -572,7 +600,8 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   (`PUT /api/member-links/{username}` `{personId}`), avec `member_name` (lu par la version précédente) ; un renommage
   ou son annulation met `member_name` à jour **par `person_id`** (`PlanningService.updateMember`,
   `ChangeLogService.restoreMemberLink`). « Pas membre de l'association » (écarté des destinataires d'e-mails) =
-  `member_name IS NULL AND person_id IS NULL`. Seule exception au « jamais par le nom » : `mytasks/MemberLinkConversion`,
+  `member_name IS NULL AND person_id IS NULL`. Seule exception au « jamais par le nom » pour les liens (les responsables
+  ont la leur, `ResponsiblePersonConversion`, plus bas) : `mytasks/MemberLinkConversion`,
   qui donne sa personne à un lien confirmé sans `person_id` dont `member_name` est exactement (égalité Java) le nom
   d'un unique membre de la saison en cours — **une fois par lien** : passage noté dans `app_settings`
   (`member_links_converted_at`, hors sauvegarde), puis seuls les liens écrits après lui (`updated_at`) sont regardés ;
@@ -618,7 +647,8 @@ qui change avec l'image). L'identifiant ne dit pas le compte (empreinte tronqué
 `PollDto.createdByKey`, `CrLink.createdByKey`, `MessageDto.createdByKey` des messages du bureau, `TodoItem.createdByKey`,
 commentaire de photo `authorKey`, `AccountLink.key`, `ownerKey` des entrées administratives), et une ligne de membre
 porte `personId` (`MemberRowDto`), comme un adhérent relié par le bureau (`adherents.person_id`, V65,
-`AdherentDto.personId`) ou le membre de « Mes tâches à venir » (`MyTasksDto.memberPersonId`) : la pastille retrouve
+`AdherentDto.personId`), le membre de « Mes tâches à venir » (`MyTasksDto.memberPersonId`) ou un responsable choisi dans une liste
+(`responsiblePersonId`, `globalResponsiblePersonId`, `administratorPersonId`, V67) : la pastille retrouve
 l'image par l'identifiant, pas par le nom affiché. **Jamais de rapprochement par le nom (ni par l'adresse) pour relier
 une personne à un compte ou à une image** : une donnée qui ne porte qu'un nom garde ses initiales.
 **Un auteur se garde par son compte, jamais par son nom seul** : une ligne qui garde son auteur enregistre son compte

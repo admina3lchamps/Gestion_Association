@@ -697,15 +697,23 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   un** : `[account]="…Key"` (clé du compte que portent les réponses qui nomment un compte : `createdByKey`,
   `avatarKey`, `senderKey`, `authorKey`, `ownerKey`, `key` — auteur d'un commentaire, d'un sondage, d'un compte rendu,
   d'un message du bureau, d'un « À faire »…) ou `[person]="…personId"` (membre, adhérent relié par le
-  bureau, participant membre de la Fête retrouvé par `memberId`, membre de « Mes tâches à venir » : `memberPersonId`) ;
+  bureau, participant membre de la Fête retrouvé par `memberId`, membre de « Mes tâches à venir » : `memberPersonId`, responsable choisi dans une liste :
+  `responsiblePersonId`, `globalResponsiblePersonId`, `administratorPersonId`) ;
   **jamais de rapprochement par le nom pour relier une personne à un compte ou à une image** : un nom seul
-  (responsable d'une tâche…) garde ses initiales. Tout nouvel affichage d'une personne passe l'identifiant qu'il connaît. `[inline]="true"` dans une phrase ou une ligne de détail (le nom garde la taille du texte voisin),
+  (responsable resté sans identité…) garde ses initiales. Tout nouvel affichage d'une personne passe l'identifiant qu'il connaît. `[inline]="true"` dans une phrase ou une ligne de détail (le nom garde la taille du texte voisin),
   `[compact]="true"` pour la pastille seule (nom lu par les lecteurs d'écran). Ne plus écrire un nom de responsable
   ou d'auteur en texte nu ; une pastille propre à un écran (messagerie) lit `avatars.urlFor({ account, person })`.
   `MenuSelectComponent` a la même entrée `compact` (en-tête d'activité de la Liste sur smartphone). **Un responsable
-  qui se choisit dans une liste ou un tableau** passe par `<app-menu-select kind="person">` (Planning, tableau des
-  Événements), pas par un `<select>` : ses choix viennent de `personOptions(noms)` (mêmes tableaux tant que la liste
-  des noms ne change pas).
+  qui se choisit dans une liste ou un tableau** passe par `<app-menu-select kind="person">` (Planning › Liste, À venir,
+  tableau des Événements), pas par un `<select>` : ses choix viennent de `personOptions(state.responsibleChoices)` ou
+  `personOptions(state.globalResponsibleChoices)` (mêmes tableaux tant que la liste des membres ne change pas). **Les
+  options de personne portent `personId`** (`PersonChoice` : membres actifs de la saison affichée, `MemberRow.personId` ;
+  « À définir » et « All » sans personne) : le menu reçoit `[person]` (pastille, choix coché par l'identité — un nom
+  seul n'est coché nulle part) et émet `(chosen)` avec l'option ; l'écran envoie **l'identité de l'option choisie**
+  avec le nom (`tasks.setResponsible`, `events.setGlobalResponsible`), jamais un nom à rapprocher. Dans une fiche ou
+  une fenêtre d'ajout, la liste native du choix d'un responsable est `<app-person-select [choices] [name] [person]
+  (chosen)>` (`components/person-select.component.ts` : options par identité `p12` ou nom seul `nÀ définir`,
+  `state.choiceKey`) ; un brouillon garde le nom et l'identité ensemble, une duplication les recopie ensemble.
   **La pastille se met AVANT le nom d'un membre partout où ce nom est affiché seul** : Présences (tableau et titre
   de la fiche), Événements (tableau et carte du smartphone), Administratif (référent, propriétaire), « Comptes et
   membres », « Mes tâches à venir »… Pas dans une liste déroulante native, ni au milieu d'une phrase (« modifié
@@ -720,7 +728,7 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   `state.regularMembers` (qui fait l'effectif des seuils). Là où il est encore responsable, son nom reste, suivi de
   « (désactivé) », **à l'écran seulement** : `<app-person … [inactive]="state.isInactiveMember(nom)">` et
   `<app-menu-select … [inactive]="…">` ; dans une liste native, le choix porté qui n'est plus proposé reste montré
-  par une option de secours (`*ngIf="valeur && !options.includes(valeur)"`, libellé `state.personLabel(valeur)`).
+  par une option de secours (`app-person-select` : `state.offersChoice`, libellé `state.personLabel(valeur)`).
   Tout nouvel affichage d'un responsable fait de même. Présences : `tr.att-inactive` en bas, cellules `.att-read`
   (lecture), sans liste ni bouton ; un membre n'a plus de « Retirer » (le participant, si). Planning : filtre rapide
   `tasks.onlyInactive` (puce « Membre désactivé », affichée seulement s'il y en a), `tasks.inactiveCount` ; le filtre

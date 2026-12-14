@@ -12,6 +12,11 @@
  *       Nouveau membre (ajout par le bureau, nouvel arrivant d'un remplacement) : {@code person_id = id} ; saison
  *       suivante : l'identité est recopiée, avec le poste au bureau ({@code members.bureau},
  *       {@code members.bureau_function}). Jamais de rapprochement de deux lignes par leur nom.</li>
+ *   <li><b>Responsable choisi dans une liste</b> (tâche, événement, « À faire », référent de l'Administratif et de la
+ *       fête ; V67) : enregistré avec la personne du membre choisi, dont le nom découle
+ *       ({@link asso.gestion.member.ResponsiblePersons} : membre de la saison de l'élément, sinon 400 ; un nom seul n'est
+ *       jamais rapproché d'un membre). Les responsables d'avant V67 sont convertis une seule fois, par le nom exact d'un
+ *       unique membre de la même saison ({@link asso.gestion.member.ResponsiblePersonConversion}).</li>
  *   <li><b>Désactivé</b> ({@code members.inactive}, V50) : il garde tout — tâches, événements, « À faire », présences
  *       passées, compte relié — mais ne se désigne plus ({@link asso.gestion.member.InactiveMembers}, appliqué par le
  *       serveur partout où un responsable se choisit), ne compte plus dans les présences, ne se modifie plus dans
