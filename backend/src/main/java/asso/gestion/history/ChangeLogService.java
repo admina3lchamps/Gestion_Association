@@ -307,6 +307,7 @@ public class ChangeLogService {
 
     /** Libellé d'une colonne propre à une table (« table.colonne »), quand le libellé commun ne convient pas. */
     private static final Map<String, String> TABLE_COLUMN_LABELS = Map.of(
+            "adherents.person_id", "membre de l'association",
             "accounting_exercises.start_date", "début",
             "accounting_exercises.end_date", "fin (assemblée générale)",
             "accounting_books.gym", "comptabilité de la Gym");
@@ -976,7 +977,8 @@ public class ChangeLogService {
 
     /**
      * Noms des événements, membres et saisons, pour afficher « « Loto » » plutôt que « 12 » dans l'historique.
-     * Clé : nom de la colonne de référence (event_id, member_id, season_id).
+     * Clé : nom de la colonne de référence (event_id, member_id, season_id), ou « table.colonne » pour une référence
+     * propre à une table (adherents.person_id : personne d'un membre de l'association).
      */
     private Map<String, Map<Long, String>> loadNames() {
         Map<String, Map<Long, String>> names = new HashMap<>();
@@ -1012,6 +1014,13 @@ public class ChangeLogService {
         jdbc.query("SELECT id, name FROM accounting_categories", rs -> {
             natures.put(rs.getLong("id"), rs.getString("name"));
         });
+        // Personne d'un membre (identité effective) → son nom dans la saison la plus récente où elle figure
+        Map<Long, String> persons = new HashMap<>();
+        jdbc.query("SELECT m.name, " + MemberIdentity.PERSON + " AS person FROM members m JOIN seasons s ON s.id = m.season_id "
+                + "WHERE m.category = 'MEMBRE' ORDER BY s.start_year, m.id", rs -> {
+            persons.put(rs.getLong("person"), rs.getString("name"));
+        });
+        names.put("adherents.person_id", persons);
         names.put("event_id", events);
         names.put("member_id", members);
         names.put("season_id", seasons);
@@ -1059,8 +1068,10 @@ public class ChangeLogService {
             Object b = r.before().get(col);
             Object a = r.after().get(col);
             if (!Objects.equals(b, a)) {
+                // Référence propre à une table (« adherents.person_id ») : nommée d'après sa propre liste
+                String refColumn = names.containsKey(r.table() + "." + col) ? r.table() + "." + col : col;
                 fields.add(TABLE_COLUMN_LABELS.getOrDefault(r.table() + "." + col, COLUMN_LABELS.getOrDefault(col, col)) + " : "
-                        + formatValue(col, b, names) + " → " + formatValue(col, a, names));
+                        + formatValue(refColumn, b, names) + " → " + formatValue(refColumn, a, names));
             }
         }
         return "Modification — " + entity + (fields.isEmpty() ? "" : " (" + String.join(" ; ", fields) + ")");

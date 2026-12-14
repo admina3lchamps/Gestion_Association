@@ -25,8 +25,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Image de profil montrée aux autres membres : annuaire « noms → image » ({@code GET /api/avatars}) et image servie
- * à part, sous un identifiant qui ne dit pas le compte ({@code GET /api/avatars/{id}}).
+ * Image de profil montrée aux autres membres : annuaire « compte, personne → image » ({@code GET /api/avatars}, sans
+ * aucun nom : une image ne se retrouve jamais par un nom affiché) et image servie à part, sous un identifiant qui ne
+ * dit pas le compte ({@code GET /api/avatars/{id}}).
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -50,7 +51,7 @@ class AvatarDirectoryTests {
     }
 
     @Test
-    void imageChosenByAMemberIsShownToTheOtherMembersUnderEveryNameOfTheAccount() throws Exception {
+    void imageChosenByAMemberIsShownToTheOtherMembersWithoutAnyName() throws Exception {
         mvc.perform(get("/api/avatars")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/avatars").with(user("invite").roles())).andExpect(status().isForbidden());
         assertEquals(0, directory(autre()).size(), "personne n'a encore choisi d'image");
@@ -66,10 +67,15 @@ class AvatarDirectoryTests {
         String version = entry.get("v").asText();
         assertTrue(id.matches("[0-9a-f]{20}"), id);
         assertFalse(id.contains("membre"), "l'identifiant ne dit pas le compte");
-        List<String> names = new ArrayList<>();
-        entry.get("names").forEach(n -> names.add(n.asText()));
-        assertTrue(names.containsAll(List.of(microsoftName, "Momo", "Odile")), names.toString());
-        assertEquals(names.stream().distinct().count(), names.size(), "aucun nom en double");
+        // Issue #26 : aucun nom dans l'annuaire (ni nom du compte, ni nom choisi, ni nom du membre relié)
+        List<String> fields = new ArrayList<>();
+        entry.propertyNames().forEach(fields::add);
+        assertEquals(List.of("id", "v", "person"), fields, entry.toString());
+        for (String name : List.of(microsoftName, "Momo", "Odile")) {
+            assertFalse(entry.toString().contains(name), name + " : " + entry);
+        }
+        long odile = jdbc.queryForObject("SELECT COALESCE(person_id, id) FROM members WHERE season_id = 1 AND name = 'Odile'", Long.class);
+        assertEquals(odile, entry.get("person").asLong(), "la personne reliée, par son identifiant");
         assertFalse(entry.toString().contains("base64"), "l'annuaire ne porte pas les images");
 
         MockHttpServletResponse image = mvc.perform(get("/api/avatars/" + id).param("v", version).with(autre()))
@@ -105,20 +111,19 @@ class AvatarDirectoryTests {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(DISTINCT name) FROM members WHERE name = 'Christophe'", Integer.class));
         mvc.perform(put("/api/me/avatar").with(user("christophe").roles("MEMBRE")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"image\":\"data:image/png;base64," + PNG_1 + "\"}")).andExpect(status().isOk());
-        List<String> guessed = new ArrayList<>();
-        onlyEntry(autre()).get("names").forEach(n -> guessed.add(n.asText()));
-        assertFalse(guessed.contains("Christophe"), guessed.toString());
+        JsonNode christophe = onlyEntry(autre());
+        assertTrue(christophe.get("person").isNull(), christophe.toString());
+        assertEquals(AvatarController.keyOf("christophe"), christophe.get("id").asText());
 
         // Contenu qui n'est pas une image, enregistré sur la seule foi de son en-tête : jamais servi aux autres
         mvc.perform(put("/api/me/avatar").with(autre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"image\":\"data:image/png;base64,PGh0bWw+PC9odG1sPg==\"}")).andExpect(status().isOk());
-        String fake = null;
+        String fake = AvatarController.keyOf("autre");
+        boolean listed = false;
         for (JsonNode e : directory(membre())) {
-            if (e.get("names").toString().contains("autre")) {
-                fake = e.get("id").asText();
-            }
+            listed |= fake.equals(e.get("id").asText());
         }
-        assertNotNull(fake);
+        assertTrue(listed);
         mvc.perform(get("/api/avatars/" + fake).with(membre())).andExpect(status().isNotFound());
     }
 

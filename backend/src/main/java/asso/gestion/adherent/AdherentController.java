@@ -4,7 +4,6 @@ import asso.gestion.history.ChangeLogService;
 import asso.gestion.lock.EditLock.Type;
 import asso.gestion.lock.EditLockService;
 import asso.gestion.member.MemberIdentity;
-import asso.gestion.security.AvatarController;
 import asso.gestion.security.CurrentUserService;
 import asso.gestion.security.CurrentUserService.CurrentUser;
 import asso.gestion.service.SeasonService;
@@ -23,11 +22,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -43,6 +40,11 @@ import java.util.regex.Pattern;
  *   <li>ajout, modification, suppression et changement de cotisation par le bureau et les administrateurs
  *       (règle générale {@code /api/**} de SecurityConfig).</li>
  * </ul>
+ * Lien avec un membre de l'association ({@code adherents.person_id}, V65) : posé, changé ou effacé par le bureau dans
+ * la fiche (création et modification), par l'identité de la personne du membre ({@link MemberIdentity}) — <b>jamais</b>
+ * par le nom ni par l'adresse e-mail. La pastille de l'adhérent montre l'image du compte relié à cette personne par un
+ * administrateur ; sans lien, ses initiales. Une personne n'est reliée qu'à un adhérent par saison ; la préparation de
+ * la saison suivante recopie le lien.
  * Les écritures sont enregistrées dans l'Historique (libellés « Adhérents : … »), refusées sur une saison terminée
  * (409) et sur une ligne en cours d'édition par quelqu'un d'autre (verrou de type « adherent », 409).
  * <p>
@@ -60,29 +62,31 @@ public class AdherentController {
      * @param feeAmount montant payé en euros (facultatif)
      * @param role      statut : ADHERENT (simple adhérent), MEMBRE (membre actif) ou BUREAU (membre du bureau)
      * @param bureauFunction fonction au bureau (« Président·e », « Trésorier·e »…), uniquement pour BUREAU
-     * @param avatarKey clé de l'image de profil du compte dont l'identifiant ou l'adresse personnelle est l'adresse de
-     *                  l'adhérent (un seul compte, avec une image) ; bureau et administrateurs seulement, comme l'adresse
-     * @param personId  personne du seul membre de la saison qui porte exactement les prénom et nom de l'adhérent
+     * @param personId  personne du membre de l'association auquel le bureau a relié l'adhérent (colonne
+     *                  {@code person_id}, rien d'autre) ; null : aucun lien
+     * @param personName nom de ce membre (dans la saison de l'adhérent, sinon dans la saison la plus récente où il
+     *                   figure), lu par l'identité de la personne ; null sans lien
      */
     public record AdherentDto(Long id, Long seasonId, String lastName, String firstName, String email, String phone,
                               Boolean feePaid, LocalDate feePaidAt, BigDecimal feeAmount, String comment,
                               Integer displayOrder, LocalDateTime updatedAt, String updatedBy,
-                              String role, String bureauFunction, String avatarKey, Long personId) {
+                              String role, String bureauFunction, Long personId, String personName) {
 
-        AdherentDto withPerson(String key, Long person) {
+        AdherentDto withPersonName(String name) {
             return new AdherentDto(id, seasonId, lastName, firstName, email, phone, feePaid, feePaidAt, feeAmount, comment,
-                    displayOrder, updatedAt, updatedBy, role, bureauFunction, key, person);
+                    displayOrder, updatedAt, updatedBy, role, bureauFunction, personId, name);
         }
     }
 
     /**
      * Saisie d'un adhérent. {@code seasonId} : création uniquement (saison en cours par défaut). Cotisation payée
      * sans date : date du jour ; non payée : la date est effacée. Statut absent : ADHERENT ; la fonction au bureau
-     * n'est gardée que pour le statut BUREAU.
+     * n'est gardée que pour le statut BUREAU. {@code personId} : personne du membre de l'association relié (création
+     * et modification ; absent ou null : aucun lien) — ignoré par l'import, qui ne touche pas au lien.
      */
     public record AdherentPayload(Long seasonId, String lastName, String firstName, String email, String phone,
                                   Boolean feePaid, LocalDate feePaidAt, BigDecimal feeAmount, String comment,
-                                  Integer displayOrder, String role, String bureauFunction) {}
+                                  Integer displayOrder, String role, String bureauFunction, Long personId) {}
 
     /** Statuts possibles d'un adhérent (colonne role). */
     public static final List<String> ROLES = List.of("ADHERENT", "MEMBRE", "BUREAU");
@@ -102,7 +106,7 @@ public class AdherentController {
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     private static final String SELECT = "SELECT id, season_id, last_name, first_name, email, phone, fee_paid, "
-            + "fee_paid_at, fee_amount, comment, display_order, updated_at, updated_by, role, bureau_function FROM adherents";
+            + "fee_paid_at, fee_amount, comment, display_order, updated_at, updated_by, role, bureau_function, person_id FROM adherents";
 
     private final JdbcTemplate jdbc;
     private final ChangeLogService changeLog;
@@ -124,8 +128,8 @@ public class AdherentController {
     public List<AdherentDto> list(@RequestParam(required = false) Long seasonId) {
         long season = seasons.resolve(seasonId).getId();
         boolean full = canSeePersonalData();
-        return withPersons(jdbc.query(SELECT + " WHERE season_id = ? ORDER BY LOWER(last_name), LOWER(first_name), id",
-                (rs, i) -> map(rs), season), full).stream().map(a -> hide(a, full)).toList();
+        return withPersonNames(jdbc.query(SELECT + " WHERE season_id = ? ORDER BY LOWER(last_name), LOWER(first_name), id",
+                (rs, i) -> map(rs), season)).stream().map(a -> hide(a, full)).toList();
     }
 
     @PostMapping
@@ -134,8 +138,10 @@ public class AdherentController {
         long season = seasons.resolve(p.seasonId()).getId();
         seasons.requireEditable(season);
         String author = currentUser.current().displayName();
-        Long id = changeLog.record("Adhérents : ajout de « " + fullName(p.lastName(), p.firstName()) + " »",
-                () -> insert(season, p, author));
+        Long id = changeLog.record("Adhérents : ajout de « " + fullName(p.lastName(), p.firstName()) + " »", () -> {
+            checkPerson(season, null, null, p.personId());
+            return insert(season, p, author);
+        });
         return withPerson(get(id));
     }
 
@@ -169,7 +175,10 @@ public class AdherentController {
         List<AdherentPayload> raw = payload.adherents();
         for (int i = 0; i < payload.adherents().size(); i++) {
             try {
-                rows.add(validate(payload.adherents().get(i)));
+                AdherentPayload v = validate(payload.adherents().get(i));
+                // L'import ne relie jamais un adhérent à un membre : le lien se pose dans la fiche
+                rows.add(new AdherentPayload(v.seasonId(), v.lastName(), v.firstName(), v.email(), v.phone(), v.feePaid(),
+                        v.feePaidAt(), v.feeAmount(), v.comment(), v.displayOrder(), v.role(), v.bureauFunction(), null));
             } catch (IllegalArgumentException e) {
                 // Ligne 1 = en-tête du fichier : les adhérents commencent ligne 2
                 throw new IllegalArgumentException("Ligne " + (i + 2) + " : " + e.getMessage());
@@ -217,7 +226,7 @@ public class AdherentController {
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement("INSERT INTO adherents (season_id, last_name, first_name, "
                     + "email, phone, fee_paid, fee_paid_at, fee_amount, comment, display_order, created_at, "
-                    + "updated_at, updated_by, role, bureau_function) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    + "updated_at, updated_by, role, bureau_function, person_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     new String[]{"id"});
             ps.setLong(1, season);
             ps.setString(2, p.lastName());
@@ -235,6 +244,7 @@ public class AdherentController {
             ps.setString(13, author);
             ps.setString(14, p.role() == null ? "ADHERENT" : p.role());
             ps.setString(15, p.bureauFunction());
+            ps.setObject(16, p.personId(), Types.BIGINT);
             return ps;
         }, keys);
         return keys.getKeyList().get(0).entrySet().stream()
@@ -248,13 +258,15 @@ public class AdherentController {
     public AdherentDto update(@PathVariable Long id, @RequestBody AdherentPayload payload) {
         AdherentPayload p = validate(payload);
         AdherentDto before = checkWritable(id);
-        changeLog.record("Adhérents : modification de « " + fullName(before.lastName(), before.firstName()) + " »",
-                () -> jdbc.update("UPDATE adherents SET last_name = ?, first_name = ?, email = ?, phone = ?, fee_paid = ?, "
-                                + "fee_paid_at = ?, fee_amount = ?, comment = ?, display_order = ?, role = ?, "
-                                + "bureau_function = ?, updated_at = ?, updated_by = ? WHERE id = ?",
-                        p.lastName(), p.firstName(), p.email(), p.phone(), p.feePaid(), sqlDate(p.feePaidAt()),
-                        p.feeAmount(), p.comment(), p.displayOrder(), p.role() == null ? "ADHERENT" : p.role(),
-                        p.bureauFunction(), now(), currentUser.current().displayName(), id));
+        changeLog.record("Adhérents : modification de « " + fullName(before.lastName(), before.firstName()) + " »", () -> {
+            checkPerson(before.seasonId(), id, before.personId(), p.personId());
+            jdbc.update("UPDATE adherents SET last_name = ?, first_name = ?, email = ?, phone = ?, fee_paid = ?, "
+                            + "fee_paid_at = ?, fee_amount = ?, comment = ?, display_order = ?, role = ?, "
+                            + "bureau_function = ?, person_id = ?, updated_at = ?, updated_by = ? WHERE id = ?",
+                    p.lastName(), p.firstName(), p.email(), p.phone(), p.feePaid(), sqlDate(p.feePaidAt()),
+                    p.feeAmount(), p.comment(), p.displayOrder(), p.role() == null ? "ADHERENT" : p.role(),
+                    p.bureauFunction(), p.personId(), now(), currentUser.current().displayName(), id);
+        });
         return withPerson(get(id));
     }
 
@@ -340,7 +352,7 @@ public class AdherentController {
                 rs.getString("first_name"), rs.getString("email"), rs.getString("phone"), rs.getBoolean("fee_paid"),
                 rs.getObject("fee_paid_at", LocalDate.class), rs.getBigDecimal("fee_amount"), rs.getString("comment"),
                 displayOrder, updated == null ? null : updated.toLocalDateTime(), rs.getString("updated_by"),
-                rs.getString("role"), rs.getString("bureau_function"), null, null);
+                rs.getString("role"), rs.getString("bureau_function"), rs.getObject("person_id", Long.class), null);
     }
 
     /** Membres hors bureau : seuls les noms, le statut, la cotisation payée ou non (et l'ordre) sont renvoyés. */
@@ -349,131 +361,59 @@ public class AdherentController {
             return a;
         }
         return new AdherentDto(a.id(), a.seasonId(), a.lastName(), a.firstName(), null, null, a.feePaid(), null, null, null,
-                a.displayOrder(), a.updatedAt(), null, a.role(), a.bureauFunction(), null, a.personId());
+                a.displayOrder(), a.updatedAt(), null, a.role(), a.bureauFunction(), a.personId(), a.personName());
     }
 
-    /** Réponse d'une écriture (bureau) : avec son image de profil. */
+    /** Réponse d'une écriture (bureau) : avec le nom du membre relié. */
     private AdherentDto withPerson(AdherentDto adherent) {
-        return withPersons(List.of(adherent), true).get(0);
+        return withPersonNames(List.of(adherent)).get(0);
     }
 
     /**
-     * Image de profil des adhérents, trouvée par le serveur sans rien montrer de plus :
-     * <ul>
-     *   <li>{@code avatarKey} : le compte (non retiré, avec une image) dont l'identifiant ou l'adresse personnelle est
-     *       exactement l'adresse de l'adhérent, sans tenir compte de la casse ; deux comptes : aucun. Tiré de l'adresse,
-     *       il n'est calculé que pour qui voit l'adresse ({@code full}) ;</li>
-     *   <li>{@code personId} : le seul membre de l'association de la saison de l'adhérent qui porte exactement ses
-     *       prénom et nom, dans un ordre ou l'autre (« Prénom Nom », « Nom Prénom » ; casse et espaces ignorés) ; deux :
-     *       aucun. À défaut, pour un adhérent au statut Membre seulement (les membres du planning portent le plus
-     *       souvent leur prénom seul) : le membre nommé par son prénom seul ou suivi de l'initiale de son nom
-     *       (« Clarisse », « Clarisse D », « Clarisse D. »), si aucun autre adhérent de la saison, quel que soit son
-     *       statut, ne peut porter ce nom. L'image est alors celle du compte relié à ce membre par un administrateur
-     *       (annuaire des images).</li>
-     * </ul>
+     * Nom du membre relié à chaque adhérent, lu par l'identité de sa personne : le membre de la saison de l'adhérent,
+     * sinon celui de la saison la plus récente où la personne figure (personne qui n'est plus membre de cette saison).
      */
-    private List<AdherentDto> withPersons(List<AdherentDto> adherents, boolean full) {
-        if (adherents.isEmpty()) {
+    private List<AdherentDto> withPersonNames(List<AdherentDto> adherents) {
+        List<Long> persons = adherents.stream().map(AdherentDto::personId).filter(Objects::nonNull).distinct().toList();
+        if (persons.isEmpty()) {
             return adherents;
         }
-        Map<String, String> accounts = new HashMap<>();
-        Set<String> sharedAddresses = new HashSet<>();
-        if (full) {
-            jdbc.query("SELECT username, external_email FROM app_users WHERE avatar IS NOT NULL AND hidden = FALSE", rs -> {
-                String username = rs.getString("username").strip().toLowerCase(Locale.ROOT);
-                for (String address : new String[] {username, rs.getString("external_email")}) {
-                    String key = address == null ? "" : address.strip().toLowerCase(Locale.ROOT);
-                    if (!key.isEmpty() && accounts.containsKey(key) && !accounts.get(key).equals(username)) {
-                        sharedAddresses.add(key);
-                    }
-                    if (!key.isEmpty()) {
-                        accounts.put(key, username);
-                    }
-                }
-            });
-            accounts.keySet().removeAll(sharedAddresses);
-        }
-        Map<String, Long> persons = new HashMap<>();
-        Set<String> sharedNames = new HashSet<>();
-        List<Long> seasonIds = adherents.stream().map(AdherentDto::seasonId).distinct().toList();
-        jdbc.query("SELECT m.season_id, m.name, " + MemberIdentity.PERSON + " AS person FROM members m WHERE m.category = 'MEMBRE' "
-                + "AND m.season_id IN (" + String.join(",", java.util.Collections.nCopies(seasonIds.size(), "?")) + ")", rs -> {
-            String key = rs.getLong("season_id") + "|" + nameKey(rs.getString("name"));
+        Map<String, String> bySeason = new HashMap<>();
+        Map<Long, String> latest = new HashMap<>();
+        jdbc.query("SELECT m.season_id, m.name, " + MemberIdentity.PERSON + " AS person FROM members m "
+                        + "JOIN seasons s ON s.id = m.season_id WHERE m.category = 'MEMBRE' AND " + MemberIdentity.PERSON
+                        + " IN (" + String.join(",", java.util.Collections.nCopies(persons.size(), "?")) + ") "
+                        + "ORDER BY s.start_year, m.id", rs -> {
             long person = rs.getLong("person");
-            if (persons.containsKey(key) && persons.get(key) != person) {
-                sharedNames.add(key);
-            }
-            persons.put(key, person);
-        }, seasonIds.toArray());
-        persons.keySet().removeAll(sharedNames);
-        // Noms de membre que chaque adhérent de ces saisons pourrait porter : un nom abrégé (prénom seul…) que deux
-        // adhérents pourraient porter ne désigne personne
-        Map<String, Integer> claims = new HashMap<>();
-        jdbc.query("SELECT season_id, first_name, last_name FROM adherents WHERE season_id IN ("
-                + String.join(",", java.util.Collections.nCopies(seasonIds.size(), "?")) + ")", rs -> {
-            long season = rs.getLong("season_id");
-            Set<String> keys = new HashSet<>(exactNames(season, rs.getString("first_name"), rs.getString("last_name")));
-            keys.addAll(shortNames(season, rs.getString("first_name"), rs.getString("last_name")));
-            keys.forEach(key -> claims.merge(key, 1, Integer::sum));
-        }, seasonIds.toArray());
-        return adherents.stream().map(a -> {
-            String address = a.email() == null ? "" : a.email().strip().toLowerCase(Locale.ROOT);
-            String username = address.isEmpty() ? null : accounts.get(address);
-            return a.withPerson(AvatarController.keyOf(username), personOf(a, persons, sharedNames, claims));
-        }).toList();
+            bySeason.put(rs.getLong("season_id") + "|" + person, rs.getString("name"));
+            latest.put(person, rs.getString("name"));
+        }, persons.toArray());
+        return adherents.stream().map(a -> a.personId() == null ? a : a.withPersonName(
+                bySeason.getOrDefault(a.seasonId() + "|" + a.personId(), latest.get(a.personId())))).toList();
     }
 
-    /** Personne du membre qui désigne l'adhérent sans ambiguïté (règles de {@link #withPersons}) ; null : aucune. */
-    private static Long personOf(AdherentDto a, Map<String, Long> persons, Set<String> sharedNames,
-                                 Map<String, Integer> claims) {
-        Set<Long> exact = new HashSet<>();
-        for (String key : exactNames(a.seasonId(), a.firstName(), a.lastName())) {
-            if (sharedNames.contains(key)) {
-                return null;
-            }
-            if (persons.containsKey(key)) {
-                exact.add(persons.get(key));
-            }
+    /**
+     * Lien demandé avec un membre de l'association ({@code requested}), vérifié s'il change : la personne doit être
+     * celle d'un membre de l'association (catégorie MEMBRE, toutes saisons), et n'être reliée à aucun autre adhérent
+     * de la saison. Un lien inchangé est gardé tel quel, même si la personne n'est plus membre de cette saison.
+     * Appelé dans {@code changeLog.record}, sous son verrou.
+     */
+    private void checkPerson(long season, Long adherentId, Long current, Long requested) {
+        if (requested == null || requested.equals(current)) {
+            return;
         }
-        if (!exact.isEmpty()) {
-            return exact.size() == 1 ? exact.iterator().next() : null;
+        Integer members = jdbc.queryForObject("SELECT COUNT(*) FROM members m WHERE m.category = 'MEMBRE' AND "
+                + MemberIdentity.PERSON + " = ?", Integer.class, requested);
+        if (members == null || members == 0) {
+            throw new IllegalArgumentException("Ce membre de l'association est introuvable : choisissez un membre de la liste");
         }
-        if (!"MEMBRE".equals(a.role()) && !"BUREAU".equals(a.role())) {
-            return null;
+        List<String> taken = jdbc.query("SELECT last_name, first_name FROM adherents WHERE season_id = ? AND person_id = ? "
+                        + "AND id <> ? ORDER BY id", (rs, i) -> fullName(rs.getString("last_name"), rs.getString("first_name")),
+                season, requested, adherentId == null ? -1L : adherentId);
+        if (!taken.isEmpty()) {
+            throw new IllegalArgumentException("Ce membre de l'association est déjà relié à l'adhérent « " + taken.get(0)
+                    + " » pour cette saison : retirez d'abord ce lien dans sa fiche");
         }
-        Set<Long> found = new HashSet<>();
-        for (String key : shortNames(a.seasonId(), a.firstName(), a.lastName())) {
-            if (persons.containsKey(key) && claims.getOrDefault(key, 0) == 1) {
-                found.add(persons.get(key));
-            }
-        }
-        return found.size() == 1 ? found.iterator().next() : null;
-    }
-
-    /** Noms complets d'un adhérent, clés de la saison : « Prénom Nom » et « Nom Prénom ». */
-    private static List<String> exactNames(long season, String firstName, String lastName) {
-        String first = firstName == null ? "" : firstName;
-        String last = lastName == null ? "" : lastName;
-        return List.of(season + "|" + nameKey(first + " " + last), season + "|" + nameKey(last + " " + first));
-    }
-
-    /** Noms abrégés d'un adhérent, clés de la saison : prénom seul, suivi de l'initiale du nom, avec ou sans point. */
-    private static List<String> shortNames(long season, String firstName, String lastName) {
-        String first = nameKey(firstName);
-        String last = nameKey(lastName);
-        if (first.isEmpty()) {
-            return List.of();
-        }
-        if (last.isEmpty()) {
-            return List.of(season + "|" + first);
-        }
-        String initial = last.substring(0, last.offsetByCodePoints(0, 1));
-        return List.of(season + "|" + first, season + "|" + first + " " + initial, season + "|" + first + " " + initial + ".");
-    }
-
-    /** Clé de comparaison d'un nom : minuscules, espaces réduits. */
-    private static String nameKey(String name) {
-        return name == null ? "" : name.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
     }
 
     /**
@@ -539,7 +479,7 @@ public class AdherentController {
         String function = "BUREAU".equals(role)
                 ? checkLength(clean(p.bureauFunction()), MAX_FUNCTION_LENGTH, "Fonction au bureau") : null;
         return new AdherentPayload(p.seasonId(), lastName, firstName, email, phone, paid, paidAt, amount, comment,
-                p.displayOrder(), role, function);
+                p.displayOrder(), role, function, p.personId());
     }
 
     private static String clean(String value) {

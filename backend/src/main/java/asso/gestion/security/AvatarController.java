@@ -1,6 +1,5 @@
 package asso.gestion.security;
 
-import asso.gestion.mytasks.MyTasksService;
 import asso.gestion.photo.ImageSignature;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -20,12 +19,10 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,8 +30,11 @@ import java.util.regex.Pattern;
  * Image de profil montrée aux autres membres (pastille ronde à côté d'un nom). L'image que chacun choisit dans
  * « Mon compte » ({@link ProfileController}, {@code app_users.avatar}) est visible de tous les membres connectés.
  * <p>
- * Deux lectures, pour ne jamais alourdir les autres réponses : un annuaire léger « noms → image », sans les images,
- * et l'image elle-même, servie à part sous une adresse qui change avec elle (le navigateur la garde en cache).
+ * Deux lectures, pour ne jamais alourdir les autres réponses : un annuaire léger « compte, personne → image », sans
+ * les images, et l'image elle-même, servie à part sous une adresse qui change avec elle (le navigateur la garde en
+ * cache). Une image ne se retrouve <b>jamais</b> par un nom affiché : seulement par le compte (clé {@link #keyOf},
+ * portée par les réponses qui nomment un compte) ou par la personne reliée au compte par un administrateur
+ * ({@code personId} d'un membre, d'un adhérent relié par le bureau…). L'annuaire ne porte donc aucun nom.
  * L'identifiant d'une image ne dit pas le compte. Un compte retiré de la liste par un administrateur
  * ({@code hidden}) n'y figure plus. Le type renvoyé est lu dans le contenu ({@link ImageSignature}) : ce qui n'est pas
  * une image JPEG, PNG ou WebP n'est jamais servi.
@@ -44,53 +44,36 @@ public class AvatarController {
 
     /**
      * Une image : identifiant de son adresse (c'est aussi la clé du compte, {@link #keyOf}), version (change quand
-     * l'image change), noms sous lesquels la personne peut être affichée — nom du compte Microsoft, nom choisi par un
-     * administrateur, nom du membre du planning relié au compte par un administrateur ({@link MyTasksService#linkedMembers} :
-     * identifiant de personne, jamais le nom) — et personne reliée au compte par un administrateur
-     * ({@code user_member_links.person_id}, null sans lien confirmé). Les entrées sont rangées du compte ouvert le plus
-     * récemment au plus ancien : une personne reliée à plusieurs comptes qui ont chacun une image prend celle du premier.
+     * l'image change) et personne reliée au compte par un administrateur ({@code user_member_links.person_id}, null
+     * sans lien confirmé). Aucun nom. Les entrées sont rangées du compte ouvert le plus récemment au plus ancien : une
+     * personne reliée à plusieurs comptes qui ont chacun une image prend celle du premier.
      */
-    public record Entry(String id, String v, List<String> names, Long person) {}
+    public record Entry(String id, String v, Long person) {}
 
     private static final Pattern DATA_URL = Pattern.compile("^data:image/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$");
 
     private final JdbcTemplate jdbc;
-    private final MyTasksService myTasks;
 
-    public AvatarController(JdbcTemplate jdbc, MyTasksService myTasks) {
+    public AvatarController(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        this.myTasks = myTasks;
     }
 
     /** Annuaire des images de profil : une entrée par compte qui en a choisi une. */
     @GetMapping("/api/avatars")
     public List<Entry> directory() {
         List<Entry> entries = new ArrayList<>();
-        Map<String, MyTasksService.LinkedMember> linked = myTasks.linkedMembers();
         // Personne reliée par un administrateur, même absente de la saison en cours (lien confirmé seulement)
         Map<String, Long> persons = new HashMap<>();
         jdbc.query("SELECT username, person_id FROM user_member_links WHERE admin_confirmed = TRUE AND person_id IS NOT NULL",
                 rs -> {
                     persons.put(rs.getString("username").strip().toLowerCase(Locale.ROOT), rs.getLong("person_id"));
                 });
-        jdbc.query("SELECT username, display_name, custom_name, CHAR_LENGTH(avatar) AS size, RIGHT(avatar, 24) AS tail "
+        jdbc.query("SELECT username, CHAR_LENGTH(avatar) AS size, RIGHT(avatar, 24) AS tail "
                 + "FROM app_users WHERE avatar IS NOT NULL AND hidden = FALSE "
                 + "ORDER BY CASE WHEN last_seen IS NULL THEN 1 ELSE 0 END, last_seen DESC, username", rs -> {
             String username = rs.getString("username");
-            String microsoftName = rs.getString("display_name");
-            String chosenName = rs.getString("custom_name");
-            Set<String> names = new LinkedHashSet<>();
-            for (String name : new String[] {microsoftName, chosenName}) {
-                if (name != null && !name.isBlank()) {
-                    names.add(name.trim());
-                }
-            }
-            // Membre du planning relié au compte par un administrateur (rien n'est deviné)
-            Optional.ofNullable(linked.get(username.toLowerCase(Locale.ROOT))).map(m -> m.name().trim())
-                    .filter(name -> !name.isEmpty()).ifPresent(names::add);
             String version = Integer.toHexString((rs.getInt("size") + ":" + rs.getString("tail")).hashCode());
-            entries.add(new Entry(keyOf(username), version, List.copyOf(names),
-                    persons.get(username.strip().toLowerCase(Locale.ROOT))));
+            entries.add(new Entry(keyOf(username), version, persons.get(username.strip().toLowerCase(Locale.ROOT))));
         });
         return entries;
     }

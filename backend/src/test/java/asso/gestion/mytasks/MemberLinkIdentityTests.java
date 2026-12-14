@@ -21,7 +21,6 @@ import tools.jackson.databind.node.ObjectNode;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -255,14 +254,14 @@ class MemberLinkIdentityTests {
         RequestPostProcessor membre = user("membre").roles("MEMBRE");
         send(put("/api/me/avatar"), membre, "{\"image\":\"data:image/png;base64," + PNG + "\"}").andExpect(status().isOk());
         send(put("/api/member-links/membre"), admin(), "{\"personId\":" + odile + "}").andExpect(status().isOk());
-        assertTrue(avatarNames().contains("Odile"), avatarNames().toString());
+        assertEquals(odile, avatarPerson("membre"), "image retrouvée par la personne reliée");
         send(put("/api/members/" + odile), bureau(), "{\"name\":\"Odile M.\",\"category\":\"MEMBRE\"}").andExpect(status().isOk());
-        assertTrue(avatarNames().contains("Odile M."), "image retrouvée sous le nom du membre relié : " + avatarNames());
+        assertEquals(odile, avatarPerson("membre"), "même personne après le renommage du membre");
 
         // Compte sans lien dont l'identifiant est le nom d'un membre : rien n'est deviné
         send(put("/api/me/avatar"), user("christophe").roles("MEMBRE"), "{\"image\":\"data:image/png;base64," + PNG + "\"}")
                 .andExpect(status().isOk());
-        assertFalse(avatarNames().contains("Christophe"), avatarNames().toString());
+        assertNull(avatarPerson("christophe"));
 
         // Signature d'un vote : nom du membre relié ; compte sans lien : son nom affiché
         JsonNode poll = read(send(post("/api/polls"), bureau(), "{\"title\":\"Réunion\",\"pollType\":\"CHOICE\",\"allowMultiple\":true,"
@@ -314,12 +313,16 @@ class MemberLinkIdentityTests {
         return jdbc.queryForObject("SELECT id FROM members WHERE season_id = ? AND name = ?", Long.class, season, name);
     }
 
-    private List<String> avatarNames() throws Exception {
-        List<String> names = new ArrayList<>();
+    /** Personne de l'entrée de l'annuaire des images du compte (null : aucune) ; l'annuaire ne porte aucun nom. */
+    private Long avatarPerson(String username) throws Exception {
+        String key = asso.gestion.security.AvatarController.keyOf(username);
         for (JsonNode entry : read(mvc.perform(get("/api/avatars").with(user("autre").roles("MEMBRE"))).andExpect(status().isOk()))) {
-            entry.get("names").forEach(n -> names.add(n.asText()));
+            assertFalse(entry.has("names"), entry.toString());
+            if (key.equals(entry.get("id").asText())) {
+                return entry.get("person").isNull() ? null : entry.get("person").asLong();
+            }
         }
-        return names;
+        throw new AssertionError("compte absent de l'annuaire : " + username);
     }
 
     private JsonNode tasks(RequestPostProcessor who) throws Exception {

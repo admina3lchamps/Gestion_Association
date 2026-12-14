@@ -4,7 +4,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import asso.gestion.model.Season;
 import asso.gestion.repository.SeasonRepository;
-import asso.gestion.security.AvatarController;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -62,109 +61,120 @@ class AdherentTests {
                 .andReturn().getResponse().getContentAsString());
     }
 
+    private static final String PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
     /**
-     * Pastille d'un adhérent : image du compte dont l'identifiant ou l'adresse personnelle est l'adresse de l'adhérent
-     * (calculé par le serveur, pour le bureau seulement : l'adresse n'est pas montrée aux autres), sinon personne du
-     * membre de sa saison qui porte exactement ses prénom et nom (un seul).
+     * Issue #26 : un adhérent n'est jamais rapproché d'un membre ni d'un compte par son nom ou son adresse. Même s'il
+     * porte exactement le nom d'un membre relié à un compte avec image, ou l'adresse d'un compte avec image, il n'a ni
+     * personne ni compte tant que le bureau ne l'a pas relié à un membre.
      */
     @Test
-    void adherentIsLinkedToTheAccountOfItsEmailOrToTheMemberOfItsName() throws Exception {
-        String png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar) VALUES ('justine@example.org', 'Justine M.', CURRENT_TIMESTAMP, ?)", png);
-        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar, external_email) "
-                + "VALUES ('paul', 'Paul', CURRENT_TIMESTAMP, ?, 'paul.perso@example.org')", png);
-        jdbc.update("INSERT INTO app_users (username, display_name, last_seen) VALUES ('sans@example.org', 'Sans image', CURRENT_TIMESTAMP)");
-        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar, hidden) VALUES ('retire@example.org', 'Retiré', CURRENT_TIMESTAMP, ?, TRUE)", png);
-        // Deux comptes avec image qui portent la même adresse : on ne devine pas lequel
-        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar, external_email) "
-                + "VALUES ('double1', 'Double 1', CURRENT_TIMESTAMP, ?, 'double@example.org'), ('double2', 'Double 2', CURRENT_TIMESTAMP, ?, 'double@example.org')", png, png);
-
-        JsonNode justine = create("{\"lastName\":\"Masson\",\"firstName\":\"Justine\",\"email\":\" Justine@Example.org \"}");
-        assertEquals(AvatarController.keyOf("justine@example.org"), justine.get("avatarKey").asText(), "réponse de l'écriture");
-        create("{\"lastName\":\"Perso\",\"firstName\":\"Paul\",\"email\":\"Paul.Perso@example.org\"}");
-        create("{\"lastName\":\"Image\",\"firstName\":\"Sans\",\"email\":\"sans@example.org\"}");
-        create("{\"lastName\":\"Retiré\",\"firstName\":\"Compte\",\"email\":\"retire@example.org\"}");
-        create("{\"lastName\":\"Double\",\"firstName\":\"Adresse\",\"email\":\"double@example.org\"}");
-        long season = justine.get("seasonId").asLong();
+    void adherentIsNeverLinkedByItsNameOrItsEmail() throws Exception {
+        JsonNode first = create("{\"lastName\":\"Masson\",\"firstName\":\"Justine\",\"email\":\"justine@example.org\"}");
+        long season = first.get("seasonId").asLong();
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar) VALUES ('justine@example.org', 'Justine M.', CURRENT_TIMESTAMP, ?)", PNG);
         jdbc.update("INSERT INTO members (season_id, name, category, display_order) VALUES (?, 'Rose Lenoir', 'MEMBRE', 90)", season);
-        long rose = jdbc.queryForObject("SELECT COALESCE(person_id, id) FROM members WHERE season_id = ? AND name = 'Rose Lenoir'", Long.class, season);
-        create("{\"lastName\":\"LENOIR\",\"firstName\":\"rose\"}");
-        jdbc.update("INSERT INTO members (season_id, name, category, display_order) VALUES (?, 'Léa Brun', 'MEMBRE', 91), (?, 'léa brun', 'MEMBRE', 92)", season, season);
-        create("{\"lastName\":\"Brun\",\"firstName\":\"Léa\"}");
+        long rose = personOf(season, "Rose Lenoir");
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar) VALUES ('rose@association.example', 'Rose Lenoir', CURRENT_TIMESTAMP, ?)", PNG);
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, updated_at, admin_confirmed, confirmed_by) "
+                + "VALUES ('rose@association.example', 'Rose Lenoir', ?, CURRENT_TIMESTAMP, TRUE, 'admin')", rose);
+        long clarisse = personOf(season, "Clarisse");
+        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar) VALUES ('clarisse@association.example', 'Clarisse', CURRENT_TIMESTAMP, ?)", PNG);
+        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, updated_at, admin_confirmed, confirmed_by) "
+                + "VALUES ('clarisse@association.example', 'Clarisse', ?, CURRENT_TIMESTAMP, TRUE, 'admin')", clarisse);
 
-        JsonNode full = list(bureau(), "?seasonId=" + season);
-        assertEquals(AvatarController.keyOf("justine@example.org"), byName(full, "Masson").get("avatarKey").asText());
-        assertEquals(AvatarController.keyOf("paul"), byName(full, "Perso").get("avatarKey").asText(), "adresse personnelle du compte");
-        for (String none : List.of("Image", "Retiré", "Double", "Lenoir", "Brun")) {
-            assertTrue(byName(full, none).get("avatarKey").isNull(), none + " : aucun compte avec image désigné sans ambiguïté");
-        }
-        assertEquals(rose, byName(full, "Lenoir").get("personId").asLong(), "membre qui porte ses prénom et nom");
-        assertTrue(byName(full, "Brun").get("personId").isNull(), "nom porté par deux membres : personne");
-        assertTrue(byName(full, "Masson").get("personId").isNull());
+        JsonNode rosePosted = create("{\"lastName\":\"Lenoir\",\"firstName\":\"Rose\",\"email\":\"rose@association.example\"}");
+        assertTrue(rosePosted.get("personId").isNull(), "réponse de l'écriture : " + rosePosted);
+        create("{\"lastName\":\"Rose\",\"firstName\":\"Lenoir\"}");
+        create("{\"lastName\":\"Dupont\",\"firstName\":\"Clarisse\",\"role\":\"MEMBRE\"}");
 
-        // Membre hors bureau : l'adresse ne lui est pas montrée, aucun lien n'en est tiré ; le nom, si
-        JsonNode members = list(membre(), "?seasonId=" + season);
-        for (JsonNode a : members) {
-            assertTrue(a.get("avatarKey").isNull(), a.toString());
+        for (RequestPostProcessor who : List.of(bureau(), membre())) {
+            for (JsonNode a : list(who, "?seasonId=" + season)) {
+                assertTrue(a.get("personId").isNull(), "aucun lien deviné : " + a);
+                assertFalse(a.has("avatarKey"), "plus d'image tirée de l'adresse : " + a);
+            }
         }
-        assertEquals(rose, byName(members, "Lenoir").get("personId").asLong());
     }
 
     /**
-     * Adhérent au statut Membre (issue #26) : les membres du planning portent le plus souvent leur prénom seul
-     * (« Clarisse »), parfois « Nom Prénom » ou « Prénom N. », et l'adhérent est saisi avec son adresse personnelle,
-     * qui n'est pas celle de son compte. Il est relié à la personne du membre — dont l'image est celle du compte relié
-     * par un administrateur — tant qu'aucune ambiguïté n'existe ; sinon il garde ses initiales.
+     * Le bureau (et les administrateurs) relie un adhérent à un membre de l'association, par l'identité de sa personne,
+     * dans la fiche : pose, changement, effacement, inscrits dans l'Historique ; refus d'une personne inconnue, d'un
+     * participant (bénévole), d'une personne déjà reliée à un autre adhérent de la saison, et d'un simple membre.
      */
     @Test
-    void memberAdherentIsLinkedToThePlanningMemberOfItsFirstName() throws Exception {
-        String png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-        JsonNode clarisseAdherent = create("{\"lastName\":\"Dupont\",\"firstName\":\"Clarisse\",\"email\":\"clarisse.perso@example.org\",\"role\":\"MEMBRE\"}");
-        long season = clarisseAdherent.get("seasonId").asLong();
-        // Membres des données initiales : « Clarisse », « Sébastien », « Karine », « Odile » (prénom seul), « Cyril »
-        // (bénévole) ; en plus, un « Nom Prénom » et un « Prénom N. »
-        jdbc.update("INSERT INTO members (season_id, name, category, display_order) VALUES "
-                + "(?, 'Lenoir Rose', 'MEMBRE', 90), (?, 'Hugo B.', 'MEMBRE', 91)", season, season);
+    void bureauLinksAnAdherentToAMemberOfTheAssociation() throws Exception {
+        JsonNode first = create("{\"lastName\":\"Masson\",\"firstName\":\"Justine\"}");
+        long season = first.get("seasonId").asLong();
         long clarisse = personOf(season, "Clarisse");
-        jdbc.update("INSERT INTO app_users (username, display_name, last_seen, avatar) "
-                + "VALUES ('clarisse.dupont@association.example', 'Clarisse', CURRENT_TIMESTAMP, ?)", png);
-        jdbc.update("INSERT INTO user_member_links (username, member_name, person_id, updated_at, admin_confirmed, confirmed_by) "
-                + "VALUES ('clarisse.dupont@association.example', 'Clarisse', ?, CURRENT_TIMESTAMP, TRUE, 'admin')", clarisse);
+        long karine = personOf(season, "Karine");
+        long cyril = personOf(season, "Cyril");
+        assertEquals("BENEVOLE", jdbc.queryForObject("SELECT category FROM members WHERE season_id = ? AND name = 'Cyril'", String.class, season));
 
-        create("{\"lastName\":\"Lenoir\",\"firstName\":\"Rose\"}");
-        create("{\"lastName\":\"Bernard\",\"firstName\":\"Hugo\",\"role\":\"MEMBRE\"}");
-        // Deux adhérents « Sébastien » : on ne devine pas lequel est le membre « Sébastien »
-        create("{\"lastName\":\"Tessier\",\"firstName\":\"Sébastien\",\"role\":\"MEMBRE\"}");
-        create("{\"lastName\":\"Lemoine\",\"firstName\":\"Sébastien\",\"role\":\"MEMBRE\"}");
-        // Simple adhérent : le prénom seul ne suffit pas
-        create("{\"lastName\":\"Petit\",\"firstName\":\"Karine\"}");
-        // Prénom porté aussi par un simple adhérent : ambigu
-        create("{\"lastName\":\"Roux\",\"firstName\":\"Odile\",\"role\":\"MEMBRE\"}");
-        create("{\"lastName\":\"Blanc\",\"firstName\":\"Odile\"}");
-        // Bénévole : pas un membre de l'association
-        create("{\"lastName\":\"Morel\",\"firstName\":\"Cyril\",\"role\":\"MEMBRE\"}");
+        // Pose à la création, réponse et liste (visible des membres : c'est un identifiant)
+        JsonNode dupont = create("{\"lastName\":\"Dupont\",\"firstName\":\"Anne\",\"personId\":" + clarisse + "}");
+        assertEquals(clarisse, dupont.get("personId").asLong());
+        assertEquals("Clarisse", dupont.get("personName").asText());
+        long id = dupont.get("id").asLong();
+        assertEquals(clarisse, byName(list(membre(), "?seasonId=" + season), "Dupont").get("personId").asLong());
+        assertEquals(clarisse, jdbc.queryForObject("SELECT person_id FROM adherents WHERE id = ?", Long.class, id));
 
-        JsonNode full = list(bureau(), "?seasonId=" + season);
-        assertEquals(clarisse, byName(full, "Dupont").get("personId").asLong(), "membre « Clarisse » : prénom seul");
-        assertEquals(personOf(season, "Lenoir Rose"), byName(full, "Lenoir").get("personId").asLong(), "« Nom Prénom »");
-        assertEquals(personOf(season, "Hugo B."), byName(full, "Bernard").get("personId").asLong(), "« Prénom N. »");
-        for (String none : List.of("Tessier", "Lemoine", "Petit", "Roux", "Blanc", "Morel")) {
-            assertTrue(byName(full, none).get("personId").isNull(), none + " : aucun membre désigné sans ambiguïté");
+        // Simple membre : refusé
+        mvc.perform(put("/api/adherents/" + id).with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lastName\":\"Dupont\",\"personId\":" + karine + "}")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/adherents").with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lastName\":\"Autre\",\"personId\":" + karine + "}")).andExpect(status().isForbidden());
+
+        // Personne inconnue, participant, déjà reliée à un autre adhérent de la saison : refus avec message
+        long masson = first.get("id").asLong();
+        for (long refused : new long[] {999_999L, cyril, clarisse}) {
+            mvc.perform(put("/api/adherents/" + masson).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"lastName\":\"Masson\",\"personId\":" + refused + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").isNotEmpty());
         }
-        assertEquals(clarisse, byName(list(membre(), "?seasonId=" + season), "Dupont").get("personId").asLong(),
-                "le membre voit la même pastille (noms et statut lui sont visibles)");
+        mvc.perform(post("/api/adherents").with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lastName\":\"Autre\",\"personId\":" + clarisse + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Dupont Anne")));
+        assertNull(jdbc.queryForObject("SELECT person_id FROM adherents WHERE id = ?", Long.class, masson));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM adherents WHERE last_name = 'Autre'", Integer.class));
 
-        // L'image servie à la pastille est bien celle du compte relié à cette personne
-        JsonNode avatars = json.readTree(mvc.perform(get("/api/avatars").with(bureau())).andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString());
-        JsonNode entry = null;
-        for (JsonNode e : avatars) {
-            if (e.get("person").isNumber() && e.get("person").asLong() == clarisse) {
-                entry = e;
-            }
-        }
-        assertNotNull(entry, avatars.toString());
-        assertEquals(AvatarController.keyOf("clarisse.dupont@association.example"), entry.get("id").asText());
+        // Changement par un administrateur, inscrit dans l'Historique avec le nom du membre
+        mvc.perform(put("/api/adherents/" + id).with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lastName\":\"Dupont\",\"firstName\":\"Anne\",\"personId\":" + karine + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personId").value(karine));
+        JsonNode change = json.readTree(mvc.perform(get("/api/changes").with(admin())).andReturn().getResponse()
+                .getContentAsString()).get(0);
+        assertEquals("Adhérents : modification de « Dupont Anne »", change.get("label").asText());
+        StringBuilder details = new StringBuilder();
+        change.get("details").forEach(d -> details.append(d.asText()).append('\n'));
+        assertTrue(details.toString().contains("membre de l'association : « Clarisse » → « Karine »"), details.toString());
+
+        // La personne libérée se relie à un autre adhérent ; « aucun » efface le lien
+        mvc.perform(put("/api/adherents/" + masson).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lastName\":\"Masson\",\"personId\":" + clarisse + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personId").value(clarisse));
+        mvc.perform(put("/api/adherents/" + id).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lastName\":\"Dupont\",\"firstName\":\"Anne\",\"personId\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personId").isEmpty());
+        assertNull(jdbc.queryForObject("SELECT person_id FROM adherents WHERE id = ?", Long.class, id));
+
+        // La cotisation et l'import ne touchent pas au lien
+        mvc.perform(put("/api/adherents/" + masson + "/fee").with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"paid\":true}")).andExpect(status().isOk()).andExpect(jsonPath("$.personId").value(clarisse));
+        mvc.perform(post("/api/adherents/import").with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"adherents\":[{\"lastName\":\"Masson\",\"phone\":\"0600000000\"}]}")).andExpect(status().isOk());
+        assertEquals(clarisse, jdbc.queryForObject("SELECT person_id FROM adherents WHERE id = ?", Long.class, masson));
+
+        // Une personne reliée qui n'est plus membre de la saison reste en place quand on modifie le reste de la fiche
+        jdbc.update("UPDATE adherents SET person_id = 424242 WHERE id = ?", id);
+        mvc.perform(put("/api/adherents/" + id).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lastName\":\"Dupont\",\"phone\":\"0611111111\",\"personId\":424242}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personId").value(424242));
     }
 
     private long personOf(long season, String name) {
@@ -274,36 +284,61 @@ class AdherentTests {
         mvc.perform(put("/api/adherents/" + id + "/fee").with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"paid\":true}")).andExpect(status().isConflict());
         mvc.perform(delete("/api/adherents/" + id).with(bureau()).with(csrf())).andExpect(status().isConflict());
+        // Le lien avec un membre ne se pose pas non plus sur une saison terminée
+        long clarisse = jdbc.queryForObject("SELECT COALESCE(person_id, id) FROM members WHERE name = 'Clarisse' ORDER BY id LIMIT 1", Long.class);
+        mvc.perform(put("/api/adherents/" + id).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lastName\":\"Ancien\",\"personId\":" + clarisse + "}")).andExpect(status().isConflict());
+        assertNull(jdbc.queryForObject("SELECT person_id FROM adherents WHERE id = ?", Long.class, id));
         assertEquals(1, list(membre(), "?seasonId=" + old.getId()).size(), "consultation toujours possible");
     }
 
     @Test
     void nextSeasonCopiesAdherentsWithUnpaidFee() throws Exception {
-        create("{\"lastName\":\"Masson\",\"email\":\"justine@example.org\",\"feePaid\":true,\"feeAmount\":15}");
+        JsonNode masson = create("{\"lastName\":\"Masson\",\"email\":\"justine@example.org\",\"feePaid\":true,\"feeAmount\":15}");
+        long clarisse = personOf(masson.get("seasonId").asLong(), "Clarisse");
+        create("{\"lastName\":\"Dupont\",\"personId\":" + clarisse + "}");
         JsonNode season = json.readTree(mvc.perform(post("/api/seasons/next").with(admin()).with(csrf()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         JsonNode copied = list(bureau(), "?seasonId=" + season.get("id").asLong());
-        assertEquals(1, copied.size());
-        assertEquals("justine@example.org", copied.get(0).get("email").asText());
-        assertFalse(copied.get(0).get("feePaid").asBoolean());
-        assertTrue(copied.get(0).get("feePaidAt").isNull());
-        assertTrue(copied.get(0).get("feeAmount").isNull());
-        assertTrue(list(bureau(), "?seasonId=1").get(0).get("feePaid").asBoolean(), "saison précédente inchangée");
+        assertEquals(2, copied.size());
+        JsonNode copiedMasson = byName(copied, "Masson");
+        assertEquals("justine@example.org", copiedMasson.get("email").asText());
+        assertFalse(copiedMasson.get("feePaid").asBoolean());
+        assertTrue(copiedMasson.get("feePaidAt").isNull());
+        assertTrue(copiedMasson.get("feeAmount").isNull());
+        assertTrue(copiedMasson.get("personId").isNull());
+        assertEquals(clarisse, byName(copied, "Dupont").get("personId").asLong(), "le lien avec le membre est recopié");
+        assertTrue(byName(list(bureau(), "?seasonId=1"), "Masson").get("feePaid").asBoolean(), "saison précédente inchangée");
     }
 
     @Test
     void backupIncludesAdherents() throws Exception {
-        create("{\"lastName\":\"Masson\",\"feeAmount\":12.5}");
+        JsonNode masson = create("{\"lastName\":\"Masson\",\"feeAmount\":12.5}");
+        long clarisse = personOf(masson.get("seasonId").asLong(), "Clarisse");
+        mvc.perform(put("/api/adherents/" + masson.get("id").asLong()).with(bureau()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lastName\":\"Masson\",\"feeAmount\":12.5,\"personId\":" + clarisse + "}")).andExpect(status().isOk());
         String exported = mvc.perform(post("/api/backup/export").with(admin()).with(csrf())).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertEquals(1, json.readTree(exported).get("tables").get("adherents").size());
+        JsonNode rows = json.readTree(exported).get("tables").get("adherents");
+        assertEquals(1, rows.size());
+        assertEquals(clarisse, rows.get(0).get("person_id").asLong(), "lien sauvegardé");
         jdbc.update("DELETE FROM adherents");
         mvc.perform(post("/api/backup/import").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(exported)).andExpect(status().isOk());
         assertEquals(12.5, list(bureau(), "").get(0).get("feeAmount").asDouble());
+        assertEquals(clarisse, list(bureau(), "").get(0).get("personId").asLong(), "lien restauré");
         // Compteur d'identifiants recalé après l'import : un nouvel ajout ne heurte pas l'identifiant importé
         create("{\"lastName\":\"Durand\"}");
         assertEquals(2, list(bureau(), "").size());
+
+        // Sauvegarde d'avant V65 (sans la colonne person_id) : se restaure, sans lien
+        tools.jackson.databind.node.ObjectNode file = (tools.jackson.databind.node.ObjectNode) json.readTree(exported);
+        ((tools.jackson.databind.node.ObjectNode) file.get("tables").get("adherents").get(0)).remove("person_id");
+        mvc.perform(post("/api/backup/import").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(file.toString())).andExpect(status().isOk());
+        JsonNode restored = list(bureau(), "");
+        assertEquals(1, restored.size());
+        assertTrue(restored.get(0).get("personId").isNull());
     }
 
     @Test

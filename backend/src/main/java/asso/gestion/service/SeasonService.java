@@ -188,13 +188,14 @@ public class SeasonService {
 
     /**
      * Copie les adhérents (table sans entité JPA, d'où le SQL) : la cotisation est annuelle, elle repart donc à
-     * « non payée », sans date ni montant.
+     * « non payée », sans date ni montant. Le lien avec un membre de l'association (personne, {@code person_id}) est
+     * gardé : la personne est la même d'une saison à l'autre.
      */
     private void copyAdherents(Season from, Season to) {
         jdbc.update("INSERT INTO adherents (season_id, last_name, first_name, email, phone, fee_paid, fee_paid_at, "
-                        + "fee_amount, comment, display_order, created_at, updated_at, updated_by, role, bureau_function) "
+                        + "fee_amount, comment, display_order, created_at, updated_at, updated_by, role, bureau_function, person_id) "
                         + "SELECT ?, last_name, first_name, email, phone, FALSE, NULL, NULL, comment, display_order, "
-                        + "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, updated_by, role, bureau_function FROM adherents "
+                        + "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, updated_by, role, bureau_function, person_id FROM adherents "
                         + "WHERE season_id = ? ORDER BY id",
                 to.getId(), from.getId());
     }
