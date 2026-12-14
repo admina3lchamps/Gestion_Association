@@ -59,17 +59,21 @@
           <div class="form-row offset-cal-col">
             <label class="offset-cal-lbl" aria-hidden="true">&nbsp;</label>
             <span class="offset-cal-wrap">
-              <button type="button" class="offset-cal-btn" [class.has-fixed-date]="!!panel.draft.fixedDate"
+              <button #detailCalBtn type="button" class="offset-cal-btn" [class.has-fixed-date]="!!panel.draft.fixedDate"
                       [disabled]="!detail.detailEditable"
-                      (click)="tasks.openTaskCalendar(detailTaskDatePicker, panel.draft)"
+                      (click)="tasks.openTaskCalendar(panel.draft)"
+                      aria-haspopup="dialog" [attr.aria-expanded]="tasks.taskCalendarDraft === panel.draft"
                       [title]="panel.draft.fixedDate ? 'Date fixe choisie (' + (panel.draft.fixedDate | date:'dd/MM/yyyy') + ') — choisir une autre date' : 'Choisir directement la date de la tâche dans le calendrier'"
                       aria-label="Choisir la date de la tâche dans le calendrier">📅</button>
-              <input #detailTaskDatePicker type="date" class="offset-cal-native" tabindex="-1" aria-hidden="true"
-                     [disabled]="!detail.detailEditable"
-                     [value]="tasks.taskCalendarValue(panel.draft)"
-                     (change)="tasks.onTaskCalendarPick(panel.draft, detailTaskDatePicker.value, detailOffsetInput)" />
-              <button type="button" class="offset-today-btn" [disabled]="!detail.detailEditable" (click)="tasks.setTaskToday(panel.draft, detailOffsetInput)"
-                      title="Mettre la tâche à la date d'aujourd'hui (décalage recalculé)" aria-label="Aujourd'hui : date de la tâche">Aujourd'hui</button>
+              @defer (when tasks.taskCalendarDraft === panel.draft; prefetch on idle) {
+                @if (tasks.taskCalendarDraft === panel.draft && detail.detailEditable) {
+                  <app-calendar-popup [anchor]="detailCalBtn" label="Choisir la date de la tâche"
+                                      [value]="tasks.taskCalendarValue(panel.draft)"
+                                      (picked)="tasks.onTaskCalendarPick(panel.draft, $event, detailOffsetInput)"
+                                      (today)="tasks.setTaskToday(panel.draft, detailOffsetInput)"
+                                      (closed)="tasks.closeTaskCalendar()"></app-calendar-popup>
+                }
+              }
             </span>
           </div>
           <div class="form-row">

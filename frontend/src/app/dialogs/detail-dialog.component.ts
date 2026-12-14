@@ -20,6 +20,7 @@ import { TaskAttachmentsComponent } from '../components/task-attachments.compone
 import { AutoGrowDirective } from '../components/auto-grow.directive';
 import { AdminFieldsComponent } from './admin-fields.component';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
+import { CalendarPopupComponent } from '../components/calendar-popup.component';
 
 /**
  * Fiche détaillée d'une ligne (tâche, événement, entrée administrative, « À faire », membre, modification de
@@ -30,7 +31,7 @@ import { KeepUnitsPipe } from '../components/keep-units.pipe';
 @Component({
   selector: 'div[app-detail-dialog]',
   standalone: true,
-  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, ColorPickerComponent, CommentsComponent, TaskAttachmentsComponent, AutoGrowDirective, AdminFieldsComponent,
+  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, CalendarPopupComponent, ColorPickerComponent, CommentsComponent, TaskAttachmentsComponent, AutoGrowDirective, AdminFieldsComponent,
     KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './detail-dialog.component.html'

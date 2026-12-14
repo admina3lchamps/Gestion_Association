@@ -47,15 +47,20 @@
     <div class="form-row offset-cal-col">
       <label class="offset-cal-lbl" aria-hidden="true">&nbsp;</label>
       <span class="offset-cal-wrap">
-        <button type="button" class="offset-cal-btn" [class.has-fixed-date]="!!tasks.newTask.fixedDate"
-                (click)="tasks.openTaskCalendar(newTaskDatePicker, tasks.newTask)"
+        <button #newTaskCalBtn type="button" class="offset-cal-btn" [class.has-fixed-date]="!!tasks.newTask.fixedDate"
+                (click)="tasks.openTaskCalendar(tasks.newTask)"
+                aria-haspopup="dialog" [attr.aria-expanded]="tasks.taskCalendarDraft === tasks.newTask"
                 title="Choisir directement la date de la tâche dans le calendrier"
                 aria-label="Choisir la date de la tâche dans le calendrier">📅</button>
-        <input #newTaskDatePicker type="date" class="offset-cal-native" tabindex="-1" aria-hidden="true"
-               [value]="tasks.taskCalendarValue(tasks.newTask)"
-               (change)="tasks.onTaskCalendarPick(tasks.newTask, newTaskDatePicker.value, newOffsetInput)" />
-        <button type="button" class="offset-today-btn" (click)="tasks.setTaskToday(tasks.newTask, newOffsetInput)"
-                title="Mettre la tâche à la date d'aujourd'hui (décalage recalculé)" aria-label="Aujourd'hui : date de la tâche">Aujourd'hui</button>
+        @defer (when tasks.taskCalendarDraft === tasks.newTask; prefetch on idle) {
+          @if (tasks.taskCalendarDraft === tasks.newTask) {
+            <app-calendar-popup [anchor]="newTaskCalBtn" label="Choisir la date de la tâche"
+                                [value]="tasks.taskCalendarValue(tasks.newTask)"
+                                (picked)="tasks.onTaskCalendarPick(tasks.newTask, $event, newOffsetInput)"
+                                (today)="tasks.setTaskToday(tasks.newTask, newOffsetInput)"
+                                (closed)="tasks.closeTaskCalendar()"></app-calendar-popup>
+          }
+        }
       </span>
     </div>
     <div class="form-row">

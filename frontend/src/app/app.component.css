@@ -2215,57 +2215,6 @@ app-icon.win-icon {
   cursor: not-allowed;
 }
 
-.offset-cal-native {
-  position: absolute;
-  /* Sous le 📅 (« Aujourd'hui » est à sa droite) : le calendrier s'ouvre sous le bouton qui l'a demandé */
-  left: 0;
-  bottom: 0;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-  border: 0;
-  padding: 0;
-}
-
-/* « Aujourd'hui » à droite du 📅 : la date du jour, décalage recalculé comme au calendrier */
-.offset-today-btn {
-  margin-left: 0.25rem;
-  padding: 0.15rem 0.3rem;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--primary-text);
-  font: inherit;
-  font-size: 0.75rem;
-  line-height: 1.2;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.offset-today-btn:hover:not(:disabled),
-.offset-today-btn:focus-visible {
-  text-decoration: underline;
-  background: var(--primary-soft);
-}
-
-.offset-today-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Smartphone : « Aujourd'hui » sous le 📅, l'unité garde sa largeur (« Semaines » entier à 360 px) */
-@media (max-width: 768px) {
-  .offset-cal-wrap {
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .offset-today-btn {
-    margin: 0.15rem 0 0;
-  }
-}
-
 .fixed-date-hint {
   margin: -0.15rem 0 0.45rem;
   font-size: 0.8rem;

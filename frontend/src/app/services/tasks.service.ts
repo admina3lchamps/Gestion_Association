@@ -712,18 +712,22 @@ export class TasksService {
       || todayIso();
   }
 
-  /** Ouvre le calendrier natif positionné exactement sur la date de la tâche. */
-  openTaskCalendar(pickerEl: HTMLInputElement, draft: Partial<PlanningTask>): void {
-    pickerEl.value = this.taskCalendarValue(draft);
-    try {
-      pickerEl.showPicker();
-    } catch {
-      pickerEl.focus();
-      pickerEl.click();
-    }
+  /** Tâche dont le calendrier de l'application est ouvert (fiche ou « Nouvelle tâche ») ; un seul à la fois. */
+  taskCalendarDraft: Partial<PlanningTask> | null = null;
+
+  /** 📅 : ouvre le calendrier sous le bouton, positionné sur la date de la tâche (`taskCalendarValue`) ; le referme s'il l'est. */
+  openTaskCalendar(draft: Partial<PlanningTask>): void {
+    this.taskCalendarDraft = this.taskCalendarDraft === draft ? null : draft;
   }
 
-  /** « Aujourd'hui » à côté du calendrier : comme la date du jour choisie au calendrier (décalage recalculé, sinon date fixe). */
+  closeTaskCalendar(): void {
+    this.taskCalendarDraft = null;
+  }
+
+  /**
+   * « Aujourd'hui » en bas du calendrier : comme la date du jour choisie au calendrier (décalage recalculé, sinon date
+   * fixe). Le calendrier reste ouvert, sur ce jour.
+   */
   setTaskToday(draft: Partial<PlanningTask>, offsetInputEl?: HTMLInputElement): void {
     this.onTaskCalendarPick(draft, todayIso(), offsetInputEl);
   }

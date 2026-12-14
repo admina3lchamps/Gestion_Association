@@ -3036,6 +3036,53 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
 .up-dayj-label { display: inline-flex; align-items: center; gap: 0.45rem; min-width: 0; font-size: 0.88rem; font-weight: 700; }
 .up-dayj-text { min-width: 0; overflow-wrap: anywhere; }
 
+/* ===================== Calendrier de l'application (components/calendar-popup.component.ts) ===================== */
+/* Sous le 📅 des champs qui proposent « Aujourd'hui » (tâches, app-date-input), avec ce bouton en bas ; position fixe
+   calculée par le composant (centré sur smartphone). Cases de 44 px sur smartphone. */
+.cal-panel {
+  position: fixed; z-index: 1000; box-sizing: border-box; width: max-content; max-width: calc(100vw - 16px);
+  padding: 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  color: var(--text); box-shadow: var(--shadow-lg); font-size: 0.88rem; line-height: 1.2;
+  animation: cal-in 120ms var(--ease);
+}
+@keyframes cal-in { from { opacity: 0; } }
+.cal-head { display: flex; align-items: center; gap: 0.25rem; margin-bottom: 0.25rem; }
+.cal-title { flex: 1; min-width: 0; text-align: center; font-weight: 600; }
+.cal-title::first-letter { text-transform: uppercase; }
+.app-shell .cal-nav {
+  display: inline-grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; min-width: 0; min-height: 0;
+  padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text);
+  font: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer;
+}
+.app-shell .cal-nav:hover:not(:disabled) { background: var(--surface-2); }
+.app-shell .cal-nav:disabled { opacity: 0.4; cursor: default; }
+.cal-grid { border-collapse: separate; border-spacing: 2px; margin: 0 auto; }
+.cal-grid th { width: 2.25rem; height: 1.6rem; padding: 0; text-align: center; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.cal-grid td { width: 2.25rem; height: 2.25rem; padding: 0; text-align: center; border-radius: var(--radius-sm); }
+.cal-day { cursor: pointer; font-variant-numeric: tabular-nums; }
+.cal-day:hover { background: var(--surface-2); }
+.cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+/* Aujourd'hui : cerclé ; jour choisi : plein (aujourd'hui choisi : plein, cercle intérieur) */
+.cal-day.today { box-shadow: inset 0 0 0 1.5px var(--primary); color: var(--primary-text); font-weight: 600; }
+.cal-day.selected { background: var(--primary); color: var(--on-primary); font-weight: 700; }
+.cal-day.selected:hover { background: var(--primary-hover); }
+.cal-day.selected.today { box-shadow: inset 0 0 0 2px var(--primary), inset 0 0 0 3.5px var(--surface); }
+.cal-day.off { color: var(--faint); opacity: 0.45; cursor: not-allowed; }
+.cal-day.off:hover { background: transparent; }
+.cal-foot { display: flex; justify-content: center; margin-top: 0.35rem; padding-top: 0.4rem; border-top: 1px solid var(--border); }
+.app-shell .cal-today {
+  padding: 0.35rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface);
+  color: var(--primary-text); font: inherit; font-weight: 600; cursor: pointer;
+}
+.app-shell .cal-today:hover:not(:disabled), .app-shell .cal-today:focus-visible { background: var(--primary-soft); border-color: var(--primary); }
+.app-shell .cal-today:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (max-width: 768px) {
+  .cal-grid th { width: 44px; }
+  .cal-grid td { width: 44px; height: 44px; }
+  .app-shell .cal-nav { width: 44px; height: 44px; }
+  .app-shell .cal-today { min-height: 44px; }
+}
+
 /* ===================== Pièces jointes d'une tâche (fiche de la tâche, sous les commentaires) ===================== */
 /* Lignes et bouton d'ajout : ceux des justificatifs de la comptabilité (.acc-line, .gym-actions) */
 .task-files { margin-top: 0.9rem; }

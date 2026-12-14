@@ -187,6 +187,10 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   un formulaire copié d'un réglage suit ce réglage tant qu'il n'a pas été touché (`state.settingsApplied`).
 - Date d'une tâche : `utils/dates.ts`. `setExactTaskDate` (calendrier, Chronologie) garde la date choisie — décalage s'il
   tombe juste, sinon date fixe ; `applyPickedTaskDate` seul arrondit au décalage le plus proche.
+- Calendrier avec « Aujourd'hui » : `components/calendar-popup.component.ts` (calcul du mois : `utils/calendar.ts`), le
+  seul — tâches (`TasksService.taskCalendarDraft`) et `app-date-input` (sauf `[todayButton]="false"` : calendrier du
+  navigateur). « Aujourd'hui » émet `today` et le laisse ouvert ; un jour émet `picked` puis `closed`. Il porte la
+  classe `ms-panel` : Échap et le retour du téléphone le referment avant la fenêtre (rien à reconstruire côté Android).
 - Suppression depuis une liste : toujours une confirmation (`events.confirmRemoveEvent`, `members.confirmRemoveMember`),
   comme dans la fiche.
 - Ménage du CSS : une classe n'est morte que si elle n'apparaît dans aucun `.html` / `.ts` (classes construites
