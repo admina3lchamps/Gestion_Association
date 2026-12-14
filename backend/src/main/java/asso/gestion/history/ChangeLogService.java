@@ -68,8 +68,8 @@ public class ChangeLogService {
     /** Tables métier, des tables "parents" vers les tables "enfants" (ordre des clés étrangères). */
     static final List<String> TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
-            "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "task_attachments", "note_sections", "note_pages",
-            "stock_categories", "stock_references", "stock_items", "festival_references", "festival_participants",
+            "member_attendances", "user_messages", "cr_links", "cr_pins", "todo_items", "comments", "task_attachments", "note_sections",
+            "note_pages", "stock_categories", "stock_references", "stock_items", "festival_references", "festival_participants",
             "festival_stock_categories", "festival_stock_items", "festival_admin_categories", "festival_admin_entries",
             "polls", "poll_options", "poll_votes",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
@@ -80,7 +80,7 @@ public class ChangeLogService {
 
     /** Tables dont la modification est réservée au groupe bureau. */
     static final Set<String> BUREAU_TABLES = Set.of("seasons", "association_events", "members", "adherents",
-            "admin_categories", "admin_accounts", "user_messages", "cr_links", "stock_references",
+            "admin_categories", "admin_accounts", "user_messages", "cr_links", "cr_pins", "stock_references",
             "festival_references", "festival_participants", "festival_admin_categories", "festival_admin_entries",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
             "gym_participants", "gym_payments", "gym_sessions", "gym_ledger_entries",
@@ -152,6 +152,7 @@ public class ChangeLogService {
             Map.entry("member_attendances", "Présence"),
             Map.entry("user_messages", "Message"),
             Map.entry("cr_links", "Compte rendu"),
+            Map.entry("cr_pins", "Compte rendu épinglé"),
             Map.entry("todo_items", "À faire"),
             Map.entry("comments", "Commentaire"),
             Map.entry("task_attachments", "Pièce jointe d'une tâche"),
@@ -1086,6 +1087,11 @@ public class ChangeLogService {
             persons.put(rs.getLong("person"), rs.getString("name"));
         });
         names.put("adherents.person_id", persons);
+        Map<Long, String> minutes = new HashMap<>();
+        jdbc.query("SELECT id, title FROM cr_links", rs -> {
+            minutes.put(rs.getLong("id"), rs.getString("title"));
+        });
+        names.put("cr_link_id", minutes);
         names.put("event_id", events);
         names.put("member_id", members);
         names.put("season_id", seasons);
@@ -1173,6 +1179,8 @@ public class ChangeLogService {
             case "gym_ledger_entries" -> "« " + row.get("label") + " »";
             case "adherents", "gym_participants" -> "« " + row.get("last_name")
                     + (row.get("first_name") == null ? "" : " " + row.get("first_name")) + " »";
+            // Épingle d'un compte rendu : nommée par le titre de ce compte rendu
+            case "cr_pins" -> formatValue("cr_link_id", row.get("cr_link_id"), names);
             case "seasons" -> row.get("start_year") instanceof Number y
                     ? "« " + y.longValue() + "–" + (y.longValue() + 1) + " »" : "";
             default -> "« " + row.get("name") + " »";

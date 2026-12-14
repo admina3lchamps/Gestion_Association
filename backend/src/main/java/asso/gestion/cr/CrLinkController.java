@@ -23,7 +23,8 @@ import java.util.List;
  * Lecture par tous les membres ; ajout, modification (titre, date, lien) et suppression par le bureau et les
  * administrateurs (règles d'accès HTTP), enregistrés dans l'Historique. L'auteur est gardé par son compte
  * ({@code created_by_username}) en plus de son nom affiché : la pastille retrouve son image par la clé du compte
- * ({@code createdByKey}), jamais par le nom.
+ * ({@code createdByKey}), jamais par le nom. Le compte rendu épinglé par le bureau ({@link CrPinController}) vient en
+ * tête de la liste de sa saison ({@code pinned}).
  * <p>
  * Pas de service ni d'entité JPA : accès direct à la table {@code cr_links} par JdbcTemplate (fonction simple).
  */
@@ -31,9 +32,12 @@ import java.util.List;
 @RequestMapping("/api/cr-links")
 public class CrLinkController {
 
-    /** @param createdByKey clé de l'image de profil de l'auteur ({@link AvatarController#keyOf} ; null : compte inconnu) */
+    /**
+     * @param createdByKey clé de l'image de profil de l'auteur ({@link AvatarController#keyOf} ; null : compte inconnu)
+     * @param pinned       compte rendu épinglé par le bureau (en tête de la liste)
+     */
     public record CrLink(Long id, String title, String url, LocalDate meetingDate, String createdBy, String createdByKey,
-                         LocalDateTime createdAt, Long seasonId) {}
+                         LocalDateTime createdAt, Long seasonId, boolean pinned) {}
 
     public record CrLinkPayload(String title, String url, LocalDate meetingDate) {}
 
@@ -65,14 +69,20 @@ public class CrLinkController {
         return list().stream().filter(l -> (l.seasonId() == null ? current : l.seasonId()) == season).toList();
     }
 
-    /** Tous les comptes rendus, du plus récent au plus ancien (date de réunion, puis date d'ajout). */
+    /**
+     * Tous les comptes rendus : l'épinglé d'abord, puis du plus récent au plus ancien (date de réunion, puis date
+     * d'ajout).
+     */
     private List<CrLink> list() {
-        return jdbc.query("SELECT id, title, url, meeting_date, created_by, created_by_username, created_at, season_id "
-                        + "FROM cr_links ORDER BY CASE WHEN meeting_date IS NULL THEN 1 ELSE 0 END, meeting_date DESC, id DESC",
+        return jdbc.query("SELECT c.id, c.title, c.url, c.meeting_date, c.created_by, c.created_by_username, c.created_at, "
+                        + "c.season_id, p.id AS pin_id FROM cr_links c LEFT JOIN cr_pins p ON p.cr_link_id = c.id "
+                        + "ORDER BY CASE WHEN p.id IS NULL THEN 1 ELSE 0 END, CASE WHEN c.meeting_date IS NULL THEN 1 ELSE 0 END, "
+                        + "c.meeting_date DESC, c.id DESC",
                 (rs, i) -> new CrLink(rs.getLong("id"), rs.getString("title"), rs.getString("url"),
                         rs.getObject("meeting_date", LocalDate.class), rs.getString("created_by"),
                         AvatarController.keyOf(rs.getString("created_by_username")),
-                        rs.getTimestamp("created_at").toLocalDateTime(), rs.getObject("season_id", Long.class)));
+                        rs.getTimestamp("created_at").toLocalDateTime(), rs.getObject("season_id", Long.class),
+                        rs.getObject("pin_id", Long.class) != null));
     }
 
     /** Ajout (bureau) : renvoie le compte rendu créé. */

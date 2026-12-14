@@ -168,6 +168,47 @@ class DeviceNotificationTests {
         assertEquals(1, count("SELECT COUNT(*) FROM user_notifications WHERE kind = 'TASK_ASSIGNED'"));
     }
 
+    @Test
+    void pinningWithNotifyShowsTheMinutesNotificationAgain() throws Exception {
+        call(post("/api/me/notifications/devices"), monique(), "{\"token\":\"" + TOKEN + "\"}");
+        // Le bureau a lui aussi un appareil : il ne reçoit rien de ses propres épinglages
+        call(post("/api/me/notifications/devices"), bureau(), "{\"token\":\"appareil-du-bureau-0123456789-abcdefghijklmnopqrstuv\"}");
+        long cr = call(post("/api/cr-links"), bureau(),
+                "{\"title\":\"CR du bureau\",\"url\":\"https://association.sharepoint.example/cr\",\"meetingDate\":\"2026-11-10\"}").get("id").asLong();
+        JsonNode items = feed();
+        assertEquals(1, items.size(), items.toString());
+        assertEquals("CR_NEW", items.get(0).get("kind").asText());
+        mvc.perform(post("/api/device/notifications/" + items.get(0).get("id").asLong() + "/dismiss").header(DEVICE, TOKEN))
+                .andExpect(status().isOk());
+        assertEquals(0, feed().size());
+
+        call(put("/api/cr-links/" + cr + "/pin"), bureau(), "{\"notify\":false}");
+        assertEquals(0, feed().size(), "épinglé sans prévenir : rien");
+
+        call(put("/api/cr-links/" + cr + "/pin"), bureau(), "{\"notify\":true}");
+        items = feed();
+        assertEquals(1, items.size(), "la notification de l'ajout réapparaît, sans doublon : " + items);
+        assertEquals("CR_NEW", items.get(0).get("kind").asText());
+        assertEquals("Compte rendu à lire", items.get(0).get("title").asText());
+        assertEquals("CR du bureau (réunion du 10/11/2026)", items.get(0).get("body").asText());
+        assertEquals("ouvrir=cr&id=" + cr, items.get(0).get("link").asText());
+        mvc.perform(post("/api/device/notifications/" + items.get(0).get("id").asLong() + "/dismiss").header(DEVICE, TOKEN))
+                .andExpect(status().isOk());
+
+        // « Annuler » l'épinglage dans l'Historique ne renvoie rien
+        long change = json.readTree(mvc.perform(get("/api/changes").param("limit", "1").with(admin()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get(0).get("id").asLong();
+        mvc.perform(post("/api/changes/" + change + "/undo").with(admin()).with(csrf())).andExpect(status().isOk());
+        assertEquals(0, feed().size());
+
+        // Type « Nouveau compte rendu publié » désactivé par Monique : rien
+        call(put("/api/me/notifications/push"), monique(), "{\"disabledKinds\":[\"CR_NEW\"]}");
+        call(put("/api/cr-links/" + cr + "/pin"), bureau(), "{\"notify\":true}");
+        assertEquals(0, feed().size());
+        assertEquals(1, count("SELECT COUNT(*) FROM user_devices WHERE username = 'bureau'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM user_notifications WHERE username = 'bureau'"), "rien pour qui épingle");
+    }
+
     private JsonNode call(MockHttpServletRequestBuilder request, RequestPostProcessor who, String body) throws Exception {
         if (body != null) {
             request.contentType(MediaType.APPLICATION_JSON).content(body);

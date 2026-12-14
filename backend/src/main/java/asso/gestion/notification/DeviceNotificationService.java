@@ -51,7 +51,8 @@ import java.util.regex.Pattern;
 /**
  * Notifications de l'application Android : nouvelle tâche attribuée, désignation comme responsable global d'un
  * événement, nouveau sondage, nouveau message du bureau, tâche à faire dans les sept jours, nouveau commentaire sur une
- * de ses tâches ou un de ses éléments « À faire », nouveau compte rendu, élément « À faire » arrivé à échéance sans être
+ * de ses tâches ou un de ses éléments « À faire », nouveau compte rendu (ou compte rendu épinglé par le bureau, qui
+ * prévient les membres), élément « À faire » arrivé à échéance sans être
  * fait, nouveau message dans la messagerie, commentaire ou réaction sur une de ses photos, Jour J d'un événement.
  * <p>
  * Fonctionnement : l'application Android vient chercher ses notifications ({@link #feed}) avec le jeton de l'appareil,
@@ -578,6 +579,27 @@ public class DeviceNotificationService implements ChangeListener {
                     }
                 }
                 default -> { }
+            }
+        }
+        if (push.configured() && count("SELECT COUNT(*) FROM user_notifications WHERE pushed_at IS NULL AND dismissed_at IS NULL "
+                + "AND remind_at <= ?", now()) > 0) {
+            dispatchAfterCommit();
+        }
+    }
+
+    /**
+     * Compte rendu épinglé avec « Prévenir les membres » ({@code cr.CrPinController}) : sa notification — la même qu'à
+     * son ajout ({@link Kind#CR_NEW}, même clé, donc jamais en double) — réapparaît sous le titre « Compte rendu à
+     * lire » pour chaque compte d'un appareil, même s'il l'avait terminée, sauf {@code actor} (qui épingle) ; le réglage
+     * de chacun pour ce type est respecté. Son lien ouvre l'écran des comptes rendus sur celui-ci : l'application ne
+     * peut pas ouvrir le document sans un geste de la personne.
+     */
+    public void crPinned(long crId, String title, LocalDate meetingDate, String actor) {
+        String me = key(actor);
+        String body = title + (meetingDate == null ? "" : " (réunion du " + meetingDate.format(FULL_DAY) + ")");
+        for (String user : deviceUsers().keySet()) {
+            if (!key(user).equals(me)) {
+                upsert(user, Kind.CR_NEW, crId, "CR_NEW:" + crId, "Compte rendu à lire", body, "ouvrir=cr&id=" + crId);
             }
         }
         if (push.configured() && count("SELECT COUNT(*) FROM user_notifications WHERE pushed_at IS NULL AND dismissed_at IS NULL "

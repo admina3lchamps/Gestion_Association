@@ -146,6 +146,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/festival/administrative").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.PUT, "/api/festival/administrative/*").hasRole(Roles.MEMBRE)
                 .requestMatchers(HttpMethod.POST, "/api/messages/*/dismiss").hasRole(Roles.MEMBRE)
+                // Compte rendu épinglé : chacun ferme le bandeau de l'Accueil pour lui (épingler : bureau, règle générale)
+                .requestMatchers(HttpMethod.POST, "/api/cr-links/pinned/*/dismiss").hasRole(Roles.MEMBRE)
                 // Historique personnel des messages : chacun efface les siens
                 .requestMatchers(HttpMethod.DELETE, "/api/messages/inbox", "/api/messages/inbox/*").hasRole(Roles.MEMBRE)
                 // « À faire » : ajout et modification par tous les membres, suppression par le bureau (ci-dessous)

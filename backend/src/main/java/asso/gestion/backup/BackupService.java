@@ -77,7 +77,8 @@ public class BackupService {
     /** Ordre des clés étrangères : parents d'abord (insertion), enfants d'abord (suppression). */
     static final List<String> TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
-            "member_attendances", "user_messages", "user_message_dismissals", "cr_links", "todo_items", "comments",
+            "member_attendances", "user_messages", "user_message_dismissals", "cr_links", "cr_pins", "cr_pin_dismissals",
+            "todo_items", "comments",
             "task_attachments", "note_sections", "note_pages", "stock_categories", "stock_references", "stock_items",
             "festival_references", "festival_participants", "festival_stock_categories", "festival_stock_items",
             "festival_admin_categories", "festival_admin_entries", "polls", "poll_options", "poll_votes",
@@ -91,6 +92,7 @@ public class BackupService {
 
     /** Tables apparues après les premières versions : absentes d'un ancien fichier = vides. */
     private static final Set<String> OPTIONAL_TABLES = Set.of("user_messages", "user_message_dismissals", "cr_links",
+            "cr_pins", "cr_pin_dismissals",
             "todo_items", "comments", "task_attachments", "note_sections", "note_pages", "stock_categories", "stock_references", "stock_items",
             "festival_references", "festival_participants", "festival_stock_categories", "festival_stock_items",
             "festival_admin_categories", "festival_admin_entries",
@@ -106,8 +108,8 @@ public class BackupService {
     /** Tables avec un identifiant auto-incrémenté, à recaler après l'import. */
     private static final List<String> IDENTITY_TABLES = List.of(
             "seasons", "association_events", "members", "adherents", "admin_categories", "admin_accounts", "planning_tasks",
-            "member_attendances", "user_messages", "cr_links", "todo_items", "comments", "task_attachments", "note_sections", "note_pages",
-            "stock_categories", "stock_references", "stock_items", "festival_references", "festival_participants",
+            "member_attendances", "user_messages", "cr_links", "cr_pins", "todo_items", "comments", "task_attachments", "note_sections",
+            "note_pages", "stock_categories", "stock_references", "stock_items", "festival_references", "festival_participants",
             "festival_stock_categories", "festival_stock_items", "festival_admin_categories", "festival_admin_entries",
             "polls", "poll_options", "poll_votes",
             "gym_activities", "gym_activity_participants", "gym_activity_payments", "gym_activity_sessions",
@@ -649,6 +651,7 @@ public class BackupService {
     private static String orderBy(String table) {
         return switch (table) {
             case "user_message_dismissals" -> " ORDER BY message_id, username, kind";
+            case "cr_pin_dismissals" -> " ORDER BY pin_id, username";
             case "user_member_links", "app_users" -> " ORDER BY username";
             case "app_settings" -> " ORDER BY setting_key";
             case "photo_reactions", "photo_favorites" -> " ORDER BY photo_id, username";
