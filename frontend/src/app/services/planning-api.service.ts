@@ -11,6 +11,7 @@ import {
   AppSettings,
   ChatAttachmentRequest,
   ChatConversation,
+  ChatLinkTarget,
   ChatMessage,
   ChatMessagePage,
   ChatPerson,
@@ -269,6 +270,11 @@ export class PlanningApiService {
       }
     }
     return this.http.get<ChatMessagePage>(`${this.baseUrl}/chat/conversations/${id}/messages`, { params });
+  }
+
+  /** GET /api/chat/links/{target} — choix de la saison ou cible d'un lien reçu. Qui : membres ayant accès à la messagerie. */
+  getChatLinks(target: FavoriteKind, params: { seasonId?: number; id?: number }): Observable<ChatLinkTarget[]> {
+    return this.http.get<ChatLinkTarget[]>(`${this.baseUrl}/chat/links/${target}`, { params });
   }
 
   /** POST /api/chat/conversations/{id}/messages — envoie un texte, une photo (adresse « data:image/… ») et / ou une pièce jointe. */

@@ -647,11 +647,21 @@ export interface AppSettings {
   navReset?: { device: 'desktop' | 'mobile' };
 }
 
-/** Messagerie : pièce jointe d'un message — sondage ou message du bureau partagé, ou lien vers un document. */
+/** Un choix dans le catalogue des liens internes, sans le contenu de la fiche. */
+export interface ChatLinkTarget {
+  id: number;
+  label: string;
+  sub: string | null;
+  seasonId: number | null;
+}
+
+/** Messagerie : pièce jointe d'un message. */
 export interface ChatAttachment {
   /** PHOTOS : photos de la galerie, `text` = leurs identifiants séparés par des virgules, `title` = « 3 photos » */
-  kind: 'POLL' | 'MESSAGE' | 'FILE' | 'PHOTOS';
-  /** Sondage ou message du bureau partagé */
+  kind: 'POLL' | 'MESSAGE' | 'FILE' | 'PHOTOS' | 'LINK';
+  /** Type de la fiche liée (LINK) */
+  target?: FavoriteKind | null;
+  /** Sondage, message du bureau ou fiche partagée */
   id?: number | null;
   /** Titre du sondage ou du message, nom du document */
   title: string;
@@ -663,7 +673,8 @@ export interface ChatAttachment {
 
 /** Messagerie : pièce jointe à l'envoi (le serveur relit le titre du sondage ou du message). */
 export interface ChatAttachmentRequest {
-  kind: 'POLL' | 'MESSAGE' | 'FILE' | 'PHOTOS';
+  kind: ChatAttachment['kind'];
+  target?: FavoriteKind;
   id?: number;
   /** Photos de la galerie partagées (1 à 10) */
   ids?: number[];

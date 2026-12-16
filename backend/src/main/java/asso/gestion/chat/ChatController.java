@@ -1,5 +1,6 @@
 package asso.gestion.chat;
 
+import asso.gestion.favorite.FavoriteService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,7 +24,7 @@ public class ChatController {
     /** {@code kind} : DIRECT (une personne dans {@code members}) ou GROUP ({@code title} et participants). */
     public record ConversationPayload(String kind, String title, List<String> members) {}
 
-    /** {@code attachment} : sondage ou message du bureau partagé (type et identifiant), ou lien vers un document. */
+    /** {@code attachment} : sondage, message du bureau, photos, document ou lien interne. */
     public record MessagePayload(String body, String image, ChatService.AttachmentPayload attachment) {}
 
     public record ReadPayload(Long upTo) {}
@@ -47,6 +48,13 @@ public class ChatController {
     @GetMapping("/users")
     public List<ChatService.Person> users() {
         return chat.users();
+    }
+
+    /** Liste de choix ou cible d'un lien reçu, sans contenu de fiche. */
+    @GetMapping("/links/{target}")
+    public List<FavoriteService.LinkTarget> links(@PathVariable String target, @RequestParam(required = false) Long seasonId,
+                                                 @RequestParam(required = false) Long id) {
+        return chat.links(target, seasonId, id);
     }
 
     @PostMapping("/conversations")

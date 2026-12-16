@@ -364,6 +364,63 @@ class ChatTests {
     }
 
     @Test
+    void internalLinksUseOnlyTheTitleAndIdentifierOfAnAvailableItem() throws Exception {
+        mvc.perform(get("/api/chat/links/task")).andExpect(status().isUnauthorized());
+        long direct = ok(post("/api/chat/conversations"), alice(), "{\"kind\":\"DIRECT\",\"members\":[\"bob\"]}").get("id").asLong();
+        long season = jdbc.queryForObject("SELECT id FROM seasons WHERE start_year = 2026", Long.class);
+        long adminEntry = jdbc.queryForObject("SELECT MIN(id) FROM admin_accounts", Long.class);
+        jdbc.update("UPDATE admin_accounts SET name = ?, identifier = ? WHERE id = ?", "Matériel", "Ne pas joindre", adminEntry);
+        long section = jdbc.queryForObject("SELECT MIN(id) FROM note_sections", Long.class);
+        jdbc.update("INSERT INTO note_pages (section_id, title, body) VALUES (?, 'Liste de courses', 'Contenu non partagé')", section);
+        jdbc.update("INSERT INTO todo_items (title, done) VALUES ('Commander les tables', FALSE)");
+        jdbc.update("INSERT INTO cr_links (title, url, meeting_date, season_id) VALUES ('Réunion', 'https://association.example/cr', '2026-10-01', ?)", season);
+        jdbc.update("INSERT INTO polls (title, closed, season_id) VALUES ('Jour du repas', FALSE, ?)", season);
+        for (String target : List.of("task", "event", "admin", "todo", "note", "minutes", "stock", "poll")) {
+            JsonNode choices = ok(get("/api/chat/links/" + target).param("seasonId", Long.toString(season)), alice(), null);
+            assertFalse(choices.isEmpty(), target);
+            assertFalse(choices.toString().contains("Ne pas joindre"));
+            assertFalse(choices.toString().contains("Contenu non partagé"));
+            assertFalse(choices.toString().contains("https://"));
+            JsonNode choice = choices.get(0);
+            long id = choice.get("id").asLong();
+            JsonNode sent = attach(direct, alice(), """
+                    {"kind":"LINK","target":"%s","id":%d,"name":"Titre inventé","url":"https://association.example/ignore"}
+                    """.formatted(target, id));
+            JsonNode link = sent.get("attachment");
+            assertEquals("LINK", link.get("kind").asString());
+            assertEquals(target, link.get("target").asString());
+            assertEquals(choice.get("label").asString(), link.get("title").asString());
+            assertEquals(id, link.get("id").asLong());
+            assertTrue(link.path("url").isNull() || link.path("url").isMissingNode());
+            assertTrue(link.path("text").isNull() || link.path("text").isMissingNode());
+            String encrypted = jdbc.queryForObject("SELECT attachment FROM chat_messages WHERE id = ?", String.class, sent.get("id").asLong());
+            assertTrue(encrypted.startsWith("enc:v1:"));
+            JsonNode resolved = ok(get("/api/chat/links/" + target).param("id", Long.toString(id)), bob(), null);
+            assertEquals(1, resolved.size());
+            assertEquals(choice, resolved.get(0));
+            if (List.of("task", "event", "minutes", "poll").contains(target)) {
+                assertEquals(season, choice.get("seasonId").asLong());
+                assertTrue(ok(get("/api/chat/links/" + target).param("seasonId", "99999999"), bob(), null).isEmpty());
+            }
+        }
+        var received = messages(direct, bob()).get("messages");
+        assertEquals(8, received.size());
+        assertEquals("task", received.get(0).get("attachment").get("target").asString());
+        assertFalse(received.toString().contains("Titre inventé"));
+        refused(direct, alice(), "{\"kind\":\"LINK\",\"target\":\"note\",\"id\":999999999}");
+        refused(direct, alice(), "{\"kind\":\"LINK\",\"target\":\"other\",\"id\":1}");
+        refused(direct, alice(), "{\"kind\":\"LINK\",\"id\":1}");
+        ok(put("/api/settings"), admin(), "{\"hiddenNav\":[\"resources:admin\"],\"hiddenNavMobile\":[\"resources:admin\"]}");
+        mvc.perform(get("/api/chat/links/admin").with(alice())).andExpect(status().isForbidden());
+        mvc.perform(post("/api/chat/conversations/" + direct + "/messages").with(alice()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"attachment\":{\"kind\":\"LINK\",\"target\":\"admin\",\"id\":" + adminEntry + "}}"))
+                .andExpect(status().isForbidden());
+        assertEquals(8, messages(direct, bob()).get("messages").size());
+        ok(put("/api/settings"), admin(), "{\"chatEnabled\":false}");
+        mvc.perform(get("/api/chat/links/task").with(alice())).andExpect(status().isForbidden());
+    }
+
+    @Test
     void attachmentsConversationDeletionAndCommonThreadOnlyMode() throws Exception {
         long general = general();
         long direct = ok(post("/api/chat/conversations"), alice(), "{\"kind\":\"DIRECT\",\"members\":[\"bob\"]}").get("id").asLong();
@@ -502,6 +559,7 @@ class ChatTests {
         mvc.perform(post("/api/me/view-as").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"profile\":\"MEMBRE\",\"username\":\"alice\"}")).andExpect(status().isOk());
         mvc.perform(get("/api/chat/conversations").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/chat/links/note").session(session)).andExpect(status().isForbidden());
         mvc.perform(get("/api/chat/unread").session(session)).andExpect(status().isForbidden());
         mvc.perform(get("/api/chat/conversations/" + direct + "/messages").session(session)).andExpect(status().isForbidden());
         mvc.perform(post("/api/chat/conversations/" + general + "/messages").session(session).with(csrf())

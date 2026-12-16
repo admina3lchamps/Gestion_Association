@@ -92,9 +92,9 @@ public class FavoriteService {
             this.season = season;
         }
 
-        static Kind of(String id) {
+        static Kind of(String id, String error) {
             return Arrays.stream(values()).filter(k -> k.id.equals(id)).findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("Type de favori inconnu"));
+                    .orElseThrow(() -> new IllegalArgumentException(error));
         }
     }
 
@@ -142,6 +142,34 @@ public class FavoriteService {
     private boolean masked(Kind kind) {
         return kind.nav != null && !currentUser.current().admin()
                 && settings.hiddenNav().contains(kind.nav) && settings.hiddenNavMobile().contains(kind.nav);
+    }
+
+    /** Même catalogue que les favoris, sans consulter les étoiles d'une personne ni lire le contenu des fiches. */
+    public record LinkTarget(long id, String label, String sub, Long seasonId) {}
+
+    /** Choix dans la saison affichée, ou résolution d'un lien précis dans sa saison d'origine. */
+    @Transactional(readOnly = true)
+    public List<LinkTarget> linkTargets(String type, Long seasonId, Long id) {
+        Kind kind = Kind.of(type, "Type de lien interne inconnu");
+        if (masked(kind)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Rubrique masquée");
+        }
+        List<Object> args = new ArrayList<>();
+        Long current = kind.season == null ? null : seasons.resolve(null).getId();
+        String season = kind.season == null ? "CAST(NULL AS BIGINT)" : "COALESCE(" + kind.season + ", ?)";
+        if (kind.season != null) args.add(current);
+        String sql = "SELECT x.id, " + kind.label + " AS item_label, " + kind.sub + ", " + season
+                + " FROM " + kind.table + " x " + kind.joins;
+        if (id != null) {
+            sql += " WHERE x.id = ?";
+            args.add(id);
+        } else if (kind.season != null) {
+            sql += " WHERE " + season + " = ?";
+            args.add(current);
+            args.add(seasonId == null ? current : seasonId);
+        }
+        return jdbc.query(sql + " ORDER BY item_label, x.id", (rs, n) -> new LinkTarget(rs.getLong(1),
+                rs.getString(2), rs.getString(3), rs.getObject(4, Long.class)), args.toArray());
     }
 
     /** Favoris du compte : clés de toutes les saisons, lignes de la saison en cours. */
@@ -204,7 +232,7 @@ public class FavoriteService {
      * proposé ; retirer est toujours permis. Ni Historique, ni refus sur une saison terminée : préférence personnelle.
      */
     public void set(String kindId, long id, boolean favorite) {
-        Kind kind = Kind.of(kindId);
+        Kind kind = Kind.of(kindId, "Type de favori inconnu");
         String user = owner();
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Favoris indisponibles en « Vue comme »");

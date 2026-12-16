@@ -3123,3 +3123,12 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
 .task-files-list { list-style: none; margin: 0; padding: 0; }
 .task-files .hint { margin: 0.2rem 0; }
 .task-files .gym-actions { margin-top: 0.4rem; }
+
+/* Liens internes de la messagerie */
+.chat-link-picker .chat-person span, .app-shell .chat-open-link { overflow-wrap: anywhere; text-align: left; }
+.chat-link-picker .chat-person small { display: block; color: var(--muted); margin-top: 2px; }
+.app-shell .chat-link-picker .chat-person { min-height: 44px; }
+.chat-link-draft { display: flex; align-items: center; gap: 8px; padding-left: 10px;
+  border-left: 3px solid var(--primary); font-size: .88rem; }
+.chat-link-draft span { flex: 1; overflow-wrap: anywhere; max-height: 4.5em; overflow-y: auto; }
+.chat-link-draft button { flex: none; }

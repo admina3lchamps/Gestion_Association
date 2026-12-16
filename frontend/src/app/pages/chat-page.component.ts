@@ -25,7 +25,7 @@ import { screenRefresh } from '../utils/screen-refresh';
  * Échanges › Messagerie : liste des conversations et fil de messages (deux colonnes sur ordinateur ; sur smartphone, la
  * liste puis le fil en plein écran, avec retour). État, relève et appels au serveur : ChatService.
  * Conversations entre membres désactivées (chat.solo) : le fil commun est affiché directement, sans liste.
- * Trombone : photo, document (lien vers un fichier SharePoint) ou sondage (publié aussi dans l'onglet Sondages).
+ * Trombone : photo, lien interne, document (lien vers un fichier SharePoint) ou sondage.
  */
 @Component({
   selector: 'section[app-chat-page]',
@@ -82,7 +82,7 @@ export class ChatPageComponent implements OnInit, AfterViewChecked, OnDestroy {
   get zoom(): ChatMessage | undefined {
     return this.zoomId === undefined ? undefined : this.chat.messages.find((m) => m.id === this.zoomId && m.image);
   }
-  /** Menu du trombone (photo, document, sondage) */
+  /** Menu du trombone */
   attachMenu = false;
   /** Fenêtre « Joindre un document » : nom et adresse du document retenu */
   showDocument = false;
@@ -218,6 +218,7 @@ export class ChatPageComponent implements OnInit, AfterViewChecked, OnDestroy {
 
   private attachmentLabel(a?: ChatAttachment | null): string {
     return !a ? '' : a.kind === 'POLL' ? `Sondage : ${a.title}` : a.kind === 'MESSAGE' ? `Message du bureau : ${a.title}`
+      : a.kind === 'LINK' ? `${this.chat.links.name(a.target)} : ${a.title}`
       : a.kind === 'PHOTOS' ? a.title : `Document : ${a.title}`;
   }
 

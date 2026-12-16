@@ -57,6 +57,11 @@
             <button type="button" class="chat-photo" *ngIf="m.image" (click)="zoomId = m.id" [attr.aria-label]="'Agrandir la photo de ' + (m.mine ? 'vous' : m.senderName)">
               <img [src]="imageUrl(m)" alt="Photo" (load)="onImageLoad()" /></button>
             <div class="chat-card" *ngIf="m.attachment as a" [ngSwitch]="a.kind">
+              <ng-container *ngSwitchCase="'LINK'">
+                <span class="chat-card-kind"><app-icon class="sm" name="link"></app-icon>{{ chat.links.name(a.target) }}</span>
+                <button type="button" class="link chat-open-link" (click)="chat.openLink(a)"
+                        [attr.aria-label]="'Ouvrir : ' + a.title">{{ a.title }}</button>
+              </ng-container>
               <ng-container *ngSwitchCase="'POLL'">
                 <span class="chat-card-kind"><app-icon class="sm" name="poll"></app-icon>Sondage</span><b>{{ a.title }}</b>
                 <button type="button" class="btn sm" (click)="openPoll(a)">Voir et voter</button>
@@ -92,6 +97,12 @@
     <button type="button" class="btn sm chat-new-below" *ngIf="newBelow" (click)="toBottom()"><app-icon class="sm" name="chev-down"></app-icon>Nouveaux messages</button>
 
     <form class="chat-compose" (submit)="$event.preventDefault(); send()">
+      <div class="chat-link-draft" *ngIf="chat.pendingLink as link">
+        <app-icon class="sm" name="link"></app-icon>
+        <span><b>{{ chat.links.name(link.target) }}</b> · {{ link.label }}</span>
+        <button type="button" class="icon-btn" (click)="chat.pendingLink = undefined" aria-label="Retirer le lien"
+                title="Retirer le lien"><app-icon class="sm" name="x"></app-icon></button>
+      </div>
       <div class="chat-attached" *ngIf="chat.pendingImage as photo">
         <img [src]="photo" alt="Photo jointe" />
         <button type="button" class="icon-btn" (click)="chat.pendingImage = undefined" aria-label="Retirer la photo" title="Retirer la photo"><app-icon class="sm" name="x"></app-icon></button>
@@ -99,10 +110,11 @@
       <div class="chat-compose-row">
         <div class="chat-attach-wrap" (keydown.escape)="attachMenu = false">
           <button type="button" class="icon-btn chat-attach" (click)="attachMenu = !attachMenu" aria-haspopup="menu" [attr.aria-expanded]="attachMenu"
-                  title="Joindre une photo, un document ou un sondage" aria-label="Joindre une photo, un document ou un sondage"><app-icon name="clip"></app-icon></button>
+                  title="Joindre une photo, un lien interne, un document ou un sondage" aria-label="Joindre une photo, un lien interne, un document ou un sondage"><app-icon name="clip"></app-icon></button>
           <div class="chat-attach-backdrop" *ngIf="attachMenu" (click)="attachMenu = false"></div>
           <div class="chat-attach-menu" *ngIf="attachMenu" role="menu" aria-label="Joindre">
             <button type="button" class="menu-item" role="menuitem" (click)="choosePhoto(photoInput)"><app-icon class="sm" name="image"></app-icon>Photo</button>
+            <button type="button" class="menu-item" role="menuitem" (click)="attachMenu = false; chat.chooseLink()"><app-icon class="sm" name="link"></app-icon>Lien interne</button>
             <button type="button" class="menu-item" role="menuitem" (click)="openDocument()"><app-icon class="sm" name="file"></app-icon>Document</button>
             <button type="button" class="menu-item" role="menuitem" (click)="newPoll()"><app-icon class="sm" name="poll"></app-icon>Sondage</button>
           </div>
@@ -110,7 +122,7 @@
         </div>
         <textarea #composer class="input" rows="1" maxlength="4000" [(ngModel)]="chat.draft" name="message" placeholder="Écrire un message…"
                   aria-label="Message" (input)="grow(composer)" (keydown.enter)="onEnter($event)"></textarea>
-        <button type="submit" class="btn primary chat-send" [disabled]="chat.sending || (!chat.draft.trim() && !chat.pendingImage)"
+        <button type="submit" class="btn primary chat-send" [disabled]="chat.sending || (!chat.draft.trim() && !chat.pendingImage && !chat.pendingLink)"
                 aria-label="Envoyer" title="Envoyer"><app-icon name="send"></app-icon></button>
       </div>
     </form>
@@ -179,6 +191,31 @@
       <span class="grow"></span>
       <button type="button" class="btn primary" *ngIf="g.canManage" [disabled]="!groupTitle.trim() || picked.size <= 1" (click)="saveGroup()">Enregistrer</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" *ngIf="chat.linkPicker as picker" (click)="chat.closeLinks()">
+  <div class="modal-card chat-dialog chat-link-picker" role="dialog" aria-modal="true" aria-labelledby="chat-link-title"
+       (click)="$event.stopPropagation()">
+    <button type="button" class="modal-close" (click)="chat.closeLinks()" title="Fermer" aria-label="Fermer">✕</button>
+    <h3 id="chat-link-title">Joindre un lien interne</h3>
+    <select class="input" aria-label="Type d’élément" [ngModel]="picker.target" (ngModelChange)="chat.chooseLink($event)">
+      <option *ngFor="let def of picker.kinds" [value]="def.kind">{{ chat.links.label(def) }}</option>
+    </select>
+    <input type="search" class="input" [ngModel]="picker.search" (ngModelChange)="chat.filterLinks($event)"
+           aria-label="Rechercher un élément" placeholder="Rechercher un élément…" />
+    <p class="hint">Seul le lien est joint. Chaque personne garde ses droits d’accès.</p>
+    <div class="chat-people" [attr.aria-busy]="picker.loading">
+      <button class="chat-person" type="button" *ngFor="let item of picker.results; trackBy: trackById" (click)="chat.attachLink(item)">
+        <app-icon name="link" class="sm"></app-icon>
+        <span>{{ item.label }}<small *ngIf="item.sub">{{ item.sub }}</small></span>
+      </button>
+      <p class="chat-none" role="status" *ngIf="!picker.results.length">
+        {{ picker.loading ? 'Chargement…' : picker.failed ? 'Liste indisponible.' : picker.search ? 'Aucun résultat.' : 'Aucun élément à partager.' }}
+      </p>
+      <button type="button" class="btn" *ngIf="picker.failed" (click)="chat.chooseLink(picker.target)">Réessayer</button>
+    </div>
+    <div class="modal-actions"><button type="button" class="btn" (click)="chat.closeLinks()">Annuler</button></div>
   </div>
 </div>
 

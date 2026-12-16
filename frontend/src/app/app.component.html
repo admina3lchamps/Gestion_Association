@@ -313,7 +313,15 @@
           <section *ngSwitchCase="'resources:admin'" class="panel" app-admin-tab></section>
           <section *ngSwitchCase="'resources:notes'" class="panel" app-notes-tab></section>
           <!-- Échanges -->
-          <section *ngSwitchCase="'comms:chat'" class="panel bare" app-chat-page></section>
+          <ng-container *ngSwitchCase="'comms:chat'">
+            @defer (on immediate) {
+              <section class="panel bare" app-chat-page></section>
+            } @placeholder {
+              <section class="panel"><div class="loading-box">Chargement…</div></section>
+            } @error {
+              <section class="panel"><p role="alert">Impossible de charger la messagerie. Actualisez la page.</p></section>
+            }
+          </ng-container>
           <section *ngSwitchCase="'comms:polls'" class="panel bare" app-polls-tab></section>
           <section *ngSwitchCase="'comms:messages'" class="panel bare" app-messages-page view="inbox"></section>
           <!-- Galerie photos : chargée à la demande, comme ses fenêtres (plus bas), pour ne pas alourdir le démarrage -->

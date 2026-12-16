@@ -6,6 +6,7 @@ import asso.gestion.safety.ActivityMonitor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import asso.gestion.crypto.PasswordCipher;
+import asso.gestion.favorite.FavoriteService;
 import asso.gestion.history.ChangeLogService;
 import asso.gestion.notification.DeviceNotificationService;
 import asso.gestion.security.CurrentUserService;
@@ -75,15 +76,19 @@ public class ChatService {
 
     /**
      * Pièce jointe d'un message : sondage (POLL) ou message du bureau (MESSAGE) partagé — titre et texte copiés au
-     * moment du partage —, ou lien vers un document (FILE, ex. fichier déposé dans SharePoint).
+     * moment du partage —, document (FILE) ou lien interne (LINK : type, identifiant et libellé seulement).
      */
-    public record Attachment(String kind, Long id, String title, String text, String url) {}
+    public record Attachment(String kind, Long id, String title, String text, String url, String target) {
+        Attachment(String kind, Long id, String title, String text, String url) {
+            this(kind, id, title, text, url, null);
+        }
+    }
 
     /**
      * Pièce jointe demandée : type et identifiant (POLL, MESSAGE), nom et adresse du document (FILE), ou identifiants de
-     * photos de la galerie (PHOTOS).
+     * photos de la galerie (PHOTOS). Pour LINK : type de cible et identifiant, sans adresse ni contenu de fiche.
      */
-    public record AttachmentPayload(String kind, Long id, String name, String url, List<Long> ids) {}
+    public record AttachmentPayload(String kind, Long id, String name, String url, List<Long> ids, String target) {}
 
     public record Message(long id, long conversationId, String sender, String senderName, String body, boolean image,
                           LocalDateTime createdAt, boolean mine, Attachment attachment) {
@@ -129,6 +134,7 @@ public class ChatService {
     static final String POLL = "POLL";
     static final String BUREAU_MESSAGE = "MESSAGE";
     static final String FILE = "FILE";
+    static final String LINK = "LINK";
     /** Photos de la galerie : seuls leurs identifiants sont enregistrés (champ « text », séparés par des virgules). */
     static final String PHOTOS = "PHOTOS";
     static final int MAX_SHARED_PHOTOS = 10;
@@ -148,6 +154,7 @@ public class ChatService {
     private final ObjectMapper json;
     private final ActivityMonitor monitor;
     private final ChangeLogService changeLog;
+    private final FavoriteService catalog;
     /**
      * Débit par expéditeur : messages par minute, photos par dix minutes. Compté par {@link ActivityMonitor} et non sur
      * les messages enregistrés : supprimer un groupe efface ses messages, pas le décompte.
@@ -163,7 +170,8 @@ public class ChatService {
 
     public ChatService(JdbcTemplate jdbc, CurrentUserService currentUser, SettingsService settings, PasswordCipher cipher,
                        DeviceNotificationService notifications, TransactionTemplate tx, ObjectMapper json, ActivityMonitor monitor,
-                       ChangeLogService changeLog) {
+                       ChangeLogService changeLog, FavoriteService catalog) {
+        this.catalog = catalog;
         this.changeLog = changeLog;
         this.monitor = monitor;
         this.json = json;
@@ -176,6 +184,11 @@ public class ChatService {
     }
 
     // ===== Lecture =====
+
+    public List<FavoriteService.LinkTarget> links(String target, Long seasonId, Long id) {
+        me();
+        return catalog.linkTargets(target, seasonId, id);
+    }
 
     /** Conversations de la personne : « Association » d'abord, puis de la plus récente à la plus ancienne. */
     public List<Conversation> conversations() {
@@ -783,6 +796,16 @@ public class ChatService {
             return null;
         }
         switch (payload.kind()) {
+            case LINK -> {
+                if (payload.id() == null || payload.id() <= 0) {
+                    throw new IllegalArgumentException("Choisissez un élément à partager");
+                }
+                var targets = catalog.linkTargets(payload.target(), null, payload.id());
+                if (targets.isEmpty()) {
+                    throw new IllegalArgumentException("L’élément à partager n’existe plus");
+                }
+                return new Attachment(LINK, payload.id(), targets.getFirst().label(), null, null, payload.target());
+            }
             case POLL -> {
                 List<String> titles = payload.id() == null ? List.of()
                         : jdbc.queryForList("SELECT title FROM polls WHERE id = ?", String.class, payload.id());

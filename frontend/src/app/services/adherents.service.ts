@@ -107,7 +107,7 @@ export class AdherentsService {
     });
   }
 
-  /** Adhérents affichés (recherche et filtre de cotisation appliqués), dans l'ordre alphabétique du serveur */
+  /** Adhérents affichés (recherche, statut et cotisation), dans l'ordre alphabétique du serveur */
   get visibleAdherents(): Adherent[] {
     const q = normalizeForSearch(this.adherentSearch.trim());
     return this.list.filter((a) => {
@@ -145,8 +145,13 @@ export class AdherentsService {
     return null;
   }
 
-  get adherentsPaidCount(): number {
-    return this.list.filter((a) => a.feePaid).length;
+  summary(visible: Adherent[]): string {
+    const count = visible.length;
+    const paid = visible.filter((a) => a.feePaid).length;
+    const role = this.adherentRoleFilter === 'MEMBRE' ? 'membre' : 'adhérent';
+    const filtered = this.adherentRoleFilter !== 'all' || this.adherentFeeFilter !== 'all' || !!this.adherentSearch.trim();
+    const total = filtered ? ` sur ${this.list.length}` : '';
+    return `${count}\u00a0${role}${count > 1 ? 's' : ''}${total} · ${paid}\u00a0${paid > 1 ? 'cotisations payées' : 'cotisation payée'}`;
   }
 
   /** « Prénom Nom » (la liste reste triée par nom) */

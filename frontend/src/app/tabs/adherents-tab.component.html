@@ -1,3 +1,4 @@
+@let visibles = adherents.visibleAdherents;
 <div class="panel-header adherents-header">
   <div class="adherents-tools">
     <input type="search" class="adherent-search" [(ngModel)]="adherents.adherentSearch" placeholder="Rechercher un adhérent…"
@@ -11,7 +12,7 @@
       <option value="all">Tous les statuts</option>
       <option *ngFor="let r of adherents.roles" [value]="r.value">{{ r.label }}</option>
     </select>
-    <span class="hint">{{ adherents.list.length }} adhérent(s) · {{ adherents.adherentsPaidCount }} cotisation(s) payée(s)</span>
+    <span class="hint" role="status">{{ adherents.summary(visibles) }}</span>
   </div>
   <div class="adherents-actions">
     <!-- Bureau : fichier CSV (tableur) ; import = ajout ou mise à jour d'après nom et prénom -->
@@ -27,11 +28,11 @@
 
 <div class="loading-box" *ngIf="adherents.adherentsLoading && adherents.list.length === 0">Chargement…</div>
 <p class="hint up-empty" *ngIf="!adherents.adherentsLoading && adherents.list.length === 0">Aucun adhérent pour cette saison.</p>
-<p class="hint up-empty" *ngIf="adherents.list.length > 0 && adherents.visibleAdherents.length === 0">Aucun adhérent ne correspond à la recherche.</p>
+<p class="hint up-empty" *ngIf="adherents.list.length > 0 && visibles.length === 0">Aucun adhérent ne correspond aux filtres.</p>
 
 <!-- Smartphone : présentation en cartes (comme « Mes tâches à venir ») ; toucher une carte ouvre la fiche -->
-<div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && adherents.visibleAdherents.length > 0">
-  <div class="my-task entry-card tappable" *ngFor="let a of adherents.visibleAdherents; trackBy: state.trackById"
+<div class="my-task-list entry-card-list" *ngIf="appearance.isMobile && visibles.length > 0">
+  <div class="my-task entry-card tappable" *ngFor="let a of visibles; trackBy: state.trackById"
        [class.paid-card]="a.feePaid" [class.unpaid-card]="!a.feePaid"
        [class.locked-row]="state.lockedBy('adherent', a.id)" [class.has-comment]="!!a.comment"
        (click)="adherents.openAdherent(a)">
@@ -60,7 +61,7 @@
   </div>
 </div>
 
-<div class="table-wrap" *ngIf="!appearance.isMobile && adherents.visibleAdherents.length > 0">
+<div class="table-wrap" *ngIf="!appearance.isMobile && visibles.length > 0">
 <table class="data-table card-table adherents-table">
   <thead>
     <tr>
@@ -71,7 +72,7 @@
     </tr>
   </thead>
   <tbody>
-    <tr *ngFor="let a of adherents.visibleAdherents; trackBy: state.trackById" class="tappable"
+    <tr *ngFor="let a of visibles; trackBy: state.trackById" class="tappable"
         [class.paid-row]="a.feePaid" [class.unpaid-row]="!a.feePaid" [class.locked-row]="state.lockedBy('adherent', a.id)"
         (click)="adherents.openAdherent(a)">
       <td [class.has-comment]="!!a.comment">

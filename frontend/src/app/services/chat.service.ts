@@ -1,11 +1,23 @@
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Subject, takeUntil } from 'rxjs';
-import { ChatAttachmentRequest, ChatConversation, ChatMessage, ChatMessagePage, ChatPerson } from '../models/planning.models';
+import { Subject, Subscription, takeUntil } from 'rxjs';
+import { ChatAttachment, ChatAttachmentRequest, ChatConversation, ChatLinkTarget, ChatMessage, ChatMessagePage, ChatPerson, FavoriteKind } from '../models/planning.models';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import { NavService } from './nav.service';
+import { ItemLinksService, KindDef } from './item-links.service';
 import { onAndroidEvent } from '../utils/android';
+import { normalizeForSearch } from '../utils/text';
+
+interface LinkPicker {
+  kinds: KindDef[];
+  target: FavoriteKind;
+  search: string;
+  items: ChatLinkTarget[];
+  results: ChatLinkTarget[];
+  loading: boolean;
+  failed: boolean;
+}
 
 /**
  * Messagerie instantanée (Échanges › Messagerie) : conversations, fil affiché, envoi, non lus.
@@ -33,6 +45,10 @@ export class ChatService {
   draft = '';
   /** Photo jointe au message en cours (adresse « data:image/jpeg… ») */
   pendingImage?: string;
+  /** Le libellé n'est qu'un aperçu : le serveur le relit au moment d'envoyer. */
+  pendingLink?: { target: FavoriteKind; id: number; label: string };
+  linkPicker?: LinkPicker;
+  private linkRequest?: Subscription;
   sending = false;
   users: ChatPerson[] = [];
   /** Sondage, message du bureau ou photos de la galerie à partager : fenêtre de choix de la conversation (dialogs/chat-share-dialog) */
@@ -52,7 +68,10 @@ export class ChatService {
   private pendingOpen?: number;
   private activeCache?: ChatConversation;
 
-  constructor(private api: PlanningApiService, private state: AppStateService, private nav: NavService) {}
+  constructor(private api: PlanningApiService, private state: AppStateService, private nav: NavService,
+              readonly links: ItemLinksService) {
+    nav.changed.subscribe(() => this.closeLinks());
+  }
 
   /** Messagerie utilisable par la personne connectée. */
   get enabled(): boolean {
@@ -175,12 +194,14 @@ export class ChatService {
       return;
     }
     this.activeId = id;
+    this.closeLinks();
     this.fetchedThrough = 0;
     this.messages = [];
     this.hasMore = false;
     this.seenUpTo = null;
     this.draft = '';
     this.pendingImage = undefined;
+    this.pendingLink = undefined;
     this.loadingThread = true;
     this.api.getChatMessages(id).pipe(takeUntil(this.profileChanged)).subscribe({
       next: (page) => {
@@ -208,11 +229,13 @@ export class ChatService {
 
   /** Smartphone : retour à la liste des conversations. */
   closeThread(): void {
+    this.closeLinks();
     this.activeId = undefined;
     this.loadingThread = false;
     this.messages = [];
     this.draft = '';
     this.pendingImage = undefined;
+    this.pendingLink = undefined;
   }
 
   /** Messages précédents ; `done` est appelé une fois la liste complétée (conservation de la position de lecture). */
@@ -298,21 +321,87 @@ export class ChatService {
     this.api.markChatRead(id, last).pipe(takeUntil(this.profileChanged)).subscribe({ error: (e: HttpErrorResponse) => this.onReadError(e) });
   }
 
+  /** Seuls les libellés et précisions du type choisi sont chargés, pas les fiches. */
+  chooseLink(target: FavoriteKind = 'task'): void {
+    this.closeLinks();
+    const kinds = this.links.visible();
+    if (!kinds.some((k) => k.kind === target) || !this.active) {
+      this.state.showToast('Ce lien n’est pas disponible');
+      return;
+    }
+    const picker: LinkPicker = { kinds, target, search: '', items: [], results: [], loading: true, failed: false };
+    this.linkPicker = picker;
+    const seasonId = this.state.selectedSeasonId ?? this.state.season?.id;
+    this.linkRequest = this.api.getChatLinks(target, seasonId == null ? {} : { seasonId }).subscribe({
+      next: (items) => {
+        picker.items = items;
+        picker.loading = false;
+        this.filterLinks(picker.search);
+      },
+      error: (e: HttpErrorResponse) => {
+        picker.loading = false;
+        picker.failed = true;
+        this.state.onReadError(e);
+      }
+    });
+  }
+
+  filterLinks(search: string): void {
+    const picker = this.linkPicker;
+    if (!picker) return;
+    picker.search = search;
+    const q = normalizeForSearch(search.trim());
+    picker.results = q ? picker.items.filter((item) => normalizeForSearch(`${item.label} ${item.sub ?? ''}`).includes(q)) : picker.items;
+  }
+
+  closeLinks(): void {
+    this.linkRequest?.unsubscribe();
+    if (this.linkRequest) this.links.cancel();
+    this.linkRequest = undefined;
+    this.linkPicker = undefined;
+  }
+
+  attachLink(item: ChatLinkTarget): void {
+    if (!this.linkPicker) return;
+    this.pendingLink = { target: this.linkPicker.target, id: item.id, label: item.label };
+    this.closeLinks();
+  }
+
+  /** Relire l'existence et la saison avant de quitter la conversation. */
+  openLink(a: ChatAttachment): void {
+    const { id, target } = a;
+    if (!id || !target || !this.links.visible().some((k) => k.kind === target)) {
+      this.state.showToast('Ce lien n’est pas disponible sur cet appareil ou pour votre profil');
+      return;
+    }
+    this.closeLinks();
+    this.linkRequest = this.api.getChatLinks(target, { id }).subscribe({
+      next: ([item]) => {
+        if (item) this.links.open(target, id, item.seasonId);
+        else this.state.showToast('Cet élément a été supprimé ou n’est plus disponible');
+      },
+      error: (e: HttpErrorResponse) => this.state.onReadError(e)
+    });
+  }
+
   /** Photo choisie : réduite avant l'envoi (voir utils/photo.ts). */
   send(): void {
     const id = this.activeId;
     const body = this.draft.trim();
     const image = this.pendingImage;
-    if (id === undefined || this.sending || (!body && !image)) {
+    const link = this.pendingLink;
+    if (id === undefined || this.sending || (!body && !image && !link)) {
       return;
     }
     this.sending = true;
-    this.api.sendChatMessage(id, body, image).pipe(takeUntil(this.profileChanged)).subscribe({
+    const attachment: ChatAttachmentRequest | undefined = link ? { kind: 'LINK', target: link.target, id: link.id } : undefined;
+    this.api.sendChatMessage(id, body, image, attachment).pipe(takeUntil(this.profileChanged)).subscribe({
       next: (message) => {
         this.sending = false;
         if (this.activeId === id) {
           if (this.draft.trim() === body) this.draft = '';
           if (this.pendingImage === image) this.pendingImage = undefined;
+          if (this.pendingLink === link) this.pendingLink = undefined;
         }
         this.sent(id, message);
       },
