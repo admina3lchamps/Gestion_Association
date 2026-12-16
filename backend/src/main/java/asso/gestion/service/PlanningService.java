@@ -629,7 +629,7 @@ public class PlanningService {
             // Un membre ne redevient pas participant : le bureau pourrait alors le retirer, et vider son planning
             if (CATEGORY_MEMBER.equalsIgnoreCase(existing.getCategory()) && !CATEGORY_MEMBER.equals(category)) {
                 throw new IllegalArgumentException("Un membre ne devient pas participant supplémentaire. S'il quitte l'association, "
-                        + "un administrateur le désactive dans Administration › Comptes");
+                        + "un administrateur le désactive dans Administration › Comptes et bureau");
             }
             existing.setCategory(category);
         }
@@ -660,7 +660,7 @@ public class PlanningService {
         seasonService.requireEditable(existing.getSeasonId());
         if (CATEGORY_MEMBER.equalsIgnoreCase(existing.getCategory())) {
             throw new IllegalArgumentException("Un membre ne se retire plus ici : un administrateur le désactive, transfère ce dont il a "
-                    + "la charge ou le supprime dans Administration › Comptes");
+                    + "la charge ou le supprime dans Administration › Comptes et bureau");
         }
         // Participant qui porte le nom d'un membre (lignes d'avant la règle du nom unique) : les tâches sont celles du membre
         boolean namesake = memberRepository.findBySeasonIdOrderByDisplayOrderAscIdAsc(existing.getSeasonId()).stream()

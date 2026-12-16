@@ -1,7 +1,7 @@
 import { normalizeForSearch } from './text';
 
 /**
- * Fonctions au bureau proposées (Comptes › Membres, Administration › Bureau), dans l'ordre où la composition les
+ * Fonctions proposées dans « Comptes et bureau », dans l'ordre où le Suivi les
  * présente. Toute autre fonction se saisit librement (« Autre… », 100 caractères au plus).
  */
 export const BUREAU_FUNCTIONS: readonly string[] = ['Président·e', 'Vice-président·e', 'Secrétaire', 'Secrétaire adjoint·e',

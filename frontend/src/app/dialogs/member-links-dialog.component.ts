@@ -10,7 +10,7 @@ import { PersonComponent } from '../components/person.component';
 import { AccountLink, MemberChoice, MemberLinks } from '../models/planning.models';
 
 /**
- * Fenêtre « Comptes Microsoft 365 et membres » (administrateurs, Paramètres › Comptes) : relie chaque compte à la
+ * Fenêtre « Comptes Microsoft 365 et membres » (Administration › Comptes et bureau) : relie chaque compte à la
  * personne d'un membre de la saison en cours (`personId` choisi dans `choices`, jamais par le nom), modifie son nom
  * affiché et son adresse e-mail (PUT/DELETE /api/member-links/…). Un ancien choix de la personne jamais confirmé
  * (`status: 'user'`) est sans effet : le compte s'affiche non relié. Un lien confirmé qui ne désigne plus aucun membre

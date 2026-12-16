@@ -25,7 +25,7 @@
     </div>
   </div>
   <!-- Statut (visible de tous). L'ancien statut « Bureau » s'affiche « Membre » et reste enregistré tant qu'on ne le
-       change pas ; le bureau se compose dans Administration › Bureau, sur les membres. -->
+       change pas ; le bureau se compose dans Administration › Comptes et bureau, sur les membres. -->
   <div class="form-row">
     <label for="adherent-role">Statut</label>
     <select id="adherent-role" [ngModel]="adherents.shownRole(d.role)" (ngModelChange)="d.role = $event" [disabled]="!adherents.adherentEditable">

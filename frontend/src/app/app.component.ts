@@ -44,7 +44,7 @@ import { PhotoCollageComponent } from './dialogs/photo-collage.component';
 import { PhotosService } from './services/photos.service';
 import { MessagesPageComponent } from './pages/messages-page.component';
 import { ChatPageComponent } from './pages/chat-page.component';
-import { BureauTeamComponent } from './pages/bureau-team.component';
+import { MembersAdminComponent } from './shell/members-admin.component';
 import { ChatShareDialogComponent } from './dialogs/chat-share-dialog.component';
 import { PollEditDialogComponent } from './dialogs/poll-edit-dialog.component';
 import { AttachmentViewerDialogComponent } from './dialogs/attachment-viewer-dialog.component';
@@ -132,7 +132,7 @@ interface BrowserCloseWatcher {
   selector: 'app-root',
   standalone: true,
   imports: [CommonModule, IconComponent, SwipeDownDirective, PullRefreshComponent, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
-    DocsPageComponent, PhotosTabComponent, PhotoViewerComponent, PhotoUploadDialogComponent, PhotoEditorComponent, PhotoCollageComponent, MessagesPageComponent, ChatPageComponent, BureauTeamComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
+    DocsPageComponent, PhotosTabComponent, PhotoViewerComponent, PhotoUploadDialogComponent, PhotoEditorComponent, PhotoCollageComponent, MessagesPageComponent, ChatPageComponent, MembersAdminComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
     PlanningTabComponent, UpcomingTabComponent, TodoTabComponent, MembersTabComponent, EventsTabComponent, AdminTabComponent,
     AdherentsTabComponent, CrTabComponent, NotesTabComponent, StocksTabComponent, FestivalTabComponent, FestivalStocksTabComponent, FestivalAdminTabComponent, PollsTabComponent, GymTabComponent, AccountingTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
     AddAdminDialogComponent, DetailDialogComponent, PopupMessageDialogComponent, MemberLinksDialogComponent,

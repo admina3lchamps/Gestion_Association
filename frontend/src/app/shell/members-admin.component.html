@@ -1,46 +1,85 @@
-<!-- Administration › Comptes : membres de la saison en cours — poste au bureau, désactiver, transférer ce dont ils ont la charge,
-     remplacer, supprimer -->
-<div class="card-head"><h3>Membres</h3><span class="ma-season" *ngIf="seasonLabel">Saison {{ seasonLabel }}</span></div>
-<p class="hint ma-intro">Quand quelqu'un quitte l'association ou change de rôle : <b>désactivez</b>-le — il garde ce dont il a la charge,
-  mais n'est plus proposé comme responsable et ne compte plus dans les présences —, puis <b>transférez</b> sa charge à qui la reprend, ou
-  <b>remplacez</b>-le par un nouvel arrivant. Le <b>poste au bureau</b> de chacun se règle ici ou dans
-  {{ nav.pathLabel('admin', 'bureau') }} : c'est la même composition. Chaque action s'annule par la flèche « Annuler », en haut de
-  l'écran, ou dans {{ nav.pathLabel('admin', 'history') }}.</p>
-<p class="photo-more" *ngIf="!loaded && !loadFailed">Chargement…</p>
+<div class="card-head">
+  <h3>Membres <span class="ma-season" *ngIf="seasonLabel">· {{ seasonLabel }}</span></h3>
+  <button type="button" class="btn primary ma-manage-accounts" [disabled]="saving" (click)="memberLinksOpen.emit()">
+    <app-icon class="sm" name="users"></app-icon>Gérer les comptes…</button>
+</div>
+<p class="hint ma-intro">Reliez les comptes Microsoft 365 avec « Gérer les comptes… ». Choisissez le poste de chaque membre
+  ou « Hors bureau ». Le poste ne change pas les droits Microsoft 365. Pour autoriser la modification de la comptabilité,
+  cochez le compte relié au membre du bureau.</p>
+<p class="photo-more" *ngIf="state.dashboardSeasonChanging || (!loaded && !loadFailed)">Chargement…</p>
 <p class="photo-more ma-failed" role="alert" *ngIf="!loaded && loadFailed">La liste des membres n'a pas pu être lue.
   <button type="button" class="btn btn-outline btn-sm" (click)="load()">Réessayer</button></p>
 
-<div class="ma-list" *ngIf="loaded">
-  <div class="ma-row" *ngFor="let l of lines; trackBy: trackLine" [class.off]="l.member.inactive" [attr.data-member-id]="l.member.id">
-    <div class="ma-who">
-      <span class="ma-name"><app-person [name]="l.member.name" [person]="l.member.personId" [inline]="true"></app-person></span>
-      <span class="ma-off" *ngIf="l.member.inactive">Désactivé</span>
-      <span class="ma-accounts">{{ l.accounts }}</span>
-      <span class="ma-charge">{{ l.charge }}</span>
+<div class="ma-content" *ngIf="loaded && !state.dashboardSeasonChanging">
+  <p class="hint ma-intro" *ngIf="!bureauEditable">Saison en consultation seule : la composition du bureau n'est plus modifiable.</p>
+  <p class="hint ma-intro" *ngIf="!state.season?.current">Désactiver, transférer, remplacer ou supprimer un membre se fait dans la saison en cours.</p>
+  <p class="hint ma-intro ma-failed" role="alert" *ngIf="editorsError">Les droits comptables n'ont pas pu être actualisés.
+    <button type="button" class="btn btn-outline btn-sm" (click)="load()">Réessayer</button></p>
+  <div class="ma-list">
+    <div class="ma-row" *ngFor="let l of lines; trackBy: trackLine" [class.off]="l.member.inactive" [attr.data-member-id]="l.member.id">
+      <div class="ma-who">
+        <span class="ma-name"><app-person [name]="l.member.name" [person]="l.member.personId" [inline]="true"></app-person></span>
+        <span class="ma-off" *ngIf="l.member.inactive">Désactivé</span>
+        <span class="ma-accounts">{{ l.accounts }}</span>
+        <label class="ma-accounting" *ngFor="let a of l.editors; trackBy: trackEditor">
+          <input type="checkbox" class="switch accounting-switch" [checked]="a.editor"
+                 [disabled]="saving || editorsLoading || editorsError || !bureauEditable"
+                 [attr.aria-label]="'Modifier la comptabilité : ' + a.displayName + ' (compte de ' + l.member.name + ')'"
+                 (change)="setEditor(a, $any($event.target))" />
+          <span>Modifier la comptabilité<ng-container *ngIf="l.editors.length > 1"> — {{ a.displayName }}</ng-container></span>
+        </label>
+        <span class="ma-accounts" *ngIf="l.member.bureau && !editorsLoading && !editorsError && !l.editors.length">
+          Reliez un compte pour lui ouvrir le droit de modifier la comptabilité.</span>
+        <span class="ma-charge">{{ l.charge }}</span>
+      </div>
+      <!-- Poste au bureau : écrit dès le choix ; « Autre… » ouvre un champ (Entrée ou sortie du champ pour enregistrer) -->
+      <div class="ma-post" [title]="postLockReason(l)">
+        <select #post class="input ma-post-select" [id]="'ma-post-' + l.member.id" [disabled]="saving || postLocked(l)"
+                [attr.aria-label]="'Poste au bureau de ' + l.member.name" (change)="choosePost(l, post.value, post)">
+          <option value="" [selected]="l.post === ''">Hors bureau</option>
+          <option value="__nofn__" [selected]="l.post === '__nofn__'">Au bureau, sans fonction</option>
+          <option *ngFor="let f of functions; index as i" [value]="'f:' + i" [selected]="l.post === 'f:' + i">{{ f }}</option>
+          <option value="__other__" [selected]="l.post === '__other__'">Autre…</option>
+        </select>
+        <input #other *ngIf="l.post === '__other__'" type="text" class="input ma-post-other" [id]="'ma-post-other-' + l.member.id"
+               maxlength="100" autocomplete="off" placeholder="Fonction au bureau" [value]="l.other"
+               [disabled]="saving || postLocked(l)" [attr.aria-label]="'Autre fonction au bureau de ' + l.member.name"
+               (change)="setOther(l, other, post)" (keydown.enter)="other.blur()" (keydown.escape)="escapeOther(l, other, post)" />
+      </div>
+      <div class="ma-actions" *ngIf="state.season?.current && bureauEditable">
+        <button type="button" class="btn btn-outline btn-sm ma-toggle" [disabled]="saving" (click)="toggle(l)">{{ l.member.inactive ? 'Réactiver' : 'Désactiver' }}</button>
+        <button type="button" class="btn btn-outline btn-sm ma-transfer" *ngIf="l.held" [disabled]="saving" (click)="openTransfer(l)">Transférer…</button>
+        <button type="button" class="btn btn-outline btn-sm ma-replace" [disabled]="saving" (click)="openReplace(l)">Remplacer…</button>
+        <button type="button" class="btn btn-outline btn-sm ma-delete" *ngIf="l.deletable" [disabled]="saving" (click)="remove(l)">Supprimer</button>
+      </div>
     </div>
-    <!-- Poste au bureau : écrit dès le choix ; « Autre… » ouvre un champ (Entrée ou sortie du champ pour enregistrer) -->
-    <div class="ma-post" [title]="postLockReason(l)">
-      <select #post class="input ma-post-select" [id]="'ma-post-' + l.member.id" [disabled]="saving || postLocked(l)"
-              [attr.aria-label]="'Poste au bureau de ' + l.member.name" (change)="choosePost(l, post.value, post)">
-        <option value="" [selected]="l.post === ''">Hors bureau</option>
-        <option value="__nofn__" *ngIf="l.member.bureau && !l.member.bureauFunction" [selected]="l.post === '__nofn__'">Au bureau, sans fonction</option>
-        <option *ngFor="let f of functions; index as i" [value]="'f:' + i" [selected]="l.post === 'f:' + i">{{ f }}</option>
-        <option value="__other__" [selected]="l.post === '__other__'">Autre…</option>
-      </select>
-      <input #other *ngIf="l.post === '__other__'" type="text" class="input ma-post-other" [id]="'ma-post-other-' + l.member.id"
-             maxlength="100" autocomplete="off" placeholder="Fonction au bureau" [value]="l.other"
-             [disabled]="saving || postLocked(l)" [attr.aria-label]="'Autre fonction au bureau de ' + l.member.name"
-             (change)="setOther(l, other, post)" (keydown.enter)="other.blur()" (keydown.escape)="escapeOther(l, other, post)" />
-    </div>
-    <div class="ma-actions">
-      <button type="button" class="btn btn-outline btn-sm ma-toggle" [disabled]="saving" (click)="toggle(l)">{{ l.member.inactive ? 'Réactiver' : 'Désactiver' }}</button>
-      <button type="button" class="btn btn-outline btn-sm ma-transfer" *ngIf="l.held" [disabled]="saving" (click)="openTransfer(l)">Transférer…</button>
-      <button type="button" class="btn btn-outline btn-sm ma-replace" [disabled]="saving" (click)="openReplace(l)">Remplacer…</button>
-      <button type="button" class="btn btn-outline btn-sm ma-delete" *ngIf="l.deletable" [disabled]="saving" (click)="remove(l)">Supprimer</button>
-    </div>
+    <p class="hint ma-empty" *ngIf="lines.length === 0">Aucun membre dans cette saison : les membres s'ajoutent dans
+      {{ nav.pathLabel('people', 'presences') }}.</p>
   </div>
-  <p class="hint ma-empty" *ngIf="lines.length === 0">Aucun membre dans la saison en cours : les membres s'ajoutent dans
-    {{ nav.pathLabel('people', 'presences') }}.</p>
+  <div class="ma-extra" *ngIf="orphanEditors.length || legacy?.dismissed || legacy?.members.length">
+    <div class="accounting-orphans" *ngIf="orphanEditors.length">
+      <h4>Droits comptables à vérifier</h4>
+      <p class="hint">Ces comptes ne sont reliés à aucun membre du bureau de cette saison. Le droit de modifier la comptabilité
+        n'est pas retiré automatiquement. Décochez un compte pour le lui retirer.</p>
+      <label class="accounting-orphan" *ngFor="let a of orphanEditors; trackBy: trackEditor">
+        <input type="checkbox" class="switch accounting-switch" [checked]="a.editor"
+               [disabled]="saving || editorsLoading || editorsError || state.readOnlyView"
+               (change)="setEditor(a, $any($event.target))" />
+        <span>{{ a.displayName }} — {{ a.memberName ? 'relié à ' + a.memberName + ', hors bureau cette saison' : 'aucun membre relié' }}</span>
+      </label>
+    </div>
+    <div class="bureau-legacy" *ngIf="legacy && !legacy.dismissed && legacy.members.length">
+      <h4>Rappel : anciennes fonctions des fiches adhérents</h4>
+      <p class="hint">Ces fonctions ne sont pas reprises automatiquement. Choisissez le poste dans la liste des membres ci-dessus.</p>
+      <ul class="bureau-legacy-list">
+        <li *ngFor="let l of legacy.members">{{ l.name }} — {{ l.function || 'sans fonction' }}</li>
+      </ul>
+      <button type="button" class="btn btn-outline btn-sm bureau-legacy-dismiss" [disabled]="saving || state.readOnlyView"
+              (click)="setLegacyDismissed(true)">Masquer ce rappel</button>
+    </div>
+    <button type="button" class="link bureau-legacy-show" *ngIf="legacy?.dismissed" [disabled]="saving || state.readOnlyView"
+            (click)="setLegacyDismissed(false)">Afficher de nouveau le rappel des anciennes fonctions</button>
+  </div>
 </div>
 
 <!-- Fenêtres « Transférer » et « Remplacer » : elles disent ce qui va se passer, et combien ; le refus du serveur y est dit -->
@@ -63,7 +102,7 @@
       <p class="hint ma-note">Le nouvel arrivant prend la place de « {{ d.line.member.name }} » dans la liste des membres
         <ng-container *ngIf="d.line.held"> et reçoit tout ce dont il a la charge : <b>{{ d.line.held }}</b></ng-container>.
         « {{ d.line.member.name }} » {{ d.line.member.inactive ? 'reste désactivé' : 'est désactivé' }} ; ses présences passées restent les
-        siennes. Le compte Microsoft 365 du nouvel arrivant se relie ensuite dans « Comptes et membres », ci-dessus.</p>
+        siennes. Le compte Microsoft 365 du nouvel arrivant se relie ensuite avec « Gérer les comptes… ».</p>
       <div class="form-row">
         <label for="ma-replace-name">Nom du nouvel arrivant</label>
         <input id="ma-replace-name" type="text" maxlength="255" autocomplete="off" [(ngModel)]="newcomer" (ngModelChange)="refusal = ''"

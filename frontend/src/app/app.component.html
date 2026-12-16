@@ -352,8 +352,17 @@
           <!-- Administration -->
           <section *ngSwitchCase="'admin:overview'" class="panel bare" app-admin-overview></section>
           <section *ngSwitchCase="'admin:identity'" class="panel bare" app-settings-menu [embed]="['identity']"></section>
-          <section *ngSwitchCase="'admin:accounts'" class="panel bare" app-settings-menu [embed]="['accounts']" (memberLinksOpen)="openMemberLinks()"></section>
-          <section *ngSwitchCase="'admin:bureau'" class="panel bare" app-bureau-team></section>
+          <section *ngSwitchCase="'admin:accounts'" class="panel bare">
+            @if (state.isAdmin) {
+              @defer (on immediate) {
+                <section app-members-admin (memberLinksOpen)="openMemberLinks()"></section>
+              } @placeholder {
+                <p class="photo-more">Chargement…</p>
+              } @error {
+                <p class="photo-more" role="alert">La liste des membres n'a pas pu être chargée : rechargez la page.</p>
+              }
+            }
+          </section>
           <section *ngSwitchCase="'admin:access'" class="panel bare" app-settings-menu [embed]="['security', 'order']"></section>
           <section *ngSwitchCase="'admin:mail'" class="panel bare" app-settings-menu [embed]="['mail']"></section>
           <section *ngSwitchCase="'admin:season'" class="panel bare" app-settings-menu [embed]="['season', 'seasons', 'thresholds']"></section>

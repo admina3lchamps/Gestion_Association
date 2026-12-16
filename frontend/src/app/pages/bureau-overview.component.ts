@@ -68,12 +68,12 @@ import { screenRefresh } from '../utils/screen-refresh';
       </div></section>
       <div class="stack">
         <section class="card bureau-overview-team"><div class="card-head"><h3>Équipe du bureau</h3>
-          <button type="button" class="link" *ngIf="state.isAdmin" (click)="nav.go('admin', 'bureau')">{{ nav.pathLabel('admin', 'bureau') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
+          <button type="button" class="link" *ngIf="state.isAdmin" (click)="nav.go('admin', 'accounts')">{{ nav.pathLabel('admin', 'accounts') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
           <div class="card-body">
             <p class="muted" *ngIf="!team && !teamFailed">Chargement…</p>
             <p class="muted" role="alert" *ngIf="!team && teamFailed">L'équipe du bureau n'a pas pu être lue.</p>
             <p class="muted" *ngIf="team && team.length === 0">Personne ne fait encore partie du bureau pour cette saison. Un administrateur
-              le compose dans {{ nav.pathLabel('admin', 'bureau') }}.</p>
+              le compose dans {{ nav.pathLabel('admin', 'accounts') }}.</p>
             <div class="team" *ngFor="let m of team; trackBy: trackMember" [attr.data-member-id]="m.id">
               <app-person [name]="m.name" [person]="m.personId" [compact]="true" [inactive]="m.inactive"></app-person>
               <div class="tx"><b>{{ m.name }}</b><small>{{ m.function || 'Membre du bureau' }}</small></div></div>

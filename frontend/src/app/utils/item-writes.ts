@@ -18,9 +18,10 @@ export function isItemWrite(method: string, url: string): boolean {
 
 /**
  * Une écriture vient de réussir sur des données que suit l'Historique : le bouton « Annuler » de la barre du haut
- * (`services/undo.service.ts`) relit alors la dernière action annulable. Émis par l'intercepteur HTTP.
+ * (`services/undo.service.ts`) relit alors la dernière action annulable. L'adresse permet aussi de suivre les
+ * changements des liaisons de comptes dans « Comptes et bureau ».
  */
-export const dataWritten = new Subject<void>();
+export const dataWritten = new Subject<string>();
 
 /**
  * Ce que l'Historique ne suit pas : préférences, messagerie, verrous, appareil, photos et documents, réglages, classeur

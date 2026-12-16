@@ -225,7 +225,7 @@ public class AdminReportService {
             }
             sb.append("</table>");
             if (stillMailed) {
-                sb.append("<p>Si une de ces personnes a quitté l'association, retirez son compte dans Administration › Comptes "
+                sb.append("<p>Si une de ces personnes a quitté l'association, retirez son compte dans Administration › Comptes et bureau "
                         + ": elle ne recevra alors plus le récapitulatif ni les e-mails du bureau.</p>");
             }
         }

@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Administration › Comptes, « Membres », et Administration › Bureau (administrateurs : règle de SecurityConfig, lecture
+ * Administration › Comptes et bureau (administrateurs : règle de SecurityConfig, lecture
  * comprise). Chaque écriture rend la liste à jour.
  */
 @RestController

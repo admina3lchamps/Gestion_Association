@@ -22,7 +22,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         itemWritten.next();
       }
       if (event instanceof HttpResponse && isDataWrite(req.method, req.url)) {
-        dataWritten.next();
+        dataWritten.next(req.url);
       }
     }),
     catchError((err: unknown) => {

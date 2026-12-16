@@ -138,7 +138,7 @@ export interface MemberRow {
   personId?: number | null;
 }
 
-/** Administration › Comptes, « Membres » : un membre de la saison en cours, son compte et ce dont il a la charge. */
+/** Administration › Comptes et bureau : un membre de la saison affichée, ses comptes et ce dont il a la charge. */
 export interface AdminMember {
   id: number;
   name: string;
@@ -179,7 +179,7 @@ export interface BureauMember {
 }
 
 /**
- * Administration › Bureau : anciennes fonctions des fiches adhérents (statut « Bureau » d'avant), en rappel, en lecture
+ * Administration › Comptes et bureau : anciennes fonctions des fiches adhérents (statut « Bureau » d'avant), en rappel, en lecture
  * seule ; masqué (`dismissed`) : la liste est vide.
  */
 export interface BureauLegacy {
@@ -187,7 +187,7 @@ export interface BureauLegacy {
   members: { adherentId: number; name: string; function: string | null }[];
 }
 
-/** Administration › Comptes, « Membres » : les membres d'une saison (celle d'aujourd'hui par défaut), actifs d'abord. */
+/** Administration › Comptes et bureau, « Membres » : les membres d'une saison (celle d'aujourd'hui par défaut), actifs d'abord. */
 export interface AdminMembers {
   seasonId: number;
   seasonLabel: string;
@@ -1453,7 +1453,7 @@ export interface AccountingAt {
 }
 
 /** GET /api/accounting : tout l'écran d'un exercice d'une comptabilité, renvoyé aussi après chaque écriture. */
-/** Compte que l'administrateur peut autoriser à modifier la comptabilité (Administration › Bureau) */
+/** Compte que l'administrateur peut autoriser à modifier la comptabilité (Administration › Comptes et bureau) */
 export interface AccountingEditor {
   username: string;
   displayName: string;
@@ -1513,7 +1513,7 @@ export interface AccountingOverview {
   paymentModes: AccountingPaymentModeInfo[];
   /** Prévision des salaires du professeur de Gym, là où la Gym est tenue (sa comptabilité, sinon la principale) ; ailleurs null */
   gymForecast?: AccountingGymForecast | null;
-  /** Le compte peut modifier la comptabilité (administrateur, ou désigné dans Administration › Bureau) ; faux : consultation seule */
+  /** Le compte peut modifier la comptabilité (administrateur, ou désigné dans Administration › Comptes et bureau) ; faux : consultation seule */
   canWrite?: boolean;
 }
 

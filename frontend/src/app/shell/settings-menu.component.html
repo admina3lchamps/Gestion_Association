@@ -160,28 +160,6 @@
   </ng-container>
 </section>
 
-<!-- Administration › Comptes -->
-<section class="card set-card" *ngIf="showSection('accounts')">
-  <div class="card-head"><h3>Comptes et membres</h3></div>
-  <div class="set-row">
-    <div class="txt"><b>Relier les comptes aux membres</b><small>Reliez chaque compte Microsoft 365 à un membre de l'association : la personne n'a plus à
-      indiquer qui elle est. Nom affiché et adresse e-mail personnelle modifiables.</small></div>
-    <div class="ctl"><button class="btn primary" (click)="memberLinksOpen.emit()"><app-icon class="sm" name="users"></app-icon>Gérer les comptes…</button></div>
-  </div>
-</section>
-
-<!-- Administration › Comptes, « Membres » : désactiver un membre, transférer ce dont il a la charge, le remplacer, le supprimer
-     (shell/members-admin). Chargé à la demande : seuls les administrateurs l'ouvrent -->
-@if (showSection('accounts')) {
-  @defer (on immediate) {
-    <section app-members-admin></section>
-  } @placeholder {
-    <section class="card set-card"><p class="photo-more">Chargement…</p></section>
-  } @error {
-    <section class="card set-card"><p class="photo-more" role="alert">La liste des membres n'a pas pu être chargée : rechargez la page.</p></section>
-  }
-}
-
 <!-- Administration › Accès et affichage -->
 <section class="card set-card" *ngIf="showSection('security')">
   <div class="card-head"><h3>Accès</h3></div>

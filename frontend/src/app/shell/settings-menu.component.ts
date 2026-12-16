@@ -1,5 +1,5 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Component, DestroyRef, DoCheck, EventEmitter, Input, OnInit, Output, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, DoCheck, Input, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -17,7 +17,6 @@ import { androidNotificationBridge } from '../utils/android';
 import { downloadBlob } from '../utils/csv';
 import { localPrefs } from '../utils/storage';
 import { OrganizationIdentityComponent } from './organization-identity.component';
-import { MembersAdminComponent } from './members-admin.component';
 import { AccountingExportComponent } from './accounting-export.component';
 import { NBSP } from '../utils/typography';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
@@ -36,7 +35,7 @@ interface PresenceEventSelection {
 @Component({
   selector: '[app-settings-menu]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent, MembersAdminComponent,
+  imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent,
     AccountingExportComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './settings-menu.component.html'
@@ -58,11 +57,8 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     this.push.loadPreferences();
   }
 
-  /** Cartes affichées (pages Administration et Paramètres) : appearance, notifications, push, identity, accounts, security, order, mail, season, seasons, thresholds, backup */
+  /** Cartes affichées (pages Administration et Paramètres) : appearance, notifications, push, identity, security, order, mail, season, seasons, thresholds, backup */
   @Input() embed: string[] = [];
-
-  /** Bouton « Relier les comptes aux membres… » */
-  @Output() readonly memberLinksOpen = new EventEmitter<void>();
 
   /** Administration (Accès et affichage, E-mails, Sauvegarde) : active ou désactive une option pour tous (PUT /api/settings). */
   setFlag(flag: 'readOnlyMode' | 'mailEnabled' | 'adminReportEnabled' | 'chatEnabled' | 'chatPrivateEnabled' | 'myTasksStartup'
@@ -211,7 +207,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     if (!this.embed.includes(id)) {
       return false;
     }
-    const adminOnly = ['identity', 'accounts', 'security', 'order', 'mail', 'season', 'seasons', 'thresholds', 'backup'];
+    const adminOnly = ['identity', 'security', 'order', 'mail', 'season', 'seasons', 'thresholds', 'backup'];
     if (adminOnly.includes(id)) {
       return this.state.isAdmin && (id !== 'season' || !!this.state.nextSeasonLabel);
     }

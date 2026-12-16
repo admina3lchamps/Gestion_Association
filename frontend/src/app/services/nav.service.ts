@@ -190,8 +190,7 @@ export class NavService {
           { id: 'overview', label: 'Vue d\'ensemble', icon: 'poll' },
           // Identité de l'association (nom, sigle, logo, texte d'accueil) : réglage commun à tous, pas une préférence personnelle
           { id: 'identity', label: 'Identité', icon: 'id' },
-          { id: 'accounts', label: 'Comptes', icon: 'users' },
-          { id: 'bureau', label: 'Bureau', icon: 'briefcase' },
+          { id: 'accounts', label: 'Comptes et bureau', icon: 'users' },
           { id: 'access', label: 'Accès et affichage', icon: 'eye', pinned: true },
           { id: 'mail', label: 'E-mails', icon: 'msg' },
           { id: 'season', label: 'Saison et seuils', icon: 'calendar' },
@@ -688,7 +687,9 @@ export class NavService {
     const [, rawPage = 'home', rawSub] = location.hash.split('/');
     const shown = this.screen;
     this.wantedPage = this.pagesById.has(rawPage) ? rawPage as PageId : 'home';
-    if (rawSub && this.subsByKey.has(`${this.wantedPage}:${rawSub}`)) {
+    if (rawPage === 'admin' && rawSub === 'bureau') {
+      this.wantedSub = 'accounts';
+    } else if (rawSub && this.subsByKey.has(`${this.wantedPage}:${rawSub}`)) {
       this.wantedSub = rawSub;
     } else {
       // Adresse sans sous-rubrique (ou inconnue) : celle affichée si c'est la même rubrique, sinon la première du menu

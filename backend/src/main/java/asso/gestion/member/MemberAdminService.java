@@ -27,7 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Administration › Comptes, « Membres » : ce qu'un administrateur fait d'un membre de la saison d'aujourd'hui.
+ * Administration › Comptes et bureau, « Membres » : ce qu'un administrateur fait d'un membre de la saison d'aujourd'hui.
  * <ul>
  *   <li><b>désactiver</b> / <b>réactiver</b> : rien d'autre ne change — il garde ce dont il a la charge ;</li>
  *   <li><b>transférer</b> ce dont il a la charge à un autre membre actif : toutes ses tâches de la saison, faites ou
@@ -37,7 +37,7 @@ import java.util.Objects;
  *   <li><b>supprimer</b> : seulement un membre qui n'a la charge de rien et aucune présence notée (ajouté par erreur).</li>
  * </ul>
  * Le <b>poste au bureau</b> (membre du bureau, fonction) se règle aussi ici, pour un membre d'une saison modifiable
- * — pas seulement celle d'aujourd'hui : Administration › Bureau suit la saison affichée.
+ * — pas seulement celle d'aujourd'hui : Administration › Comptes et bureau suit la saison affichée.
  * <p>
  * Chaque action est une seule action de l'Historique ; ce qui dépend de l'état est vérifié dans
  * {@code changeLog.record}, sous son verrou. Une tâche, un événement ou un « À faire » ouvert par quelqu'un d'autre
@@ -225,8 +225,8 @@ public class MemberAdminService {
         seasons.resolve(seasonId);
         if (dismissed != settings.bureauLegacyDismissed()) {
             settings.updateBureauLegacyDismissed(dismissed);
-            changeLog.note(dismissed ? "Administration › Bureau : rappel des anciennes fonctions masqué"
-                    : "Administration › Bureau : rappel des anciennes fonctions affiché de nouveau");
+            changeLog.note(dismissed ? "Administration › Comptes et bureau : rappel des anciennes fonctions masqué"
+                    : "Administration › Comptes et bureau : rappel des anciennes fonctions affiché de nouveau");
         }
         return bureauLegacy(seasonId);
     }

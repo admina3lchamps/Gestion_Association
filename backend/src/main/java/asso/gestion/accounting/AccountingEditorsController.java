@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Administration › Bureau : qui peut <b>modifier</b> la comptabilité. Le bureau la consulte seulement ; les comptes
+ * Administration › Comptes et bureau : qui peut <b>modifier</b> la comptabilité. Le bureau la consulte seulement ; les comptes
  * désignés ici (colonne {@code app_users.accounting_editor}) et les administrateurs la modifient
  * ({@link AccountingService#canWrite()}). Administrateurs uniquement (SecurityConfig, {@code /api/accounting-editors}).
  * Désigner un compte qui n'est pas du bureau est sans effet : la comptabilité lui reste fermée.
@@ -94,7 +94,7 @@ public class AccountingEditorsController {
                 .orElseThrow(() -> new IllegalArgumentException("Compte inconnu"));
         if (payload.editor() && !account.editor() && account.memberId() == null) {
             throw new IllegalArgumentException("« " + account.displayName() + " » n'est relié à aucun membre du bureau de cette saison : "
-                    + "reliez son compte au membre (Administration › Comptes) avant de lui ouvrir la comptabilité");
+                    + "reliez son compte au membre (Administration › Comptes et bureau) avant de lui ouvrir la comptabilité");
         }
         if (account.editor() != payload.editor()) {
             changeLog.note("Comptabilité : modification " + (payload.editor() ? "ouverte à" : "retirée à") + " « "

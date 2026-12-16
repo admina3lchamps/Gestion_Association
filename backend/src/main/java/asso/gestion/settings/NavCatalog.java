@@ -62,7 +62,7 @@ final class NavCatalog {
                     "overview", "Suivi", "events", "Événements", "adherents", "Adhérents", "gym", "Gym", "accounting", "Comptabilité",
                     "messages", "Messages", "email", "E-mail groupé"),
             menu("admin", "Administration", true, true,
-                    "overview", "Vue d'ensemble", "identity", "Identité", "accounts", "Comptes", "bureau", "Bureau",
+                    "overview", "Vue d'ensemble", "identity", "Identité", "accounts", "Comptes et bureau",
                     "access", "Accès et affichage", "mail", "E-mails", "season", "Saison et seuils", "backup", "Sauvegarde",
                     "history", "Historique"),
             menu("settings", "Paramètres", false, false, "appearance", "Apparence", "notifications", "Notifications"));

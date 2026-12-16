@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, DestroyRef, EventEmitter, OnInit, Output, inject, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -10,7 +10,8 @@ import { NavService } from '../services/nav.service';
 import { UndoService } from '../services/undo.service';
 import { IconComponent } from '../components/icon.component';
 import { PersonComponent } from '../components/person.component';
-import { AdminMember, AdminMembers } from '../models/planning.models';
+import { AccountingEditor, AdminMember, AdminMembers, BureauLegacy } from '../models/planning.models';
+import { dataWritten } from '../utils/item-writes';
 import { screenRefresh } from '../utils/screen-refresh';
 import { BUREAU_FUNCTIONS } from '../utils/bureau';
 
@@ -24,6 +25,7 @@ interface MemberLine {
   member: AdminMember;
   /** « Compte : Alix Martin », « Aucun compte relié » */
   accounts: string;
+  editors: AccountingEditor[];
   /** « 2 tâches, dont 1 à faire · 1 événement · 1 « À faire » · 3 présences notées » */
   charge: string;
   /** Ce dont il a la charge, en une phrase (« 2 tâches (dont 1 à faire), 1 événement et 1 « À faire » ») ; vide : rien */
@@ -37,18 +39,17 @@ interface MemberLine {
 }
 
 /**
- * Administration › Comptes, carte « Membres » (administrateurs seulement ; le serveur refuse les autres) : les membres
- * de la saison en cours, les comptes reliés à chacun et ce dont il a la charge, son poste au bureau (liste « Hors
- * bureau », fonctions proposées, « Autre… » à saisir : PUT /api/admin/members/{id}/bureau — même donnée que
- * Administration › Bureau), avec quatre actions —
+ * Administration › Comptes et bureau : une ligne par membre de la saison affichée, avec ses comptes, sa charge,
+ * son poste au bureau et le droit de modifier la comptabilité pour chaque compte relié. Quatre actions sont
+ * réservées à la saison en cours :
  *  - « Désactiver » / « Réactiver » : le membre garde ce dont il a la charge, mais n'est plus proposé comme responsable,
  *    ne compte plus dans les présences et n'est pas recopié dans la saison suivante ;
  *  - « Transférer… » : tout ce dont il a la charge passe à un autre membre actif (fenêtre qui dit combien) ;
  *  - « Remplacer… » : un nouvel arrivant prend sa place et sa charge, l'ancien est désactivé ;
  *  - « Supprimer » : seulement un membre qui n'a la charge de rien et aucune présence notée.
- * Chaque écriture rend la liste à jour et est une seule action de l'Historique (elle s'annule par la flèche
- * « Annuler » : la liste se relit alors). Un refus est dit dans la fenêtre, qui reste ouverte avec ses choix.
- * Chargé à la demande (`settings-menu`) : seuls les administrateurs l'ouvrent.
+ * Une modification du membre s'annule par la flèche « Annuler » : la liste se relit alors. Les changements
+ * de droit comptable et le masquage du rappel ne laissent qu'une mention dans l'Historique.
+ * Chargé à la demande : seuls les administrateurs l'ouvrent.
  */
 @Component({
   selector: 'section[app-members-admin]',
@@ -65,7 +66,9 @@ export class MembersAdminComponent implements OnInit {
   private readonly undo = inject(UndoService);
   private readonly destroyRef = inject(DestroyRef);
 
-  /** Saison en cours ; absente tant que la liste n'a pas été lue */
+  @Output() readonly memberLinksOpen = new EventEmitter<void>();
+
+  /** Saison affichée ; absente tant que la liste n'a pas été lue */
   protected seasonLabel?: string;
   /** Lignes affichées : même tableau tant que le serveur n'a rien rendu de nouveau */
   protected lines: MemberLine[] = [];
@@ -93,9 +96,23 @@ export class MembersAdminComponent implements OnInit {
   private otherDraft?: string;
   /** Saison de la liste (son état « modifiable » vient de la liste des saisons) */
   private seasonId?: number;
+  protected legacy?: BureauLegacy;
+  protected editorsLoading = false;
+  protected editorsError = false;
+  protected orphanEditors: AccountingEditor[] = [];
+  private editors: AccountingEditor[] = [];
+  private editorsRequest = 0;
+  private legacyRequest = 0;
 
   ngOnInit(): void {
     this.load();
+    this.state.dashboardApplied.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(data => {
+      if (data.season.id !== this.seasonId) this.load();
+    });
+    // Une liaison peut finir de s'enregistrer après la fermeture de « Gérer les comptes ».
+    dataWritten.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(url => {
+      if (url.startsWith('/api/member-links/')) this.load();
+    });
     // Action annulée par la flèche « Annuler » : la liste affichée n'est plus celle du serveur
     this.undo.undone.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.load());
     // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : de même, hors d'un enregistrement en cours
@@ -106,10 +123,24 @@ export class MembersAdminComponent implements OnInit {
     });
   }
 
-  /** GET /api/admin/members. */
   protected load(): void {
+    const season = this.state.season?.id;
+    if (season == null || !this.state.isAdmin || this.state.dashboardSeasonChanging) return;
+    if (season !== this.seasonId) {
+      this.seasonId = season;
+      this.seasonLabel = undefined;
+      this.loaded = false;
+      this.lines = [];
+      this.editors = [];
+      this.orphanEditors = [];
+      this.legacy = undefined;
+      this.dialog = undefined;
+      this.otherFor = undefined;
+      this.otherDraft = undefined;
+    }
+    this.loadFailed = false;
     const request = ++this.requested;
-    this.api.getAdminMembers().subscribe({
+    this.api.getAdminMembers(season).subscribe({
       next: (list) => {
         if (request === this.requested) {
           this.apply(list);
@@ -122,14 +153,24 @@ export class MembersAdminComponent implements OnInit {
         }
       }
     });
+    this.loadEditors();
+    const legacyRequest = ++this.legacyRequest;
+    this.api.getBureauLegacy(season).subscribe({
+      next: legacy => {
+        if (legacyRequest === this.legacyRequest) this.legacy = legacy;
+      },
+      error: (e: HttpErrorResponse) => {
+        if (legacyRequest === this.legacyRequest) this.state.onReadError(e);
+      }
+    });
   }
 
   private apply(list: AdminMembers): void {
     this.loaded = true;
     this.loadFailed = false;
     this.seasonLabel = list.seasonLabel;
-    this.seasonId = list.seasonId;
     this.lines = list.members.map((member) => lineOf(member));
+    this.matchEditors();
     const other = this.lines.find((l) => l.member.id === this.otherFor);
     if (other) {
       other.post = POST_OTHER;
@@ -166,13 +207,97 @@ export class MembersAdminComponent implements OnInit {
     return member.id;
   }
 
+  protected trackEditor(_index: number, editor: AccountingEditor): string {
+    return editor.username;
+  }
+
+  private loadEditors(): void {
+    const request = ++this.editorsRequest;
+    this.editorsLoading = true;
+    this.editorsError = false;
+    this.api.accountingEditors(this.seasonId).subscribe({
+      next: editors => {
+        if (request !== this.editorsRequest) return;
+        this.editorsLoading = false;
+        this.editors = editors;
+        this.matchEditors();
+      },
+      error: (e: HttpErrorResponse) => {
+        if (request !== this.editorsRequest) return;
+        this.editorsLoading = false;
+        this.editorsError = true;
+        this.state.onReadError(e);
+      }
+    });
+  }
+
+  /** Le serveur ne donne un memberId qu'aux comptes reliés à un membre du bureau de cette saison. */
+  private matchEditors(): void {
+    const byId = new Map<number, MemberLine>();
+    for (const line of this.lines) {
+      line.editors = [];
+      if (line.member.bureau) byId.set(line.member.id, line);
+    }
+    this.orphanEditors = [];
+    for (const account of this.editors) {
+      const line = account.memberId == null ? undefined : byId.get(account.memberId);
+      if (line) line.editors.push(account);
+      else if (account.editor) this.orphanEditors.push(account);
+    }
+  }
+
+  protected setEditor(account: AccountingEditor, box: HTMLInputElement): void {
+    const editor = box.checked;
+    if (this.saving || this.editorsLoading || this.editorsError || this.state.readOnlyView
+        || (editor && (!this.bureauEditable || account.memberId == null))) {
+      box.checked = account.editor;
+      return;
+    }
+    this.saving = true;
+    const request = ++this.editorsRequest;
+    this.api.setAccountingEditor(account.username, editor, this.seasonId).subscribe({
+      next: editors => {
+        this.saving = false;
+        if (request === this.editorsRequest) {
+          this.editors = editors;
+          this.matchEditors();
+        } else {
+          this.loadEditors();
+        }
+        this.state.showToast(editor ? `${account.displayName} peut modifier la comptabilité` : `${account.displayName} ne fait plus que consulter la comptabilité`);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.saving = false;
+        box.checked = account.editor;
+        this.state.onWriteError(e);
+        this.loadEditors();
+      }
+    });
+  }
+
+  protected setLegacyDismissed(dismissed: boolean): void {
+    if (this.saving || !this.state.isAdmin || this.state.readOnlyView) return;
+    this.saving = true;
+    const request = ++this.legacyRequest;
+    this.api.setBureauLegacyDismissed(dismissed, this.seasonId).subscribe({
+      next: legacy => {
+        this.saving = false;
+        if (request === this.legacyRequest) this.legacy = legacy;
+        else this.load();
+        this.state.showToast(dismissed ? 'Rappel des anciennes fonctions masqué' : 'Rappel des anciennes fonctions affiché de nouveau');
+      },
+      error: (e: HttpErrorResponse) => {
+        this.saving = false;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
   // ===== Poste au bureau =====
 
   /** Saison de la liste modifiable (pas terminée), hors « Vue comme une personne » et lecture seule. */
   protected get bureauEditable(): boolean {
-    const season = this.state.seasons.find((s) => s.id === this.seasonId)
-      ?? (this.state.season?.id === this.seasonId ? this.state.season : undefined);
-    return this.state.isAdmin && !this.state.readOnlyView && !this.state.readOnlyBlocked && season?.editable !== false;
+    return this.state.isAdmin && this.state.canEditSeason && !this.state.dashboardSeasonChanging;
   }
 
   /** La liste du poste de la ligne est inerte : saison terminée, ou membre désactivé qui n'est pas au bureau. */
@@ -212,6 +337,10 @@ export class MembersAdminComponent implements OnInit {
       } else {
         line.post = POST_NONE;
       }
+      return;
+    }
+    if (value === POST_NO_FUNCTION) {
+      this.writePost(line, select, true, null, `« ${m.name} » est au bureau sans fonction`);
       return;
     }
     const fn = value.startsWith('f:') ? BUREAU_FUNCTIONS[Number(value.slice(2))] : undefined;
@@ -273,6 +402,7 @@ export class MembersAdminComponent implements OnInit {
         this.otherDraft = undefined;
         if (request === this.requested) {
           this.apply(list);
+          this.loadEditors();
         }
         this.state.showToast(done);
       },
@@ -374,7 +504,7 @@ export class MembersAdminComponent implements OnInit {
    * liste est relue, elle n'est peut-être plus celle du serveur.
    */
   private write(call: Observable<AdminMembers>, done: string): void {
-    if (this.saving) {
+    if (this.saving || !this.state.season?.current || !this.bureauEditable) {
       return;
     }
     this.saving = true;
@@ -386,6 +516,7 @@ export class MembersAdminComponent implements OnInit {
         this.dialog = undefined;
         if (request === this.requested) {
           this.apply(list);
+          this.loadEditors();
         }
         this.state.showToast(done);
         this.state.loadDashboard();
@@ -412,6 +543,7 @@ function lineOf(member: AdminMember): MemberLine {
   const sentence = [tasksText(member, true), eventsText(member), todosText(member)].filter(Boolean);
   return {
     member,
+    editors: [],
     accounts: accounts.length === 0 ? 'Aucun compte relié'
       : (accounts.length === 1 ? 'Compte : ' : 'Comptes : ') + accounts.join(', '),
     charge: parts.length === 0 ? (noted ? `N'a la charge de rien · ${noted}` : 'N\'a la charge de rien, aucune présence notée')

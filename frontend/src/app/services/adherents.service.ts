@@ -24,7 +24,7 @@ export class AdherentsService {
     private state: AppStateService,
     private nav: NavService
   ) {
-    // Liste déjà chargée (Adhérents, Suivi du bureau, Administration › Bureau) : relue pour la saison choisie
+    // Liste déjà chargée (Adhérents, Suivi du bureau) : relue pour la saison choisie
     state.seasonSelected.subscribe((season) => {
       if (state.activeTab === 'adherents' || this.loadedOnce) {
         this.loadAdherents(season.id);
@@ -65,8 +65,8 @@ export class AdherentsService {
 
   /**
    * Statuts proposés dans la fiche et le filtre. Le bureau n'est plus un statut d'adhérent : il se compose sur les
-   * membres (Administration › Bureau, Comptes › Membres). Une fiche qui porte encore l'ancien statut « BUREAU » (gardé en
-   * base, rappelé dans Administration › Bureau) s'affiche, se filtre et s'exporte comme « Membre ».
+   * membres (Administration › Comptes et bureau). Une fiche qui porte encore l'ancien statut « BUREAU » (gardé en
+   * base, rappelé sous la liste des membres) s'affiche, se filtre et s'exporte comme « Membre ».
    */
   readonly roles: { value: AdherentRole; label: string }[] = [
     { value: 'ADHERENT', label: 'Adhérent' },
@@ -363,7 +363,7 @@ export class AdherentsService {
       }
       const get = (r: string[], i: number) => (i >= 0 ? (r[i] ?? '').trim() : '');
       // Fiches qui portent encore l'ancien statut « Bureau », exporté « Membre » : ce statut-là ne le remplace pas (la
-      // fonction rappelée dans Administration › Bureau serait effacée). Même rapprochement que le serveur : nom et prénom.
+      // fonction rappelée dans Administration › Comptes et bureau serait effacée). Même rapprochement que le serveur : nom et prénom.
       const key = (lastName: string, firstName?: string | null) => `${lastName.toLowerCase()}\n${(firstName ?? '').toLowerCase()}`;
       const legacyBureau = new Set(this.list.filter((a) => a.role === 'BUREAU').map((a) => key(a.lastName, a.firstName)));
       const roleOf = (r: string[]): AdherentRole | null => {
