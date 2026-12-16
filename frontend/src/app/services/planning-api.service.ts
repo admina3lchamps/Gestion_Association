@@ -160,6 +160,11 @@ export class PlanningApiService {
     return this.http.get<OwnChange | null>(`${this.baseUrl}/my-changes/last`);
   }
 
+  /** GET /api/my-changes/recent — mes dix dernières actions encore annulables. Qui : membres. */
+  getRecentOwnChanges(): Observable<OwnChange[]> {
+    return this.http.get<OwnChange[]>(`${this.baseUrl}/my-changes/recent`);
+  }
+
   /** POST /api/my-changes/{id}/undo — annule une de mes actions des 24 dernières heures. Qui : son auteur. */
   undoOwnChange(id: number): Observable<{ undone: OwnChange; next: OwnChange | null }> {
     return this.http.post<{ undone: OwnChange; next: OwnChange | null }>(`${this.baseUrl}/my-changes/${id}/undo`, {});

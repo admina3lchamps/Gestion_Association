@@ -485,7 +485,7 @@ public class ChangeLogService {
 
     /** Lignes modifiées depuis (état actuel ≠ état « après » enregistré), décrites pour l'utilisateur. */
     private List<String> findConflicts(List<RowChange> rows) {
-        Map<String, Map<Long, String>> names = loadNames();
+        Map<String, Map<Long, String>> names = null;
         List<String> conflicts = new ArrayList<>();
         for (RowChange row : rows) {
             Map<String, Object> current = snapshotRow(row.table(), row.rowId());
@@ -500,6 +500,7 @@ public class ChangeLogService {
             // Écrits hors de l'Historique pour une ligne qui les a précédés, le compte de l'auteur (V66) et l'identité
             // du responsable (V67, état enregistré avant elle) ne disent jamais que la ligne a été modifiée depuis
             if (!Objects.equals(comparable(row.table(), current, after), comparable(row.table(), after, after))) {
+                if (names == null) names = loadNames();
                 conflicts.add(describe(new RowChange(row.table(), row.rowId(), row.after(), current), names));
             }
         }
@@ -546,31 +547,44 @@ public class ChangeLogService {
      * de la dernière action annulable, faite après chaque écriture, reste légère.
      */
     static final int OWN_UNDO_MAX_ROWS = 200;
-    /** Nombre d'actions récentes examinées pour trouver la dernière qui s'annule encore. */
-    private static final int OWN_UNDO_SCAN = 30;
+    /** Nombre d'actions dont les lignes sont chargées à la fois. */
+    private static final int OWN_UNDO_BATCH = 30;
+
+    /** Pour afficher la flèche après chaque écriture, s'arrêter à la première action annulable. */
+    public Optional<OwnChangeDto> lastUndoableOwn() {
+        return undoableOwn(1).stream().findFirst();
+    }
 
     /**
-     * Dernière action de la personne connectée qu'elle peut encore annuler elle-même : la sienne, de moins de
-     * {@value #OWN_UNDO_HOURS} heures, ni annulée ni annulation, que ses droits et la saison permettent de défaire, et
-     * dont les données n'ont pas changé depuis. Une action qui ne s'annule plus est sautée : la précédente est
-     * proposée. Rien en « Vue comme une personne » : ce sont les actions d'un autre.
+     * Actions de la personne connectée de moins de {@value #OWN_UNDO_HOURS} heures, de la plus récente à la plus
+     * ancienne. Seules les actions encore annulables comptent dans la limite. Rien en « Vue comme une personne ».
      */
-    public Optional<OwnChangeDto> lastUndoableOwn() {
+    List<OwnChangeDto> undoableOwn(int limit) {
         if (currentUserService.viewAs() != null) {
-            return Optional.empty();
+            return List.of();
         }
-        List<ChangeHeader> headers = jdbc.query(
-                "SELECT " + HEADER_COLUMNS + " FROM change_log WHERE username = ? AND reverted_by_id IS NULL "
-                        + "AND revert_of_id IS NULL AND created_at >= ? ORDER BY id DESC LIMIT " + OWN_UNDO_SCAN,
-                HEADER_MAPPER, currentUserService.current().username(), Timestamp.valueOf(ownUndoLimit()));
-        if (headers.isEmpty()) {
-            return Optional.empty();
+        String user = currentUserService.current().username();
+        Timestamp since = Timestamp.valueOf(ownUndoLimit());
+        List<OwnChangeDto> choices = new ArrayList<>();
+        long before = Long.MAX_VALUE;
+        while (choices.size() < limit) {
+            List<ChangeHeader> headers = jdbc.query(
+                    "SELECT " + HEADER_COLUMNS + " FROM change_log WHERE username = ? AND reverted_by_id IS NULL "
+                            + "AND revert_of_id IS NULL AND created_at >= ? AND id < ? ORDER BY id DESC LIMIT ?",
+                    HEADER_MAPPER, user, since, before, OWN_UNDO_BATCH);
+            if (headers.isEmpty()) break;
+            Map<Long, List<RowChange>> rowsByChange = loadRows(headers.stream().map(ChangeHeader::id).toList());
+            for (ChangeHeader header : headers) {
+                List<RowChange> rows = rowsByChange.get(header.id());
+                if (rows != null && ownUndoRefusal(rows) == null) {
+                    choices.add(toOwn(header));
+                    if (choices.size() == limit) return choices;
+                }
+            }
+            if (headers.size() < OWN_UNDO_BATCH) break;
+            before = headers.getLast().id();
         }
-        Map<Long, List<RowChange>> rowsByChange = loadRows(headers.stream().map(ChangeHeader::id).toList());
-        return headers.stream()
-                .filter(h -> ownUndoRefusal(rowsByChange.getOrDefault(h.id(), List.of())) == null)
-                .findFirst()
-                .map(ChangeLogService::toOwn);
+        return choices;
     }
 
     /**

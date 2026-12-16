@@ -91,10 +91,20 @@
       </ng-container>
       <!-- Écran d'arrivée pas encore choisi (nav.arriving : rôle attendu) : pas de nom d'écran, il changerait aussitôt -->
       <ng-template #onlyPage><h1 class="crumb-page">{{ nav.arriving ? '\u00a0' : nav.currentMenu.label }}</h1></ng-template>
-      <!-- Annuler ma dernière action (services/undo.service.ts) : affiché seulement quand il y en a une, à droite du nom de l'écran -->
-      <button type="button" class="icon-btn undo-btn" *ngIf="undo.available && undo.last as change" (click)="undo.undo()"
-              [attr.aria-disabled]="undo.busy ? 'true' : null" [attr.aria-label]="'Annuler ma dernière action : ' + change.label"
-              [title]="'Annuler : ' + change.label"><app-icon name="undo"></app-icon></button>
+      <button type="button" class="icon-btn undo-btn" *ngIf="undo.available" (click)="toggleUndoMenu()"
+              [attr.aria-disabled]="undo.busy ? 'true' : null" [attr.aria-expanded]="!!undo.menu" aria-haspopup="dialog"
+              aria-label="Annuler une modification" title="Annuler une modification"><app-icon name="undo"></app-icon></button>
+    </div>
+    <div class="popover undo-pop" *ngIf="undo.available && undo.menu as menu" role="dialog" aria-labelledby="undo-title">
+      <div class="pop-head"><h2 id="undo-title">Annuler une modification</h2>
+        <button type="button" (click)="closeMenus()">Fermer</button>
+      </div>
+      <p class="pop-empty" role="status" *ngIf="!menu.choices">Chargement…</p>
+      <button type="button" class="menu-item" *ngFor="let change of menu.choices; trackBy: state.trackById"
+              (click)="undo.undo(change)">
+        <span>{{ change.label }}</span>
+        <time [attr.datetime]="change.createdAt">{{ change.when }}</time>
+      </button>
     </div>
     <div class="pop-anchor">
       <button type="button" class="season-chip" (click)="toggleSeasonMenu()" [attr.aria-expanded]="state.showSeasonMenu" aria-haspopup="menu"
@@ -191,7 +201,7 @@
     <app-pull-refresh [busy]="refreshing" [status]="refreshStatus" (pulled)="refreshNow()"></app-pull-refresh>
   </header>
   <!-- Fond transparent : un clic en dehors ferme les menus ouverts -->
-  <div class="menu-backdrop" *ngIf="state.showSeasonMenu || state.showUserMenu || showNotifications" (click)="closeMenus()"></div>
+  <div class="menu-backdrop" *ngIf="state.showSeasonMenu || state.showUserMenu || showNotifications || (undo.available && undo.menu)" (click)="closeMenus()"></div>
 
   <!-- ==================== CONTENU ==================== -->
   <main class="main" id="main" (touchstart)="onPageSwipeStart($event)" (touchend)="onPageSwipeEnd($event)">

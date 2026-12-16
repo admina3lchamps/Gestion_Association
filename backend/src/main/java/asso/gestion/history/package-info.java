@@ -6,7 +6,7 @@
  * {@code change_log_row}. {@link asso.gestion.history.ChangeLogService#undo} restaure l'état « avant » ;
  * {@link asso.gestion.history.ChangeConflictException} signale qu'une modification plus récente touche les mêmes
  * données. Seules les 100 dernières modifications de chaque personne sont conservées.
- * Chaque membre annule en plus ses propres actions des 24 dernières heures, la dernière d'abord, par le bouton
+ * Chaque membre choisit parmi ses dix dernières actions encore annulables des 24 dernières heures par le bouton
  * « Annuler » de la barre du haut ({@link asso.gestion.history.MyChangesController}, {@code /api/my-changes}).
  * <p>
  * Toute écriture de données métier doit passer par {@code changeLog.record(...)} (voir les contrôleurs).

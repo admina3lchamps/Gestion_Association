@@ -109,6 +109,45 @@ class OwnUndoTests {
     }
 
     @Test
+    void memberChoosesOneOfTheirTenMostRecentUndoableChanges() throws Exception {
+        mvc.perform(get("/api/my-changes/recent")).andExpect(status().isUnauthorized());
+        assertTrue(recent(membre()).isEmpty());
+
+        long[] ids = new long[11];
+        for (int i = 0; i < ids.length; i++) {
+            send(post("/api/todos"), membre(), "{\"title\":\"Préparation " + i + "\"}").andExpect(status().isOk());
+            ids[i] = lastChangeId();
+        }
+        assertTrue(recent(autre()).isEmpty());
+        // Les mentions sans données à restaurer (messages supprimés) ne doivent pas masquer les vrais choix.
+        for (int i = 0; i < 30; i++) {
+            jdbc.update("INSERT INTO change_log (created_at, username, label) VALUES (?, 'membre', 'Message supprimé')",
+                    Timestamp.valueOf(LocalDateTime.now()));
+        }
+        // Ni l'action devenue impossible à défaire ni celle d'un autre ne prennent une place dans les dix.
+        setStatus(1L, "En cours", membre());
+        setStatus(1L, "À faire", autre());
+        JsonNode choices = recent(membre());
+        assertEquals(10, choices.size());
+        for (int i = 0; i < 10; i++) {
+            assertEquals(ids[10 - i], choices.get(i).get("id").asLong());
+        }
+        JsonNode selected = choices.get(4);
+        assertTrue(selected.get("label").asText().contains("Préparation 6"));
+        assertNotNull(selected.get("createdAt"));
+        assertEquals(3, selected.size(), "aucun détail de l'Historique");
+
+        undo(selected.get("id").asLong(), membre());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM todo_items WHERE title = 'Préparation 6'", Integer.class));
+        assertEquals(10, jdbc.queryForObject("SELECT COUNT(*) FROM todo_items WHERE title LIKE 'Préparation %'", Integer.class));
+        assertEquals(ids[10], last(membre()).get("id").asLong());
+        JsonNode remaining = recent(membre());
+        assertEquals(10, remaining.size());
+        assertEquals(ids[5], remaining.get(4).get("id").asLong());
+        assertEquals(ids[0], remaining.get(9).get("id").asLong());
+    }
+
+    @Test
     void actionsChangedSinceTooOldOrNoLongerPermittedAreNeverOffered() throws Exception {
         String status2 = statusOf(2L);
 
@@ -126,6 +165,7 @@ class OwnUndoTests {
         // Plus de 24 heures : ni proposée, ni acceptée
         jdbc.update("UPDATE change_log SET created_at = ? WHERE id = ?", Timestamp.valueOf(LocalDateTime.now().minusHours(25)), first);
         mvc.perform(get("/api/my-changes/last").with(membre())).andExpect(status().isNoContent());
+        assertTrue(recent(membre()).isEmpty());
         String refusal = mvc.perform(post("/api/my-changes/" + first + "/undo").with(membre()).with(csrf()))
                 .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
         assertTrue(refusal.contains("24 heures"), refusal);
@@ -223,6 +263,8 @@ class OwnUndoTests {
                 .andExpect(status().isOk());
 
         mvc.perform(get("/api/my-changes/last").session(session)).andExpect(status().isNoContent());
+        assertTrue(json.readTree(mvc.perform(get("/api/my-changes/recent").session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).isEmpty());
         mvc.perform(post("/api/my-changes/" + change + "/undo").session(session).with(csrf())).andExpect(status().isForbidden());
         assertEquals("En cours", statusOf(1L));
         assertEquals(change, last(patrice).get("id").asLong(), "la personne elle-même garde son annulation");
@@ -252,6 +294,11 @@ class OwnUndoTests {
             org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
             RequestPostProcessor who, String body) throws Exception {
         return mvc.perform(request.with(who).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private JsonNode recent(RequestPostProcessor who) throws Exception {
+        return json.readTree(mvc.perform(get("/api/my-changes/recent").with(who)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
     }
 
     private JsonNode last(RequestPostProcessor who) throws Exception {

@@ -1294,7 +1294,7 @@ export interface AvatarEntry {
   person?: number | null;
 }
 
-/** Une de mes actions encore annulable (bouton « Annuler » de la barre du haut, GET /api/my-changes/last). */
+/** Une de mes actions encore annulable (bouton « Annuler », GET /api/my-changes/last et /recent). */
 export interface OwnChange {
   id: number;
   createdAt: string;

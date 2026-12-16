@@ -7,9 +7,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /**
- * Bouton « Annuler » de la barre du haut : chaque membre annule ses propres actions récentes, la dernière d'abord
- * ({@link ChangeLogService#lastUndoableOwn()}, {@link ChangeLogService#undoOwn(long)}). L'Historique complet et
+ * Bouton « Annuler » de la barre du haut : chaque membre choisit une de ses propres actions récentes
+ * ({@link ChangeLogService#undoableOwn(int)}, {@link ChangeLogService#undoOwn(long)}). L'Historique complet et
  * l'annulation des actions d'autrui restent réservés aux administrateurs ({@code /api/changes}).
  * <p>
  * Hors de {@code /api/me/} à dessein : ces routes écrivent des données métier, la lecture seule doit les refuser
@@ -19,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/my-changes")
 public class MyChangesController {
 
-    /** Action annulée et, s'il en reste une, celle que l'appui suivant annulerait. */
+    /** Action annulée et, s'il en reste une, la plus récente encore annulable. */
     public record Undone(OwnChangeDto undone, OwnChangeDto next) {}
 
     private final ChangeLogService changeLog;
@@ -32,6 +34,12 @@ public class MyChangesController {
     @GetMapping("/last")
     public ResponseEntity<OwnChangeDto> last() {
         return changeLog.lastUndoableOwn().map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    /** Mes dix dernières actions encore annulables, à l'ouverture du menu. */
+    @GetMapping("/recent")
+    public List<OwnChangeDto> recent() {
+        return changeLog.undoableOwn(10);
     }
 
     /** Annule une de mes actions ; 404 si elle n'est pas à moi, 409 si ses données ont changé depuis. */

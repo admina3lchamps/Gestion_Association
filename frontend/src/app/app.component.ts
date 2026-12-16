@@ -116,7 +116,7 @@ interface BrowserCloseWatcher {
  *
  * Ce composant garde ce qui concerne toute l'application : démarrage, chargement des données d'une sous-rubrique
  * (loadFor), fenêtres et bouton / geste « retour » sur smartphone (classes .modal-backdrop, .modal-close,
- * .overlay-close, .user-pop, .notif-pop, .palette-wrap), menus de la barre supérieure, changement de compte et de vue.
+ * .overlay-close, .user-pop, .notif-pop, .undo-pop, .palette-wrap), menus de la barre supérieure, changement de compte et de vue.
  *
  * Styles : styles.css (jetons de couleurs, thème sombre), app.component.css (composants d'origine) puis redesign.css
  * (coquille et composants de la refonte) ; encapsulation désactivée : ils s'appliquent aussi aux composants enfants.
@@ -821,8 +821,15 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.nav.go(sub.page, sub.id);
   }
 
-  /** Ferme les menus de la barre supérieure (saison, notifications, compte) et le menu des onglets. */
+  toggleUndoMenu(): void {
+    const open = !this.undo.menu;
+    this.closeMenus();
+    if (open) this.undo.openMenu();
+  }
+
+  /** Ferme les menus de la barre supérieure et le menu des onglets. */
   closeMenus(): void {
+    this.undo.closeMenu();
     this.subMenuOpen = false;
     // Menu réduit : les liens Microsoft sont un menu flottant ; menu déplié : ils restent dépliés d'un écran à l'autre
     if (this.railMode) {
@@ -925,7 +932,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
 
   /** Fenêtres ouvertes (de la plus basse à la plus haute) : menu du compte, paramètres, fenêtres modales. */
   private openOverlays(): HTMLElement[] {
-    return Array.from(document.querySelectorAll<HTMLElement>('.user-pop, .notif-pop, .season-pop, .sub-pop, .side-ms-fly, .palette-wrap, .modal-backdrop'));
+    return Array.from(document.querySelectorAll<HTMLElement>('.user-pop, .notif-pop, .undo-pop, .season-pop, .sub-pop, .side-ms-fly, .palette-wrap, .modal-backdrop'));
   }
 
   /**

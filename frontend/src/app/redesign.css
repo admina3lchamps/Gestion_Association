@@ -3132,3 +3132,12 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
   border-left: 3px solid var(--primary); font-size: .88rem; }
 .chat-link-draft span { flex: 1; overflow-wrap: anywhere; max-height: 4.5em; overflow-y: auto; }
 .chat-link-draft button { flex: none; }
+
+/* Barre supérieure : choix de la modification à annuler */
+.undo-pop { top: calc(100% + 4px); left: 12px; width: min(26rem, calc(100% - 24px)); max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; }
+.undo-pop .pop-head { gap: 8px; }
+.undo-pop .menu-item { display: block; padding: 10px 16px; font-size: .9rem; white-space: normal; overflow-wrap: anywhere; }
+.undo-pop time { display: block; margin-top: 3px; color: var(--muted); font-size: .8rem; }
+@media (max-width: 768px) {
+  .top > .undo-pop { position: fixed; top: 54px; left: 8px; right: 8px; width: auto; }
+}
