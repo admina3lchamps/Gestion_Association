@@ -28,7 +28,7 @@
         </span>
         <!-- L'étoile est au bout de la ligne du titre ; pour le bureau, la rangée « Épingler / Modifier / Supprimer » passe dessous -->
         <span class="my-task-main fav-end">
-          <span class="cr-pin-marker" *ngIf="l.pinned" title="Épinglé : en haut de l'Accueil de chacun"><app-icon class="sm" name="pin"></app-icon><span class="visually-hidden">Épinglé</span></span>
+          <span class="visually-hidden" *ngIf="l.pinned">Épinglé</span>
           <a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link my-task-desc"
              (click)="$event.stopPropagation(); cr.openCr(l, $event)">📄 {{ l.title }}</a>
           <app-favorite-star kind="minutes" [id]="l.id" [label]="l.title"></app-favorite-star>
@@ -80,7 +80,8 @@
         <tr [class.cr-pinned]="l.pinned" [class.cr-focus]="cr.focusId === l.id" [attr.data-cr-id]="l.id">
           <td class="nowrap">{{ l.meetingDate ? (l.meetingDate | date:'dd/MM/yyyy') : '—' }}</td>
           <td class="wrap-any">
-            <span class="fav-end"><span class="cr-pin-marker" *ngIf="l.pinned" title="Épinglé : en haut de l'Accueil de chacun"><app-icon class="sm" name="pin"></app-icon><span class="visually-hidden">Épinglé</span></span><a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link"
+            <span class="fav-end"><span class="visually-hidden" *ngIf="l.pinned">Épinglé</span>
+            <a [href]="cr.crOpenUrl(l)" target="_blank" rel="noopener noreferrer" class="cr-link"
                (click)="$event.stopPropagation(); cr.openCr(l, $event)">📄 {{ l.title }}</a>
             <app-favorite-star kind="minutes" [id]="l.id" [label]="l.title"></app-favorite-star></span>
           </td>

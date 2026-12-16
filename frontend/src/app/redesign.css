@@ -328,10 +328,7 @@ button.status:not(:disabled):hover { outline: 1px solid var(--border-strong); }
 .pin-more[aria-expanded='true'] app-icon { transform: rotate(180deg); }
 .pinned .pin-close { margin-top: -6px; }
 .pinned .pin-close:hover { background: var(--surface); color: var(--text); }
-/* Comptes rendus : le compte rendu épinglé (en tête de la liste) porte une punaise et un liseré --primary ; fenêtre
-   « Épingler » (dialogs/pin-cr-dialog) */
-.cr-pin-marker { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: 6px;
-  border-radius: 6px; background: var(--primary); color: var(--on-primary); vertical-align: middle; flex: none; }
+/* Comptes rendus : fond et liseré de la ligne épinglée ; fenêtre « Épingler » (dialogs/pin-cr-dialog) */
 tr.cr-pinned > td { background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--surface); }
 tr.cr-pinned > td:first-child { box-shadow: inset 4px 0 0 var(--primary); }
 .entry-card.cr-pinned { background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--surface); border-left: 4px solid var(--primary); }
@@ -411,7 +408,9 @@ button.kpi:hover { border-color: var(--primary); }
 .ev-date:hover { background: var(--surface-3); color: var(--text); }
 .ev-rel { color: var(--faint); }
 .ev-resp, .row-person { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.ev-progress { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.ev-end { display: contents; }
+.ev-progress { display: flex; align-items: center; gap: 10px; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.ev-progress small { min-width: 7ch; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .ev-progress .progress { width: 120px; }
 .ev-progress .progress > span { background: var(--ev-color, var(--primary)); }
 .ev-empty { margin: 0; padding: 12px 20px; color: var(--muted); border-top: 1px solid var(--border); }
@@ -421,6 +420,10 @@ button.kpi:hover { border-color: var(--primary); }
 @media (min-width: 769px) {
   .ev-head .ev-name { flex: 0 0 14rem; min-width: 0; overflow-wrap: anywhere; }
   .ev-head .ev-date { flex: 0 0 auto; min-width: 13.5rem; }
+  /* La barre et le bouton passent ensemble à la ligne. Même place pour « Tout replier », « Tout déplier » ou une activité sans catégorie. */
+  .ev-end { display: grid; align-items: center; gap: 12px; margin-left: auto; }
+  .ev-end.with-fold { grid-template-columns: auto calc(5.5rem + 40px); }
+  .ev-end .ev-fold { justify-content: center; }
 }
 
 .cat-head {

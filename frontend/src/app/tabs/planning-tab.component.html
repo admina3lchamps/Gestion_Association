@@ -21,14 +21,16 @@
                        [person]="group.event.globalResponsiblePersonId" [inactive]="state.isInactiveMember(group.event.globalResponsible)"
                        [compact]="appearance.isMobile" [disabled]="!state.canEditSeasonBureau || !!state.lockedBy('event', group.event.id)"
                        (chosen)="events.setGlobalResponsible(group.event, $event.value, $event.personId)"></app-menu-select></span>
-    <span class="ev-progress" [attr.aria-label]="done(group) + ' tâches faites sur ' + counted(group)">
-      <span class="progress"><span [style.width.%]="pct(group)"></span></span><small>{{ done(group) }}/{{ counted(group) }}</small></span>
-    <!-- Toutes les catégories de l'activité dépliées ou repliées d'un coup (sans objet quand un filtre les déplie déjà) -->
-    <button type="button" class="ev-fold" *ngIf="group.categories.length > 0 && !tasks.taskFilterActive"
-            (click)="$event.stopPropagation(); tasks.setEventExpanded(group, !tasks.isEventExpanded(group))"
-            [title]="tasks.isEventExpanded(group) ? 'Replier toutes les catégories' : 'Déplier toutes les catégories'"
-            [attr.aria-label]="(tasks.isEventExpanded(group) ? 'Tout replier : ' : 'Tout déplier : ') + group.event.name">
-      <app-icon class="sm" [name]="tasks.isEventExpanded(group) ? 'fold' : 'unfold'"></app-icon><span>{{ tasks.isEventExpanded(group) ? 'Tout replier' : 'Tout déplier' }}</span></button>
+    <div class="ev-end" [class.with-fold]="!tasks.taskFilterActive">
+      <span class="ev-progress" [attr.aria-label]="done(group) + ' tâches faites sur ' + counted(group)">
+        <span class="progress"><span [style.width.%]="pct(group)"></span></span><small>{{ done(group) }}/{{ counted(group) }}</small></span>
+      <!-- Toutes les catégories de l'activité dépliées ou repliées d'un coup (sans objet quand un filtre les déplie déjà) -->
+      <button type="button" class="ev-fold" *ngIf="group.categories.length > 0 && !tasks.taskFilterActive"
+              (click)="$event.stopPropagation(); tasks.setEventExpanded(group, !tasks.isEventExpanded(group))"
+              [title]="tasks.isEventExpanded(group) ? 'Replier toutes les catégories' : 'Déplier toutes les catégories'"
+              [attr.aria-label]="(tasks.isEventExpanded(group) ? 'Tout replier : ' : 'Tout déplier : ') + group.event.name">
+        <app-icon class="sm" [name]="tasks.isEventExpanded(group) ? 'fold' : 'unfold'"></app-icon><span>{{ tasks.isEventExpanded(group) ? 'Tout replier' : 'Tout déplier' }}</span></button>
+    </div>
   </div>
 
   <div class="ev-body" *ngIf="!tasks.isCollapsed(group.event.id)">
