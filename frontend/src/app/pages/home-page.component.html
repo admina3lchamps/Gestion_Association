@@ -69,10 +69,13 @@
                   <p>{{ myTasks.myMemberName ? 'Aucune tâche ouverte à votre nom.' : 'Votre compte n\'est pas relié à un membre de l\'association : un administrateur peut le faire.' }}</p>
                 </div>
                 <div class="row tappable my-row" *ngFor="let t of firstRows('myTasks', mine); trackBy: state.trackById" (click)="detail.openMyTask(t)" title="Ouvrir la fiche de la tâche">
-                  <button type="button" class="check-btn" (click)="complete(t, $event)" [disabled]="!state.canEditSeason" [attr.aria-label]="'Marquer comme fait : ' + t.description"
+                  <button type="button" class="check-btn" (click)="complete(t, $event)" [disabled]="!tasks.canEdit(t)" [attr.aria-label]="'Marquer comme fait : ' + t.description"
                           title="Marquer comme fait"><app-icon class="sm" name="check"></app-icon></button>
                   <span class="row-desc">{{ t.description }}<small>{{ t.eventName }}</small></span>
-                  <span class="row-rel" [class.late]="!!t.taskDate && t.taskDate < today">{{ rel(t.taskDate) }}</span>
+                  <span class="home-task-progress">
+                    <span class="status" [ngClass]="statusTone(t.status)">{{ t.status }}</span>
+                    <span class="row-rel" *ngIf="t.taskDate" [class.late]="t.taskDate < today">{{ rel(t.taskDate) }}</span>
+                  </span>
                 </div>
               </section>
               <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: mine.length }"></ng-container>
@@ -87,10 +90,13 @@
                   <p>Les décisions à prendre et les choses à faire de l'association apparaissent ici, pour tous.</p>
                 </div>
                 <div class="row tappable my-row" *ngFor="let t of firstRows('todos', openTodos); trackBy: state.trackById" (click)="detail.openTodoDetail(t)" title="Ouvrir la fiche">
-                  <button type="button" class="check-btn" (click)="completeTodo(t, $event)" [disabled]="!state.canEditTodos" [attr.aria-label]="'Marquer comme fait : ' + t.title"
+                  <button type="button" class="check-btn" (click)="completeTodo(t, $event)" [disabled]="!todos.canEdit(t)" [attr.aria-label]="'Marquer comme fait : ' + t.title"
                           title="Marquer comme fait"><app-icon class="sm" name="check"></app-icon></button>
                   <span class="row-desc">{{ t.title }}<small *ngIf="todoMeta(t) as meta">{{ meta }}</small></span>
-                  <span class="row-rel" [class.late]="!!t.dueDate && t.dueDate < today">{{ rel(t.dueDate) }}</span>
+                  <span class="home-task-progress">
+                    <span class="status" [ngClass]="statusTone(t.status)">{{ todos.statusLabel(t.status) }}</span>
+                    <span class="row-rel" *ngIf="t.dueDate" [class.late]="t.dueDate < today">{{ rel(t.dueDate) }}</span>
+                  </span>
                 </div>
                 <p class="card-more" *ngIf="openTodos.length > rowsOf('todos')">et {{ openTodos.length - rowsOf('todos') }} autre(s)</p>
               </section>

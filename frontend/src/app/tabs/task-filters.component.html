@@ -12,8 +12,8 @@
 </div>
 <div class="filter-group">
   <label>Statut :</label>
-  <app-multi-select [options]="state.activeTab === 'upcoming' ? tasks.upcomingStatusFilterOptions : tasks.statusFilterOptions"
-                    [selected]="state.activeTab === 'upcoming' ? tasks.upcomingFilterStatuses : tasks.filterStatuses"
+  <app-multi-select [options]="upcomingList ? tasks.upcomingStatusFilterOptions : tasks.statusFilterOptions"
+                    [selected]="upcomingList ? tasks.upcomingFilterStatuses : tasks.filterStatuses"
                     (selectedChange)="tasks.filterStatuses = $event" allLabel="Tous les statuts" ariaLabel="Filtrer par statut">
   </app-multi-select>
 </div>

@@ -244,8 +244,8 @@ class NavSettingsTests {
                 .andExpect(jsonPath("$.navOrder[0]").value("comms")).andExpect(jsonPath("$.navOrder[1]").value("comms:chat"))
                 .andExpect(jsonPath("$.navOrderMobile[2]").value("ancien:onglet"));
         List<String> order = List.of(stored("nav_order").split(","));
-        assertEquals(List.of("planning", "planning:todo", "planning:list", "planning:timeline", "planning:board", "planning:upcoming",
-                "resources:stocks"), order.subList(order.indexOf("planning"), order.indexOf("planning") + 7));
+        assertEquals(List.of("planning", "planning:todo", "planning:list", "planning:timeline", "planning:upcoming",
+                "resources:stocks"), order.subList(order.indexOf("planning"), order.indexOf("planning") + 6));
         // Les clés que lit l'ancienne version gardent leur forme (retour arrière) : listes de clés séparées par des virgules
         assertTrue(stored("nav_order").matches("[a-z:,]+"), stored("nav_order"));
         assertEquals("resources:stocks", stored("hidden_nav"));
@@ -343,7 +343,7 @@ class NavSettingsTests {
         // « Comptabilité », ajouté depuis lui aussi, vient de même à la fin de son menu (Espace bureau)
         int bureauEnd = order.indexOf("bureau:email");
         assertEquals("bureau:accounting", order.get(bureauEnd + 1));
-        assertEquals(desktop.replace("admin:bureau,", ""), order.stream().filter(key -> !key.equals("admin:identity") && !key.equals("bureau:accounting")
+        assertEquals(desktop.replace("admin:bureau,", "").replace("planning:board,", ""), order.stream().filter(key -> !key.equals("admin:identity") && !key.equals("bureau:accounting")
                 && !key.equals("festival") && !key.startsWith("festival:"))
                 .collect(java.util.stream.Collectors.joining(",")), "aucun menu ni aucun autre onglet n'a changé de place");
         assertEquals("admin:history=planning", stored("nav_menus"));

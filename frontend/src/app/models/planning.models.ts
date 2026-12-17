@@ -257,6 +257,9 @@ export interface TodoItem {
   responsible?: string | null;
   /** Personne du responsable, choisi dans la liste (pastille) ; null : « À définir », aucun ou nom seul */
   responsiblePersonId?: number | null;
+  /** « À faire », « En cours » ou « Fait » (affiché « Terminée »). */
+  status: string;
+  /** Conservé pour les anciennes versions : vrai uniquement pour « Fait ». */
   done: boolean;
   /** Création uniquement : premier commentaire */
   comment?: string | null;

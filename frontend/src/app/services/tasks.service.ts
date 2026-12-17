@@ -170,7 +170,7 @@ export class TasksService {
   /** Nombre de filtres actifs (affiché sur le bouton « 🔍 Filtres ») */
   get activeFilterCount(): number {
     return [this.filterEventIds.length > 0, this.filterResponsibles.length > 0,
-      (this.state.activeTab === 'upcoming' ? this.upcomingFilterStatuses : this.filterStatuses).length > 0,
+      this.filterStatuses.length > 0,
       this.searchQuery.trim() !== '', this.onlyLate, this.onlyUnassigned, this.onlyInactive].filter(Boolean).length;
   }
 
@@ -287,6 +287,21 @@ export class TasksService {
     this.groupsCacheKey = key;
     this.groupsCache = this.computeEventGroups();
     return this.groupsCache;
+  }
+
+  private boardSource?: EventTaskGroup[];
+  private boardCache: PlanningTask[] = [];
+
+  /** Même ordre pour les colonnes et les flèches de la fiche : statut puis date, hors repères du Jour J. */
+  get boardTasks(): PlanningTask[] {
+    const groups = this.filteredEventGroups;
+    if (groups !== this.boardSource) {
+      this.boardSource = groups;
+      this.boardCache = groups.flatMap(g => g.categories.flatMap(c => c.tasks))
+        .sort((a, b) => TASK_STATUSES.indexOf(a.status) - TASK_STATUSES.indexOf(b.status)
+          || (a.taskDate ?? '').localeCompare(b.taskDate ?? ''));
+    }
+    return this.boardCache;
   }
 
   /** Un filtre porte sur les tâches elles-mêmes (responsable, statut, recherche, en retard, non attribuées, « Mes tâches »). */

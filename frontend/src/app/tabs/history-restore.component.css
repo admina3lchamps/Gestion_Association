@@ -1,0 +1,20 @@
+:host { display: block; margin: 0 0 1rem; min-width: 0; overflow-wrap: anywhere; }
+section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: .75rem;
+  margin-top: .75rem;
+  padding: .85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+p { margin: 0; }
+.choice { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; max-width: 100%; min-width: 0; }
+label, input, select, :host .btn { min-width: 0; max-width: 100%; white-space: normal; }
+input[type="datetime-local"] { display: block; width: 100%; box-sizing: border-box; }
+input[type="number"] { width: 5rem; }
+.verification { display: flex; align-items: flex-start; gap: .6rem; }
+.verification input { flex: none; }
+[role="alert"] { font-weight: 600; }

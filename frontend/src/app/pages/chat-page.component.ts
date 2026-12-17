@@ -29,6 +29,7 @@ import { screenRefresh } from '../utils/screen-refresh';
  */
 @Component({
   selector: 'section[app-chat-page]',
+  host: { class: 'panel bare' },
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, SharePointBrowserComponent],
   changeDetection: ChangeDetectionStrategy.Eager,

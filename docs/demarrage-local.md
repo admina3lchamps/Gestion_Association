@@ -56,6 +56,27 @@ mvn spring-boot:test-run -Dspring-boot.run.main-class=asso.gestion.DevUiApplicat
 ```
 Puis ouvrez **http://localhost:8080/dev-login?as=admin** (ou `as=bureau`, `as=membre`, `as=invite`).
 
+## Choisir les écrans à construire
+
+Par défaut, tous les écrans sont disponibles. Comptabilité, Gym, Stocks, Notes et Messagerie sont téléchargés
+séparément, à la première ouverture. Pour simplement alléger le démarrage, il n'y a donc rien à régler.
+
+Pour une variante du site sans certains écrans, ouvrez `frontend/src/modules.ts` avant la construction et
+remplacez seulement le chargeur de chaque écran à exclure par `null`, par exemple :
+
+```ts
+'resources:notes': null,
+```
+
+Gardez les autres lignes et toutes les clés. Reconstruisez avec `pnpm --dir frontend run build`. Angular inclut
+les dépendances des écrans conservés, y compris celles qu'ils partagent. L'écran exclu n'est plus proposé, même
+aux administrateurs. Remettez son chargeur puis reconstruisez pour le rétablir. L'application Android ouvre la
+même interface web : aucun APK spécial n'est nécessaire.
+
+Cette configuration concerne **l'interface seulement**. Les services partagés, les API du serveur, les données,
+les sauvegardes et les traitements planifiés restent en place. Elle ne remplace pas les droits d'accès.
+Pour désactiver la messagerie sur le serveur, utilisez aussi le réglage d'administration correspondant.
+
 ## Tests automatisés
 
 ```bash

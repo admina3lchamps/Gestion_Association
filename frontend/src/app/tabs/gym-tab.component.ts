@@ -13,6 +13,7 @@ import { KeepUnitsPipe } from '../components/keep-units.pipe';
  */
 @Component({
   selector: 'section[app-gym-tab]',
+  host: { class: 'panel' },
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,

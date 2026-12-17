@@ -8,6 +8,8 @@
   </button>
 </div>
 
+<app-history-restore *ngIf="state.isAdmin && !state.readOnlyView && !state.accountLeft"></app-history-restore>
+
 <div class="toolbar" *ngIf="changeHistory.changes.length > 0">
   <div class="filters">
     <div class="filter-group">

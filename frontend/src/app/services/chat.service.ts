@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { MODULES } from '../../modules';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, Subscription, takeUntil } from 'rxjs';
 import { ChatAttachment, ChatAttachmentRequest, ChatConversation, ChatLinkTarget, ChatMessage, ChatMessagePage, ChatPerson, FavoriteKind } from '../models/planning.models';
@@ -75,7 +76,7 @@ export class ChatService {
 
   /** Messagerie utilisable par la personne connectée. */
   get enabled(): boolean {
-    return this.state.settingsLoaded && this.state.chatEnabled && !!this.state.me && !this.state.me.viewAsUser;
+    return !!MODULES['comms:chat'] && this.state.settingsLoaded && this.state.chatEnabled && !!this.state.me && !this.state.me.viewAsUser;
   }
 
   /** Seul le fil commun « Association » est disponible (conversations entre membres désactivées par les administrateurs). */
@@ -101,6 +102,7 @@ export class ChatService {
 
   /** Démarre la relève (une fois, au lancement de l'application). */
   start(): void {
+    if (!MODULES['comms:chat']) return;
     setInterval(() => this.poll(), ChatService.POLL_MS);
     const resume = () => {
       if (!document.hidden) {

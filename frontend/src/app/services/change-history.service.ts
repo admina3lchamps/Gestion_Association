@@ -10,6 +10,17 @@ import { MultiSelectOption } from '../components/multi-select.component';
 import { ChangeEntry } from '../models/planning.models';
 import { CHANGE_TABS, tabOfChangeLabel } from '../utils/change-tabs';
 
+export interface RestorePreview {
+  at: string;
+  token: string;
+  actions: number;
+  mentions: number;
+  inserts: number;
+  updates: number;
+  deletes: number;
+  tables: string[];
+}
+
 /**
  * Onglet Historique (administrateurs) : modifications enregistrées par le serveur (injecté sous le nom `changeHistory`).
  *  - liste (GET /api/changes), filtres par auteur et par onglet d'origine (filteredChanges, parcourue aussi par les
@@ -36,6 +47,8 @@ export class ChangeHistoryService {
   expandedChanges: { [id: number]: boolean } = {};
   /** Annulation en cours (boutons désactivés) */
   undoInProgress = false;
+  restoreInProgress = false;
+  private read = 0;
   /** Filtres de l'historique : auteur (nom affiché) et onglet d'origine */
   filterChangeAuthors: string[] = [];
   filterChangeTabs: string[] = [];
@@ -56,14 +69,18 @@ export class ChangeHistoryService {
 
   /** GET /api/changes. */
   loadChanges(): void {
+    const read = ++this.read;
+    this.changesRefreshing = false;
     this.changesLoading = true;
     this.api.getChanges().subscribe({
       next: (changes) => {
+        if (read !== this.read) return;
         this.changes = changes;
         this.changesLoading = false;
         this.indexChanges(changes);
       },
       error: (e: HttpErrorResponse) => {
+        if (read !== this.read) return;
         this.changesLoading = false;
         this.state.onReadError(e);
       }
@@ -76,12 +93,14 @@ export class ChangeHistoryService {
       return;
     }
     const startedAt = Date.now();
+    const read = ++this.read;
     this.changesRefreshing = true;
     this.changesLoading = true;
     this.api.getChanges().subscribe({
       next: (changes) => {
         const waitMs = Math.max(0, 350 - (Date.now() - startedAt));
         setTimeout(() => {
+          if (read !== this.read) return;
           this.changes = changes;
           this.changesLoading = false;
           this.changesRefreshing = false;
@@ -93,6 +112,7 @@ export class ChangeHistoryService {
         }, waitMs);
       },
       error: (e: HttpErrorResponse) => {
+        if (read !== this.read) return;
         this.changesLoading = false;
         this.changesRefreshing = false;
         this.state.onReadError(e);
@@ -129,7 +149,39 @@ export class ChangeHistoryService {
       && !this.state.readOnlyView
       && !this.state.readOnlyBlocked
       && (!c.requiresBureau || this.state.isBureau)
+      && !this.restoreInProgress
       && !this.undoInProgress;
+  }
+
+  restore(preview: RestorePreview): void {
+    if (!this.state.isAdmin || this.state.readOnlyView || this.undoInProgress || this.restoreInProgress) return;
+    const me = this.state.me;
+    this.restoreInProgress = true;
+    this.api.restoreChanges(preview.at, preview.token).subscribe({
+      next: (entry) => {
+        this.restoreInProgress = false;
+        if (this.state.me !== me || this.state.accountLeft) return;
+        this.clearChangeFilters();
+        this.reloadAfterUndo();
+        this.state.showToast(`Données restaurées. Pour revenir sur cette opération, annulez l’action n°\u00a0${entry.id}.`);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.restoreInProgress = false;
+        if (this.state.me !== me || this.state.accountLeft) return;
+        this.state.showToast(this.state.serverMessage(e) || 'Restauration non confirmée. Vérifiez les dernières actions avant de réessayer.');
+        this.loadChanges();
+      }
+    });
+  }
+
+  private reloadAfterUndo(): void {
+    this.state.loadSeasons();
+    this.state.loadDashboard();
+    this.cr.loadPinned();
+    if (this.stocks.loaded) this.stocks.loadStocks(false);
+    if (this.polls.loaded) this.polls.loadPolls(false);
+    if (this.gym.loaded) this.gym.load();
+    this.loadChanges();
   }
 
   /** POST /api/changes/{id}/undo après confirmation ; en cas de conflit (409), propose de forcer l'annulation. */
@@ -142,12 +194,7 @@ export class ChangeHistoryService {
       next: () => {
         this.undoInProgress = false;
         this.state.showToast('Modification annulée');
-        this.state.loadDashboard();
-        this.cr.loadPinned();
-        if (this.stocks.loaded) this.stocks.loadStocks(false);
-        if (this.polls.loaded) this.polls.loadPolls(false);
-        if (this.gym.loaded) this.gym.load();
-        this.loadChanges();
+        this.reloadAfterUndo();
       },
       error: (e: HttpErrorResponse) => {
         this.undoInProgress = false;

@@ -9,6 +9,7 @@ import asso.gestion.member.ResponsiblePersons;
 import asso.gestion.member.ResponsiblePersons.Responsible;
 import asso.gestion.lock.EditLock.Type;
 import asso.gestion.lock.EditLockService;
+import asso.gestion.model.TaskStatus;
 import asso.gestion.security.AvatarController;
 import asso.gestion.security.CurrentUserService;
 import org.springframework.http.ResponseEntity;
@@ -45,10 +46,11 @@ public class TodoController {
 
     /**
      * @param responsiblePersonId personne du responsable choisi dans la liste (pastille) ; null : nom seul ou aucun
+     * @param status statut du planning, sauf « Annulé » ; {@code done} reste vrai pour « Fait » et lui seul
      * @param createdByKey clé de l'image de profil de l'auteur ({@link AvatarController#keyOf} ; null : compte inconnu)
      */
     public record TodoItem(Long id, String title, LocalDate todoDate, LocalDate dueDate, Long eventId, String eventName,
-                           String eventColor, String responsible, Long responsiblePersonId, boolean done,
+                           String eventColor, String responsible, Long responsiblePersonId, boolean done, String status,
                            List<CommentDto> comments, String createdBy, String createdByKey, LocalDateTime updatedAt) {}
 
     /**
@@ -56,11 +58,11 @@ public class TodoController {
      * {@code comment} : création uniquement, premier commentaire (les suivants via /api/comments).
      */
     public record TodoPayload(String title, LocalDate todoDate, LocalDate dueDate, Long eventId, String responsible,
-                              Long responsiblePersonId, Boolean done, String comment) {}
+                              Long responsiblePersonId, Boolean done, String status, String comment) {}
 
     private static final String SELECT = "SELECT t.id, t.title, t.todo_date, t.due_date, t.event_id, e.name AS event_name, "
             + "e.task_color AS event_color, t.responsible, t.responsible_person_id, t.done, t.created_by, t.created_by_username, "
-            + "t.updated_at "
+            + "t.in_progress, t.updated_at "
             + "FROM todo_items t LEFT JOIN association_events e ON e.id = t.event_id";
 
     /** Longueurs maximales (colonnes title et responsible de todo_items). */
@@ -118,6 +120,7 @@ public class TodoController {
     @PostMapping
     public TodoItem create(@RequestBody TodoPayload payload) {
         TodoPayload p = validate(payload);
+        String status = statusOf(p, null);
         CurrentUserService.CurrentUser author = currentUser.current();
         Long id = changeLog.record("À faire : ajout de « " + p.title() + " »", () -> {
             Responsible chosen = responsible(p, null);
@@ -125,8 +128,8 @@ public class TodoController {
             GeneratedKeyHolder keys = new GeneratedKeyHolder();
             jdbc.update(con -> {
                 PreparedStatement ps = con.prepareStatement("INSERT INTO todo_items (title, todo_date, due_date, event_id, "
-                        + "responsible, responsible_person_id, done, created_by, created_by_username, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + "responsible, responsible_person_id, done, in_progress, created_by, created_by_username, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         new String[]{"id"});
                 ps.setString(1, p.title());
                 ps.setObject(2, sqlDate(p.todoDate() == null ? today() : p.todoDate()), Types.DATE);
@@ -134,10 +137,11 @@ public class TodoController {
                 ps.setObject(4, p.eventId(), Types.BIGINT);
                 ps.setString(5, chosen.name());
                 ps.setObject(6, chosen.personId(), Types.BIGINT);
-                ps.setBoolean(7, Boolean.TRUE.equals(p.done()));
-                ps.setString(8, author.displayName());
-                ps.setString(9, author.username());
-                ps.setTimestamp(10, now());
+                ps.setBoolean(7, TaskStatus.DONE.equals(status));
+                ps.setBoolean(8, TaskStatus.IN_PROGRESS.equals(status));
+                ps.setString(9, author.displayName());
+                ps.setString(10, author.username());
+                ps.setTimestamp(11, now());
                 return ps;
             }, keys);
             long newId = keys.getKeyList().get(0).entrySet().stream()
@@ -150,17 +154,19 @@ public class TodoController {
         return get(id);
     }
 
-    /**
-     * Modification par tout membre. Le libellé d'historique est plus précis (« fait » / « à refaire ») quand seule la
-     * case « fait » change.
-     */
+    /** Modification par tout membre. Le libellé de l'Historique précise le statut quand lui seul change. */
     @PutMapping("/{id}")
     public TodoItem update(@PathVariable Long id, @RequestBody TodoPayload payload) {
         TodoPayload p = validate(payload);
         TodoItem before = get(id);
         locks.checkNotLockedByOther(Type.TODO, id);
-        String label = before.done() != Boolean.TRUE.equals(p.done()) && sameExceptDone(before, p)
-                ? "À faire : « " + before.title() + " » " + (Boolean.TRUE.equals(p.done()) ? "fait" : "à refaire")
+        String status = statusOf(p, before);
+        String label = !before.status().equals(status) && sameExceptStatus(before, p)
+                ? "À faire : « " + before.title() + " » " + switch (status) {
+                    case TaskStatus.DONE -> "fait";
+                    case TaskStatus.IN_PROGRESS -> "en cours";
+                    default -> before.done() ? "à refaire" : "à faire";
+                }
                 : "À faire : modification de « " + before.title() + " »";
         changeLog.record(label, () -> {
             // La personne choisie est un membre de la saison ; un membre désactivé ne se désigne plus, l'élément qu'il porte
@@ -168,9 +174,10 @@ public class TodoController {
             Responsible chosen = responsible(p, new Responsible(before.responsible(), before.responsiblePersonId()));
             inactiveMembers.requireDesignableToday(chosen.name(), before.responsible());
             jdbc.update("UPDATE todo_items SET title = ?, todo_date = ?, due_date = ?, event_id = ?, "
-                            + "responsible = ?, responsible_person_id = ?, done = ?, updated_at = ? WHERE id = ?",
+                            + "responsible = ?, responsible_person_id = ?, done = ?, in_progress = ?, updated_at = ? WHERE id = ?",
                     p.title(), sqlDate(p.todoDate()), sqlDate(p.dueDate()), p.eventId(), chosen.name(),
-                    new SqlParameterValue(Types.BIGINT, chosen.personId()), Boolean.TRUE.equals(p.done()), now(), id);
+                    new SqlParameterValue(Types.BIGINT, chosen.personId()), TaskStatus.DONE.equals(status),
+                    TaskStatus.IN_PROGRESS.equals(status), now(), id);
         });
         return get(id);
     }
@@ -196,15 +203,31 @@ public class TodoController {
             Timestamp updated = rs.getTimestamp("updated_at");
             long eventIdValue = rs.getLong("event_id");
             Long eventId = rs.wasNull() ? null : eventIdValue;
+            boolean done = rs.getBoolean("done");
+            String status = done ? TaskStatus.DONE : rs.getBoolean("in_progress") ? TaskStatus.IN_PROGRESS : TaskStatus.TODO;
             return new TodoItem(rs.getLong("id"), rs.getString("title"), rs.getObject("todo_date", LocalDate.class),
                     rs.getObject("due_date", LocalDate.class), eventId, rs.getString("event_name"),
                     rs.getString("event_color"), rs.getString("responsible"), rs.getObject("responsible_person_id", Long.class),
-                    rs.getBoolean("done"), all.getOrDefault(rs.getLong("id"), List.of()), rs.getString("created_by"),
+                    done, status, all.getOrDefault(rs.getLong("id"), List.of()), rs.getString("created_by"),
                     AvatarController.keyOf(rs.getString("created_by_username")), updated == null ? null : updated.toLocalDateTime());
         });
     }
 
-    private static boolean sameExceptDone(TodoItem b, TodoPayload p) {
+    /**
+     * L'ancienne interface recopie la ligne entière en changeant seulement {@code done}. Si le statut n'a pas
+     * changé ou n'a pas été envoyé, seule une bascule de cette case modifie l'avancement.
+     */
+    private static String statusOf(TodoPayload p, TodoItem before) {
+        if (p.status() != null && (before == null || !p.status().equals(before.status()))) {
+            return p.status();
+        }
+        if (p.done() != null && (before == null || p.done() != before.done())) {
+            return p.done() ? TaskStatus.DONE : TaskStatus.TODO;
+        }
+        return before == null ? TaskStatus.TODO : before.status();
+    }
+
+    private static boolean sameExceptStatus(TodoItem b, TodoPayload p) {
         return b.title().equals(p.title()) && Objects.equals(b.todoDate(), p.todoDate())
                 && Objects.equals(b.dueDate(), p.dueDate()) && Objects.equals(b.eventId(), p.eventId())
                 && Objects.equals(b.responsible(), p.responsible());
@@ -219,6 +242,9 @@ public class TodoController {
         if (title.isEmpty() || title.length() > MAX_TITLE_LENGTH) {
             throw new IllegalArgumentException("L'intitulé est obligatoire (" + MAX_TITLE_LENGTH + " caractères au maximum)");
         }
+        if (p.status() != null && !List.of(TaskStatus.TODO, TaskStatus.IN_PROGRESS, TaskStatus.DONE).contains(p.status())) {
+            throw new IllegalArgumentException("Statut incorrect : choisissez « À faire », « En cours » ou « Terminée »");
+        }
         String comment = CommentService.normalize(p.comment());
         String responsible = p.responsible() == null || p.responsible().isBlank() ? null : p.responsible().strip();
         if (responsible != null && responsible.length() > MAX_RESPONSIBLE_LENGTH) {
@@ -228,7 +254,7 @@ public class TodoController {
             throw new IllegalArgumentException("Événement introuvable : " + p.eventId());
         }
         return new TodoPayload(title, p.todoDate(), p.dueDate(), p.eventId(), responsible, p.responsiblePersonId(), p.done(),
-                comment);
+                p.status(), comment);
     }
 
     /**

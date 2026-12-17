@@ -676,6 +676,10 @@ public class BackupService {
      */
     private void resetIdentities(Map<String, Long> previousMaxIds) {
         Map<String, Long> now = maxIds();
+        // Même une ligne absente avant et après l'import peut revenir par une restauration à date.
+        jdbc.query("SELECT table_name, MAX(row_id) FROM change_log_row GROUP BY table_name", rs -> {
+            now.merge(rs.getString(1), rs.getLong(2), Math::max);
+        });
         for (String table : IDENTITY_TABLES) {
             long next = Math.max(now.get(table), previousMaxIds.getOrDefault(table, 0L)) + 1;
             jdbc.execute("ALTER TABLE " + table + " ALTER COLUMN id RESTART WITH " + next);

@@ -11,6 +11,7 @@ import { TodosService } from './todos.service';
 import { AdherentsService } from './adherents.service';
 import { ChangeHistoryService } from './change-history.service';
 import { MyTasksService } from './my-tasks.service';
+import { NavService } from './nav.service';
 import {
   AdminAccount,
   AssociationEvent,
@@ -22,6 +23,7 @@ import {
   TodoItem
 } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
+import { TASK_TODO } from '../utils/task-status';
 
 /**
  * Fiche détaillée ouverte (clic sur une ligne, ou toucher une ligne sur smartphone) : `draft` est une copie
@@ -59,7 +61,8 @@ export class DetailService {
     private todos: TodosService,
     private adherents: AdherentsService,
     private changeHistory: ChangeHistoryService,
-    private myTasks: MyTasksService
+    private myTasks: MyTasksService,
+    private nav: NavService
   ) {
     // Après le chargement d'une saison : tâche demandée depuis « Mes tâches » (openMyTask)
     state.dashboardLoaded.subscribe(() => this.openPendingMyTask());
@@ -176,7 +179,7 @@ export class DetailService {
     this.panel = {
       kind: 'todo',
       draft: { title: '', todoDate: todayIso(), dueDate: null, eventId: null, responsible: 'À définir', responsiblePersonId: null,
-        done: false, comment: '' }
+        status: TASK_TODO, done: false, comment: '' }
     };
   }
 
@@ -307,7 +310,8 @@ export class DetailService {
         if (this.myTasksReturn) {
           return this.myTasks.data?.tasks ?? [];
         }
-        return this.state.activeTab === 'upcoming' ? this.tasks.upcomingTasks : this.tasks.filteredEventGroups.flatMap((g) => g.tasks);
+        if (this.state.activeTab === 'upcoming') return this.nav.boardView ? this.tasks.boardTasks : this.tasks.upcomingTasks;
+        return this.tasks.filteredEventGroups.flatMap((g) => g.tasks);
       case 'event': return this.state.activeTab === 'events' ? this.events.visibleEvents : this.state.dashboard?.events ?? [];
       case 'admin': return this.admin.sortedAdminAccounts;
       case 'todo': return this.todos.visibleTodos;
@@ -531,10 +535,11 @@ export class DetailService {
           }
         };
         this.saving = true;
-        if (d.draft.id) {
-          this.api.updateTodo(d.draft.id, d.draft).subscribe(saved);
+        const item = this.todos.withStatus(d.draft, d.draft.status);
+        if (item.id) {
+          this.api.updateTodo(item.id, item).subscribe(saved);
         } else {
-          this.api.createTodo(d.draft).subscribe(saved);
+          this.api.createTodo(item).subscribe(saved);
         }
         break;
       }
@@ -643,14 +648,14 @@ export class DetailService {
   /** Copie de l'élément « À faire » (valeurs affichées, non fait, sans les commentaires), puis ouverture de sa fiche. */
   duplicateTodo(): void {
     const d = this.panel;
-    if (d?.kind !== 'todo' || !d.draft.id || this.saving) {
+    if (d?.kind !== 'todo' || !d.draft.id || !this.state.canEditTodos || this.saving) {
       return;
     }
     const s = d.draft;
     this.saving = true;
     this.api.createTodo({ title: `${s.title.trim()} (copie)`, todoDate: todayIso(), dueDate: s.dueDate ?? null,
       eventId: s.eventId ?? null, responsible: s.responsible ?? null, responsiblePersonId: s.responsiblePersonId ?? null,
-      done: false }).subscribe({
+      status: TASK_TODO, done: false }).subscribe({
       error: (e: HttpErrorResponse) => {
         this.saving = false;
         this.todos.onTodoError(e);

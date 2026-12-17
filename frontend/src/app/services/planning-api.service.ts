@@ -1234,6 +1234,16 @@ export class PlanningApiService {
     return this.http.get<ChangeEntry[]>(`${this.baseUrl}/changes`, { params: { limit } });
   }
 
+  /** Administrateurs : effet net du retour à l'heure de Paris choisie, sans écriture. */
+  previewRestore(at: string): Observable<import('./change-history.service').RestorePreview> {
+    return this.http.post<import('./change-history.service').RestorePreview>(`${this.baseUrl}/changes/restore/preview`, { at });
+  }
+
+  /** Administrateurs : valider cet aperçu précis ; jamais d'option pour écraser un conflit. */
+  restoreChanges(at: string, token: string): Observable<ChangeEntry> {
+    return this.http.post<ChangeEntry>(`${this.baseUrl}/changes/restore`, { at, token, confirm: true });
+  }
+
   /**
    * POST /api/changes/{id}/undo?force= — annule une modification. Erreur 409 avec `conflicts` si les données ont
    * changé depuis ; `force` = true pour annuler quand même. Qui : administrateurs.

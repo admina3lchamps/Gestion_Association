@@ -2,6 +2,7 @@ package asso.gestion.history;
 
 import asso.gestion.member.MemberIdentity;
 import asso.gestion.member.ResponsiblePersonConversion;
+import asso.gestion.safety.HistoryWriteGuard;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -29,6 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -37,6 +40,8 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
@@ -252,6 +257,7 @@ public class ChangeLogService {
             Map.entry("voter_name", "votant"),
             Map.entry("vote_value", "réponse"),
             Map.entry("done", "fait"),
+            Map.entry("in_progress", "en cours"),
             Map.entry("last_name", "nom"),
             Map.entry("first_name", "prénom"),
             Map.entry("fee_paid", "cotisation payée"),
@@ -325,6 +331,7 @@ public class ChangeLogService {
     private final ReentrantLock writeLock = new ReentrantLock(true);
     private final ObjectProvider<ChangeListener> listeners;
     private final ObjectProvider<OwnUndoRule> undoRules;
+    private final ObjectProvider<HistoryWriteGuard> guard;
 
     public ChangeLogService(JdbcTemplate jdbc,
                             NamedParameterJdbcTemplate namedJdbc,
@@ -333,9 +340,11 @@ public class ChangeLogService {
                             CurrentUserService currentUserService,
                             SeasonService seasonService,
                             ObjectProvider<ChangeListener> listeners,
-                            ObjectProvider<OwnUndoRule> undoRules) {
+                            ObjectProvider<OwnUndoRule> undoRules,
+                            ObjectProvider<HistoryWriteGuard> guard) {
         this.listeners = listeners;
         this.undoRules = undoRules;
+        this.guard = guard;
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
         this.transactionTemplate = transactionTemplate;
@@ -345,7 +354,15 @@ public class ChangeLogService {
     }
 
     /** Une ligne métier modifiée : état avant (null = création) et après (null = suppression). */
-    record RowChange(String table, long rowId, Map<String, Object> before, Map<String, Object> after) {}
+    record RowChange(String table, long rowId, Map<String, Object> before, Map<String, Object> after) {
+        RowChange inverse() {
+            return new RowChange(table, rowId, after, before);
+        }
+
+        ChangeListener.Row asRow() {
+            return new ChangeListener.Row(table, rowId, before, after);
+        }
+    }
 
     /** Résultat de l'action et identifiant de l'entrée d'historique créée (null si rien n'a changé). */
     private record Recorded<T>(T result, Long changeId) {}
@@ -361,12 +378,7 @@ public class ChangeLogService {
      * @param label libellé affiché dans l'historique (ex. « Modification de la tâche … »)
      */
     public <T> T record(String label, Supplier<T> action) {
-        writeLock.lock();
-        try {
-            return transactionTemplate.execute(status -> recordInTransaction(label, null, false, action).result());
-        } finally {
-            writeLock.unlock();
-        }
+        return inLockedTransaction(() -> recordInTransaction(label, null, null, action).result());
     }
 
     /** Variante de {@link #record(String, Supplier)} pour une action sans résultat. */
@@ -383,6 +395,10 @@ public class ChangeLogService {
      * {@link AuthorAccountConversion}).
      */
     <T> T untracked(Supplier<T> action) {
+        return inLockedTransaction(action);
+    }
+
+    private <T> T inLockedTransaction(Supplier<T> action) {
         writeLock.lock();
         try {
             return transactionTemplate.execute(status -> action.get());
@@ -428,7 +444,14 @@ public class ChangeLogService {
                 }
                 checkUndoAllowed(rows);
 
+                boolean grouped = isRestoration(header.label());
+                if (grouped) {
+                    requireRestoreAccess();
+                }
                 List<String> conflicts = findConflicts(rows);
+                if (!conflicts.isEmpty() && grouped) {
+                    throw restoreConflict();
+                }
                 if (!conflicts.isEmpty() && !force) {
                     throw new ChangeConflictException(
                             "Des modifications plus récentes ont touché les mêmes données. "
@@ -436,10 +459,11 @@ public class ChangeLogService {
                             conflicts);
                 }
 
-                Recorded<Void> recorded = recordInTransaction("Annulation : " + header.label(), changeId, true, () -> {
-                    restore(rows);
+                Recorded<Void> recorded = recordInTransaction("Annulation : " + header.label(), changeId, grouped ? rows : null, () -> {
+                    restore(rows, grouped);
                     return null;
                 });
+                if (grouped) reverseGroupLinks(changeId, recorded.changeId());
                 jdbc.update("UPDATE change_log SET reverted_by_id = ? WHERE id = ?", recorded.changeId(), changeId);
                 return recorded.changeId();
             });
@@ -489,22 +513,31 @@ public class ChangeLogService {
         List<String> conflicts = new ArrayList<>();
         for (RowChange row : rows) {
             Map<String, Object> current = snapshotRow(row.table(), row.rowId());
-            Map<String, Object> after = row.after();
-            if ("association_events".equals(row.table()) && after != null) {
-                // Avant V58, l'absence des colonnes signifie aussi l'héritage des seuils.
-                after = new TreeMap<>(after);
-                for (String column : EVENT_THRESHOLD_COLUMNS) {
-                    after.putIfAbsent(column, null);
-                }
-            }
-            // Écrits hors de l'Historique pour une ligne qui les a précédés, le compte de l'auteur (V66) et l'identité
-            // du responsable (V67, état enregistré avant elle) ne disent jamais que la ligne a été modifiée depuis
-            if (!Objects.equals(comparable(row.table(), current, after), comparable(row.table(), after, after))) {
+            if (!matchesAfter(row, current)) {
                 if (names == null) names = loadNames();
                 conflicts.add(describe(new RowChange(row.table(), row.rowId(), row.after(), current), names));
             }
         }
         return conflicts;
+    }
+
+    private static boolean matchesAfter(RowChange row, Map<String, Object> current) {
+        Map<String, Object> after = withDefaults(row.table(), row.after());
+        return Objects.equals(comparable(row.table(), current, after), comparable(row.table(), after, after));
+    }
+
+    /** Seuils hérités avant V58 ; les « À faire » n'avaient pas d'état intermédiaire avant V71. */
+    private static Map<String, Object> withDefaults(String table, Map<String, Object> row) {
+        if (row == null) return null;
+        if ("todo_items".equals(table) && !row.containsKey("in_progress")) {
+            Map<String, Object> completed = new TreeMap<>(row);
+            completed.put("in_progress", false);
+            return completed;
+        }
+        if (!"association_events".equals(table)) return row;
+        Map<String, Object> completed = new TreeMap<>(row);
+        EVENT_THRESHOLD_COLUMNS.forEach(column -> completed.putIfAbsent(column, null));
+        return completed;
     }
 
     /**
@@ -535,6 +568,205 @@ public class ChangeLogService {
         Map<String, Object> copy = new TreeMap<>(row);
         copy.remove(AuthorAccountConversion.ACCOUNT);
         return copy;
+    }
+
+    // ---- Retour à une date (administrateurs) ------------------------------------------------------
+
+    private static final String RESTORATION = "Annulation : restauration au ";
+    private static final ZoneId PARIS = ZoneId.of("Europe/Paris");
+    private static final DateTimeFormatter RESTORE_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy 'à' HH:mm:ss");
+    private static final int RESTORE_BATCH = 100;
+    private final UUID previewKey = UUID.randomUUID();
+
+    /** Effet net sur les données suivies, sans le contenu des lignes. Les mentions restent dans le journal. */
+    public record RestorePreview(LocalDateTime at, int actions, int mentions, int inserts, int updates, int deletes,
+                                 List<String> tables, String token) {}
+
+    private record RestorePlan(RestorePreview preview, List<Long> ids, List<RowChange> rows) {}
+
+    /** Une restauration inverse plusieurs actions : pas de « revert_of_id » désignant arbitrairement l'une d'elles. */
+    private static boolean isRestoration(String label) {
+        while (label.startsWith("Annulation : ")) {
+            if (label.startsWith(RESTORATION)) return true;
+            label = label.substring("Annulation : ".length());
+        }
+        return false;
+    }
+
+    private void requireRestoreAccess() {
+        if (!currentUserService.current().admin() || currentUserService.viewAs() != null) {
+            throw new AccessDeniedException("Restauration réservée aux administrateurs, hors « Vue comme ».");
+        }
+    }
+
+    public RestorePreview previewRestore(LocalDateTime at) {
+        requireRestoreAccess();
+        return inLockedTransaction(() -> planRestore(at).preview());
+    }
+
+    /** La relecture, le contrôle de l'aperçu, la restauration et son inscription forment une seule transaction. */
+    public ChangeEntryDto restoreTo(LocalDateTime at, String token, boolean confirm) {
+        requireRestoreAccess();
+        if (!confirm || token == null || token.isBlank()) {
+            throw new IllegalArgumentException("Demandez un aperçu puis confirmez la restauration.");
+        }
+        return inLockedTransaction(() -> {
+            RestorePlan plan = planRestore(at);
+            if (!plan.preview().token().equals(token)) {
+                throw new ChangeConflictException("Les données ou l'historique ont changé. Refaites l'aperçu "
+                        + "et la sauvegarde avant de confirmer.", List.of());
+            }
+            if (plan.rows().isEmpty()) {
+                throw new IllegalArgumentException("Rien à restaurer à cette date.");
+            }
+            String label = RESTORATION + RESTORE_DATE.format(at) + " (" + plan.ids().size()
+                    + " action(s), de #" + plan.ids().getFirst() + " à #" + plan.ids().getLast() + ")";
+            Recorded<Void> recorded = recordInTransaction(label, null, plan.rows(), () -> {
+                restore(plan.rows(), true);
+                return null;
+            });
+            // Ne jamais remplacer le lien entre une action et son annulation antérieure.
+            jdbc.batchUpdate("UPDATE change_log SET reverted_by_id = ? WHERE id = ? AND reverted_by_id IS NULL",
+                    plan.ids().stream().map(id -> new Object[]{recorded.changeId(), id}).toList());
+            jdbc.update("INSERT INTO change_restore_links (group_id, source_id, reopened) "
+                    + "SELECT ?, id, FALSE FROM change_log WHERE reverted_by_id = ?", recorded.changeId(), recorded.changeId());
+            return toDto(loadHeader(recorded.changeId()).orElseThrow(),
+                    plan.rows().stream().map(RowChange::inverse).toList(), loadNames());
+        });
+    }
+
+    /** Seules les actions annulées par ce groupe redeviennent disponibles, pas celles déjà annulées avant lui. */
+    private void reverseGroupLinks(long group, long inverse) {
+        int expected = jdbc.update("INSERT INTO change_restore_links (group_id, source_id, reopened) "
+                + "SELECT ?, source_id, NOT reopened FROM change_restore_links WHERE group_id = ?", inverse, group);
+        int changed = jdbc.update("UPDATE change_log SET reverted_by_id = NULL WHERE reverted_by_id = ? "
+                + "AND id IN (SELECT source_id FROM change_restore_links WHERE group_id = ? AND reopened = TRUE)", group, inverse);
+        changed += jdbc.update("UPDATE change_log SET reverted_by_id = ? WHERE reverted_by_id IS NULL "
+                + "AND id IN (SELECT source_id FROM change_restore_links WHERE group_id = ? AND reopened = FALSE)", inverse, inverse);
+        if (changed != expected) throw restoreConflict();
+    }
+
+    /** Inclure le début de la journée limite : le temps de l'aperçu et de l'export ne périme pas « 30 jours ». */
+    private static Timestamp retentionStart() {
+        return Timestamp.from(LocalDate.now(PARIS).minusDays(KEEP_DAYS).atStartOfDay(PARIS).toInstant());
+    }
+
+    /** Le journal (TIMESTAMP sans fuseau) reçoit l'heure locale de la JVM dans save(), l'écran celle de Paris. */
+    static LocalDateTime journalTime(LocalDateTime at, ZoneId server) {
+        if (PARIS.getRules().getValidOffsets(at).size() != 1) {
+            throw new IllegalArgumentException("Cette heure est absente ou ambiguë à Paris (changement d'heure).");
+        }
+        LocalDateTime local = at.atZone(PARIS).withZoneSameInstant(server).toLocalDateTime();
+        if (server.getRules().getValidOffsets(local).size() != 1) {
+            throw new IllegalArgumentException("Cette heure est ambiguë dans l'historique (changement d'heure).");
+        }
+        return local;
+    }
+
+    private Timestamp restoreCutoff(LocalDateTime at) {
+        if (at == null) throw new IllegalArgumentException("Choisissez une date et une heure de restauration.");
+        LocalDateTime local = journalTime(at, ZoneId.systemDefault());
+        LocalDateTime now = LocalDateTime.now();
+        if (!local.isBefore(now) || local.isBefore(retentionStart().toLocalDateTime())) {
+            throw new IllegalArgumentException("Choisissez un instant passé des " + KEEP_DAYS + " derniers jours.");
+        }
+        // À son plafond, un seul compte peut avoir perdu des entrées même récentes. L'instant de sa première
+        // action restante est la première borne sûre (celle-ci n'est pas elle-même à défaire).
+        Timestamp floor = jdbc.queryForObject("SELECT MAX(created_at) FROM change_log WHERE id IN "
+                + "(SELECT MIN(id) FROM change_log GROUP BY username HAVING COUNT(*) >= ?)", Timestamp.class,
+                HARD_MAX_ENTRIES_PER_USER);
+        if (floor != null && local.isBefore(floor.toLocalDateTime())) {
+            throw new ChangeConflictException("Historique potentiellement incomplet : choisissez une date à partir du "
+                    + RESTORE_DATE.format(floor.toInstant().atZone(PARIS)) + " (Paris).", List.of());
+        }
+        return Timestamp.valueOf(local);
+    }
+
+    /**
+     * Remonte le journal en mémoire, dans l'ordre inverse des écritures, annulations comprises. Une même ligne peut
+     * avoir été modifiée, supprimée puis rétablie : chaque état « après » doit retrouver son prédécesseur exact.
+     * Seul l'écart final sera écrit, pour ne pas provoquer de suppressions intermédiaires en cascade.
+     */
+    private RestorePlan planRestore(LocalDateTime at) {
+        Timestamp cutoff = restoreCutoff(at);
+        List<ChangeHeader> headers = jdbc.query("SELECT " + HEADER_COLUMNS
+                + " FROM change_log WHERE created_at > ? ORDER BY id DESC", HEADER_MAPPER, cutoff);
+        if (!headers.isEmpty() && !jdbc.queryForList("SELECT id FROM change_log WHERE id > ? AND created_at <= ? LIMIT 1",
+                Long.class, headers.getLast().id(), cutoff).isEmpty()) {
+            throw new ChangeConflictException("L'ordre des dates de l'historique est incertain à cet instant.", List.of());
+        }
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        digest.update(objectMapper.writeValueAsBytes(List.of(previewKey, currentUserService.current().username(), at)));
+        var current = snapshotAll();
+        Map<String, Map<Long, Map<String, Object>>> target = new LinkedHashMap<>();
+        current.forEach((table, rows) -> {
+            var copy = new TreeMap<>(rows);
+            digest.update(objectMapper.writeValueAsBytes(copy));
+            target.put(table, copy);
+        });
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i < headers.size(); i += RESTORE_BATCH) {
+            List<ChangeHeader> batch = headers.subList(i, Math.min(i + RESTORE_BATCH, headers.size()));
+            var rowsByChange = loadRows(batch.stream().map(ChangeHeader::id).toList());
+            for (ChangeHeader header : batch) {
+                List<RowChange> rows = rowsByChange.getOrDefault(header.id(), List.of());
+                digest.update(objectMapper.writeValueAsBytes(List.of(header, rows)));
+                if (rows.isEmpty()) continue;
+                checkUndoAllowed(rows);
+                ids.add(header.id());
+                for (RowChange row : rows) {
+                    rewind(target.get(row.table()), row);
+                }
+            }
+        }
+        List<RowChange> rows = diff(target, current);
+        checkRelations(target, rows);
+        int inserts = 0, deletes = 0;
+        Set<String> tables = new LinkedHashSet<>();
+        for (RowChange row : rows) {
+            if (row.before() == null) deletes++;
+            if (row.after() == null) inserts++;
+            tables.add(TABLE_LABELS.get(row.table()));
+        }
+        RestorePreview preview = new RestorePreview(at, ids.size(), headers.size() - ids.size(), inserts,
+                rows.size() - inserts - deletes, deletes, List.copyOf(tables), HexFormat.of().formatHex(digest.digest()));
+        return new RestorePlan(preview, ids, rows);
+    }
+
+    private void rewind(Map<Long, Map<String, Object>> table, RowChange row) {
+        Map<String, Object> current = table.get(row.rowId());
+        String account = AuthorAccountConversion.ACCOUNT;
+        if (!matchesAfter(row, current) || (row.before() == null && row.after() == null)
+                || (row.after() != null && row.after().get(account) != null
+                && !Objects.equals(row.after().get(account), current.get(account)))) {
+            throw restoreConflict();
+        }
+        if (row.before() == null) {
+            table.remove(row.rowId());
+            return;
+        }
+        Map<String, Object> before = withResponsiblePerson(row.table(), withDefaults(row.table(), row.before()));
+        // Une conversion d'auteur hors historique ne doit pas être effacée par une ancienne modification.
+        if (before.get(account) == null && columnTypes(row.table()).containsKey(account)
+                && (row.after() == null || row.after().get(account) == null)) {
+            before = new TreeMap<>(before);
+            before.put(account, current == null ? null : current.get(account));
+        }
+        if (!Objects.equals(row.rowId(), before.get("id")) || !before.keySet().equals(columnTypes(row.table()).keySet())) {
+            throw new ChangeConflictException("L'historique contient une ancienne version des données "
+                    + "qui ne peut plus être restaurée intégralement.", List.of());
+        }
+        table.put(row.rowId(), before);
+    }
+
+    private static ChangeConflictException restoreConflict() {
+        return new ChangeConflictException("Les données ou leurs liens ne correspondent plus à l'historique. "
+                + "Restauration refusée : rien n'a été modifié.", List.of());
     }
 
     // ---- Annulation par l'auteur lui-même (bouton « Annuler » de la barre du haut) ------------------------
@@ -576,7 +808,7 @@ public class ChangeLogService {
             Map<Long, List<RowChange>> rowsByChange = loadRows(headers.stream().map(ChangeHeader::id).toList());
             for (ChangeHeader header : headers) {
                 List<RowChange> rows = rowsByChange.get(header.id());
-                if (rows != null && ownUndoRefusal(rows) == null) {
+                if (rows != null && !isRestoration(header.label()) && ownUndoRefusal(rows) == null) {
                     choices.add(toOwn(header));
                     if (choices.size() == limit) return choices;
                 }
@@ -599,7 +831,7 @@ public class ChangeLogService {
             ChangeHeader header = loadHeader(changeId)
                     .filter(h -> h.username() != null && h.username().equalsIgnoreCase(me))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-            if (header.revertOfId() != null) {
+            if (header.revertOfId() != null || isRestoration(header.label())) {
                 throw new IllegalArgumentException("Une annulation ne se défait que par l'Historique, réservé aux administrateurs.");
             }
             if (header.createdAt().isBefore(ownUndoLimit())) {
@@ -645,8 +877,7 @@ public class ChangeLogService {
             return new SeasonReadOnlyException("Cette action concerne une saison terminée, conservée en consultation seule.");
         }
         // Règles propres à un module (exercice comptable clos…)
-        List<ChangeListener.Row> changed = rows.stream()
-                .map(r -> new ChangeListener.Row(r.table(), r.rowId(), r.before(), r.after())).toList();
+        List<ChangeListener.Row> changed = rows.stream().map(RowChange::asRow).toList();
         for (OwnUndoRule rule : undoRules) {
             RuntimeException refusal = rule.refusal(changed);
             if (refusal != null) {
@@ -675,6 +906,7 @@ public class ChangeLogService {
                 continue;
             }
             for (Reference reference : references().getOrDefault(created.table(), List.of())) {
+                if (!TABLES.contains(reference.table())) continue;
                 List<Long> children = jdbc.queryForList("SELECT id FROM " + checkTable(reference.table()) + " WHERE "
                         + reference.column() + " = ?", Long.class, created.rowId());
                 if (children.stream().anyMatch(child -> !own.contains(reference.table() + ":" + child))) {
@@ -685,10 +917,10 @@ public class ChangeLogService {
         return false;
     }
 
-    /** Colonne d'une table suivie qui désigne une ligne d'une autre table suivie (clé étrangère). */
+    /** Colonne qui désigne une ligne d'une table suivie (clé étrangère). */
     private record Reference(String table, String column) {}
 
-    /** Clés étrangères entre tables suivies, lues une fois dans la base : table désignée → colonnes qui la désignent. */
+    /** Clés étrangères lues une fois dans la base : table désignée → colonnes qui la désignent. */
     private volatile Map<String, List<Reference>> references;
 
     private Map<String, List<Reference>> references() {
@@ -703,7 +935,7 @@ public class ChangeLogService {
                         while (keys.next()) {
                             String child = keys.getString("FKTABLE_NAME").toLowerCase(Locale.ROOT);
                             String column = keys.getString("FKCOLUMN_NAME").toLowerCase(Locale.ROOT);
-                            if (TABLES.contains(child) && column.matches("[a-z0-9_]+")) {
+                            if (child.matches("[a-z0-9_]+") && column.matches("[a-z0-9_]+")) {
                                 found.computeIfAbsent(table, k -> new ArrayList<>()).add(new Reference(child, column));
                             }
                         }
@@ -714,6 +946,34 @@ public class ChangeLogService {
             references = known;
         }
         return known;
+    }
+
+    /** Ni orphelin dans la projection, ni perte d'une relation hors Historique (photo, bandeau fermé…). */
+    private void checkRelations(Map<String, Map<Long, Map<String, Object>>> target, List<RowChange> rows) {
+        references().forEach((parent, refs) -> {
+            for (Reference ref : refs) {
+                if (!target.containsKey(ref.table())) continue;
+                for (Map<String, Object> child : target.get(ref.table()).values()) {
+                    if (child.get(ref.column()) instanceof Long id && !target.get(parent).containsKey(id)) {
+                        throw restoreConflict();
+                    }
+                }
+            }
+        });
+        for (RowChange row : rows) {
+            if (row.before() == null && referenced(row, true)) throw restoreConflict();
+        }
+    }
+
+    private boolean referenced(RowChange row, boolean outsideOnly) {
+        for (Reference ref : references().getOrDefault(row.table(), List.of())) {
+            if (outsideOnly && TABLES.contains(ref.table())) continue;
+            if (!jdbc.queryForList("SELECT 1 FROM " + ref.table() + " WHERE " + ref.column() + " = ? LIMIT 1",
+                    Integer.class, row.rowId()).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -804,27 +1064,31 @@ public class ChangeLogService {
      * Photographie les tables, exécute l'action, photographie à nouveau et enregistre la différence.
      * {@code entityManager.flush()} force l'écriture des entités JPA avant la seconde photographie.
      */
-    private <T> Recorded<T> recordInTransaction(String label, Long revertOf, boolean saveEvenIfEmpty, Supplier<T> action) {
+    private <T> Recorded<T> recordInTransaction(String label, Long revertOf, List<RowChange> group, Supplier<T> action) {
         Map<String, Map<Long, Map<String, Object>>> before = snapshotAll();
         T result = action.get();
         entityManager.flush();
         Map<String, Map<Long, Map<String, Object>>> after = snapshotAll();
         List<RowChange> changes = diff(before, after);
+        // Une restauration et ses annulations doivent produire exactement l'inverse prévu, sans effet de bord.
+        if (group != null && !changes.equals(group.stream().map(RowChange::inverse).toList())) {
+            throw restoreConflict();
+        }
         Long changeId = null;
-        if (!changes.isEmpty() || saveEvenIfEmpty) {
+        if (!changes.isEmpty() || revertOf != null) {
+            List<ChangeListener.Row> rows = changes.stream().map(RowChange::asRow).toList();
+            guard.getObject().check(rows);
             changeId = save(label, revertOf, changes);
             prune(currentUserService.current().username());
-        }
-        if (revertOf == null && !changes.isEmpty() && !label.startsWith("Import")) {
-            notifyListeners(label, changes);
+            if (revertOf == null && group == null && !label.startsWith("Import")) {
+                notifyListeners(label, rows);
+            }
         }
         return new Recorded<>(result, changeId);
     }
 
     /** Signale l'écriture aux observateurs ({@link ChangeListener}) ; leurs erreurs sont journalisées, jamais propagées. */
-    private void notifyListeners(String label, List<RowChange> changes) {
-        List<ChangeListener.Row> rows = changes.stream()
-                .map(c -> new ChangeListener.Row(c.table(), c.rowId(), c.before(), c.after())).toList();
+    private void notifyListeners(String label, List<ChangeListener.Row> rows) {
         listeners.orderedStream().forEach(listener -> {
             try {
                 listener.onChanges(label, rows);
@@ -841,7 +1105,7 @@ public class ChangeLogService {
     void prune(String username) {
         java.util.Set<Long> old = new java.util.LinkedHashSet<>(jdbc.queryForList("SELECT id FROM (SELECT id, created_at FROM change_log "
                 + "WHERE username = ? ORDER BY id DESC OFFSET " + MAX_ENTRIES_PER_USER + " ROWS) AS beyond WHERE created_at < ?",
-                Long.class, username, Timestamp.valueOf(LocalDateTime.now().minusDays(KEEP_DAYS))));
+                Long.class, username, retentionStart()));
         old.addAll(jdbc.queryForList("SELECT id FROM change_log WHERE username = ? ORDER BY id DESC OFFSET "
                 + HARD_MAX_ENTRIES_PER_USER + " ROWS", Long.class, username));
         if (old.isEmpty()) {
@@ -906,24 +1170,56 @@ public class ChangeLogService {
         return changes;
     }
 
+    private static final Set<String> UNIQUE_NAMES = Set.of("association_events", "members", "admin_categories",
+            "stock_categories", "stock_references", "festival_references", "festival_stock_categories", "festival_admin_categories");
+
     /**
      * Restaure l'état "avant" des lignes : suppression des lignes créées (enfants d'abord),
      * puis réinsertion / mise à jour des autres (parents d'abord).
      */
-    private void restore(List<RowChange> rows) {
+    private void restore(List<RowChange> rows, boolean grouped) {
         Comparator<RowChange> parentsFirst = Comparator.comparingInt(r -> TABLES.indexOf(r.table()));
 
-        rows.stream()
-                .filter(r -> r.before() == null)
-                .sorted(parentsFirst.reversed())
-                .forEach(r -> jdbc.update("DELETE FROM " + checkTable(r.table()) + " WHERE id = ?", r.rowId()));
+        // En groupe, une ligne conservée peut changer de parent. Attendre ce déplacement avant de retirer
+        // l'ancien parent, sans jamais laisser la base supprimer ou détacher un enfant en cascade.
+        List<RowChange> deferred = new ArrayList<>();
+        for (RowChange row : rows.stream().filter(r -> r.before() == null).sorted(parentsFirst.reversed()).toList()) {
+            if (grouped && references().containsKey(row.table())) {
+                // Les données non suivies n'utilisent pas le verrou Java (par exemple une nouvelle photo).
+                if (jdbc.queryForList("SELECT id FROM " + checkTable(row.table()) + " WHERE id = ? FOR UPDATE",
+                        Long.class, row.rowId()).isEmpty()) throw restoreConflict();
+                if (referenced(row, false)) {
+                    deferred.add(row);
+                    continue;
+                }
+            }
+            deleteRow(row);
+        }
 
+        // Libérer dans la transaction les noms qui changent : ils peuvent avoir été échangés entre deux lignes.
+        if (grouped) {
+            for (RowChange row : rows) {
+                if (row.before() != null && row.after() != null && UNIQUE_NAMES.contains(row.table())
+                        && !Objects.equals(row.before().get("name"), row.after().get("name"))) {
+                    jdbc.update("UPDATE " + checkTable(row.table()) + " SET name = ? WHERE id = ?",
+                            UUID.randomUUID().toString(), row.rowId());
+                }
+            }
+        }
         rows.stream()
                 .filter(r -> r.before() != null)
-                .sorted(parentsFirst)
+                .sorted(grouped ? parentsFirst.thenComparing(r -> r.after() == null) : parentsFirst)
                 .forEach(this::restoreRow);
 
+        for (RowChange row : deferred) {
+            if (referenced(row, false)) throw restoreConflict();
+            deleteRow(row);
+        }
         rows.forEach(this::restoreMemberLink);
+    }
+
+    private void deleteRow(RowChange row) {
+        jdbc.update("DELETE FROM " + checkTable(row.table()) + " WHERE id = ?", row.rowId());
     }
 
     /**
@@ -958,7 +1254,7 @@ public class ChangeLogService {
     private void restoreRow(RowChange r) {
         String table = checkTable(r.table());
         // Ligne d'avant V67 : son responsable n'était qu'un nom, sans identité
-        Map<String, Object> before = withResponsiblePerson(table, r.before());
+        Map<String, Object> before = withResponsiblePerson(table, withDefaults(table, r.before()));
         List<String> columns = before.keySet().stream()
                 .filter(c -> c.matches("[a-z_]+"))
                 .toList();

@@ -7,6 +7,7 @@ import { TasksService } from '../services/tasks.service';
 import { EventsService } from '../services/events.service';
 import { MyTasksService } from '../services/my-tasks.service';
 import { TodosService } from '../services/todos.service';
+import { UndoService } from '../services/undo.service';
 import { MessagesService } from '../services/messages.service';
 import { DetailService } from '../services/detail.service';
 import { ChangeHistoryService } from '../services/change-history.service';
@@ -21,13 +22,14 @@ import { CrService } from '../services/cr.service';
 import { FavoritesService } from '../services/favorites.service';
 import { AssociationEvent, DashboardResponse, PlanningTask, TodoItem } from '../models/planning.models';
 import { computeTaskDate, relativeDayLabel, todayIso } from '../utils/dates';
-import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
+import { TASK_DONE, isTaskCancelled, isTaskClosed, taskStatusTone } from '../utils/task-status';
 import { HOME_DEFAULT_LAYOUT, HOME_DEFAULT_ROWS, HOME_ROWS_MAX, HOME_ROWS_MIN, HomeBlockId, HomeLayout, HomeRowBlockId, HomeRows, moveHomeBlock,
   normalizeHomeLayout, normalizeHomeRows, resizedHomeRows, sameHomeLayout, storedHomeLayout, storedHomeRows } from '../utils/home-layout';
 import { guardTouchDrag, pointerDrag } from '../utils/pointer-drag';
 import { reducedMotion } from '../utils/motion';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { merge } from 'rxjs';
 import { screenRefresh } from '../utils/screen-refresh';
 
 /** Glisser en cours : le bloc saisi, sa hauteur (celle du repère d'insertion) et l'endroit où il se poserait */
@@ -65,7 +67,17 @@ interface UpcomingEvent {
   standalone: true,
   imports: [CommonModule, IconComponent, PersonComponent, HomeWelcomeComponent, HomeFavoritesComponent, HomePinnedComponent, HomePinnedCrComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
-  templateUrl: './home-page.component.html'
+  templateUrl: './home-page.component.html',
+  styles: [`
+    .row.my-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .home-task-progress { display: flex; flex-direction: column; align-items: end; gap: 2px; }
+    .home-task-progress .row-rel { display: block; }
+    @media (max-width: 480px) {
+      .row.my-row { grid-template-columns: auto minmax(0, 1fr); }
+      .my-row .row-desc, .home-task-progress { grid-column: 2; }
+      .home-task-progress { flex-flow: row wrap; align-items: center; gap: 4px 8px; }
+    }
+  `]
 })
 export class HomePageComponent implements OnInit, OnDestroy {
   protected readonly state = inject(AppStateService);
@@ -82,13 +94,14 @@ export class HomePageComponent implements OnInit, OnDestroy {
   protected readonly welcome = inject(WelcomeService);
   private readonly favorites = inject(FavoritesService);
   protected readonly today = todayIso();
+  protected readonly statusTone = taskStatusTone;
   private readonly host: HTMLElement = inject(ElementRef).nativeElement;
   private readonly zone = inject(NgZone);
   private readonly cdr = inject(ChangeDetectorRef);
 
   constructor() {
-    // Écran actualisé (tiré vers le bas, « Actualiser » du menu du compte) : ce que l'Accueil lit lui-même est relu
-    screenRefresh.pipe(takeUntilDestroyed()).subscribe(() => this.loadLists());
+    // Actualisation ou annulation : relire aussi les listes propres à l'Accueil, absentes du tableau de bord.
+    merge(screenRefresh, inject(UndoService).undone).pipe(takeUntilDestroyed()).subscribe(() => this.loadLists());
   }
 
   /**
@@ -541,9 +554,7 @@ export class HomePageComponent implements OnInit, OnDestroy {
 
   completeTodo(t: TodoItem, e: Event): void {
     e.stopPropagation();
-    if (this.state.canEditTodos) {
-      this.todos.toggleTodoDone(t, true);
-    }
+    this.todos.setStatus(t, TASK_DONE);
   }
 
   /** Activités à venir sans responsable global (bureau). */
@@ -578,9 +589,6 @@ export class HomePageComponent implements OnInit, OnDestroy {
   /** Case à cocher d'une de mes tâches : passe à « Fait » (la liste est relue avec le tableau de bord). */
   complete(task: PlanningTask, e: Event): void {
     e.stopPropagation();
-    if (!this.state.canEditSeason) {
-      return;
-    }
-    this.tasks.setStatus(task, 'Fait');
+    this.tasks.setStatus({ ...task }, TASK_DONE);
   }
 }

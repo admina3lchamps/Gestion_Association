@@ -490,7 +490,14 @@ button.tl-name b { overflow: hidden; text-overflow: ellipsis; }
 .tl-bar.dragging { cursor: grabbing; box-shadow: var(--shadow-lg); z-index: 4; }
 
 /* ===================== Planning : tableau ===================== */
+.app-shell .board-switch { margin-bottom: .8rem; }
+.board-switch button { display: inline-flex; align-items: center; gap: .4rem; }
 .board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+@media (min-width: 901px) {
+  .board.todo-board { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.board .due { flex-wrap: wrap; white-space: normal; }
+.board .status-select { max-width: 100%; }
 .board .col { background: var(--surface-2); border-radius: var(--radius-lg); padding: 10px; min-height: 200px; border: 2px dashed transparent; transition: .15s; }
 .board .col.over { border-color: var(--primary); background: var(--primary-soft); }
 .col-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 10px; font-weight: 700; }
@@ -1962,13 +1969,19 @@ app-favorite-star:empty { display: none; }
   .my-task.fav-card:has(> .entry-chevron) > app-favorite-star {
     grid-column: 2; grid-row: 1; justify-self: end; align-self: start; margin: calc(0.53rem - 14px) -7px calc(-0.53rem - 14px) -21px;
   }
-  /* Carte d'une chose à faire (pas de chevron, la case « Fait ») : date, étoile, case ; le nom garde toute la largeur dessous */
+  /* À faire : date, étoile et statut. Sur les cartes étroites, le statut passe sous le titre. */
   .my-task.fav-card:has(> .entry-check) { grid-template-columns: minmax(0, 1fr) auto auto; }
-  /* Texte agrandi : date, étoile et case « Fait » ne tiennent plus sur une ligne — la date passe sur deux lignes au
-     lieu de pousser la case hors de la carte */
   .my-task.fav-card:has(> .entry-check) > .my-task-date { white-space: normal; }
   .my-task.fav-card:has(> .entry-check) > app-favorite-star { align-self: start; margin-block: -5px; }
   .my-task.fav-card:has(> .entry-check) > app-favorite-star:empty ~ .entry-card-side { grid-column: 2 / 4; }
+  [app-todo-tab] .entry-card-list { container-type: inline-size; }
+  @container (max-width: 21rem) {
+    [app-todo-tab] .my-task.fav-card:has(> .entry-check) { grid-template-columns: minmax(0, 1fr) auto; }
+    [app-todo-tab] .my-task.fav-card > .entry-card-side.entry-check,
+    [app-todo-tab] .my-task.fav-card:has(> .entry-check) > app-favorite-star:empty ~ .entry-card-side {
+      grid-column: 1 / -1; order: 4; justify-self: start;
+    }
+  }
 }
 @media (pointer: coarse) {
   /* Tâche : zone sensible décalée vers le bas de la ligne, elle ne remonte pas sur le nom (texte agrandi) */

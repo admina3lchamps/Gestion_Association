@@ -5,7 +5,8 @@
  * des tables métier avant et après, et enregistre les lignes modifiées (JSON avant / après) dans {@code change_log} et
  * {@code change_log_row}. {@link asso.gestion.history.ChangeLogService#undo} restaure l'état « avant » ;
  * {@link asso.gestion.history.ChangeConflictException} signale qu'une modification plus récente touche les mêmes
- * données. Seules les 100 dernières modifications de chaque personne sont conservées.
+ * données. {@link asso.gestion.history.ChangeLogService#restoreTo} remonte les actions après une date, dans les
+ * limites du journal : 30 jours ou les 100 dernières entrées de chacun, plafonnées à 2 000 par personne.
  * Chaque membre choisit parmi ses dix dernières actions encore annulables des 24 dernières heures par le bouton
  * « Annuler » de la barre du haut ({@link asso.gestion.history.MyChangesController}, {@code /api/my-changes}).
  * <p>

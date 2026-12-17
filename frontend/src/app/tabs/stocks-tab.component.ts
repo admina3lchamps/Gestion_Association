@@ -17,6 +17,7 @@ import { StockItem } from '../models/planning.models';
  */
 @Component({
   selector: 'section[app-stocks-tab]',
+  host: { class: 'panel' },
   standalone: true,
   imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, TileReorderDirective, RowSortDirective],
   changeDetection: ChangeDetectionStrategy.Eager,

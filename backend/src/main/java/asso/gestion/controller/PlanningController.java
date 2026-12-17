@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -258,6 +259,19 @@ public class PlanningController {
     @GetMapping("/changes")
     public List<ChangeEntryDto> listChanges(@RequestParam(defaultValue = "200") int limit) {
         return changeLog.list(limit);
+    }
+
+    public record RestoreRequest(LocalDateTime at, String token, boolean confirm) {}
+
+    /** Retour groupé : l'aperçu n'écrit rien ; la confirmation exige le même aperçu, sans possibilité de forcer. */
+    @PostMapping("/changes/restore/preview")
+    public ChangeLogService.RestorePreview previewRestore(@RequestBody RestoreRequest request) {
+        return changeLog.previewRestore(request.at());
+    }
+
+    @PostMapping("/changes/restore")
+    public ChangeEntryDto restoreChanges(@RequestBody RestoreRequest request) {
+        return changeLog.restoreTo(request.at(), request.token(), request.confirm());
     }
 
     /** Annule une modification ; 409 si des modifications plus récentes l'empêchent (sauf {@code force=true}). */

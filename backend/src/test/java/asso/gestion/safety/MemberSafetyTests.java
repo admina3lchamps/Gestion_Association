@@ -1,5 +1,6 @@
 package asso.gestion.safety;
 
+import asso.gestion.history.ChangeLogService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import asso.gestion.mail.MailSender;
@@ -16,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -25,6 +27,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +36,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -88,6 +93,7 @@ class MemberSafetyTests {
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private Recorder mails;
+    @Autowired private ChangeLogService history;
 
     private static RequestPostProcessor membre(String login) {
         return user(login).roles("MEMBRE");
@@ -146,13 +152,109 @@ class MemberSafetyTests {
         assertFalse(alerts.get(0).html().contains(description), "aucun contenu dans l'alerte");
         assertFalse(alerts.get(0).to().isBlank());
 
-        // Le bureau n'est pas surveillé
+        // Ces douze suppressions restent sous le seuil du bureau, mais comptent pour la suite.
         for (int i = 12; i < 24; i++) {
             send(delete("/api/tasks/" + tasks.get(i)), bureau(), null).andExpect(status().is2xxSuccessful());
         }
         Thread.sleep(300);
         assertEquals(1, alerts("Suppressions", 1).size());
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM member_activity WHERE username = 'bureau'", Integer.class));
+        assertEquals(12, jdbc.queryForObject("SELECT SUM(amount) FROM member_activity WHERE username = 'bureau' AND kind = 'WRITE'", Integer.class));
+        assertEquals(12, jdbc.queryForObject("SELECT SUM(amount) FROM member_activity WHERE username = 'bureau' AND kind = 'DELETE'", Integer.class));
+    }
+
+    private void activity(String login, String kind, int amount, int hoursAgo) {
+        jdbc.update("INSERT INTO member_activity (username, kind, amount, created_at) VALUES (?, ?, ?, ?)",
+                login, kind, amount, Timestamp.valueOf(LocalDateTime.now().minusHours(hoursAgo)));
+    }
+
+    @Test
+    void aBurstRollsBackTheWriteAndItsHistoryIncludingAnUndo() throws Exception {
+        long stock = jdbc.queryForObject("SELECT MIN(id) FROM stock_items", Long.class);
+        String url = "/api/stocks/" + stock;
+        activity("alice", "WRITE", 199, 0);
+        send(put(url), membre("alice"), "{\"quantity\":42}").andExpect(status().isOk());
+        long change = jdbc.queryForObject("SELECT MAX(id) FROM change_log WHERE username = 'alice'", Long.class);
+        send(post("/api/my-changes/" + change + "/undo"), membre("alice"), null).andExpect(status().isBadRequest());
+        send(put(url), membre("ALICE"), "{\"quantity\":43}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").exists());
+        // La dixième suppression est elle aussi refusée : ne pas l'annoncer comme faite.
+        activity("alice", "DELETE", 9, 0);
+        send(delete("/api/tasks/1"), membre("alice"), null).andExpect(status().isBadRequest());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM member_activity WHERE kind = 'ALERT:DELETIONS'", Integer.class));
+        assertEquals(42, jdbc.queryForObject("SELECT quantity FROM stock_items WHERE id = ?", Integer.class, stock));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM change_log WHERE reverted_by_id IS NULL", Integer.class));
+        assertEquals(200, jdbc.queryForObject("SELECT SUM(amount) FROM member_activity WHERE username = 'alice' AND kind = 'WRITE'", Integer.class));
+
+        // Les 24 h restent bornées même sans rafale dans les dix dernières minutes.
+        activity("bob", "WRITE", 800, 2);
+        send(put(url), membre("bob"), "{\"quantity\":44}").andExpect(status().isBadRequest());
+        activity("admin", "WRITE", 2000, 0);
+        send(put(url), admin(), "{\"quantity\":45}").andExpect(status().isOk());
+        assertEquals(1, alerts("Modifications en série (alice)", 1).size());
+    }
+
+    @Test
+    void aRefusedDeletionLeavesNoTraceExceptOneAlertForTheAdmins() throws Exception {
+        String title = "Ne pas reprendre ce titre";
+        long id = jdbc.queryForObject("SELECT MIN(id) FROM planning_tasks", Long.class);
+        jdbc.update("UPDATE planning_tasks SET description = ? WHERE id = ?", title, id);
+        jdbc.update("INSERT INTO comments (task_id, body, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)", id, title);
+        String url = "/api/tasks/" + id;
+        // Il ne reste à chacun qu'une suppression : la tâche emporterait aussi son commentaire.
+        activity("alice", "DELETE", 29, 0);
+        activity("bureau", "DELETE", 99, 0);
+        for (RequestPostProcessor who : List.of(membre("alice"), bureau(), bureau())) {
+            send(delete(url), who, null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").exists());
+        }
+        assertEquals(title, jdbc.queryForObject("SELECT description FROM planning_tasks WHERE id = ?", String.class, id));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM comments WHERE task_id = ? AND body = ?", Integer.class, id, title));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM change_log", Integer.class));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM member_activity WHERE kind = 'ALERT:DELETIONS'", Integer.class));
+        List<Mail> sent = alerts("Suppressions", 2);
+        assertEquals(2, sent.size());
+        assertTrue(sent.stream().allMatch(m -> m.to().equals("admin@association.example") && !m.toString().contains(title)));
+        activity("admin", "DELETE", 500, 0);
+        send(delete(url), admin(), null).andExpect(status().is2xxSuccessful());
+    }
+
+    @Test
+    @WithMockUser(username = "bureau", roles = {"MEMBRE", "BUREAU"})
+    void aBatchCountsEachUpdatedRowButNotAnImportAReorderingOrAReconciliation() throws Exception {
+        activity("bureau", "WRITE", 395, 0);
+        history.record("Ordre", () -> jdbc.update("UPDATE stock_items SET display_order = id"));
+        jdbc.update("INSERT INTO accounting_accounts (name) VALUES ('Compte')");
+        for (int i = 0; i < 2; i++) {
+            jdbc.update("INSERT INTO accounting_entries (entry_date, kind, account_id, amount_enc, label_enc) "
+                    + "SELECT CURRENT_DATE, 'INCOME', MIN(id), 'x', 'y' FROM accounting_accounts");
+        }
+        history.record("Pointage", () -> jdbc.update("UPDATE accounting_entries SET reconciled = TRUE"));
+        int before = jdbc.queryForObject("SELECT SUM(quantity) FROM stock_items", Integer.class);
+        assertThrows(IllegalArgumentException.class, () -> history.record("Lot",
+                () -> jdbc.update("UPDATE stock_items SET quantity = quantity + 1")));
+        assertEquals(before, jdbc.queryForObject("SELECT SUM(quantity) FROM stock_items", Integer.class));
+        history.record("Une ligne", () -> jdbc.update("UPDATE stock_items SET quantity = quantity + 1 WHERE id = (SELECT MIN(id) FROM stock_items)"));
+        String records = """
+                {"adherents":[{"lastName":"Exemple","feePaid":false},{"lastName":"Essai","feePaid":false}]}""";
+        send(post("/api/adherents/import"), bureau(), records).andExpect(status().isOk());
+        send(post("/api/adherents/import"), bureau(), records.replace("false", "true")).andExpect(status().isOk());
+    }
+
+    @Test
+    void aRiseIsComparedOnlyWithTheAccountsPastAndDoesNotBlockTheWrite() throws Exception {
+        for (int hours : List.of(36, 60, 84)) {
+            activity("bureau", "WRITE", 10, hours);
+            activity("habitue", "WRITE", 50, hours);
+        }
+        for (String login : List.of("nouveau", "habitue", "bureau")) {
+            activity(login, "WRITE", 49, 2);
+            send(post("/api/todos"), login.equals("bureau") ? bureau() : membre(login),
+                    "{\"title\":\"Texte privé\"}").andExpect(status().isOk());
+        }
+        List<Mail> sent = alerts("Hausse", 1);
+        assertEquals(1, sent.size());
+        assertTrue(sent.getFirst().subject().contains("bureau"));
+        assertFalse(sent.getFirst().html().contains("Texte privé"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM member_activity WHERE kind LIKE 'ALERT:%'", Integer.class));
     }
 
     @Test

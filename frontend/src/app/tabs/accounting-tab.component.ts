@@ -25,6 +25,7 @@ const SETTINGS_MARGIN = 12;
  */
 @Component({
   selector: 'section[app-accounting-tab]',
+  host: { class: 'panel' },
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, RowSortDirective, MultiChoiceComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,

@@ -41,7 +41,7 @@ class NavLayoutTests {
         NavLayout origin = NavLayout.of(List.of(), Map.of());
         assertEquals(List.of("home", "planning", "people", "resources", "comms", "festival"), origin.menus(false));
         assertEquals(List.of("bureau", "admin"), origin.menus(true));
-        assertEquals(List.of("planning:list", "planning:timeline", "planning:board", "planning:upcoming", "planning:todo"),
+        assertEquals(List.of("planning:list", "planning:timeline", "planning:upcoming", "planning:todo"),
                 origin.tabs("planning"));
         assertTrue(origin.moves().isEmpty());
         assertEquals("home,planning,planning:list", String.join(",", origin.order().subList(0, 3)));
@@ -53,14 +53,14 @@ class NavLayoutTests {
         NavLayout old = NavLayout.of(List.of("comms", "planning:todo", "resources:notes", "ancien:onglet", "admin", "planning"), Map.of());
         assertEquals(List.of("comms", "planning", "home", "people", "resources", "festival"), old.menus(false));
         assertEquals(List.of("admin", "bureau"), old.menus(true));
-        assertEquals(List.of("planning:todo", "planning:list", "planning:timeline", "planning:board", "planning:upcoming"), old.tabs("planning"));
+        assertEquals(List.of("planning:todo", "planning:list", "planning:timeline", "planning:upcoming"), old.tabs("planning"));
         assertEquals("resources:notes", old.tabs("resources").get(0));
         assertTrue(old.moves().isEmpty());
 
         // Un onglet change de menu : placé avant l'onglet désigné, retiré de son menu d'origine, cité une seule fois
         NavLayout layout = NavLayout.of(List.of(), Map.of());
         layout.move("resources:stocks", "planning", "planning:timeline");
-        assertEquals(List.of("planning:list", "resources:stocks", "planning:timeline", "planning:board", "planning:upcoming", "planning:todo"),
+        assertEquals(List.of("planning:list", "resources:stocks", "planning:timeline", "planning:upcoming", "planning:todo"),
                 layout.tabs("planning"));
         assertEquals(List.of("resources:docs", "resources:cr", "resources:admin", "resources:notes"), layout.tabs("resources"));
         assertEquals(Map.of("resources:stocks", "planning"), layout.moves());
@@ -208,7 +208,7 @@ class NavLayoutTests {
         assertEquals(List.of("bureau:overview", "bureau:events", "bureau:adherents", "bureau:gym", "bureau:messages", "bureau:email",
                 accounting), layout.tabs("bureau"));
         String[] added = {identity, accounting, "festival", "festival:participants", "festival:stocks", "festival:administrative"};
-        List<String> retained = without(saved, "admin:bureau");
+        List<String> retained = without(saved, "admin:bureau", "planning:board");
         assertEquals(retained, without(layout.order(), added), "aucun menu ni aucun autre onglet n'a changé de place");
         assertEquals(1, java.util.Collections.frequency(layout.order(), identity));
         assertEquals(1, java.util.Collections.frequency(layout.order(), accounting));

@@ -1,0 +1,58 @@
+<button type="button" class="btn btn-outline-dark" [attr.aria-expanded]="open" [disabled]="busy || history.restoreInProgress"
+        (click)="toggle()">{{ history.restoreInProgress ? 'Restauration…' : open ? 'Fermer la restauration' : 'Revenir à une date…' }}</button>
+@if (open) {
+  <section aria-label="Restaurer les données suivies">
+    <p>Retour pour <strong>tous les utilisateurs</strong>, sans tenir compte des filtres, sur les seules données suivies ici.
+      Les fichiers, les envois, les services externes et les données hors historique ne sont pas restaurés.</p>
+    <p class="hint">Les 30&nbsp;derniers jours au plus, moins si le plafond de conservation a été atteint.
+      Les actions après la date choisie, y compris les annulations, sont reprises en sens inverse.</p>
+    <div class="choice">
+      <label>Reculer de
+        <input type="number" min="1" [max]="720 / hoursPerUnit" step="1" [(ngModel)]="duration"
+               (ngModelChange)="choose('')" [disabled]="busy">
+      </label>
+      <select aria-label="Unité de durée" [(ngModel)]="hoursPerUnit" (ngModelChange)="choose('')" [disabled]="busy">
+        <option [ngValue]="1">{{ duration === 1 ? 'heure' : 'heures' }}</option>
+        <option [ngValue]="24">{{ duration === 1 ? 'jour' : 'jours' }}</option>
+      </select>
+      <button type="button" class="btn" [disabled]="busy" (click)="ago()">Calculer la date</button>
+    </div>
+    <div class="choice">
+      <label>Date et heure de Paris
+        <input type="datetime-local" step="1" [ngModel]="at" (ngModelChange)="choose($event)" [disabled]="busy">
+      </label>
+      <button type="button" class="btn btn-primary" [disabled]="!at || busy" (click)="inspect()">Aperçu sans modifier</button>
+    </div>
+    @if (busy) {
+      <p role="status">{{ preview ? 'Export en cours…' : 'Calcul de l’aperçu…' }}</p>
+    }
+    @if (preview; as p) {
+      <div role="status">
+        <strong>Au {{ when(p) }} (Paris)</strong> · {{ p.actions }} action(s) examinée(s), {{ p.mentions }} mention(s) sans effet.
+        @if (p.tables.length) {
+          <p>{{ p.inserts }} ajout(s), {{ p.updates }} modification(s), {{ p.deletes }} suppression(s) de lignes.</p>
+          <p>Éléments concernés : {{ p.tables.join(' · ') }}.</p>
+        } @else {
+          <p>Rien à restaurer à cette date.</p>
+        }
+      </div>
+      @if (p.tables.length) {
+        <p>Avant de confirmer, téléchargez et vérifiez la sauvegarde actuelle. Elle contient des données confidentielles,
+          notamment des mots de passe en clair. Conservez-la en lieu sûr.</p>
+        <button type="button" class="btn btn-outline-dark" [disabled]="busy" (click)="export()">Télécharger la sauvegarde</button>
+        @if (exported) {
+          <label class="verification">
+            <input type="checkbox" [(ngModel)]="verified">
+            J’ai vérifié que la sauvegarde est enregistrée et je souhaite restaurer ces données pour tout le monde.
+          </label>
+          <button type="button" class="btn btn-primary" [disabled]="!verified || busy || history.undoInProgress"
+                  (click)="confirm()">Confirmer la restauration</button>
+          <p class="hint">Cette opération sera inscrite ici et pourra être annulée en une fois.</p>
+        }
+      }
+    }
+    @if (error) {
+      <p role="alert">{{ error }}</p>
+    }
+  </section>
+}

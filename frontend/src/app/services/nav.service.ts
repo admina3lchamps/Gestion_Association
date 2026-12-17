@@ -5,6 +5,7 @@ import { AppStateService, TabId, NavDevice } from './app-state.service';
 import { AppearanceService } from './appearance.service';
 import { NavLayoutData, NavMenuSeed, NavMoves, buildNavLayout, moveInNavLayout, navLayoutMoves, navLayoutOrder } from '../utils/nav-layout';
 import { PersonalNavLayout, mergePersonalNav } from '../utils/nav-personal';
+import { screenLoader } from '../../modules';
 
 export type PageId = 'home' | 'planning' | 'people' | 'resources' | 'comms' | 'festival' | 'bureau' | 'admin' | 'settings';
 
@@ -18,7 +19,7 @@ interface SubSeed {
   icon: string;
   /** Ancien identifiant d'onglet : sert au chargement des données et aux liens directs */
   tab?: TabId;
-  /** Sous-rubrique réservée (ex. Gym : bureau), désactivable (Messagerie) ou absente sur smartphone (Tableau) */
+  /** Sous-rubrique réservée (ex. Gym : bureau) ou désactivable (Messagerie) */
   allowed?: () => boolean;
   /** Ne quitte pas sa rubrique : l'onglet qui porte les réglages des menus reste dans Administration */
   pinned?: boolean;
@@ -136,8 +137,6 @@ export class NavService {
         id: 'planning', label: 'Planning', icon: 'calendar', subs: [
           { id: 'list', label: 'Liste', icon: 'list', tab: 'planning' },
           { id: 'timeline', label: 'Chronologie', icon: 'gantt', tab: 'planning' },
-          // Tableau (colonnes par statut, glisser-déposer) : inutilisable sur un petit écran, absent sur smartphone
-          { id: 'board', label: 'Tableau', icon: 'board', tab: 'planning', desktopOnly: true, allowed: () => !appearance.isMobile },
           { id: 'upcoming', label: 'À venir', icon: 'clock', tab: 'upcoming' },
           { id: 'todo', label: 'À faire', icon: 'check', tab: 'todo' }
         ]
@@ -208,6 +207,7 @@ export class NavService {
     this.pages = seeds.map((p) => ({
       ...p, defaultLabel: p.label,
       subs: p.subs.map((sub) => ({ ...sub, page: p.id, key: `${p.id}:${sub.id}`, defaultLabel: sub.label }))
+        .filter(sub => screenLoader(sub.key) !== null)
     }));
     for (const p of this.pages) {
       this.pagesById.set(p.id, p);
@@ -257,7 +257,7 @@ export class NavService {
   /** Libellé affiché de l'écran d'un ancien onglet (liens directs : « Stocks », ou le nom choisi par les administrateurs). */
   labelOfTab(tab: TabId): string | undefined {
     if (tab === 'planning') {
-      // Désigne le Planning entier (Liste, Chronologie, Tableau), pas l'une de ses présentations
+      // Désigne le Planning entier, pas l'une de ses présentations
       return this.labelOf('planning');
     }
     for (const sub of this.subsByKey.values()) {
@@ -543,6 +543,7 @@ export class NavService {
   go(page: PageId, sub?: string): void {
     this.arriving = false;
     const from = this.hash;
+    this.boardView = false;
     this.wantedPage = this.pagesById.has(page) ? page : 'home';
     // Sans sous-rubrique demandée (clic dans le menu) : toujours la première
     this.wantedSub = sub ?? '';
@@ -561,10 +562,20 @@ export class NavService {
     this.readHash(true);
   }
 
+  /** Présentation du même écran : changer de vue garde la recherche et ne crée pas d'étape de navigation. */
+  boardView = false;
+
+  setBoard(show: boolean): void {
+    this.boardView = show;
+    history.replaceState(history.state, '', this.hash);
+  }
+
   /** Adresse de l'écran affiché : toujours celle de son identité (rubrique d'origine), quel que soit son menu. */
   private get hash(): string {
     const screen = this.screen;
-    return screen ? `#/${screen.page}/${screen.id}` : '#/home';
+    if (!screen) return '#/home';
+    const board = this.boardView && (screen.key === 'planning:upcoming' || screen.key === 'planning:todo');
+    return `#/${screen.page}/${screen.id}${board ? '/board' : ''}`;
   }
 
   /** Nombre d'écrans ouverts avant celui-ci depuis l'arrivée dans l'application (0 : premier écran). */
@@ -628,6 +639,7 @@ export class NavService {
    */
   openArrival(): void {
     this.arriving = false;
+    this.boardView = false;
     const from = this.screen;
     const arrival = this.arrivalScreen;
     this.wantedPage = arrival?.page ?? 'home';
@@ -684,10 +696,14 @@ export class NavService {
   }
 
   private readHash(emit: boolean): void {
-    const [, rawPage = 'home', rawSub] = location.hash.split('/');
+    const [, rawPage = 'home', rawSub, view] = location.hash.split('/');
     const shown = this.screen;
     this.wantedPage = this.pagesById.has(rawPage) ? rawPage as PageId : 'home';
-    if (rawPage === 'admin' && rawSub === 'bureau') {
+    this.boardView = rawPage === 'planning' && (rawSub === 'board' ||
+      (view === 'board' && (rawSub === 'upcoming' || rawSub === 'todo')));
+    if (rawPage === 'planning' && rawSub === 'board') {
+      this.wantedSub = 'upcoming';
+    } else if (rawPage === 'admin' && rawSub === 'bureau') {
       this.wantedSub = 'accounts';
     } else if (rawSub && this.subsByKey.has(`${this.wantedPage}:${rawSub}`)) {
       this.wantedSub = rawSub;

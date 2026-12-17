@@ -40,6 +40,7 @@ public class ActivityMonitor {
     public enum Signal {
         DELETIONS("Suppressions en série"),
         WRITES("Modifications en série"),
+        SURGE("Hausse inhabituelle de l'activité"),
         POLLS("Sondages ou e-mails de sondage en série"),
         NOTES("Notes : limite atteinte"),
         CHAT("Messagerie : envois en rafale"),
@@ -128,6 +129,18 @@ public class ActivityMonitor {
                 + "AND kind = ? AND created_at > ?", Integer.class, key(username), kind,
                 Timestamp.valueOf(LocalDateTime.now().minus(window)));
         return total == null ? 0 : total;
+    }
+
+    record Reference(long total, int activeDays) {}
+
+    /** Les sept jours précédant les dernières 24 h : la hausse en cours ne relève pas sa propre référence. */
+    Reference previousWeek(String username, String kind) {
+        LocalDateTime end = LocalDateTime.now().minusHours(24);
+        return jdbc.queryForObject("""
+                SELECT COALESCE(SUM(amount), 0), COUNT(DISTINCT CAST(created_at AS DATE))
+                FROM member_activity WHERE username = ? AND kind = ? AND created_at > ? AND created_at <= ?
+                """, (rs, i) -> new Reference(rs.getLong(1), rs.getInt(2)), key(username), kind,
+                Timestamp.valueOf(end.minusDays(7)), Timestamp.valueOf(end));
     }
 
     /** Demande refusée à ce compte (hors administrateurs) ; prévient les administrateurs quand elles se répètent. */

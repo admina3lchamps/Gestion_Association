@@ -199,8 +199,9 @@ class FirstStartTests {
         Result used = firstStart.run(true);
         assertEquals(Outcome.REFUSED, used.outcome());
         assertEquals("l'Historique n'est pas vide (change_log : 1 ligne(s)) ; change_log_row n'est pas vide (1 ligne(s)) ; "
-                + "todo_items n'est pas vide (1 ligne(s))", used.detail());
+                + "member_activity n'est pas vide (1 ligne(s)) ; todo_items n'est pas vide (1 ligne(s))", used.detail());
         jdbc.update("DELETE FROM todo_items");
+        jdbc.update("DELETE FROM member_activity");
         assertRefused("l'Historique n'est pas vide (change_log : 1 ligne(s)) ; change_log_row n'est pas vide (1 ligne(s))", output);
         jdbc.update("DELETE FROM change_log_row");
         jdbc.update("DELETE FROM change_log");

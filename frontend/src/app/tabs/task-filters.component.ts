@@ -1,7 +1,7 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AppStateService } from '../services/app-state.service';
+import { NavService } from '../services/nav.service';
 import { TasksService } from '../services/tasks.service';
 import { MultiSelectComponent } from '../components/multi-select.component';
 
@@ -17,6 +17,9 @@ import { MultiSelectComponent } from '../components/multi-select.component';
   templateUrl: './task-filters.component.html'
 })
 export class TaskFiltersComponent {
-  protected readonly state = inject(AppStateService);
+  private readonly nav = inject(NavService);
+  protected get upcomingList(): boolean {
+    return this.nav.currentSub?.key === 'planning:upcoming' && !this.nav.boardView;
+  }
   protected readonly tasks = inject(TasksService);
 }

@@ -51,7 +51,7 @@ final class NavCatalog {
     static final List<Menu> MENUS = List.of(
             menu("home", "Accueil", false, true),
             menu("planning", "Planning", false, true,
-                    "list", "Liste", "timeline", "Chronologie", "board", "Tableau", "upcoming", "À venir", "todo", "À faire"),
+                    "list", "Liste", "timeline", "Chronologie", "upcoming", "À venir", "todo", "À faire"),
             menu("people", "Présences", false, true, "presences", "Présences"),
             menu("resources", "Ressources", false, true,
                     "stocks", "Stocks", "docs", "Documents", "cr", "Comptes rendus", "admin", "Administratif", "notes", "Notes"),

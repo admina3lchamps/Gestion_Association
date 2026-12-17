@@ -219,7 +219,7 @@ final class MigrationData {
     static Set<String> expectedTables() {
         Set<String> expected = new TreeSet<>(BackupService.tablesChildrenFirst());
         SEEDS.forEach(seed -> expected.add(seed.table()));
-        expected.addAll(List.of("app_users", "change_log", "change_log_row"));
+        expected.addAll(List.of("app_users", "change_log", "change_log_row", "change_restore_links"));
         return expected;
     }
 

@@ -43,7 +43,7 @@ import { PhotoEditorComponent } from './dialogs/photo-editor.component';
 import { PhotoCollageComponent } from './dialogs/photo-collage.component';
 import { PhotosService } from './services/photos.service';
 import { MessagesPageComponent } from './pages/messages-page.component';
-import { ChatPageComponent } from './pages/chat-page.component';
+import { ModulePageComponent } from './shell/module-page.component';
 import { MembersAdminComponent } from './shell/members-admin.component';
 import { ChatShareDialogComponent } from './dialogs/chat-share-dialog.component';
 import { PollEditDialogComponent } from './dialogs/poll-edit-dialog.component';
@@ -61,14 +61,10 @@ import { EventsTabComponent } from './tabs/events-tab.component';
 import { AdminTabComponent } from './tabs/admin-tab.component';
 import { AdherentsTabComponent } from './tabs/adherents-tab.component';
 import { CrTabComponent } from './tabs/cr-tab.component';
-import { NotesTabComponent } from './tabs/notes-tab.component';
-import { StocksTabComponent } from './tabs/stocks-tab.component';
 import { FestivalTabComponent } from './tabs/festival-tab.component';
 import { FestivalStocksTabComponent } from './tabs/festival-stocks-tab.component';
 import { FestivalAdminTabComponent } from './tabs/festival-admin-tab.component';
 import { PollsTabComponent } from './tabs/polls-tab.component';
-import { GymTabComponent } from './tabs/gym-tab.component';
-import { AccountingTabComponent } from './tabs/accounting-tab.component';
 import { HistoryTabComponent } from './tabs/history-tab.component';
 import { AddTaskDialogComponent } from './dialogs/add-task-dialog.component';
 import { AddEventDialogComponent } from './dialogs/add-event-dialog.component';
@@ -77,6 +73,7 @@ import { DetailDialogComponent } from './dialogs/detail-dialog.component';
 import { PopupMessageDialogComponent } from './dialogs/popup-message-dialog.component';
 import { MemberLinksDialogComponent } from './dialogs/member-links-dialog.component';
 import { AboutDialogComponent } from './dialogs/about-dialog.component';
+import { HelpDialogComponent } from './dialogs/help-dialog.component';
 import { AccountDialogComponent } from './dialogs/account-dialog.component';
 import { AddMemberDialogComponent } from './dialogs/add-member-dialog.component';
 import { AdherentDialogComponent } from './dialogs/adherent-dialog.component';
@@ -132,11 +129,11 @@ interface BrowserCloseWatcher {
   selector: 'app-root',
   standalone: true,
   imports: [CommonModule, IconComponent, SwipeDownDirective, PullRefreshComponent, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
-    DocsPageComponent, PhotosTabComponent, PhotoViewerComponent, PhotoUploadDialogComponent, PhotoEditorComponent, PhotoCollageComponent, MessagesPageComponent, ChatPageComponent, MembersAdminComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
+    DocsPageComponent, PhotosTabComponent, PhotoViewerComponent, PhotoUploadDialogComponent, PhotoEditorComponent, PhotoCollageComponent, MessagesPageComponent, ModulePageComponent, MembersAdminComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
     PlanningTabComponent, UpcomingTabComponent, TodoTabComponent, MembersTabComponent, EventsTabComponent, AdminTabComponent,
-    AdherentsTabComponent, CrTabComponent, NotesTabComponent, StocksTabComponent, FestivalTabComponent, FestivalStocksTabComponent, FestivalAdminTabComponent, PollsTabComponent, GymTabComponent, AccountingTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
+    AdherentsTabComponent, CrTabComponent, FestivalTabComponent, FestivalStocksTabComponent, FestivalAdminTabComponent, PollsTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
     AddAdminDialogComponent, DetailDialogComponent, PopupMessageDialogComponent, MemberLinksDialogComponent,
-    AboutDialogComponent, AccountDialogComponent, AddMemberDialogComponent, AdherentDialogComponent,
+    AboutDialogComponent, HelpDialogComponent, AccountDialogComponent, AddMemberDialogComponent, AdherentDialogComponent,
     AddCrDialogComponent, PinCrDialogComponent, MyTasksDialogComponent, ChatShareDialogComponent, PollEditDialogComponent, AttachmentViewerDialogComponent],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.css', './redesign.css'],
@@ -218,6 +215,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
         this.state.refreshSettings(enteringAdmin ? AppComponent.SETTINGS_MIN_AGE_MS : AppComponent.SETTINGS_MAX_AGE_MS);
       }
       this.lastPage = this.nav.page;
+      this.showHelp = false;
       this.closeMenus();
       if (!this.nav.keepFilters) {
         this.resetFilters();
@@ -391,6 +389,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
 
   /** Recharge les données propres au profil après un changement de compte ou de vue. */
   private reloadForProfile(): void {
+    this.showHelp = false;
     this.nav.ensureAllowed();
     this.undo.refresh();
     this.avatars.load();
@@ -721,13 +720,23 @@ export class AppComponent implements OnInit, AfterViewChecked {
     return `Masqué pour les autres utilisateurs (${this.nav.pathLabel('admin', 'access')})`;
   }
 
+  switchBoard(show: boolean): void {
+    if (this.nav.boardView === show) return;
+    if (!show && this.nav.sub === 'upcoming') {
+      // Les filtres propres au tableau ne doivent pas écarter des lignes sans commande pour les réafficher.
+      this.tasks.filterStatuses = this.tasks.upcomingFilterStatuses;
+      this.tasks.onlyLate = this.tasks.onlyUnassigned = this.tasks.onlyInactive = this.tasks.showDoneEvents = false;
+    }
+    this.nav.setBoard(show);
+  }
+
   /** Smartphone : bouton flottant « + » selon l'écran affiché. */
   get fabAction(): { label: string; run: () => void } | null {
     if (this.state.readOnlyBlocked || this.state.readOnlyView || !this.state.dashboard?.season.editable) {
       return null;
     }
     const key = `${this.nav.page}:${this.nav.sub}`;
-    if (['planning:list', 'planning:timeline', 'planning:board'].includes(key)) {
+    if (key === 'planning:list' || key === 'planning:timeline' || (key === 'planning:upcoming' && this.nav.boardView)) {
       return { label: 'Nouvelle tâche', run: () => (this.tasks.showAddTaskModal = true) };
     }
     if (key === 'bureau:events') {
@@ -1231,6 +1240,12 @@ export class AppComponent implements OnInit, AfterViewChecked {
 
   /** Fenêtres « À propos » et « Mon compte » */
   showAbout = false;
+  showHelp = false;
+
+  openHelp(): void {
+    this.closeMenus();
+    this.showHelp = true;
+  }
   showAccount = false;
   /** Fenêtre « Comptes et membres » et ses données (lues avant l'ouverture, puis gérées par MemberLinksDialogComponent) */
   showMemberLinks = false;

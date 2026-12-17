@@ -60,6 +60,7 @@ class TodoTests {
         JsonNode list = json.readTree(mvc.perform(get("/api/todos").with(membre())).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
         assertEquals(petrin, list.get(0).get("id").asLong(), "trié par échéance");
+        assertEquals("À faire", list.get(0).get("status").asText());
         assertTrue(list.get(0).get("eventName").isTextual());
         assertTrue(list.get(0).get("todoDate").isTextual());
         assertTrue(list.get(1).get("eventId").isNull());
@@ -68,7 +69,7 @@ class TodoTests {
         mvc.perform(put("/api/todos/" + petrin).with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"Achat d'un pétrin\",\"todoDate\":\"" + list.get(0).get("todoDate").asText()
                                 + "\",\"dueDate\":\"2027-01-15\",\"eventId\":1,\"responsible\":\"Patrice\",\"done\":true}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.done").value(true));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.done").value(true)).andExpect(jsonPath("$.status").value("Fait"));
         mvc.perform(get("/api/todos").with(membre())).andExpect(jsonPath("$[0].id").value(later)).andExpect(jsonPath("$[1].id").value(petrin));
         mvc.perform(get("/api/changes").with(admin()))
                 .andExpect(jsonPath("$[0].label").value("À faire : « Achat d'un pétrin » fait"));
@@ -80,11 +81,54 @@ class TodoTests {
     }
 
     @Test
+    void progressSurvivesOlderEditorsAndUndo() throws Exception {
+        long id = create("{\"title\":\"Devis\",\"status\":\"En cours\"}");
+        String url = "/api/todos/" + id;
+        mvc.perform(get("/api/todos").with(membre()))
+                .andExpect(jsonPath("$[0].status").value("En cours")).andExpect(jsonPath("$[0].done").value(false));
+        // L'ancienne fiche ne connaît que « done » : renommer n'efface pas le travail déjà commencé.
+        mvc.perform(put(url).with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Devis traiteur\",\"done\":false}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("En cours"));
+        // L'ancienne case renvoie toute la ligne lue, en ne changeant que « done ».
+        mvc.perform(put(url).with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Devis traiteur\",\"status\":\"En cours\",\"done\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("Fait")).andExpect(jsonPath("$.done").value(true));
+        long change = json.readTree(mvc.perform(get("/api/my-changes/last").with(membre())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        mvc.perform(post("/api/my-changes/" + change + "/undo").with(membre()).with(csrf())).andExpect(status().isOk());
+        mvc.perform(get("/api/todos").with(membre()))
+                .andExpect(jsonPath("$[0].status").value("En cours")).andExpect(jsonPath("$[0].done").value(false));
+
+        for (String value : new String[]{"À faire", "En cours", "Fait", "À faire"}) {
+            mvc.perform(put(url).with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\":\"Devis traiteur\",\"status\":\"" + value + "\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(value))
+                    .andExpect(jsonPath("$.done").value(value.equals("Fait")));
+        }
+    }
+
+    @Test
+    void progressIsValidatedAndRespectsReadOnlyMode() throws Exception {
+        long id = create("{\"title\":\"Devis\",\"done\":true}");
+        mvc.perform(post("/api/todos").with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Devis\",\"status\":\"Annulé\"}")).andExpect(status().isBadRequest());
+        mvc.perform(put("/api/todos/" + id).with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Devis\",\"status\":\"Inconnu\"}")).andExpect(status().isBadRequest());
+        mvc.perform(put("/api/settings").with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"readOnlyMode\":true}")).andExpect(status().isOk());
+        mvc.perform(put("/api/todos/" + id).with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"Devis\",\"status\":\"En cours\"}")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/todos").with(membre())).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].status").value("Fait")).andExpect(jsonPath("$[0].done").value(true));
+    }
+
+    @Test
     void todoOpenedBySomeoneElseCannotBeChangedOrDeleted() throws Exception {
         long id = create("{\"title\":\"Devis\"}");
         mvc.perform(put("/api/locks/todo/" + id).with(user("marie").roles("MEMBRE")).with(csrf())).andExpect(status().isOk());
         mvc.perform(put("/api/todos/" + id).with(membre()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"title\":\"Devis\",\"done\":true}")).andExpect(status().isConflict());
+                .content("{\"title\":\"Devis\",\"status\":\"En cours\"}")).andExpect(status().isConflict());
         mvc.perform(delete("/api/todos/" + id).with(bureau()).with(csrf())).andExpect(status().isConflict());
         // La personne qui a ouvert la fiche peut l'enregistrer
         mvc.perform(put("/api/todos/" + id).with(user("marie").roles("MEMBRE")).with(csrf()).contentType(MediaType.APPLICATION_JSON)

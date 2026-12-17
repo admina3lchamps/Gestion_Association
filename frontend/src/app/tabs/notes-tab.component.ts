@@ -18,6 +18,7 @@ import { localPrefs } from '../utils/storage';
  */
 @Component({
   selector: 'section[app-notes-tab]',
+  host: { class: 'panel' },
   standalone: true,
   imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, TileReorderDirective, RowSortDirective],
   changeDetection: ChangeDetectionStrategy.Eager,

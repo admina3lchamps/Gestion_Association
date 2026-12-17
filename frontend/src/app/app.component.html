@@ -69,6 +69,9 @@
       <ng-container *ngFor="let p of nav.staffPages"><ng-container *ngTemplateOutlet="sideEntry; context: { $implicit: p }"></ng-container></ng-container>
     </ng-container>
     <div class="side-spacer"></div>
+    <button type="button" class="side-item side-help" (click)="openHelp()" title="Aide" aria-label="Aide" aria-haspopup="dialog">
+      <app-icon name="help"></app-icon><span class="side-label">Aide</span>
+    </button>
     <!-- Proposé seulement à qui a rangé son menu : retour à l'organisation réglée par les administrateurs -->
     <button type="button" class="side-item side-reset" *ngIf="nav.arranged && nav.canArrange" (click)="nav.resetArrangement()"
             title="Rétablir mon menu : revenir à l'organisation proposée à tous">
@@ -193,6 +196,7 @@
       <button type="button" class="menu-item" (click)="refreshNow()" title="Relire les données de l'écran affiché"><app-icon class="sm" name="rotate-right"></app-icon>Actualiser</button>
       <button type="button" class="menu-item" (click)="openAccount()"><app-icon class="sm" name="user"></app-icon>Mon compte</button>
       <button type="button" class="menu-item" (click)="closeMenus(); nav.go('settings')"><app-icon class="sm" name="sliders"></app-icon>{{ nav.labelOf('settings') }}</button>
+      <button type="button" class="menu-item user-help" (click)="openHelp()" aria-haspopup="dialog"><app-icon class="sm" name="help"></app-icon>Aide</button>
       <button type="button" class="menu-item" (click)="openAbout()"><app-icon class="sm" name="info"></app-icon>À propos</button>
       <button type="button" class="menu-item" *ngIf="state.canAddAccount" (click)="addAccount()"><app-icon class="sm" name="plus"></app-icon>{{ state.otherAccounts.length ? 'Ajouter un autre compte' : 'Ajouter un compte' }}</button>
       <button type="button" class="menu-item" (click)="logout()"><app-icon class="sm" name="logout"></app-icon>Se déconnecter</button>
@@ -266,30 +270,30 @@
           </div>
         </div>
 
+        @if (nav.currentSub?.key === 'planning:upcoming' || nav.currentSub?.key === 'planning:todo') {
+          <div class="seg view-tabs board-switch" role="group" aria-label="Présentation des tâches">
+            <button type="button" [class.on]="!nav.boardView" [attr.aria-pressed]="!nav.boardView" (click)="switchBoard(false)">
+              <app-icon class="sm" name="list"></app-icon>Liste</button>
+            <button type="button" [class.on]="nav.boardView" [attr.aria-pressed]="nav.boardView" (click)="switchBoard(true)">
+              <app-icon class="sm" name="board"></app-icon>Tableau</button>
+          </div>
+        }
         <!-- Un écran par identité « rubrique d'origine:sous-rubrique », quel que soit le menu où il est rangé -->
         <ng-container [ngSwitch]="nav.page + ':' + nav.sub">
           <!-- Planning -->
           <section *ngSwitchCase="'planning:list'" class="panel bare" app-planning-tab></section>
           <section *ngSwitchCase="'planning:timeline'" class="panel bare" app-planning-timeline></section>
-          <section *ngSwitchCase="'planning:board'" class="panel bare" app-planning-board></section>
-          <section *ngSwitchCase="'planning:upcoming'" class="panel" app-upcoming-tab></section>
+          <ng-container *ngSwitchCase="'planning:upcoming'">
+            @if (nav.boardView) {
+              <section class="panel bare" app-planning-board></section>
+            } @else {
+              <section class="panel" app-upcoming-tab></section>
+            }
+          </ng-container>
           <section *ngSwitchCase="'planning:todo'" class="panel" app-todo-tab></section>
           <!-- Personnes -->
           <section *ngSwitchCase="'bureau:adherents'" class="panel" app-adherents-tab></section>
           <section *ngSwitchCase="'people:presences'" class="panel" app-members-tab></section>
-          <section *ngSwitchCase="'bureau:gym'" class="panel" app-gym-tab></section>
-          <!-- Comptabilité : chargée à la demande, comme la galerie (l'écran et son service restent hors du bundle initial) -->
-          <ng-container *ngSwitchCase="'bureau:accounting'">
-            @defer (on immediate) {
-              <section class="panel" app-accounting-tab></section>
-            } @placeholder {
-              <section class="panel"><div class="loading-box">Chargement…</div></section>
-            } @error {
-              <section class="panel"><p class="photo-more" role="alert">La comptabilité n'a pas pu être chargée : rechargez la page.</p></section>
-            }
-          </ng-container>
-          <!-- Ressources -->
-          <section *ngSwitchCase="'resources:stocks'" class="panel" app-stocks-tab></section>
           <!-- Fête patronale : écrans chargés à la demande (copies des Stocks et de l'Administratif, hors du bundle initial) -->
           <ng-container *ngSwitchCase="'festival:participants'">
             @defer (on immediate) {
@@ -321,17 +325,7 @@
           <section *ngSwitchCase="'resources:docs'" class="panel" app-docs-page></section>
           <section *ngSwitchCase="'resources:cr'" class="panel" app-cr-tab></section>
           <section *ngSwitchCase="'resources:admin'" class="panel" app-admin-tab></section>
-          <section *ngSwitchCase="'resources:notes'" class="panel" app-notes-tab></section>
           <!-- Échanges -->
-          <ng-container *ngSwitchCase="'comms:chat'">
-            @defer (on immediate) {
-              <section class="panel bare" app-chat-page></section>
-            } @placeholder {
-              <section class="panel"><div class="loading-box">Chargement…</div></section>
-            } @error {
-              <section class="panel"><p role="alert">Impossible de charger la messagerie. Actualisez la page.</p></section>
-            }
-          </ng-container>
           <section *ngSwitchCase="'comms:polls'" class="panel bare" app-polls-tab></section>
           <section *ngSwitchCase="'comms:messages'" class="panel bare" app-messages-page view="inbox"></section>
           <!-- Galerie photos : chargée à la demande, comme ses fenêtres (plus bas), pour ne pas alourdir le démarrage -->
@@ -371,6 +365,8 @@
           <!-- Paramètres personnels -->
           <section *ngSwitchCase="'settings:appearance'" class="panel bare" app-settings-menu [embed]="['appearance']"></section>
           <section *ngSwitchCase="'settings:notifications'" class="panel bare" app-settings-menu [embed]="['notifications', 'push']"></section>
+          <!-- Écrans facultatifs et leurs dépendances : voir src/modules.ts. -->
+          <app-module-page *ngSwitchDefault [screen]="nav.page + ':' + nav.sub"></app-module-page>
         </ng-container>
       </div>
     </ng-container>
@@ -412,6 +408,21 @@
   </ng-template>
 
   <!-- ==================== FENÊTRES (modal-backdrop) ==================== -->
+
+  @if (showHelp && state.me && !state.accountLeft) {
+    @defer (on immediate) {
+      <div class="modal-backdrop" app-help-dialog (closed)="showHelp = false"></div>
+    } @placeholder {
+      <p role="status">Chargement de l’aide…</p>
+    } @error {
+      <div class="modal-backdrop">
+        <div class="modal-card" role="alertdialog" aria-label="Aide indisponible">
+          <button class="modal-close" title="Fermer" aria-label="Fermer" (click)="showHelp = false">✕</button>
+          Impossible de charger l’aide. Rechargez la page.
+        </div>
+      </div>
+    }
+  }
 
   <!-- ===== Fenêtre : nouvelle tâche ===== -->
   <div class="modal-backdrop" *ngIf="tasks.showAddTaskModal" app-add-task-dialog></div>

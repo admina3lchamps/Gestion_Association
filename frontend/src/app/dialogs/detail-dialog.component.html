@@ -206,7 +206,7 @@
           <textarea appAutoGrow rows="2" [(ngModel)]="panel.draft.title" maxlength="500" [disabled]="!detail.detailEditable"
                     placeholder="Ex. : Achat d'un pétrin"></textarea>
         </div>
-        <div class="form-grid-2 keep-2">
+        <div class="form-grid-2">
           <div class="form-row">
             <label>Date</label>
             <app-date-input class="fluid" ariaLabel="Date (JJ/MM/AAAA)" [(ngModel)]="panel.draft.todoDate" [disabled]="!detail.detailEditable"></app-date-input>
@@ -231,10 +231,12 @@
                                (chosen)="panel.draft.responsible = $event.name; panel.draft.responsiblePersonId = $event.personId"></app-person-select>
           </div>
         </div>
-        <label class="check-row">
-          <input type="checkbox" [(ngModel)]="panel.draft.done" [disabled]="!detail.detailEditable" />
-          Fait
-        </label>
+        <div class="form-row">
+          <label for="todo-status">Statut</label>
+          <select id="todo-status" [(ngModel)]="panel.draft.status" [disabled]="!detail.detailEditable">
+            <option *ngFor="let s of todos.statuses" [value]="s">{{ todos.statusLabel(s) }}</option>
+          </select>
+        </div>
         <div class="form-row" *ngIf="!panel.draft.id">
           <label>Commentaire (facultatif) <span class="char-count">{{ (panel.draft.comment || '').length }} / {{ state.maxCommentLength }}</span></label>
           <textarea appAutoGrow rows="3" [(ngModel)]="panel.draft.comment" [maxlength]="state.maxCommentLength"
