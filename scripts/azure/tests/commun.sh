@@ -113,8 +113,11 @@ verifie() { # verifie <libellé> <condition…>
 journal_contient() { grep -qF -- "$1" "$JOURNAL"; }
 journal_sans() { ! grep -qF -- "$1" "$JOURNAL"; }
 sortie_contient() { printf '%s' "$SORTIE" | grep -qF -- "$1"; }
-# « Écriture » : appel dont le verbe crée, modifie, supprime, construit, arrête ou relance quelque chose
-ecritures() { grep -E '(^| )(create|update|delete|build|set|restart|activate|deactivate|stop|start|restore|reset|import)( |$)|^rest --method (put|post|patch|delete)' "$JOURNAL"; }
+# « Écriture » : appel qui modifie une ressource, hors consultation de l'aide locale de la commande.
+ecritures() {
+  grep -E '(^| )(create|update|delete|build|set|restart|activate|deactivate|stop|start|restore|reset|import)( |$)|^rest --method (put|post|patch|delete)' "$JOURNAL" \
+    | grep -vE '^postgres flexible-server db (create|delete) --help$'
+}
 sans_ecriture() { [ -z "$(ecritures)" ]; }
 version() { tr -d '[:space:]' < "$ORG_VERSION_FILE"; }
 

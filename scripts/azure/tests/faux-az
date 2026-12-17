@@ -16,6 +16,16 @@
 #     FAUX_DOMAINES_EN_ECHEC=1  la lecture de ces domaines échoue, elle seule (erreur passagère)
 #     FAUX_SERVEUR_ABSENT=1     le serveur PostgreSQL demandé n'existe pas
 #     FAUX_DB_CREATE_ECHEC=1    la création d'une base échoue
+#     FAUX_CLI_LTS=1            Azure CLI en version LTS : la base s'y nomme par « --database-name » (absent : version
+#                               actuelle, « --name ») ; chaque version refuse l'autre nom, comme la vraie (code 2)
+#     FAUX_AIDE_INCOMPLETE      commande (create ou delete) dont l'aide ne mentionne pas l'option de nom de base
+#     FAUX_BASE_ABSENTE=1       la base de dev n'existe pas sur le serveur
+#     FAUX_BASES_ILLISIBLES=1   la lecture des bases du serveur échoue sans dire si la base existe (erreur passagère)
+#     FAUX_APP_ARRETEE=1        l'application de dev est déjà arrêtée (absent : en marche jusqu'à l'appel « /stop? »)
+#     FAUX_ARRET_BLOQUE=1       l'application ne passe jamais à l'état Stopped
+#     FAUX_CONFLIT_RELANCE=1    le premier démarrage est refusé malgré la fin apparente du provisionnement
+#     FAUX_ARRET_LENT           nombre de lectures de l'état, après l'appel « /stop? », qui voient encore l'arrêt en
+#                               cours ; Azure refuse jusque-là de relancer l'application (ContainerAppOperationInProgress)
 #     FAUX_OPERATION_EN_COURS   nom d'une application qui a une opération en cours (provisioningState InProgress)
 #     FAUX_OPERATION_FIN_APRES  nombre de lectures après lequel cette opération est terminée (absent : jamais)
 #     FAUX_TENANT               tenant du compte connecté (« account show --query tenantId »)
@@ -59,6 +69,11 @@ if [ "${1:-} ${2:-}" = "acr build" ]; then
 fi
 [ -z "${FAUX_ARGUMENTS:-}" ] || printf '%s\n' "$@" >> "$FAUX_ARGUMENTS"
 args="$*"
+# L'arrêt demandé par « /stop? » est-il encore en cours ? (FAUX_ARRET_LENT)
+arret_en_cours() {
+  [ -n "${FAUX_ARRET_LENT:-}" ] && grep -q '/stop?' "$ORG_FAUX_AZ_JOURNAL" \
+    && [ "$(sed -n '/\/stop?/,$p' "$ORG_FAUX_AZ_JOURNAL" | grep -c provisioningState)" -le "$FAUX_ARRET_LENT" ]
+}
 case "$args" in
   "account show"*)
     case "$args" in
@@ -81,7 +96,8 @@ case "$args" in
         lectures="$(grep -c provisioningState "$ORG_FAUX_AZ_JOURNAL")"
         if [ -n "${FAUX_OPERATION_EN_COURS:-}" ] && { [ -z "${FAUX_OPERATION_FIN_APRES:-}" ] || [ "$lectures" -le "$FAUX_OPERATION_FIN_APRES" ]; }; then
           echo "$FAUX_OPERATION_EN_COURS"
-        fi ;;
+        fi
+        if arret_en_cours; then echo "${FAUX_APP_DEV:-}"; fi ;;
       *customDomains*)
         if [ "${FAUX_DOMAINES_EN_ECHEC:-0}" = "1" ]; then echo "ERROR: (TooManyRequests) erreur passagère" >&2; exit 1; fi
         echo "${FAUX_DOMAINES-[]}" ;;
@@ -131,7 +147,7 @@ case "$args" in
           *) echo "valeur-essai" ;;
         esac ;;
     esac ;;
-  "containerapp show"*)
+  "containerapp show"*|"rest --method get "*runningStatus*)
     case "$args" in
       *latestReadyRevisionName*)
         case "$args" in
@@ -139,7 +155,11 @@ case "$args" in
           *) echo "revision-essai" ;;
         esac ;;
       *latestRevisionName*) echo "revision-essai" ;;
-      *runningStatus*) echo "Stopped" ;;
+      *runningStatus*)
+        if [ "${FAUX_APP_ARRETEE:-0}" = "1" ]; then echo "Stopped"
+        elif ! grep -q '/stop?' "$ORG_FAUX_AZ_JOURNAL"; then echo "Running"
+        elif [ "${FAUX_ARRET_BLOQUE:-0}" = "1" ]; then echo "Progressing"
+        else echo "Stopped"; fi ;;
       *"--query id"*) echo "/subscriptions/0/resourceGroups/rg-essai/providers/Microsoft.App/containerApps/$(printf '%s' "$args" | sed -n 's/.*--name \([^ ]*\).*/\1/p')" ;;
       *customDomains*) ;;
       *"containers[0].image"*)
@@ -155,7 +175,36 @@ case "$args" in
     if [ "${FAUX_SECRET_ABSENT:-0}" = "message" ]; then echo "ERROR: (ResourceNotFound) The Resource was not found." >&2; exit 1; fi
     [ "${FAUX_SECRET_ABSENT:-0}" = "1" ] && exit 3 ;;
   "postgres flexible-server show"*) [ "${FAUX_SERVEUR_ABSENT:-0}" = "1" ] && exit 3 ;;
-  "postgres flexible-server db create"*) [ "${FAUX_DB_CREATE_ECHEC:-0}" = "1" ] && exit 1 ;;
+  "postgres flexible-server db "*)
+    if [ "${FAUX_CLI_LTS:-0}" = "1" ]; then option_base="--database-name"; else option_base="--name"; fi
+    case "$args" in
+      *" --help"*)
+        printf 'Arguments\n    --server-name -s : Name of the server.\n'
+        [ "$4" = "${FAUX_AIDE_INCOMPLETE:-}" ] || printf '    %s : The name of the database.\n' "$option_base"
+        exit 0 ;;
+      "postgres flexible-server db list"*)
+        if [ "${FAUX_BASES_ILLISIBLES:-0}" = "1" ]; then echo "ERROR: (TooManyRequests) erreur passagère" >&2; exit 1; fi
+        # Bases du serveur : celle de la production et, sauf FAUX_BASE_ABSENTE, celle du dev ; filtre « name=='…' »
+        demandee="$(printf '%s' "$args" | sed -n "s/.*name=='\([^']*\)'.*/\1/p")"
+        for base in gestion_association "${FAUX_BASE_DEV:-gestion_association_dev}"; do
+          [ "$base" = "${FAUX_BASE_DEV:-gestion_association_dev}" ] && [ "${FAUX_BASE_ABSENTE:-0}" = "1" ] && continue
+          { [ -z "$demandee" ] || [ "$demandee" = "$base" ]; } && echo "$base"
+        done
+        exit 0 ;;
+    esac
+    case " $args " in
+      *" $option_base "*) ;;
+      *) echo "ERROR: the following arguments are required: $option_base" >&2; exit 2 ;;
+    esac
+    case "$args" in
+      "postgres flexible-server db show"*|"postgres flexible-server db delete"*) [ "${FAUX_BASE_ABSENTE:-0}" = "1" ] && exit 3 ;;
+      "postgres flexible-server db create"*) [ "${FAUX_DB_CREATE_ECHEC:-0}" = "1" ] && exit 1 ;;
+    esac ;;
+  "rest --method post"*"/start?"*)
+    if arret_en_cours || { [ "${FAUX_CONFLIT_RELANCE:-0}" = "1" ] && [ "$(grep -c '/start?' "$ORG_FAUX_AZ_JOURNAL")" = 1 ]; }; then
+      echo 'Conflict({"error":{"code":"ContainerAppOperationInProgress","message":"Cannot modify a container app because there is an active provisioning operation in progress."}})' >&2
+      exit 1
+    fi ;;
   "lock list"*) [ -n "${FAUX_VERROU:-}" ] && echo "$FAUX_VERROU" ;;
 esac
 exit 0

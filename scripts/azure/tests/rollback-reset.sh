@@ -61,16 +61,36 @@ lance rollback.sh --prod
 verifie "option inconnue : code de retour 2 ($CODE)" [ "$CODE" = "2" ]
 verifie "aucun appel à az" [ ! -s "$JOURNAL" ]
 
-echo "— dev-reset.sh : base de dev recréée"
+echo "— dev-reset.sh : base de dev recréée (Azure CLI actuelle : la base s'y nomme par --name)"
 fichier_env avec-dev; export FAUX_VERROU="" FAUX_IMAGE_DEV="$C"
 lance dev-reset.sh --yes
 verifie "code de retour 0 ($CODE)" [ "$CODE" = "0" ]
-verifie "base de dev supprimée" journal_contient "postgres flexible-server db delete --resource-group rg-essai --server-name psql-essai --database-name gestion_association_dev"
-verifie "base de dev recréée (UTF8, en_US.utf8)" grep -q "postgres flexible-server db create .*--database-name gestion_association_dev .*--charset UTF8 .*--collation en_US.utf8" "$JOURNAL"
+verifie "base de dev supprimée" journal_contient "postgres flexible-server db delete --resource-group rg-essai --server-name psql-essai --name gestion_association_dev"
+verifie "base de dev recréée (UTF8, en_US.utf8)" grep -q "postgres flexible-server db create .*--name gestion_association_dev .*--charset UTF8 .*--collation en_US.utf8" "$JOURNAL"
 verifie "application de dev arrêtée avant, relancée après" sh -c '[ "$1" -lt "$2" ] && [ "$2" -lt "$3" ] && [ "$3" -lt "$4" ]' _ \
-  "$(ligne "/stop?")" "$(ligne "db delete")" "$(ligne "db create")" "$(ligne "/start?")"
+  "$(ligne "/stop?")" "$(ligne "db delete --resource-group")" "$(ligne "db create --resource-group")" "$(ligne "/start?")"
 verifie "la base de production n'est jamais nommée" sh -c '! grep -Eq "gestion_association( |$)" "$0"' "$JOURNAL"
 verifie "l'application de production n'est jamais nommée" journal_sans "$PROD"
+
+echo "— dev-reset.sh : Azure CLI en version LTS (la base s'y nomme par --database-name)"
+FAUX_CLI_LTS=1 lance dev-reset.sh --yes
+verifie "base de dev supprimée puis recréée ($CODE)" eval '[ "$CODE" = "0" ] \
+  && journal_contient "db delete --resource-group rg-essai --server-name psql-essai --database-name gestion_association_dev" \
+  && journal_contient "db create --resource-group rg-essai --server-name psql-essai --database-name gestion_association_dev"'
+
+echo "— dev-reset.sh : reprise après une remise à zéro interrompue"
+FAUX_BASE_ABSENTE=1 lance dev-reset.sh --yes
+verifie "base déjà absente : recréée sans suppression ($CODE)" eval '[ "$CODE" = "0" ] && journal_sans "db delete --resource-group" && journal_contient "db create --resource-group"'
+FAUX_APP_ARRETEE=1 lance dev-reset.sh --yes
+verifie "application déjà arrêtée : aucun arrêt redemandé, base recréée, application relancée ($CODE)" \
+  eval '[ "$CODE" = "0" ] && journal_sans "/stop?" && journal_contient "db create --resource-group" && journal_contient "/start?"'
+
+echo "— dev-reset.sh : version d'Azure CLI non reconnue"
+for commande in create delete; do
+  FAUX_AIDE_INCOMPLETE="$commande" lance dev-reset.sh --yes
+  verifie "option inconnue pour db $commande : refus ($CODE)" [ "$CODE" != "0" ]
+  verifie "aucun arrêt ni modification de la base" sans_ecriture
+done
 
 echo "— dev-reset.sh : refus"
 REPONSE="non" lance dev-reset.sh

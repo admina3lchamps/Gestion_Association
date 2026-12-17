@@ -180,7 +180,7 @@ verifie "rollback.sh --dev : fichiers non modifiés" fichiers_intacts
 essai dev-reset.sh --yes
 verifie "dev-reset.sh : code de retour 0 ($CODE)" [ "$CODE" = "0" ]
 verifie "dev-reset.sh : base « gestion_association_dev » supprimée puis recréée" \
-  eval 'journal_contient "db delete --resource-group rg-essai --server-name psql-essai --database-name gestion_association_dev" && journal_contient "db create --resource-group rg-essai --server-name psql-essai --database-name gestion_association_dev"'
+  eval 'journal_contient "db delete --resource-group rg-essai --server-name psql-essai --name gestion_association_dev" && journal_contient "db create --resource-group rg-essai --server-name psql-essai --name gestion_association_dev"'
 verifie "dev-reset.sh : aucun appel ne nomme la production (application, base, adresse)" production_jamais_nommee
 verifie "dev-reset.sh : chaque écriture nomme l'application ou la base de dev" ecritures_seulement_dev
 verifie "dev-reset.sh : fichiers non modifiés" fichiers_intacts
@@ -236,7 +236,10 @@ verifie "après une interruption : la commande relancée va au bout ($CODE), ave
   eval '[ "$CODE" = "0" ] && appels_attendus "$APPELS_DEV"'
 
 echo "— interruption au milieu de dev-reset.sh"
-PANNE_SUR="db delete" PANNE_GENRE="ctrl-c" essai dev-reset.sh --yes
+PANNE_SUR="/stop?" PANNE_GENRE="ctrl-c" essai dev-reset.sh --yes
+verifie "Ctrl C pendant la demande d'arrêt : échec ($CODE), base intacte et relance demandée" \
+  eval '[ "$CODE" != "0" ] && journal_sans "db delete --resource-group" && journal_sans "db create --resource-group" && journal_contient "/start?"'
+PANNE_SUR="db delete --resource-group" PANNE_GENRE="ctrl-c" essai dev-reset.sh --yes
 verifie "Ctrl C pendant la suppression de la base de dev : arrêt ($CODE), application de dev relancée" \
   eval '[ "$CODE" != "0" ] && journal_contient "/start?"'
 verifie "   production jamais nommée, chaque écriture nomme le dev, fichiers non modifiés" \

@@ -230,11 +230,16 @@ données réelles : Administration › Sauvegarde › « Exporter toutes les don
 le dev. La messagerie, les notifications et l'Historique ne sont pas copiés. Le fichier contient des données
 personnelles et les mots de passe de l'onglet Administratif en clair : le supprimer après usage.
 
-**Remise à zéro** : `./scripts/azure/dev-reset.sh` n'agit que sur une base dont le nom se termine par `_dev`. Il arrête
-l'application de dev, supprime et recrée la base, puis relance l'application — y compris si une étape échoue (il
-suffit alors de le relancer). Si le
-groupe de ressources porte un verrou contre les suppressions, le script ne le lève pas (il protège aussi la
-production) : il affiche les commandes à lancer.
+**Remise à zéro** : `./scripts/azure/dev-reset.sh` **efface toutes les données du dev**. Avant de confirmer, vérifiez
+le nom de la base (il doit se terminer par `_dev`) et conservez les données dont vous avez besoin. Le script vérifie
+les options de la version installée d'Azure CLI, attend que l'application de dev soit arrêtée, puis supprime et
+recrée la base. Il ne lève pas lui-même un verrou contre les suppressions du groupe de ressources : ce verrou
+protège aussi la production.
+
+Après une interruption, le script sait reprendre si l'application est déjà arrêtée ou la base absente. Si Azure
+signale une opération en cours, le script attend et réessaie la relance sans répéter la suppression. Si la base a
+été recréée et que **seule la relance échoue**, attendez la fin de l'opération et utilisez la commande de démarrage
+affichée, sans refaire une remise à zéro.
 
 **Application Android de développement** : `./scripts/android/build-apk.sh --dev` (adresse de l'application de dev lue dans
 `.env.azure`, ou donnée en argument). Son identifiant est celui de production suivi de `.dev` (`asso.gestion.app.dev`

@@ -226,4 +226,34 @@ verifie "suite indiquée" sortie_contient "dev-reset.sh"
 verifie "l'application de production n'est jamais nommée" journal_sans "$PROD"
 export FAUX_DB_CREATE_ECHEC=0
 
+echo "— dev-reset.sh : l'arrêt de l'application de dev n'est pas terminé au moment de la relancer"
+FAUX_ARRET_LENT=2 lance dev-reset.sh --yes
+verifie "remise à zéro menée à bien ($CODE)" eval '[ "$CODE" = "0" ] && sortie_contient "remis à zéro"'
+FAUX_ARRET_LENT=2 FAUX_DB_CREATE_ECHEC=1 lance dev-reset.sh --yes
+verifie "création en échec : application relancée une fois l'arrêt terminé ($CODE)" \
+  eval '[ "$CODE" != "0" ] && journal_contient "/start?" && ! sortie_contient "Relance impossible"'
+
+echo "— dev-reset.sh : Azure refuse encore la première relance après l'arrêt"
+FAUX_CONFLIT_RELANCE=1 FAUX_DB_CREATE_ECHEC=1 lance dev-reset.sh --yes
+verifie "l'échec de création reste signalé ($CODE)" [ "$CODE" != "0" ]
+verifie "relance réessayée" [ "$(grep -c '/start?' "$JOURNAL")" = 2 ]
+verifie "pas de deuxième suppression" [ "$(grep -c 'db delete --resource-group' "$JOURNAL")" = 1 ]
+
+echo "— dev-reset.sh : arrêt jamais confirmé"
+FAUX_ARRET_BLOQUE=1 lance dev-reset.sh --yes
+verifie "refus ($CODE)" [ "$CODE" != "0" ]
+verifie "aucune suppression" journal_sans "db delete --resource-group"
+verifie "aucune création" journal_sans "db create --resource-group"
+
+echo "— dev-reset.sh : la lecture des bases du serveur échoue sans dire si la base existe (erreur passagère)"
+FAUX_BASES_ILLISIBLES=1 lance dev-reset.sh --yes
+verifie "arrêt ($CODE), pas de succès annoncé" eval '[ "$CODE" != "0" ] && ! sortie_contient "remis à zéro"'
+verifie "base ni supprimée ni recréée, et annoncée telle" eval 'journal_sans "db delete --resource-group" && journal_sans "db create --resource-group" && sortie_contient "pas été modifiée"'
+verifie "application de dev relancée" journal_contient "/start?"
+
+echo "— dev-reset.sh : une opération est en cours sur l'application de dev"
+FAUX_OPERATION_EN_COURS="$DEV" lance dev-reset.sh --yes
+verifie "refus ($CODE), application nommée" eval '[ "$CODE" != "0" ] && sortie_contient "$DEV"'
+verifie "aucune écriture" sans_ecriture
+
 bilan
