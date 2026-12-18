@@ -29,6 +29,10 @@ export class GymTabComponent {
     return item.id;
   }
 
+  trackMonth(_: number, month: { label: string }): string {
+    return month.label;
+  }
+
   /** Fiche d'un participant : glissement gauche / droite pour passer au suivant (si l'option est activée). */
   onSwipeStart(e: TouchEvent): void {
     const field = (e.target as HTMLElement | null)?.closest('input, textarea, select');

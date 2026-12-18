@@ -137,8 +137,11 @@
     Aucune séance dans le calendrier.<ng-container *ngIf="gym.canEdit"> « Séances hebdomadaires… » crée une séance par semaine entre deux dates.</ng-container>
   </p>
 
-  <div class="gym-month" *ngFor="let month of gym.sessionMonths">
-    <h3 class="gym-month-title">{{ month.label }}</h3>
+  <div class="gym-month" *ngFor="let month of gym.sessionMonths; trackBy: trackMonth">
+    <h3 class="gym-month-title">
+      {{ month.label }}<span class="head-count"> · {{ month.held }}&nbsp;{{ month.held > 1 ? 'séances' : 'séance' }}</span>
+      <span class="head-count" *ngIf="month.cancelled"> · {{ month.cancelled }}&nbsp;{{ month.cancelled > 1 ? 'annulées' : 'annulée' }}</span>
+    </h3>
     <div class="gym-session" *ngFor="let s of month.sessions; trackBy: trackById"
          [class.cancelled]="s.cancelled" [class.past]="gym.isPast(s)">
       <div class="gym-session-main">

@@ -3123,3 +3123,5 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
 @media (max-width: 768px) {
   .ma-accounting, .accounting-orphan { min-height: 44px; }
 }
+
+.gym-month-title .head-count { text-transform: none; }

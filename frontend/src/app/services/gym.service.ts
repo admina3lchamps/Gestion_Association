@@ -12,6 +12,13 @@ import { normalizeForSearch } from '../utils/text';
 export type GymView = 'participants' | 'sessions';
 export type GymParticipantFilter = 'all' | 'unpaid' | 'certificate' | 'form';
 
+interface SessionMonth {
+  label: string;
+  sessions: GymSession[];
+  held: number;
+  cancelled: number;
+}
+
 const MONEY = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
 const LONG_DATE = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const MONTH = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
@@ -59,7 +66,7 @@ export class GymService {
   importWarnings: string[] = [];
 
   private cachedVisible: GymParticipant[] = [];
-  private cachedMonths: { label: string; sessions: GymSession[] }[] = [];
+  private cachedMonths: SessionMonth[] = [];
   private dirty = true;
   private loadSequence = 0;
 
@@ -534,7 +541,7 @@ export class GymService {
     return this.sessions.find((s) => !s.cancelled && s.sessionDate >= today);
   }
 
-  get sessionMonths(): { label: string; sessions: GymSession[] }[] {
+  get sessionMonths(): SessionMonth[] {
     this.recompute();
     return this.cachedMonths;
   }
@@ -658,14 +665,19 @@ export class GymService {
       return !q || normalizeForSearch(`${p.lastName} ${p.firstName} ${p.city ?? ''} ${p.email ?? ''} ${p.phone ?? ''}`).includes(q);
     });
 
-    const months: { label: string; sessions: GymSession[] }[] = [];
+    const months: SessionMonth[] = [];
     for (const s of this.sessions) {
       const label = MONTH.format(new Date(s.sessionDate + 'T12:00:00'));
-      const last = months.at(-1);
-      if (last?.label === label) {
-        last.sessions.push(s);
+      let month = months.at(-1);
+      if (month?.label !== label) {
+        month = { label, sessions: [], held: 0, cancelled: 0 };
+        months.push(month);
+      }
+      month.sessions.push(s);
+      if (s.cancelled) {
+        month.cancelled++;
       } else {
-        months.push({ label, sessions: [s] });
+        month.held++;
       }
     }
     this.cachedMonths = months;
