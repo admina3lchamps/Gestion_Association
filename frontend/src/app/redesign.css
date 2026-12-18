@@ -3138,3 +3138,12 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
 .privacy-choice .person-name { white-space: normal; }
 .privacy-purge .txt, .privacy-purge .hint-box span { overflow-wrap: anywhere; }
 .app-shell .privacy-purge .btn { max-width: 100%; white-space: normal; }
+
+/* Planning : garder les actions accessibles avec l'export vers un agenda. */
+[app-planning-toolbar] .toolbar-btns { flex-wrap: wrap; justify-content: flex-end; }
+
+/* Menu du compte : la croix retire le compte sans déclencher la bascule. */
+.user-pop .device-account { display: flex; align-items: center; }
+.device-account .menu-item { min-width: 0; flex: 1; flex-wrap: wrap; }
+.device-account .grow { flex: 1 1 5em; overflow-wrap: anywhere; }
+.device-account .icon-btn { flex: 0 0 44px; height: 44px; }

@@ -7,6 +7,7 @@ import { MultiSelectOption } from '../components/multi-select.component';
 import { AssociationEvent, DashboardResponse, PlanningTask } from '../models/planning.models';
 import { applyPickedTaskDate, clampTaskOffset, computeTaskDate, nearestTaskOffset, setExactTaskDate, formatDateFr, MAX_TASK_OFFSET, MIN_TASK_OFFSET, todayIso } from '../utils/dates';
 import { scrollBehavior } from '../utils/motion';
+import { downloadCalendar } from '../utils/icalendar';
 import { OTHER_TASK_CATEGORY, sortTaskCategories, TASK_CATEGORIES, taskCategoryIcon, taskCategoryName } from '../utils/task-categories';
 import { NBSP } from '../utils/typography';
 import { TASK_STATUSES, TASK_TODO, isTaskCancelled, isTaskClosed, taskStatusTone } from '../utils/task-status';
@@ -302,6 +303,15 @@ export class TasksService {
           || (a.taskDate ?? '').localeCompare(b.taskDate ?? ''));
     }
     return this.boardCache;
+  }
+
+  exportCalendar(): void {
+    const entries = this.boardTasks.filter(t => !isTaskCancelled(t)).map(t => ({
+      id: t.id, date: t.taskDate, summary: t.eventName ? `${t.eventName} — ${t.description}` : t.description
+    }));
+    if (!downloadCalendar('taches', entries)) {
+      this.state.showToast('Aucune tâche datée et non annulée à exporter avec ces filtres.');
+    }
   }
 
   /** Un filtre porte sur les tâches elles-mêmes (responsable, statut, recherche, en retard, non attribuées, « Mes tâches »). */

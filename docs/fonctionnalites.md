@@ -29,6 +29,8 @@
 >
 > **Gym** : activités indépendantes, chacune avec ses participants, paiements et séances. Le calendrier affiche le nombre de séances par mois, les annulations à part. Une activité archivée reste consultable mais ne se modifie plus. Les tarifs de séance sont datés par activité et alimentent une prévision saisonnière repliable (voir « Comptabilité », point 23).
 >
+> - **Agenda (.ics)** : téléchargez séparément les événements, les tâches du Planning ou les séances de Gym, puis importez le fichier dans votre agenda. Les dates occupent des journées entières. Il s'agit d'une copie ponctuelle, sans synchronisation.
+> - **Comptes de l'appareil** : les administrateurs autorisés à ajouter un compte peuvent aussi en retirer un autre depuis le menu du compte, sans le supprimer chez Microsoft.
 > - **Aide** : dans le menu latéral ou le menu du compte, recherchez une question par mot-clé. Les réponses tiennent compte du profil affiché et des écrans disponibles. Les boutons ouvrent directement l'onglet concerné, même renommé ou déplacé.
 > - **Accueil** : les blocs « Mes tâches » et « À faire » indiquent le statut de chaque action ouverte, en plus de l'échéance ou du retard. Le bouton de validation permet de la terminer directement.
 > - **Protection des données** : les administrateurs sont prévenus en cas de hausse inhabituelle d'activité. Des plafonds limitent les changements en série. Dans l'Historique, un administrateur peut revenir à une date après aperçu et sauvegarde (points 9 et 21).
@@ -84,6 +86,7 @@
 > - **Barre de mise en forme** (Notes, e-mail groupé) : repliée par défaut, dépliée par « Aa Mise en forme » (choix mémorisé sur l'appareil).
 
 1. **Rubrique « Planning »** (Liste, Chronologie, À venir, À faire)
+   - **Agenda (.ics)** : dans la Liste ou la Chronologie, réglez les filtres avant de télécharger les tâches. Les tâches datées, même passées, sont retenues sauf les annulations. Replier une activité ne l'exclut pas. Pour inclure les activités terminées, activez **Terminés**. Les repères du Jour J s'exportent depuis Événements.
    - **Tableau** : dans « À venir » ou « À faire », choisissez **Tableau** à la place de **Liste**. Pour changer de statut, faites glisser la carte dans la colonne voulue, même vide, sans viser une autre tâche. Au clavier ou sur téléphone, utilisez le statut de la carte.
    - Regroupement par activité (triées par **date J**) avec, dans l'en-tête de chaque activité, son **responsable global** (le même que dans l'onglet Événements, modifiable ici par le bureau). Un **clic sur l'en-tête de l'activité** replie / déplie ses tâches (boutons « Tout replier / Tout déplier »). À **chaque arrivée** sur Planning › Liste ou Chronologie, sur ordinateur comme sur smartphone, toutes les activités et catégories sont **repliées** ; seuls les liens qui visent des tâches les montrent dépliées (lien filtré de l'Accueil ou du suivi du bureau, clic sur un événement de l'Accueil). L'en-tête d'une activité affiche son nom, la date du Jour J, son responsable global, l'avancement (tâches faites / total) et le bouton « Tout déplier / Tout replier » de ses catégories.
    - Les barres d'avancement restent alignées quel que soit le nombre de chiffres du compteur. Sur ordinateur, la barre et le bouton « Tout déplier / Tout replier » passent ensemble à la ligne si la place manque.
@@ -129,6 +132,7 @@
    - Ligne **Total** colorée selon le pourcentage de membres présents. Les valeurs d'origine sont **orange** sous 75 %, **rouge** sous 50 % ; pour la **FDF** (événement nommé « FDF ») : orange sous 85 %, rouge sous 75 %. Dans **Administration › Saison et seuils**, les administrateurs règlent ces pourcentages avec des curseurs. Chaque événement de la saison affichée peut avoir ses propres seuils. **Supprimer les seuils personnalisés** retire uniquement le réglage propre à cet événement, qui reste dans le planning et reprend les seuils par défaut Événements ou FDF (les seuils par défaut ne peuvent pas être supprimés). Les réglages propres à un événement d'une saison close sont en consultation seule.
 
 3. **Onglet « Événements »** (Espace bureau › Événements, réservé au bureau)
+   - **Agenda (.ics)** télécharge les événements affichés qui ont une date, à raison d'une journée par événement. Désactivez **Sans responsable global** pour reprendre toute la saison.
    - Gestion des activités de la saison, triées par date J (données de démonstration de la saison 2026–2027 : forum des associations, assemblée générale, loto, marché de Noël, vide-grenier, fête de fin d'année, Gym, réunions de préparation…).
    - Modification de la **Date** (Jour J), de la période, de la couleur et du **Responsable global** avec recalcul immédiat de tout le planning.
    - **Couleurs** : on choisit la couleur des tâches dans une large palette (90 nuances) ; la **couleur du Jour J est calculée automatiquement** (même teinte, plus foncée). Les couleurs Jour J existantes ont été recalculées selon cette règle (migration `V9`).
@@ -295,6 +299,7 @@
    - Planning › À faire : bouton **⧉ Dupliquer** dans la fiche de chaque entrée.
 
 13. **Menu du compte (initiales en haut à droite)**
+   - **Retirer de cet appareil** : si vous pouvez ajouter un compte (profil administrateur et premier compte mémorisé administrateur), utilisez la croix à côté d'un autre compte, puis confirmez. Il disparaît du menu et du changement rapide. Le téléphone ne reçoit plus ses notifications. Son compte Microsoft, ses données et ses autres appareils ne changent pas. Pour le retrouver ici, ajoutez-le à nouveau.
    - Cercle avec l'initiale du prénom (deux initiales pour un prénom composé, ex. « AS » pour Anne-Sophie). Chacun peut le remplacer par une **image** (partie choisie par déplacement et zoom ; enregistrée en 256 × 256).
    - Le menu (titre : Prénom Nom) propose :
      - **À propos** : version, mention de la licence (logiciel libre, AGPL-3.0) avec le lien « Code source » (qu'une association peut masquer : voir [Licence](../README.md#licence)), et informations sur les cookies.
@@ -428,6 +433,7 @@
    - **Local et tests** : SharePoint y est remplacé par un stockage en mémoire (`InMemoryPhotoStore`, sources de test, branché par `DevUiApplication`) ; les photos déposées en local disparaissent à l'arrêt du serveur. Sans SharePoint configuré, l'écran propose le lien vers SharePoint.
 
 22 bis. **Gym › Séances** (Espace bureau)
+   - **Agenda (.ics)** télécharge les séances non annulées de la saison et de l'activité choisies, même passées. Le fichier reprend la date, le nom de l'activité et le libellé, sans notes ni participants.
    - Pour l'activité et la saison choisies, chaque mois du calendrier indique le nombre de séances non annulées, passées et à venir. Les annulations restent visibles et sont comptées à part : « Septembre 2026 · 4 séances · 1 annulée ».
    - Annuler ou rétablir une séance actualise le mois et le total de la saison. Si toutes les séances d'un mois sont annulées, celui-ci reste affiché.
 

@@ -1,5 +1,6 @@
 package asso.gestion;
 
+import asso.gestion.security.AuthController;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,6 +38,7 @@ class EventTemplatesAndAccountTests {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private AuthController auth;
 
     private static RequestPostProcessor membre() {
         return user("membre").roles("MEMBRE");
@@ -126,6 +133,74 @@ class EventTemplatesAndAccountTests {
                 .andExpect(jsonPath("$.role").value("Membre"));
         mvc.perform(delete("/api/me/avatar").with(membre()).with(csrf())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.avatar").doesNotExist());
+    }
+
+    @Test
+    void removalStartedBeforeASwitchCannotForgetTheNewlyActiveAccount() throws Exception {
+        var session = new MockHttpSession();
+        var phone = mvc.perform(get("/api/me").session(session).with(admin())).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("ORG_ACCOUNTS");
+        mvc.perform(get("/api/me").session(session).cookie(phone).with(membre())).andExpect(status().isOk());
+        mvc.perform(get("/api/me").session(session).cookie(phone).with(admin())).andExpect(status().isOk());
+
+        // Un onglet a déjà passé le contrôle des droits quand l'autre termine sa bascule.
+        var pending = new MockHttpServletRequest();
+        pending.setSession(session);
+        pending.setCookies(phone);
+        var previous = (SecurityContext) session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        mvc.perform(post("/api/me/accounts/switch").session(session).cookie(phone).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.username").value("membre"));
+        try {
+            SecurityContextHolder.setContext(previous);
+            assertThrows(IllegalArgumentException.class,
+                    () -> auth.removeAccount(new AuthController.SwitchAccountPayload("membre"), pending));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM device_accounts", Integer.class));
+    }
+
+    @Test
+    void onlyAnAdministratorCanForgetAnotherAccountOnAnAdminStartedDevice() throws Exception {
+        var session = new org.springframework.mock.web.MockHttpSession();
+        var phone = mvc.perform(get("/api/me").session(session).with(admin())).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("ORG_ACCOUNTS");
+        var other = mvc.perform(get("/api/me").with(membre())).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("ORG_ACCOUNTS");
+        mvc.perform(get("/api/me").cookie(other).with(admin())).andExpect(status().isOk());
+        mvc.perform(get("/api/me").session(session).cookie(phone).with(membre())).andExpect(status().isOk());
+        mvc.perform(get("/api/me").session(session).cookie(phone).with(admin())).andExpect(status().isOk());
+
+        String remove = "/api/me/accounts/remove";
+        String target = "{\"username\":\" MEMBRE \"}";
+        mvc.perform(post(remove).cookie(phone).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(target))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(remove).cookie(phone).with(admin()).contentType(MediaType.APPLICATION_JSON).content(target))
+                .andExpect(status().isForbidden());
+        for (var who : List.of(membre(), bureau(), user("autre").roles("MEMBRE", "BUREAU", "ADMIN"))) {
+            mvc.perform(post(remove).cookie(phone).with(who).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(target))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(post(remove).cookie(other).with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(target))
+                .andExpect(status().isForbidden());
+        for (String username : List.of(" ADMIN ", "", "absent")) {
+            mvc.perform(post(remove).cookie(phone).with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"username\":\"" + username + "\"}")).andExpect(status().isBadRequest());
+        }
+        mvc.perform(post(remove).session(session).cookie(phone).with(admin()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(target))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].username").value("admin")).andExpect(jsonPath("$[0].current").value(true));
+        mvc.perform(post("/api/me/accounts/switch").session(session).cookie(phone).with(admin()).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(target)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/me").cookie(other).with(admin())).andExpect(jsonPath("$.accounts.length()").value(2));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM app_users WHERE username = 'membre'", Integer.class));
+
+        // Reconnexion dans une autre session : l'ancienne ne dispose plus de la bascule immédiate.
+        mvc.perform(get("/api/me").cookie(phone).with(membre())).andExpect(status().isOk());
+        mvc.perform(post("/api/me/accounts/switch").session(session).cookie(phone).with(admin()).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(target))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.redirect").exists());
     }
 
     @Test

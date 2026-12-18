@@ -5,6 +5,8 @@
       Sans responsable global <span class="n">{{ events.withoutLead.length }}</span></button>
     <p class="readonly-hint" *ngIf="!state.isBureau">🔒 Consultation seule : les modifications sont réservées aux membres du bureau.</p>
   </div>
+  <button type="button" class="btn btn-outline-dark" (click)="events.exportCalendar()"
+          title="Exporter les événements affichés vers un agenda">Agenda (.ics)</button>
   <button class="btn btn-primary" *ngIf="state.canEditSeasonBureau" (click)="events.openAddEventModal()">+ Ajouter un événement</button>
 </div>
 

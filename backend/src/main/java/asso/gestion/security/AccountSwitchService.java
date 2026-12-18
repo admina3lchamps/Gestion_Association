@@ -6,11 +6,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -154,6 +156,36 @@ public class AccountSwitchService {
                 hash(token.get()));
     }
 
+    /** Même condition que pour l'ajout : profil administrateur et premier compte de l'appareil administrateur. */
+    @Transactional
+    public List<ConnectedAccount> removeAccount(String targetUsername, HttpServletRequest request) {
+        if (!currentUserService.current().admin() || currentUserService.viewAs() != null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        String current = currentUserService.authenticatedUsername().strip().toLowerCase(Locale.ROOT);
+        String hash = knownDeviceHash(request).orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
+        List<ConnectedAccount> accounts = listAccounts(request, current);
+        if (accounts.isEmpty() || !"Admin".equals(accounts.getFirst().role())
+                || accounts.stream().noneMatch(ConnectedAccount::current)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        String target = targetUsername == null ? "" : targetUsername.strip().toLowerCase(Locale.ROOT);
+        if (target.equals(current)) {
+            throw new IllegalArgumentException("Le compte en cours ne peut pas être retiré de cet appareil.");
+        }
+        if (target.isEmpty() || jdbc.update("DELETE FROM device_accounts WHERE switcher_hash = ? AND username = ?",
+                hash, target) == 0) {
+            throw new IllegalArgumentException("Compte non connecté sur cet appareil");
+        }
+        // Le téléphone reçoit aussi les notifications du compte qui l'a enregistré, même absent de la liste.
+        jdbc.update("UPDATE user_devices SET username = ? WHERE switcher_hash = ? AND username = ?", current, hash, target);
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            sessionAccounts(session).remove(target);
+        }
+        return accounts.stream().filter(a -> !a.username().equals(target)).toList();
+    }
+
     /**
      * Compte demandé (ou compte suivant sur cet appareil si {@code targetUsername} est vide) : renvoie son
      * authentification si ce compte s'est authentifié auprès de Microsoft dans la session HTTP en cours ; sinon vide —
@@ -191,7 +223,9 @@ public class AccountSwitchService {
             chosen = accounts.get((idx + 1) % accounts.size());
         }
 
-        jdbc.update("UPDATE device_accounts SET last_used_at = ? WHERE id = ?", now(), chosen.id());
+        if (jdbc.update("UPDATE device_accounts SET last_used_at = ? WHERE id = ?", now(), chosen.id()) == 0) {
+            throw new IllegalArgumentException("Compte non connecté sur cet appareil");
+        }
         writeCookie(request, response, token, COOKIE_MAX_AGE);
 
         HttpSession session = request.getSession(false);

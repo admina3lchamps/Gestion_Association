@@ -7,6 +7,7 @@ import {
   GymActivity, GymOverview, GymParticipant, GymParticipantPayload, GymPayment, GymPaymentMode, GymSession
 } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
+import { downloadCalendar } from '../utils/icalendar';
 import { normalizeForSearch } from '../utils/text';
 
 export type GymView = 'participants' | 'sessions';
@@ -539,6 +540,22 @@ export class GymService {
 
   get sessions(): GymSession[] {
     return this.overview?.sessions ?? [];
+  }
+
+  get canExportCalendar(): boolean {
+    return !this.loading && !!this.overview && this.overview.activityId === this.activityId
+      && this.overview.seasonId === this.seasonId && this.heldSessionCount > 0;
+  }
+
+  exportCalendar(): void {
+    const activity = this.selectedActivity;
+    if (!activity || !this.canExportCalendar) return;
+    const entries = this.sessions.filter(s => !s.cancelled).map(s => ({
+      id: s.id, date: s.sessionDate, summary: s.label ? `${activity.name} — ${s.label}` : activity.name
+    }));
+    if (!downloadCalendar(`seances-${activity.id}`, entries)) {
+      this.state.showToast('Aucune séance datée à exporter.');
+    }
   }
 
   get heldSessionCount(): number {

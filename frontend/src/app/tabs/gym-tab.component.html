@@ -23,9 +23,11 @@
     </label>
     <button type="button" class="btn btn-primary" *ngIf="gym.canEdit" (click)="gym.openParticipant()">+ Ajouter un participant</button>
   </div>
-  <div class="gym-actions" *ngIf="gym.view === 'sessions' && gym.canEdit">
-    <button type="button" class="btn btn-outline-dark" (click)="gym.openSeries()">🗓️ Séances hebdomadaires…</button>
-    <button type="button" class="btn btn-primary" (click)="gym.openSession()">+ Ajouter une séance</button>
+  <div class="gym-actions" *ngIf="gym.view === 'sessions'">
+    <button type="button" class="btn btn-outline-dark" [disabled]="!gym.canExportCalendar" (click)="gym.exportCalendar()"
+            title="Exporter les séances de cette activité vers un agenda, hors annulations">Agenda (.ics)</button>
+    <button type="button" class="btn btn-outline-dark" *ngIf="gym.canEdit" (click)="gym.openSeries()">🗓️ Séances hebdomadaires…</button>
+    <button type="button" class="btn btn-primary" *ngIf="gym.canEdit" (click)="gym.openSession()">+ Ajouter une séance</button>
   </div>
 </div>
 

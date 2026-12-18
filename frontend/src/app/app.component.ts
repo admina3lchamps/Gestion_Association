@@ -70,7 +70,7 @@ import { AdherentDialogComponent } from './dialogs/adherent-dialog.component';
 import { AddCrDialogComponent } from './dialogs/add-cr-dialog.component';
 import { PinCrDialogComponent } from './dialogs/pin-cr-dialog.component';
 import { MyTasksDialogComponent } from './dialogs/my-tasks-dialog.component';
-import { MemberLinks, Profile } from './models/planning.models';
+import { ConnectedAccount, MemberLinks, Profile } from './models/planning.models';
 import { linkFormLabels, makeTappableFocusable } from './utils/a11y';
 import { onAndroidEvent } from './utils/android';
 import { scrollBehavior } from './utils/motion';
@@ -853,6 +853,27 @@ export class AppComponent implements OnInit, AfterViewChecked {
 
   avatarSwitched = false;
   private switchingAccount = false;
+  removingAccount = false;
+
+  removeAccount(account: ConnectedAccount): void {
+    const me = this.state.me;
+    if (!me || !this.state.canAddAccount || account.current || this.removingAccount || this.switchingAccount) return;
+    if (!window.confirm(`Retirer ${account.displayName} (${account.username}) de cet appareil ?\n\n`
+      + 'Le compte Microsoft et ses données seront conservés. Pour le retrouver ici, il faudra l’ajouter à nouveau.')) return;
+    this.removingAccount = true;
+    this.api.removeAccount(account.username).subscribe({
+      next: accounts => {
+        this.removingAccount = false;
+        if (this.state.me !== me) return;
+        me.accounts = accounts;
+        this.state.showToast('Compte retiré de cet appareil.');
+      },
+      error: (e: HttpErrorResponse) => {
+        this.removingAccount = false;
+        this.state.onWriteError(e);
+      }
+    });
+  }
 
   /**
    * Menu du compte › « Ajouter un (autre) compte » : ouvre une fois la sélection Microsoft pour connecter un compte
@@ -868,7 +889,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
    * de l'écran ni passage par le choix de compte Microsoft.
    */
   switchToAccount(username?: string): void {
-    if (this.switchingAccount) {
+    if (this.switchingAccount || this.removingAccount) {
       return;
     }
     this.closeMenus();

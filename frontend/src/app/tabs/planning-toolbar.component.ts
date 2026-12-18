@@ -45,6 +45,8 @@ import { AppearanceService } from '../services/appearance.service';
         </div>
         <span class="toolbar-btns">
           <ng-content select="[tb-extra]"></ng-content>
+          <button type="button" class="btn" (click)="tasks.exportCalendar()"
+                  title="Exporter les tâches filtrées vers un agenda, hors annulations">Agenda (.ics)</button>
           <button type="button" class="btn collapse-all" *ngIf="collapsible" (click)="tasks.setAllCollapsed(tasks.allExpanded)">
             <app-icon class="sm" [name]="tasks.allExpanded ? 'chev-right' : 'chev-down'"></app-icon>{{ tasks.allExpanded ? 'Tout replier' : 'Tout déplier' }}</button>
           <button type="button" class="btn primary new-task" *ngIf="state.canEditSeason" (click)="tasks.showAddTaskModal = true">

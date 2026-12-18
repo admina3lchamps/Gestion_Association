@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.HtmlUtils;
+import org.springframework.web.util.WebUtils;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -39,6 +40,8 @@ import java.util.Locale;
 import asso.gestion.message.UserMessageService.DismissKind;
 import asso.gestion.settings.UserAppearanceService;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * Identité de l'utilisateur connecté et pages liées à la connexion.
@@ -87,6 +90,17 @@ public class AuthController {
         this.accountSwitch = accountSwitch;
     }
 
+    /** Deux onglets partagent la session : une bascule doit être terminée avant tout retrait ou mémorisation. */
+    private <T> T withCurrentAccount(HttpServletRequest request, Supplier<T> action) {
+        synchronized (WebUtils.getSessionMutex(request.getSession())) {
+            Authentication active = securityContextRepository.loadDeferredContext(request).get().getAuthentication();
+            if (!Objects.equals(active, SecurityContextHolder.getContext().getAuthentication())) {
+                throw new IllegalArgumentException("Le compte ou la vue a changé dans un autre onglet. Rechargez la page.");
+            }
+            return action.get();
+        }
+    }
+
     /**
      * Identité et droits effectifs de l'utilisateur. Hors « vue comme », enregistre aussi le compte (nom Microsoft,
      * adresse personnelle), le lie à l'appareil (changement rapide de compte) et note l'ouverture de l'application.
@@ -95,6 +109,11 @@ public class AuthController {
     public Map<String, Object> me(HttpServletRequest request, HttpServletResponse response,
                                   @RequestParam(name = "startup", defaultValue = "false") boolean startup,
                                   @RequestParam(name = "device", required = false) String device) {
+        return withCurrentAccount(request, () -> currentProfile(request, response, startup, device));
+    }
+
+    private Map<String, Object> currentProfile(HttpServletRequest request, HttpServletResponse response,
+                                               boolean startup, String device) {
         HttpSession session = request.getSession();
         CurrentUserService.CurrentUser u = currentUserService.current();
         String[] viewAs = currentUserService.viewAs();
@@ -125,6 +144,12 @@ public class AuthController {
 
     public record SwitchAccountPayload(String username) {}
 
+    @PostMapping("/api/me/accounts/remove")
+    public List<AccountSwitchService.ConnectedAccount> removeAccount(@RequestBody SwitchAccountPayload payload,
+                                                                      HttpServletRequest request) {
+        return withCurrentAccount(request, () -> accountSwitch.removeAccount(payload.username(), request));
+    }
+
     /**
      * Passe à un autre compte déjà connecté sur cet appareil (ou au compte suivant si {@code username} est absent).
      * Immédiat si ce compte s'est authentifié dans la session en cours ; sinon la réponse {@code {"redirect": …}} renvoie
@@ -133,6 +158,11 @@ public class AuthController {
     @PostMapping("/api/me/accounts/switch")
     public Map<String, Object> switchAccount(@RequestBody(required = false) SwitchAccountPayload payload,
                                              HttpServletRequest request, HttpServletResponse response) {
+        return withCurrentAccount(request, () -> switchAndRemember(payload, request, response));
+    }
+
+    private Map<String, Object> switchAndRemember(SwitchAccountPayload payload, HttpServletRequest request,
+                                                   HttpServletResponse response) {
         String target = payload == null ? null : payload.username();
         AccountSwitchService.SwitchResult result = accountSwitch.switchAccount(
                 target, currentUserService.authenticatedUsername(), request, response);
@@ -147,7 +177,7 @@ public class AuthController {
         context.setAuthentication(switched);
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
-        return me(request, response, false, null);
+        return currentProfile(request, response, false, null);
     }
 
     public record ViewAsUser(String username, String displayName, String memberName) {}
@@ -262,6 +292,10 @@ public class AuthController {
     @PostMapping("/api/me/view-as")
     public Map<String, Object> viewAs(@RequestBody ViewAsPayload payload, HttpServletRequest request,
                                       HttpServletResponse response) {
+        return withCurrentAccount(request, () -> changeView(payload, request, response));
+    }
+
+    private Map<String, Object> changeView(ViewAsPayload payload, HttpServletRequest request, HttpServletResponse response) {
         if (payload == null || payload.profile() == null) {
             throw new IllegalArgumentException("Profil manquant");
         }
@@ -282,7 +316,7 @@ public class AuthController {
         context.setAuthentication(withAuthorities(current, authorities));
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
-        return me(request, response, false, null);
+        return currentProfile(request, response, false, null);
     }
 
     /**

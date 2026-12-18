@@ -159,13 +159,22 @@
     <div class="popover user-pop" *ngIf="state.showUserMenu && state.me as me" role="dialog" aria-label="Menu du compte">
       <div class="who"><span class="avatar"><img *ngIf="state.avatarImage; else whoInitials" [src]="state.avatarImage" alt="" /><ng-template #whoInitials>{{ state.initials }}</ng-template></span>
         <div><b>{{ me.displayName }}</b><small><span class="badge" [ngClass]="me.admin ? 'admin' : me.bureau ? 'bureau' : 'member'">{{ me.viewAsUser ? 'Vue : ' + me.viewAsUser.displayName : state.profileLabel }}</span></small></div></div>
-      <button type="button" class="menu-item" *ngFor="let acc of state.otherAccounts" (click)="switchToAccount(acc.username)">
-        <span class="avatar sm"><img *ngIf="acc.avatar; else accInitials" [src]="acc.avatar" alt="" /><ng-template #accInitials>{{ state.initialsFor(acc.displayName) }}</ng-template></span>
-        <span class="grow">{{ acc.displayName }}</span><span class="badge muted">{{ acc.role }}</span>
-      </button>
+      @for (acc of me.accounts; track acc.username) {
+        @if (!acc.current) {
+          <div class="device-account">
+            <button type="button" class="menu-item" [disabled]="removingAccount" (click)="switchToAccount(acc.username)">
+              <span class="avatar sm"><img *ngIf="acc.avatar; else accInitials" [src]="acc.avatar" alt="" /><ng-template #accInitials>{{ state.initialsFor(acc.displayName) }}</ng-template></span>
+              <span class="grow">{{ acc.displayName }}</span><span class="badge muted">{{ acc.role }}</span>
+            </button>
+            <button type="button" class="icon-btn" *ngIf="state.canAddAccount" [disabled]="removingAccount"
+                    [attr.aria-label]="'Retirer de cet appareil : ' + acc.displayName" title="Retirer de cet appareil"
+                    (click)="removeAccount(acc)"><app-icon class="sm" name="x"></app-icon></button>
+          </div>
+        }
+      }
       <ng-container *ngIf="me.adminAccount">
         <div class="menu-lbl" id="view-lbl">Vue</div>
-        <select class="input" aria-labelledby="view-lbl" [value]="state.profileValue" (change)="changeProfile($any($event.target).value)">
+        <select class="input" aria-labelledby="view-lbl" [disabled]="removingAccount" [value]="state.profileValue" (change)="changeProfile($any($event.target).value)">
           <option value="ADMIN">Admin</option><option value="BUREAU">Bureau</option><option value="MEMBRE">Membre</option>
           <optgroup label="Une personne (consultation seule)" *ngIf="state.viewAsUsers.length > 0 || me.viewAsUser">
             <option *ngIf="me.viewAsUser && !state.hasViewAsUser(me.viewAsUser.username)" [value]="'USER:' + me.viewAsUser.username">{{ me.viewAsUser.displayName }}</option>

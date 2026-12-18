@@ -81,6 +81,20 @@ class DeviceAccountsNotificationTests {
     }
 
     @Test
+    void forgettingTheRegisteredOwnerOnlyStopsTheirNotificationsOnThisPhone() throws Exception {
+        Cookie phone = open(null, admin());
+        open(phone, monique());
+        register(monique(), phone, TOKEN);
+        Cookie other = open(null, monique());
+        register(monique(), other, OTHER_TOKEN);
+        assertEquals(List.of("admin", "monique"), notifications.device(TOKEN).orElseThrow().accounts());
+        mvc.perform(post("/api/me/accounts/remove").cookie(phone).with(admin()).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"monique\"}")).andExpect(status().isOk());
+        assertEquals(List.of("admin"), notifications.device(TOKEN).orElseThrow().accounts());
+        assertEquals(List.of("monique"), notifications.device(OTHER_TOKEN).orElseThrow().accounts());
+    }
+
+    @Test
     void deviceReceivesTheNotificationsOfEveryAccountOpenedOnItWhateverTheDisplayedAccount() throws Exception {
         Cookie phone = phoneOfMoniqueDisplayingAdmin();
         // Un appareil, dont le dernier compte affiché est le propriétaire ; seule l'empreinte du cookie est conservée
@@ -234,6 +248,8 @@ class DeviceAccountsNotificationTests {
         mvc.perform(post("/api/me/view-as").session(session).with(adminLogin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"profile\":\"MEMBRE\",\"username\":\"patrice\"}")).andExpect(status().isOk());
         List<Map<String, Object>> before = jdbc.queryForList("SELECT * FROM user_devices ORDER BY id");
+        mvc.perform(post("/api/me/accounts/remove").session(session).cookie(adminPhone).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"patrice\"}")).andExpect(status().isForbidden());
         for (String path : List.of("/api/me/notifications/devices", "/api/me/notifications/devices/unregister")) {
             mvc.perform(post(path).session(session).cookie(adminPhone).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                     .content("{\"token\":\"" + OTHER_TOKEN + "\"}")).andExpect(status().is4xxClientError());

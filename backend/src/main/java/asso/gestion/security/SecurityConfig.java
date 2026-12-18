@@ -81,6 +81,7 @@ public class SecurityConfig {
                 // Changement de profil de visualisation : réservé aux comptes administrateurs (quel que soit le profil affiché)
                 .requestMatchers("/api/me/view-as", "/api/me/view-as/**").hasAuthority(Roles.ADMIN_ACCOUNT_AUTHORITY)
                 .requestMatchers("/api/me").authenticated()
+                .requestMatchers("/api/me/accounts/remove").hasRole(Roles.ADMIN)
                 // « Mon compte », « Thème » personnel par appareil et changement rapide entre comptes de l'appareil
                 .requestMatchers("/api/me/avatar", "/api/me/appearance", "/api/me/accounts/**").hasRole(Roles.MEMBRE)
                 // Favoris personnels (étoile d'une tâche, d'une note… et bloc « Favoris » de l'Accueil) : chacun les siens

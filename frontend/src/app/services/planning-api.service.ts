@@ -23,6 +23,7 @@ import {
   CommentTarget,
   ItemComment,
   TodoItem,
+  ConnectedAccount,
   CurrentUser,
   ImportSummary,
   SharePointBackupStatus,
@@ -1104,6 +1105,11 @@ export class PlanningApiService {
   /** POST /api/me/accounts/switch — passe instantanément à un autre compte déjà connecté sur cet appareil. Qui : membres. */
   switchAccount(username?: string): Observable<CurrentUser & { redirect?: string }> {
     return this.http.post<CurrentUser & { redirect?: string }>(`${this.baseUrl}/me/accounts/switch`, username ? { username } : {});
+  }
+
+  /** Oublie un autre compte de cet appareil et rend les comptes restants. Qui : administrateurs. */
+  removeAccount(username: string): Observable<ConnectedAccount[]> {
+    return this.http.post<ConnectedAccount[]>(`${this.baseUrl}/me/accounts/remove`, { username });
   }
 
   /** POST /logout — ferme la session (et oublie les comptes mémorisés sur l'appareil). */
