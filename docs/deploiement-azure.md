@@ -269,7 +269,27 @@ pas modifié.
 **La base n'est pas modifiée par un retour arrière.** Les migrations ne vont que vers l'avant ; l'ancienne version
 redémarre sur la base plus récente parce que Flyway ignore les migrations qu'elle ne connaît pas et que la vérification
 du schéma accepte des tables et colonnes en plus. Les données saisies avec la nouvelle version restent en place. Cela
-ne vaut que si la règle suivante est respectée.
+ne vaut que si la règle des migrations, plus bas, est respectée.
+
+**Version d'essai déployée puis retirée.** Une branche qui ajoute ses propres migrations et qui a été déployée — en
+dev, ou en production par `--promote`, qui met en production l'image du dev quelle que soit la branche dont elle
+vient — laisse dans la base ses migrations et ses tables. **Supprimer la branche ne retire rien d'une base.** La
+version suivante démarre quand même : une migration appliquée que l'image ne connaît pas est ignorée, qu'elle soit plus
+récente que les siennes (retour arrière) ou placée entre elles (essai retiré) ; l'empreinte des migrations qu'elle
+connaît reste vérifiée, et une de ses migrations que la base n'aurait pas reçue à son rang reste refusée
+(`spring.flyway.ignore-migration-patterns`, `application.yml`). Ce qui reste d'un essai retiré :
+
+- ses **tables**, inutilisées, avec ce qui y a été saisi : l'application n'y touche pas. Si une ligne d'une de ces
+  tables cite, sans suppression en cascade, une ligne de l'application (un membre, une activité…), celle-ci ne se
+  supprime plus, et l'import d'une sauvegarde est refusé (« Import impossible, aucune donnée n'a été modifiée »), tant
+  que la table de l'essai n'est pas vidée. En dev, `./scripts/azure/dev-reset.sh` repart d'une base neuve ; en
+  production, ces tables ne se vident ou ne se retirent qu'à la main, sur décision d'un administrateur ;
+- ses **numéros de migration**, qui ne se réattribuent jamais : sur cette base, une migration de même numéro et d'un
+  autre contenu serait refusée (`Migration checksum mismatch`). C'est pourquoi le dépôt passe de V68 à V71 : les
+  numéros 69 et 70 ont été portés par une version d'essai retirée.
+
+Dans le journal du démarrage, `Successfully validated … migrations` compte alors les migrations de l'essai en plus de
+celles du dépôt.
 
 **Règle des migrations** : une migration doit laisser fonctionner la version précédente de l'application.
 

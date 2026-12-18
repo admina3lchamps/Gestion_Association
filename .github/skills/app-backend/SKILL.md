@@ -12,6 +12,18 @@ les fonctionnalités plus récentes (À faire, sondages, notes, messagerie…) :
 ## Migrations Flyway (`src/main/resources/db/migration/`)
 
 - **Jamais de modification d'un fichier existant** : ajouter `V<n+1>__sujet.sql`, commenté en français.
+- **Numéro d'une nouvelle migration** : le plus grand du dossier, plus un — jamais un numéro libre au milieu. Le dépôt
+  passe de V68 à V71 : 69 et 70 ont été portés par une version d'essai retirée, qu'une base en service a reçue ; les
+  réattribuer la ferait refuser (`Migration checksum mismatch`).
+- **Une base peut porter des migrations et des tables que le code ne connaît pas** : celles d'une version plus récente
+  (retour arrière) et celles d'un essai déployé puis retiré — en dev, ou en production par `--promote`, qui prend
+  l'image du dev quelle que soit sa branche ; supprimer une branche ne retire rien d'une base. Flyway les ignore
+  (`spring.flyway.ignore-migration-patterns: "*:missing,*:future"`, `application.yml` ; test
+  `config/FlywayRollbackTests`) et vérifie toujours le reste : empreinte des migrations connues, migration du dépôt non
+  reçue à son rang. Ne pas y répondre en ramenant dans `main` les migrations d'une branche abandonnée, ni en
+  renumérotant. Leurs tables restent, avec leurs clés étrangères vers celles de l'application : ne jamais supposer
+  qu'une base ne contient que les tables du dépôt (détail : `docs/deploiement-azure.md`, « Version d'essai déployée
+  puis retirée »).
 - **Une migration qui insère ou modifie des lignes** se reporte dans `setup/MigrationData.SEEDS` (données d'exemple,
   retirées d'une base neuve par `ORG_START_EMPTY=true`, ou paramétrage, gardé) : `FirstStartTests` échoue sinon et
   affiche le nombre de lignes et l'empreinte attendus. `setup/FirstStart` ne supprime jamais rien d'une base en

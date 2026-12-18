@@ -23,6 +23,11 @@ spring:
     # Second emplacement : rappels Flyway propres à l'installation et à sa base (scripts/installation.sh), présents
     # seulement dans une image construite avec le dossier de l'installation ; absent du dépôt, Flyway l'ignore
     locations: classpath:db/migration,classpath:db/installation/{vendor}
+    # Une base peut porter des migrations que cette version ne connaît pas : celles d'une version plus récente (retour
+    # arrière : « future ») et celles d'une version d'essai déployée puis retirée (« missing »). Elles n'empêchent pas
+    # de démarrer. Le reste est toujours vérifié : empreinte des migrations connues, migration du dépôt que la base
+    # n'aurait pas reçue à son rang. Ne pas retirer « future » : le retour arrière en dépend.
+    ignore-migration-patterns: "*:missing,*:future"
   jackson:
     # JSON de l'API et de la sauvegarde : Jackson 3 (Spring Boot 4) réglé comme l'était Jackson 2 sous Spring Boot 3
     # (ordre des champs celui de la déclaration, valeur nulle acceptée pour un nombre, texte après le JSON toléré…).
