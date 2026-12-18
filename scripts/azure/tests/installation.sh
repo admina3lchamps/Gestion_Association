@@ -37,7 +37,7 @@ aucun_appel() { [ ! -s "$JOURNAL" ]; }
 # Dépôt d'essai : copie des scripts sous $TMP, sans dossier .config. « sans_variable <commande…> » y lance la commande,
 # ORG_INSTALLATION_DIR non définie : le cas « ni variable ni dossier », sans jamais lire le dossier du poste
 ESSAI="$TMP/depot"
-mkdir -p "$ESSAI/backend/src/main/resources/db/migration"; cp -R "$RACINE/scripts" "$ESSAI/scripts"
+mkdir -p "$ESSAI/backend/src/main/resources/db/migration" "$ESSAI/backend/src/main/java/db/migration"; cp -R "$RACINE/scripts" "$ESSAI/scripts"
 sans_variable() {
   local garde_dossier="$ORG_INSTALLATION_DIR" garde_outil="$OUTIL" garde_scripts="$SCRIPTS_DIR"
   unset ORG_INSTALLATION_DIR; OUTIL="$ESSAI/scripts/installation.sh"; SCRIPTS_DIR="$ESSAI/scripts/azure"
@@ -149,7 +149,7 @@ verifie "--dev : joints aussi, puis retirés" eval '[ "$CODE" = "0" ] && journal
 fichier_env avec-dev
 lance deploy.sh --dev
 verifie "--dev une seconde fois : exactement les mêmes fichiers dans le contexte" eval '[ "$CODE" = "0" ] && [ -n "$PREMIERE" ] && [ "$(contexte)" = "$PREMIERE" ] && depot_intact'
-fichier_env avec-dev; export FAUX_IMAGE_DEV="acressai.azurecr.io/gestion-association:v0.1.54-20261201-101500-abc1234"
+fichier_env avec-dev; export FAUX_IMAGE_DEV="$IMAGE_ESSAI"
 lance deploy.sh --promote
 verifie "--promote (sans construction) : rien n'est posé" eval '[ "$CODE" = "0" ] && journal_sans "acr build" && journal_sans "contexte installation" && depot_intact'
 fichier_env avec-dev

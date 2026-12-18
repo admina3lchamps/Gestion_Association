@@ -23,7 +23,7 @@ PROD="$FAUX_APP_PROD"; DEV="$FAUX_APP_DEV"
 RACINE="$(cd "$SCRIPTS_DIR/../.." && pwd)"
 URI_PROD="https://prod.exemple.invalid"; URI_DEV="https://dev.exemple.invalid"
 EN_PROD="acressai.azurecr.io/gestion-association:v0.1.52-20261110-090000-aaaaaaa"
-EN_DEV="acressai.azurecr.io/gestion-association:v0.1.53-20261120-090000-bbbbbbb"
+EN_DEV="$IMAGE_ESSAI"
 PROVISOIRE="mcr.microsoft.com/azuredocs/containerapps-helloworld:latest"
 
 # Faux az et faux curl enveloppés : panne ou interruption à la demande, adresses interrogées notées.
@@ -120,13 +120,14 @@ fichiers_intacts() {
 }
 # Journal sans ce qui change à chaque lancement : dossier du dépôt, date, heure et commit de l'étiquette
 normalise() {
-  sed -E -e "s#$RACINE#<RACINE>#g" -e 's#:v([0-9.]+)-[0-9]{8}-[0-9]{6}-[0-9a-f]{7,}(-modif)?#:v\1-<DATE>-<COMMIT>#g' "$@"
+  sed -E -e "s#$RACINE#<RACINE>#g" -e 's#:v([0-9.]+)-[0-9]{8}-[0-9]{6}-[0-9a-f]{7,}(-modif)?#:v\1-<DATE>-<COMMIT>#g' \
+    -e 's/r[0-9]{14}-[0-9]+/<CIBLE>/g' "$@"
 }
 appels_attendus() {
   [ "$(normalise "$JOURNAL")" = "$(normalise <<< "$1")" ] || { diff <(normalise <<< "$1") <(normalise "$JOURNAL") | sed 's/^/      /'; return 1; }
 }
 # Lignes du journal qui nomment la production (application ou base), hors lecture de son image
-production_nommee() { grep -E -- "$PROD|gestion_association( |\$)|$URI_PROD" "$JOURNAL" "$JOURNAL_CURL" | grep -v "containerapp show --name $PROD .*containers\[0\]\.image"; }
+production_nommee() { grep -E -- "$PROD|gestion_association( |\$)|$URI_PROD" "$JOURNAL" "$JOURNAL_CURL" | grep -vE "containerapp (revision )?show --name $PROD "; }
 production_jamais_nommee() { ! grep -qE -- "$PROD|gestion_association( |\$)|$URI_PROD" "$JOURNAL" "$JOURNAL_CURL"; }
 # Chaque écriture nomme l'application ou la base de dev (construction d'une image et réglage local d'az mis à part)
 ecritures_hors_dev() { ecritures | grep -v -e "^acr build " -e "^config set " | grep -v -e "$DEV" -e "gestion_association_dev"; }
@@ -134,19 +135,26 @@ ecritures_seulement_dev() { [ -z "$(ecritures_hors_dev)" ]; }
 adresses_interrogees() { sed -n 's#.* \(https://[^ ]*\)/actuator/health.*#\1#p' "$JOURNAL_CURL" | sort -u | tr '\n' ' '; }
 etiquette_construite() { sed -n 's/^acr build .*--image gestion-association:\([^ ]*\) .*/\1/p' "$JOURNAL" | tail -n 1; }
 
+ETAT_DEV="containerapp show --name $DEV --resource-group rg-essai --query [[properties.latestRevisionName,properties.latestReadyRevisionName,properties.configuration.activeRevisionsMode]] -o tsv"
+DETAIL='--query [[properties.template.containers[0].image,properties.provisioningState,properties.runningState,properties.healthState]] -o tsv'
+AVANT="containerapp list -g rg-essai --query [?properties.provisioningState=='InProgress'].name -o tsv
+$ETAT_DEV
+containerapp revision show --name $DEV --resource-group rg-essai --revision $DEV--stable $DETAIL"
+APRES="$ETAT_DEV
+containerapp revision show --name $DEV --resource-group rg-essai --revision $DEV--<CIBLE> $DETAIL
+$ETAT_DEV"
 APPELS_DEV="account show
 config set extension.use_dynamic_install=yes_without_prompt
 acr build --registry acressai --image gestion-association:v0.1.53-<DATE>-<COMMIT> --build-arg APP_VERSION=0.1.53 --file <RACINE>/Dockerfile <RACINE> --output none
-containerapp list -g rg-essai --query [?properties.provisioningState=='InProgress'].name -o tsv
-containerapp update --name $DEV --resource-group rg-essai --image acressai.azurecr.io/gestion-association:v0.1.53-<DATE>-<COMMIT> --output none
-containerapp show --name $DEV --resource-group rg-essai --query properties.latestRevisionName -o tsv
-containerapp show --name $DEV --resource-group rg-essai --query properties.latestReadyRevisionName -o tsv"
+$AVANT
+containerapp update --name $DEV --resource-group rg-essai --image acressai.azurecr.io/gestion-association:v0.1.53-<DATE>-<COMMIT> --revision-suffix <CIBLE> --no-wait --output none
+$APRES"
 APPELS_DEV_DEPUIS_PROD="account show
-containerapp show --name $PROD --resource-group rg-essai --query properties.template.containers[0].image -o tsv
-containerapp list -g rg-essai --query [?properties.provisioningState=='InProgress'].name -o tsv
-containerapp update --name $DEV --resource-group rg-essai --image $EN_DEV --output none
-containerapp show --name $DEV --resource-group rg-essai --query properties.latestRevisionName -o tsv
-containerapp show --name $DEV --resource-group rg-essai --query properties.latestReadyRevisionName -o tsv"
+containerapp show --name $PROD --resource-group rg-essai --query [[properties.latestRevisionName,properties.latestReadyRevisionName,properties.configuration.activeRevisionsMode]] -o tsv
+containerapp revision show --name $PROD --resource-group rg-essai --revision $PROD--stable $DETAIL
+$AVANT
+containerapp update --name $DEV --resource-group rg-essai --image $EN_DEV --revision-suffix <CIBLE> --no-wait --output none
+$APRES"
 REVISIONS="$(printf '2026-11-10T09:05:00\t%s\n2026-11-20T09:05:00\t%s\n' "$EN_PROD" "$EN_DEV")"
 export FAUX_VERROU="" PANNE_SUR="" PANNE_GENRE=""
 

@@ -70,11 +70,16 @@ Sorties du déploiement : `WEB_URI`, `AZURE_RESOURCE_GROUP`, `AZURE_CONTAINER_AP
 
 ## Prérequis
 
-- Un **abonnement Azure** (de préférence rattaché au tenant Microsoft 365 de l'association) et [Azure CLI](https://aka.ms/installazurecli).
+- Un **abonnement Azure** (de préférence rattaché au tenant Microsoft 365 de l'association), [Azure CLI](https://aka.ms/installazurecli) avec `containerapp update --no-wait --revision-suffix`, Git, Bash 4 ou plus récent et `curl`.
 - Un compte **administrateur général** du tenant Microsoft 365 pour l'inscription d'application et le consentement administrateur (Microsoft 365 Basic inclut Entra ID Free, suffisant).
 - Pas besoin de Docker en local : l'image est construite dans Azure Container Registry. Seuls les dossiers `frontend/` et `backend/` y sont envoyés (`.dockerignore`, en liste blanche) : ni `.env.azure`, ni `.config/` (clé de signature Android, projet Firebase), ni `android/` (APK), ni un fichier posé à la racine du dépôt.
 
 ## Option A : Azure CLI (script complet)
+
+**Avant une mise en production**, utilisez la branche `main` du clone et vérifiez `git status` : aucun changement
+local, y compris `VERSION`, ni fichier non suivi. Cela vaut pour la commande sans option comme pour `--promote`.
+Les fichiers propres à l'installation, ignorés par Git, ne sont pas à commiter. N'éditez pas le dépôt et ne lancez
+pas d'autres scripts pendant l'opération. Si le dev existe, préférez le parcours en deux temps décrit plus bas.
 
 ```bash
 az login --tenant association.example    # le domaine de votre tenant
@@ -158,13 +163,22 @@ minute, le coût au repos est négligeable) et sa propre clé de chiffrement (`a
 | Commande | Effet |
 |---|---|
 | `./scripts/azure/deploy.sh --dev` | Construit l'arbre de travail et met à jour **uniquement** l'application de dev (ni provisionnement, ni `VERSION`) |
-| `./scripts/azure/deploy.sh --promote` | Met en production l'image qui tourne en dev, sans la reconstruire : ce qui a été essayé est ce qui est déployé. Refusé si cette version n'a pas démarré en dev ou est déjà en production. Incrémente `VERSION` |
-| `./scripts/azure/deploy.sh --dev --from-prod` | Met dans le dev l'image de la production (pour répéter un retour arrière, voir plus bas) |
+| `./scripts/azure/deploy.sh --promote` | Met en production l'image prête et vérifiée en dev, sans la reconstruire. Incrémente `VERSION` après succès seulement |
+| `./scripts/azure/deploy.sh --dev --from-prod` | Met dans le dev l'image de la révision prête en production, même après une tentative échouée. Ne copie ni la base ni les réglages de production |
 | `./scripts/azure/deploy.sh --infra-dev` | Applique l'infrastructure **du dev seule** (base et application de dev), image du dev conservée : à utiliser après avoir changé un réglage du dev (`ORG_DEV_ADMINS`, `ORG_DEV_MAIL_TO`…). La production n'est pas modifiée. `--what-if` en plus : aperçu sans rien modifier |
 | `./scripts/azure/deploy.sh --infra` | Applique **toute** l'infrastructure, production et dev, images conservées. Azure redémarre une application — **y compris celle de production** (nouvelle révision, avec l'image en place) — si un réglage de son conteneur a changé dans `.env.azure` ou dans le Bicep. `--what-if` en plus : aperçu sans rien modifier (« Option A ») |
-| `./scripts/azure/rollback.sh --dev` | Remet la version précédente dans le dev |
+| `./scripts/azure/rollback.sh --list` | Affiche la demande, la révision prête et les possibilités de retour sans rien modifier (`--dev` pour le dev) |
+| `./scripts/azure/rollback.sh --dev` | Propose un retour confirmé à l'image précédente admissible en dev |
 | `./scripts/azure/dev-reset.sh` | Supprime et recrée la base de dev (données d'exemple) |
 | `./scripts/android/build-apk.sh --dev` | Construit `android/asso-dev.apk`, l'application Android de l'environnement de développement |
+
+**Promouvoir la bonne image.** `--dev` accepte aussi une branche d'essai (`-essai`) ou des changements non
+commités (`-modif`). Ces images ne sont pas promouvables. Pour livrer, commitez sur `main`, lancez `--dev` depuis
+l'arbre propre, puis vérifiez la connexion, le bandeau, le logo et [le journal de démarrage](installation.md#fichiers-propres-à-linstallation).
+Lancez `--promote` depuis ce même commit. Le script vérifie le registre, la version et l'identifiant Git **complet**
+de l'image. Une ancienne étiquette avec commit abrégé, un dev en échec, remplacé pendant les contrôles ou qui ne
+répond pas à la sonde : la promotion est refusée. Reconstruisez en dev si nécessaire, puis refaites l'essai.
+Après succès en production, contrôlez aussi le démarrage et le logo sur téléphone, puis commitez `VERSION`.
 
 **Application occupée** : Azure refuse de modifier une application dont une opération est en cours (révision qui démarre
 après un `--dev`, déploiement précédent : erreur `ContainerAppOperationInProgress`). Les scripts attendent la fin de
@@ -255,25 +269,40 @@ environnement (`AZURE_ENV_NAME` différent, dans un autre fichier désigné par 
 
 ## Revenir à la version précédente
 
+**Pendant une mise à jour**, notez l'heure UTC du point de restauration, le nom de la révision prête et la commande
+de retour affichée **avant** la bascule. Le script donne un nom unique à la nouvelle révision et suit son état :
+un `200` de l'ancienne ne suffit pas. Il attend que la révision demandée soit prête avec la bonne image, vérifie
+`/actuator/health` (`200` et `UP`), puis vérifie de nouveau les noms des révisions. Il signale sa progression et
+s'arrête dès qu'Azure signale un échec définitif. Si `timeout` est disponible, il recherche aussi dans la console de
+cette seule révision des messages de démarrage et de validation Flyway, sans recopier le journal complet.
+
+**En cas d'échec ou de coupure du terminal**, commencez par la lecture seule :
+
 ```bash
-./scripts/azure/rollback.sh           # production ; --dev pour l'application de dev
+./scripts/azure/rollback.sh --list         # production
+./scripts/azure/rollback.sh --dev --list   # développement
 ```
 
-Le script liste les dernières versions déployées (date et image : l'étiquette `v<version>-<date>-<heure>-<commit>` dit ce
-qu'elle contient, avec `-modif` si l'arbre de travail avait des modifications non commitées), demande confirmation,
-remet en service l'image précédente et attend qu'elle ait démarré et réponde (si elle ne démarre pas, il le dit : la
-version en place continue alors de servir). `--image <image>` choisit une autre version de la liste : la « précédente »
-est la dernière image différente de celle en service, même si son déploiement avait échoué. Le fichier `VERSION` n'est
-pas modifié.
+1. **Demandée et prête différentes** : en mode `Single`, l'ancienne révision peut toujours servir le site. Contrôlez
+   celui-ci et le journal **de la révision demandée** avec la commande affichée. Une attente dépassée ne signifie pas
+   qu'Azure a abandonné. Si l'ancienne version répond, conservez-la ; aucune seconde bascule n'est lancée.
+2. **La nouvelle version a pris le relais mais ne convient pas** : utilisez la commande
+   `./scripts/azure/rollback.sh --image <image>` notée avant la bascule, ou `./scripts/azure/rollback.sh` pour proposer
+   la dernière image admissible différente de celle en service. Ajoutez `--dev` pour le dev. Le choix doit figurer
+   dans l'historique de cette application. Sont écartées les tentatives échouées, les images provisoires ou étrangères
+   au registre et les révisions sans preuve de mise en service. Une ancienne révision peut être inactive.
+3. Vérifiez l'image proposée et répondez `oui` (`--yes` vaut confirmation). Si les révisions ont changé, le script
+   s'arrête : relisez la liste. Le retour ne reconstruit pas l'image, ne reprovisionne rien et ne modifie pas
+   `VERSION`. Il effectue les mêmes contrôles de démarrage. Vérifiez aussi la connexion et les écrans concernés.
 
 **La base n'est pas modifiée par un retour arrière.** Les migrations ne vont que vers l'avant ; l'ancienne version
 redémarre sur la base plus récente parce que Flyway ignore les migrations qu'elle ne connaît pas et que la vérification
 du schéma accepte des tables et colonnes en plus. Les données saisies avec la nouvelle version restent en place. Cela
 ne vaut que si la règle des migrations, plus bas, est respectée.
 
-**Version d'essai déployée puis retirée.** Une branche qui ajoute ses propres migrations et qui a été déployée — en
-dev, ou en production par `--promote`, qui met en production l'image du dev quelle que soit la branche dont elle
-vient — laisse dans la base ses migrations et ses tables. **Supprimer la branche ne retire rien d'une base.** La
+**Version d'essai déployée puis retirée.** Une branche qui ajoute ses propres migrations et qui a été déployée en
+dev, ou promue avec une ancienne version des scripts, laisse dans la base ses migrations et ses tables.
+**Supprimer la branche ne retire rien d'une base.** La
 version suivante démarre quand même : une migration appliquée que l'image ne connaît pas est ignorée, qu'elle soit plus
 récente que les siennes (retour arrière) ou placée entre elles (essai retiré) ; l'empreinte des migrations qu'elle
 connaît reste vérifiée, et une de ses migrations que la base n'aurait pas reçue à son rang reste refusée

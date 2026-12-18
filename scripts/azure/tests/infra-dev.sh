@@ -42,7 +42,8 @@ sans_entra_app() {
 # Aucun appel ne touche à la production : ni son application, ni le gabarit complet, ni un mode qui supprime
 sans_production() {
   journal_sans "$PROD" && journal_sans "deployment sub" && journal_sans "main.bicep" && ! grep -Eqi -- '--mode|complete' "$JOURNAL" \
-    && journal_sans "acr build" && journal_sans "containerapp update" && journal_sans "revision" \
+    && journal_sans "acr build" && journal_sans "containerapp update" \
+    && ! grep -E '^containerapp revision ' "$JOURNAL" | grep -vF "revision show --name $DEV " \
     && ! grep -q "=='web'" "$JOURNAL"
 }
 # Paramètres passés au déploiement (un par ligne) : parametres <fichier FAUX_ARGUMENTS>
@@ -87,6 +88,10 @@ etat_neutre; fichier_env avec-dev; garde_env
 lance deploy.sh --infra-dev
 verifie "code de retour 0 ($CODE)" [ "$CODE" = "0" ]
 verifie "image du dev conservée (devImageName)" journal_contient " devImageName=$NOUVELLE "
+FAUX_DERNIERE_EN_ECHEC="$DEV" lance deploy.sh --infra-dev
+verifie "tentative échouée : image de la révision prête conservée" journal_contient " devImageName=$NOUVELLE "
+FAUX_REVISION_ILLISIBLE="$DEV" lance deploy.sh --infra-dev
+verifie "révision prête illisible : pas de provisionnement" journal_sans "deployment group create"
 verifie "clé du dev déjà présente : conservée, aucune écriture dans le coffre" journal_sans "rest --method"
 etat_neutre; export FAUX_REDIRECTIONS="$DEJA
 https://dev.exemple.invalid$SUFFIXE"
@@ -232,12 +237,12 @@ echo "— opération en cours sur une application"
 etat_neutre; fichier_env avec-dev; export FAUX_OPERATION_EN_COURS="$PROD"
 lance deploy.sh --infra-dev
 verifie "sur la PRODUCTION (qui ne se termine pas) : le mode ne l'attend pas et provisionne le dev ($CODE)" \
-  eval '[ "$CODE" = "0" ] && journal_contient "deployment group create" && ! sortie_contient "Opération en cours" && [ "$(grep -c provisioningState "$JOURNAL")" = "1" ]'
+  eval '[ "$CODE" = "0" ] && journal_contient "deployment group create" && ! sortie_contient "Opération en cours" && [ "$(grep -c InProgress "$JOURNAL")" = "1" ]'
 verifie "   aucun appel ne nomme la production" sans_production
 etat_neutre; export FAUX_OPERATION_EN_COURS="$DEV" FAUX_OPERATION_FIN_APRES=2
 lance deploy.sh --infra-dev
 verifie "sur le DEV, qui se termine : attendue, puis le dev est provisionné ($CODE)" \
-  eval '[ "$CODE" = "0" ] && sortie_contient "Opération en cours" && journal_contient "deployment group create" && [ "$(grep -c provisioningState "$JOURNAL")" = "3" ]'
+  eval '[ "$CODE" = "0" ] && sortie_contient "Opération en cours" && journal_contient "deployment group create" && [ "$(grep -c InProgress "$JOURNAL")" = "3" ]'
 etat_neutre; export FAUX_OPERATION_EN_COURS="$DEV"; garde_env
 lance deploy.sh --infra-dev
 verifie "sur le DEV, qui ne se termine pas : refus ($CODE), rien n'est provisionné" \

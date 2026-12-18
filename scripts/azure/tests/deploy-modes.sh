@@ -4,7 +4,7 @@
 . "$(dirname "$0")/commun.sh"
 
 PROD="$FAUX_APP_PROD"; DEV="$FAUX_APP_DEV"
-NOUVELLE="acressai.azurecr.io/gestion-association:v0.1.54-20261201-101500-abc1234"
+NOUVELLE="$IMAGE_ESSAI"
 ANCIENNE="acressai.azurecr.io/gestion-association:20261120-093000"
 PROVISOIRE="mcr.microsoft.com/azuredocs/containerapps-helloworld:latest"
 aucun_appel() { [ ! -s "$JOURNAL" ]; }
@@ -78,7 +78,7 @@ verifie "aucun provisionnement" journal_sans "deployment sub create"
 verifie "aucune construction" journal_sans "acr build"
 verifie "inscription Entra ID ni lue ni modifiée : pas d'entra-app.sh, aucune URI de redirection" eval 'journal_sans "ad app" && sans_entra_app'
 verifie "aucune clé de coffre" journal_sans "rest --method"
-verifie "aucune écriture sur Azure, aucune attente d'opération en cours" eval '[ -z "$(ecritures_azure)" ] && journal_sans "provisioningState"'
+verifie "aucune écriture sur Azure, aucune attente d'opération en cours" eval '[ -z "$(ecritures_azure)" ] && journal_sans "InProgress"'
 verifie ".env.azure intact" env_intact
 verifie "VERSION inchangé ($(version))" [ "$(version)" = "0.1.53" ]
 verifie "message : ce qu'il faut lire dans l'aperçu, et rien n'est annoncé comme fait" \
@@ -233,6 +233,18 @@ verifie "dev mis à jour avec l'image de production" journal_contient "container
 verifie "aucune construction" journal_sans "acr build"
 verifie "production non modifiée" journal_sans "containerapp update --name $PROD"
 
+echo "— dernière révision de production en échec : seule la révision prête fait foi"
+FAUX_DERNIERE_EN_ECHEC="$PROD" lance deploy.sh --dev --from-prod
+verifie "seule l'image prête est recopiée ($CODE)" journal_contient "containerapp update --name $DEV --resource-group rg-essai --image $NOUVELLE"
+verifie "pas d'écriture en production" journal_sans "containerapp update --name $PROD"
+FAUX_REVISION_ILLISIBLE="$PROD" lance deploy.sh --dev --from-prod
+verifie "lecture impossible : refus" [ "$CODE" != 0 ]
+verifie "pas de repli sur l'image demandée" sans_ecriture
+FAUX_MODE_MULTIPLE="$PROD" lance deploy.sh --dev --from-prod
+verifie "trafic potentiellement partagé : pas de copie hasardeuse" sans_ecriture
+FAUX_DERNIERE_EN_ECHEC="$PROD" lance deploy.sh --infra --what-if
+verifie "le provisionnement garde l'image prête" journal_contient "webImageName=$NOUVELLE "
+
 echo "— --dev --from-prod avec une image de production sans garde-fous"
 fichier_env avec-dev; export FAUX_IMAGE_PROD="$ANCIENNE"
 lance deploy.sh --dev --from-prod
@@ -248,6 +260,37 @@ verifie "aucune construction" journal_sans "acr build"
 verifie "aucun provisionnement" journal_sans "deployment sub create"
 verifie "VERSION incrémenté ($(version))" [ "$(version)" = "0.1.54" ]
 verifie "point de restauration (instant UTC) affiché" grep -Eq "Point de restauration.*[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z" <<< "$SORTIE"
+
+echo "— production réservée au commit propre de main essayé dans le dev"
+for image in "${NOUVELLE/0.1.53/0.1.52}" "${NOUVELLE%-*}-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+             "$NOUVELLE-modif" "$NOUVELLE-essai" "${NOUVELLE/acressai/autre}"; do
+  fichier_env avec-dev
+  FAUX_IMAGE_DEV="$image" lance deploy.sh --promote
+  verifie "image refusée : $image" [ "$CODE" != 0 ]
+  verifie "aucune écriture" sans_ecriture
+  verifie "pas d'incrément de VERSION" [ "$(version)" = "0.1.53" ]
+done
+git -C "$DEPOT_GIT" switch -qc essai || exit 1
+fichier_env avec-dev
+lance deploy.sh --promote
+verifie "même commit sur une branche d'essai : refus" [ "$CODE" != 0 ]
+verifie "aucune écriture" sans_ecriture
+lance deploy.sh --dev
+verifie "construction permise dans le dev ($CODE), étiquette non promouvable" journal_contient "$COMMIT_ESSAI-essai "
+git -C "$DEPOT_GIT" switch -q main || exit 1
+touch "$DEPOT_GIT/non-suivi"
+fichier_env avec-dev
+lance deploy.sh --promote
+verifie "fichier non suivi : aucune promotion" sans_ecriture
+git -C "$DEPOT_GIT" add non-suivi
+lance deploy.sh
+verifie "changement indexé : aucun provisionnement de production" sans_ecriture
+lance deploy.sh --dev
+verifie "essai avec changements locaux autorisé et signalé" journal_contient "$COMMIT_ESSAI-modif "
+git -C "$DEPOT_GIT" rm -qf non-suivi || exit 1
+fichier_env avec-dev
+FAUX_BASCULE="$DEV" lance deploy.sh --promote
+verifie "dev remplacé pendant les contrôles : aucune mise en production" sans_ecriture
 
 echo "— --promote alors que le dev porte l'image provisoire"
 fichier_env avec-dev; export FAUX_IMAGE_DEV="$PROVISOIRE"

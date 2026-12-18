@@ -8,7 +8,7 @@
 #   ./scripts/azure/deploy.sh --infra-dev --what-if   aperçu de ce que --infra-dev demanderait à Azure, sans rien modifier
 #   ./scripts/azure/deploy.sh --dev              construit l'arbre de travail et met à jour UNIQUEMENT l'application de dev
 #   ./scripts/azure/deploy.sh --dev --from-prod  met dans le dev l'image qui tourne en production (sans construire)
-#   ./scripts/azure/deploy.sh --promote          met en production l'image qui tourne en dev (sans la reconstruire)
+#   ./scripts/azure/deploy.sh --promote          met en production l'image prête du dev si elle correspond à main propre
 #
 # Production (sans option) :
 #   1. inscription d'application Entra ID (si nécessaire)
@@ -86,8 +86,8 @@ load_env_file
 annonce_production() {
   local dir="$ORG_ROOT/backend/src/main/resources/db/migration" total
   info "Point de restauration de la base (à noter) : $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  total="$(find "$dir" -maxdepth 1 -name 'V*.sql' 2>/dev/null | wc -l | tr -d ' ')"
-  info "Migrations de la base dans l'arbre de travail : $total, les dernières :"
+  total="$(find "$dir" "$ORG_ROOT/backend/src/main/java/db/migration" -maxdepth 1 \( -name 'V*.sql' -o -name 'V*.java' \) | wc -l | tr -d ' ')"
+  info "Migrations du dépôt (SQL et Java) : $total, les dernières en SQL :"
   find "$dir" -maxdepth 1 -name 'V*.sql' -printf '   %f\n' 2>/dev/null | sort -V | tail -n 5
   info "Une migration doit laisser fonctionner la version précédente (docs/deploiement-azure.md, « Revenir à la version précédente »)"
 }
@@ -176,17 +176,22 @@ verifie_installation() {
 
 # Construit l'image de l'arbre de travail dans le registre ; renseigne IMAGE
 construit_image() {
-  local tag
-  tag="$(image_tag)"
+  local tag version source
+  version="$(app_version)"
+  source="$(source_image)"
+  tag="v$version-$(date +%Y%m%d-%H%M%S)-$source"
   IMAGE="$ACR_ENDPOINT/gestion-association:$tag"
+  if [ "$MODE" = prod ]; then exige_source_production "$IMAGE"; fi
   pose_installation
   recompte_installation
   info "Construction de l'image dans Azure Container Registry ($IMAGE)"
-  az acr build --registry "$ACR_NAME" --image "gestion-association:$tag" --build-arg APP_VERSION="$(app_version)" \
+  az acr build --registry "$ACR_NAME" --image "gestion-association:$tag" --build-arg APP_VERSION="$version" \
     --file "$ORG_ROOT/Dockerfile" "$ORG_ROOT" --output none
   controle_apres_construction
   retire_installation
   trap - EXIT HUP INT TERM
+  [ "$source" = "$(source_image)" ] && [ "$version" = "$(app_version)" ] \
+    || fail "Les sources ou VERSION ont changé pendant la construction : l'image n'a pas été déployée."
 }
 
 # Prochaine version : 1.1.0 → 1.1.1 (à committer avec le fichier VERSION)
@@ -357,7 +362,10 @@ if [ "$MODE" = "dev" ]; then
   RG="$AZURE_RESOURCE_GROUP"
   if [ "$FROM_PROD" = "1" ]; then
     : "${AZURE_CONTAINER_APP_NAME:?AZURE_CONTAINER_APP_NAME manquant dans .env.azure}"
-    IMAGE="$(image_of "$AZURE_CONTAINER_APP_NAME" "$RG")"
+    lire_revisions "$AZURE_CONTAINER_APP_NAME" "$RG"
+    lire_revision "$AZURE_CONTAINER_APP_NAME" "$RG" "$PRETE"
+    revision_saine || fail "La révision de production $PRETE n'est pas saine. Le dev n'a pas été modifié."
+    IMAGE="$IMAGE_REVISION"
     image_a_garde_fous "$IMAGE" || fail "L'image de production ($IMAGE) n'a pas été construite par deploy.sh :
    rien ne garantit qu'elle a les garde-fous du dev (elle pourrait envoyer de vrais e-mails depuis le dev). Déployez
    d'abord l'application en production (--promote, ou un déploiement normal), puis relancez --dev --from-prod."
@@ -372,14 +380,9 @@ if [ "$MODE" = "dev" ]; then
   fi
   attend_operations "$RG" "$AZURE_CONTAINER_APP_DEV_NAME" || operation_bloquee "$RG" "L'application de dev n'a pas été modifiée."
   info "Déploiement de l'image sur l'application de DÉVELOPPEMENT $AZURE_CONTAINER_APP_DEV_NAME (la production n'est pas modifiée)"
-  az containerapp update --name "$AZURE_CONTAINER_APP_DEV_NAME" --resource-group "$RG" --image "$IMAGE" --output none
-  info "Attente du démarrage (l'application de dev se met en veille quand elle n'est pas utilisée : comptez une minute)"
-  if wait_for_app "$AZURE_CONTAINER_APP_DEV_NAME" "$RG" "$DEV_WEB_URI"; then
-    info "Application de développement en ligne : $DEV_WEB_URI"
-    exit 0
-  fi
-  warn "L'application de dev ne répond pas encore. Journaux : az containerapp logs show -n $AZURE_CONTAINER_APP_DEV_NAME -g $RG --follow"
-  exit 1
+  changer_image "$AZURE_CONTAINER_APP_DEV_NAME" "$RG" "$DEV_WEB_URI" "$IMAGE"
+  info "Application de développement en ligne : $DEV_WEB_URI"
+  exit 0
 fi
 
 # ------------------------------------------------------------------------------------------------
@@ -389,30 +392,34 @@ if [ "$MODE" = "promote" ]; then
   exige_dev
   : "${AZURE_CONTAINER_APP_NAME:?AZURE_CONTAINER_APP_NAME manquant dans .env.azure}"
   : "${WEB_URI:?WEB_URI manquant dans .env.azure}"
+  exige_source_production
   require_az_login
   RG="$AZURE_RESOURCE_GROUP"
-  IMAGE="$(image_of "$AZURE_CONTAINER_APP_DEV_NAME" "$RG")"
-  image_a_garde_fous "$IMAGE" || fail "L'application de dev ne porte pas une image construite par deploy.sh --dev (image actuelle : ${IMAGE:-aucune}).
-   Déployez d'abord dans le dev : ./scripts/azure/deploy.sh --dev"
-  revision_prete "$AZURE_CONTAINER_APP_DEV_NAME" "$RG" || fail "La dernière version déployée dans le dev n'a pas démarré : elle n'y a donc pas été essayée.
-   Journaux : az containerapp logs show -n $AZURE_CONTAINER_APP_DEV_NAME -g $RG --follow"
-  [ "$IMAGE" != "$(image_of "$AZURE_CONTAINER_APP_NAME" "$RG")" ] || fail "L'image du dev ($IMAGE) est déjà en production : rien à faire"
-  case "$IMAGE" in
-    *":v$(app_version)-"*) ;;
-    *) warn "L'image du dev ($IMAGE) n'a pas été construite avec la version actuelle du fichier VERSION (v$(app_version))" ;;
-  esac
+  lire_revisions "$AZURE_CONTAINER_APP_DEV_NAME" "$RG"
+  [ "$DEMANDEE" = "$PRETE" ] || fail "La dernière version déployée dans le dev n'a pas démarré : elle n'y a donc pas été essayée.
+   Journaux : az containerapp logs show -n $AZURE_CONTAINER_APP_DEV_NAME -g $RG --revision $DEMANDEE --follow"
+  REVISION_DEV="$PRETE"
+  lire_revision "$AZURE_CONTAINER_APP_DEV_NAME" "$RG" "$REVISION_DEV"
+  revision_saine || fail "La révision de dev $REVISION_DEV n'est pas saine. La production n'a pas été modifiée."
+  IMAGE="$IMAGE_REVISION"
+  exige_source_production "$IMAGE"
+  attend_operations "$RG" "$AZURE_CONTAINER_APP_DEV_NAME" || operation_bloquee "$RG" "La production n'a pas été modifiée."
   attend_operations "$RG" "$AZURE_CONTAINER_APP_NAME" || operation_bloquee "$RG" "La production n'a pas été modifiée."
+  lire_revisions "$AZURE_CONTAINER_APP_NAME" "$RG"
+  INITIAL="$DEMANDEE/$PRETE"
+  lire_revision "$AZURE_CONTAINER_APP_NAME" "$RG" "$PRETE"
+  [ "$IMAGE" != "$IMAGE_REVISION" ] || fail "L'image du dev ($IMAGE) est déjà en production : rien à faire"
+  wait_for_health "$DEV_WEB_URI" || fail "Le dev ne répond pas au contrôle de santé. La production n'a pas été modifiée."
+  lire_revisions "$AZURE_CONTAINER_APP_DEV_NAME" "$RG"
+  [[ "$DEMANDEE" = "$REVISION_DEV" && "$PRETE" = "$REVISION_DEV" ]] \
+    || fail "La révision de dev a changé pendant les contrôles. Essayez-la avant de relancer la promotion."
+  exige_source_production "$IMAGE"
   annonce_production
   info "Mise en production de l'image essayée en dev : $IMAGE"
-  az containerapp update --name "$AZURE_CONTAINER_APP_NAME" --resource-group "$RG" --image "$IMAGE" --output none
-  if wait_for_app "$AZURE_CONTAINER_APP_NAME" "$RG" "$WEB_URI"; then
-    info "Application en ligne : $WEB_URI"
-    incremente_version
-    exit 0
-  fi
-  warn "L'application ne répond pas encore. Journaux : az containerapp logs show -n $AZURE_CONTAINER_APP_NAME -g $RG --follow
-   Retour à la version précédente : ./scripts/azure/rollback.sh"
-  exit 1
+  changer_image "$AZURE_CONTAINER_APP_NAME" "$RG" "$WEB_URI" "$IMAGE" "$INITIAL"
+  info "Application en ligne : $WEB_URI"
+  incremente_version
+  exit 0
 fi
 
 # ------------------------------------------------------------------------------------------------
@@ -469,8 +476,11 @@ if [ "$MODE" = "infra-dev" ]; then
   fi
   az config set extension.use_dynamic_install=yes_without_prompt >/dev/null 2>&1 || true
 
-  # Image en place dans le dev, conservée si elle a ses garde-fous ; sinon l'image provisoire d'Azure (dev-app.bicep)
-  CURRENT_DEV_IMAGE="$(az containerapp list -g "$RG" --query "[?tags.\"azd-service-name\"=='web-dev'].properties.template.containers[0].image | [0]" -o tsv)" \
+  # Lire l'image à conserver après l'attente, jamais avant une bascule en cours.
+  if [ "$WHAT_IF" != 1 ] && [ -n "${AZURE_CONTAINER_APP_DEV_NAME:-}" ]; then
+    attend_operations "$RG" "$AZURE_CONTAINER_APP_DEV_NAME" || operation_bloquee "$RG" "Rien n'a été provisionné."
+  fi
+  CURRENT_DEV_IMAGE="$(image_du_service "$RG" web-dev)" \
     || fail "Lecture de l'image du dev impossible : rien n'a été provisionné, relancez la commande"
   image_a_garde_fous "$CURRENT_DEV_IMAGE" || CURRENT_DEV_IMAGE=""
 
@@ -508,11 +518,6 @@ if [ "$MODE" = "infra-dev" ]; then
    sont ignorées (*) ou absentes. Azure peut ne pas détailler l'application de dev (module dont les paramètres
    se lisent sur les ressources existantes) : il le signale alors par un diagnostic."
     exit 0
-  fi
-
-  # Seule l'application de dev est modifiée : une opération en cours sur la production n'est pas attendue
-  if [ -n "${AZURE_CONTAINER_APP_DEV_NAME:-}" ]; then
-    attend_operations "$RG" "$AZURE_CONTAINER_APP_DEV_NAME" || operation_bloquee "$RG" "Rien n'a été provisionné."
   fi
 
   info "Provisionnement de l'infrastructure du DÉVELOPPEMENT seule ($RG) : la production n'est pas modifiée"
@@ -574,7 +579,10 @@ if [ "$WHAT_IF" = "1" ]; then
    qui l'appelle). Rien n'a été modifié."
   done
 fi
-[ "$MODE" != "prod" ] || verifie_installation "Rien n'a été provisionné."
+if [ "$MODE" = prod ]; then
+  exige_source_production
+  verifie_installation "Rien n'a été provisionné."
+fi
 require_az_login
 
 if [ "$WHAT_IF" != "1" ]; then
@@ -618,13 +626,23 @@ if [ "$GROUPE" != "0" ] && [ "$GROUPE" != "3" ] && ! printf '%s' "$ERREUR" | gre
    Message d'Azure : ${ERREUR:-aucun (code $GROUPE)}"
 fi
 if [ "$GROUPE" = "0" ]; then
-  CURRENT_IMAGE="$(az containerapp list -g "$RG" --query "[?tags.\"azd-service-name\"=='web'].properties.template.containers[0].image | [0]" -o tsv)" \
+  if [ "$WHAT_IF" != 1 ]; then
+    # Dev désactivé : seule la production est modifiée, une opération du dev ne la bloque pas.
+    if [ "$DEV_ENABLED" = "true" ]; then
+      attend_operations "$RG" || operation_bloquee "$RG" "Rien n'a été provisionné ni déployé."
+    else
+      attend_operations "$RG" "${AZURE_CONTAINER_APP_NAME:-}" || operation_bloquee "$RG" "Rien n'a été provisionné ni déployé."
+    fi
+  fi
+  CURRENT_IMAGE="$(image_du_service "$RG" web)" \
     || fail "Lecture de l'image de production impossible : rien n'a été provisionné, relancez la commande"
   case "$CURRENT_IMAGE" in *containerapps-helloworld*) CURRENT_IMAGE="";; esac
-  CURRENT_DEV_IMAGE="$(az containerapp list -g "$RG" --query "[?tags.\"azd-service-name\"=='web-dev'].properties.template.containers[0].image | [0]" -o tsv)" \
-    || fail "Lecture de l'image du dev impossible : rien n'a été provisionné, relancez la commande"
-  # Le dev ne garde qu'une image qui a ses garde-fous ; sinon l'image provisoire d'Azure (infra/dev-app.bicep)
-  image_a_garde_fous "$CURRENT_DEV_IMAGE" || CURRENT_DEV_IMAGE=""
+  if [ "$DEV_ENABLED" = "true" ]; then
+    CURRENT_DEV_IMAGE="$(image_du_service "$RG" web-dev)" \
+      || fail "Lecture de l'image du dev impossible : rien n'a été provisionné, relancez la commande"
+    # Le dev ne garde qu'une image qui a ses garde-fous ; sinon l'image provisoire d'Azure (infra/dev-app.bicep)
+    image_a_garde_fous "$CURRENT_DEV_IMAGE" || CURRENT_DEV_IMAGE=""
+  fi
 fi
 
 # Domaines personnalisés (ex. www.association.example) : repris de l'application existante, sinon le déploiement les supprimerait.
@@ -704,14 +722,6 @@ if [ "$WHAT_IF" = "1" ]; then
   exit 0
 fi
 
-# Le provisionnement modifie les applications : aucune ne doit avoir d'opération en cours. Dev désactivé : seule la
-# production est modifiée, l'application de dev (si elle existe) n'est pas attendue.
-if [ "$DEV_ENABLED" = "true" ]; then
-  attend_operations "$RG" || operation_bloquee "$RG" "Rien n'a été provisionné ni déployé."
-else
-  attend_operations "$RG" "${AZURE_CONTAINER_APP_NAME:-}" || operation_bloquee "$RG" "Rien n'a été provisionné ni déployé."
-fi
-
 info "Provisionnement de l'infrastructure ($RG, $AZURE_LOCATION) : comptez 10 à 15 minutes la première fois"
 az deployment sub create "${GABARIT_COMPLET[@]}" --output none
 
@@ -779,28 +789,15 @@ if [ "$MODE" = "infra" ]; then
   exit 0
 fi
 
-annonce_production
-info "Version déployée : v$(app_version)"
+info "Version à construire : v$(app_version)"
 construit_image
 
 attend_operations "$RG" "$APP_NAME" || operation_bloquee "$RG" "L'infrastructure est à jour, mais la nouvelle version n'a pas été déployée."
+exige_source_production "$IMAGE"
+annonce_production
 info "Déploiement de l'image sur la Container App $APP_NAME"
-az containerapp update --name "$APP_NAME" --resource-group "$RG" --image "$IMAGE" --output none
-
-info "Création du schéma et chargement des données au premier lancement"
-REVISION_PRETE=1
-wait_for_revision "$APP_NAME" "$RG" || REVISION_PRETE=0
-
+changer_image "$APP_NAME" "$RG" "$WEB_URI" "$IMAGE"
 redirections
-
-info "Vérification de l'application"
-# Sans révision prête, c'est l'ancienne version qui répondrait : ce n'est pas un succès
-if [ "$REVISION_PRETE" = "1" ] && wait_for_health "$WEB_URI"; then
-  info "Application en ligne : $WEB_URI"
-  info "Base de données : $POSTGRES_DATABASE sur $POSTGRES_SERVER"
-  incremente_version
-  exit 0
-fi
-warn "L'application ne répond pas encore. Journaux : az containerapp logs show -n $APP_NAME -g $RG --follow
-   Retour à la version précédente : ./scripts/azure/rollback.sh"
-exit 1
+info "Application en ligne : $WEB_URI"
+info "Base de données : $POSTGRES_DATABASE sur $POSTGRES_SERVER"
+incremente_version

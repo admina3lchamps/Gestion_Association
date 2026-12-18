@@ -65,6 +65,14 @@ done
 # Ni les fichiers propres à l'installation du poste (scripts/installation.sh) : dossier vide, sauf dans installation.sh
 export ORG_INSTALLATION_DIR="$TMP/installation"; mkdir -p "$ORG_INSTALLATION_DIR"
 
+# Le vrai Git, sur une branche et un arbre jetables indépendants du travail en cours.
+DEPOT_GIT="$TMP/source"
+git init -q -b main "$DEPOT_GIT" || exit 1
+git -C "$DEPOT_GIT" -c user.name=Essai -c user.email=tests@association.example -c commit.gpgSign=false \
+  commit -qm "Version à essayer" --allow-empty || exit 1
+COMMIT_ESSAI="$(git -C "$DEPOT_GIT" rev-parse HEAD)" || exit 1
+IMAGE_ESSAI="acressai.azurecr.io/gestion-association:v0.1.53-20261201-101500-$COMMIT_ESSAI"
+
 # Fichier d'environnement de départ (les six réglages obligatoires y sont) ; « avec-dev » : le dev a déjà été créé par
 # deploy.sh --infra
 fichier_env() {
@@ -101,7 +109,7 @@ ENV
 lance() {
   : > "$JOURNAL"
   local script="$1"; shift
-  SORTIE="$(printf '%s\n' "${REPONSE:-}" | bash "$SCRIPTS_DIR/$script" "$@" 2>&1)"
+  SORTIE="$(printf '%s\n' "${REPONSE:-}" | GIT_DIR="$DEPOT_GIT/.git" GIT_WORK_TREE="$DEPOT_GIT" bash "$SCRIPTS_DIR/$script" "$@" 2>&1)"
   CODE=$?
 }
 

@@ -69,7 +69,7 @@ verifie "contrôle : avec les six réglages, --infra provisionne ($CODE) ; ORG_S
   eval '[ "$CODE" = "0" ] && journal_contient "deployment sub create" && journal_contient " sharePointSite= "'
 
 echo "— les commandes qui ne provisionnent pas ne demandent pas ces réglages"
-etat_neutre; export FAUX_IMAGE_DEV="$IMAGE" FAUX_IMAGE_PROD="${IMAGE/0.1.52/0.1.51}"
+etat_neutre; export FAUX_IMAGE_DEV="$IMAGE_ESSAI" FAUX_IMAGE_PROD="${IMAGE/0.1.52/0.1.51}"
 export FAUX_REVISIONS="$(printf '2026-11-01T09:05:00\t%s\n2026-11-10T09:05:00\t%s\n' "${IMAGE/0.1.52/0.1.50}" "$FAUX_IMAGE_PROD")"
 for commande in "deploy.sh --dev" "deploy.sh --promote" "rollback.sh --yes"; do
   fichier_env avec-dev; for variable in $OBLIGATOIRES; do sed -i "/^$variable=/d" "$ORG_ENV_FILE"; done

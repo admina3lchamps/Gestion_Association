@@ -5,20 +5,66 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/commun.sh"
 PROD="$FAUX_APP_PROD"; DEV="$FAUX_APP_DEV"
 A="acressai.azurecr.io/gestion-association:v0.1.52-20261120-090000-aaaaaaa"
-B="acressai.azurecr.io/gestion-association:v0.1.53-20261201-090000-bbbbbbb"
+B="$IMAGE_ESSAI"
 DEUX="$(printf '2026-11-20T09:05:00\t%s\n2026-12-01T09:05:00\t%s\n' "$A" "$B")"
 
 echo "— --promote : la nouvelle révision de production ne démarre jamais"
-fichier_env avec-dev; export FAUX_IMAGE_PROD="$A" FAUX_IMAGE_DEV="$B" FAUX_REVISION_NON_PRETE="$PROD"
-lance deploy.sh --promote
+fichier_env avec-dev; export FAUX_IMAGE_PROD="$A" FAUX_IMAGE_DEV="$B"
+FAUX_DEMARRAGE=attente lance deploy.sh --promote
 verifie "échec annoncé ($CODE)" [ "$CODE" != "0" ]
 verifie "pas de succès annoncé" eval '! sortie_contient "Application en ligne"'
 verifie "VERSION inchangé" [ "$(version)" = "0.1.53" ]
-verifie "retour arrière proposé" sortie_contient "rollback.sh"
+verifie "diagnostic et retour vers l'image précise d'avant la tentative" sortie_contient "rollback.sh --image $A"
+verifie "progression visible pendant l'attente" sortie_contient "30/60"
+
+echo "— --promote : Azure signale l'échec ou le journal identifie un blocage Flyway"
+fichier_env avec-dev
+FAUX_DEMARRAGE=echec lance deploy.sh --promote
+verifie "échec terminal : ne pas attendre le délai complet" [ "$(grep -c "^containerapp show --name $PROD " "$JOURNAL")" -lt 10 ]
+verifie "échec signalé" [ "$CODE" != 0 ]
+verifie "aucune deuxième mise à jour automatique" [ "$(grep -c '^containerapp update ' "$JOURNAL")" = 1 ]
+verifie "aucune modification de VERSION" [ "$(version)" = 0.1.53 ]
+fichier_env avec-dev
+FAUX_DEMARRAGE=attente FAUX_CONSOLE=$'confidentiel-essai\nDetected applied migration not resolved locally: 69.\nDetected applied migration not resolved locally: 70.' lance deploy.sh --promote
+verifie "échec Flyway annoncé" [ "$CODE" != 0 ]
+verifie "diagnostic Flyway sans attendre dix minutes" [ "$(grep -c "^containerapp show --name $PROD " "$JOURNAL")" -lt 12 ]
+verifie "première migration identifiée" sortie_contient "not resolved locally: 69"
+verifie "deuxième migration identifiée" sortie_contient "not resolved locally: 70"
+verifie "pas de journal brut" test "${SORTIE#*confidentiel-essai}" = "$SORTIE"
+verifie "journaux limités à la tentative de production" journal_contient "logs show -n $PROD -g rg-essai --revision $PROD--"
+
+echo "— --promote : une ancienne révision ou une mise à jour concurrente répond à la place de l'image attendue"
+for etat in ancienne remplacee autre-image; do
+  fichier_env avec-dev
+  FAUX_DEMARRAGE="$etat" lance deploy.sh --promote
+  verifie "$etat : échec malgré la réponse HTTP 200" [ "$CODE" != 0 ]
+  verifie "$etat : VERSION inchangé" [ "$(version)" = 0.1.53 ]
+done
+fichier_env avec-dev
+FAUX_DEMARRAGE=transitoire lance deploy.sh --promote
+verifie "une sonde momentanément en échec ne bloque pas une révision ensuite prête" [ "$CODE" = 0 ]
+verifie "VERSION incrémenté une fois" [ "$(version)" = 0.1.54 ]
+
+echo "— contrôles de santé avant et après promotion"
+fichier_env avec-dev
+FAUX_REVISION_DEGRADEE="$DEV" lance deploy.sh --promote
+verifie "révision de dev dégradée, même si une sonde répond : aucune promotion" sans_ecriture
+fichier_env avec-dev
+FAUX_SONDE_URL=dev.exemple.invalid FAUX_HTTP=503 lance deploy.sh --promote
+verifie "dev indisponible : aucune écriture" sans_ecriture
+FAUX_SONDE_URL=prod.exemple.invalid FAUX_CORPS='<html>indisponible</html>' lance deploy.sh --promote
+verifie "page 200 autre que la sonde : échec" [ "$CODE" != 0 ]
+verifie "retour manuel proposé" sortie_contient "rollback.sh --image $A"
+verifie "pas de retour forcé" [ "$(grep -c '^containerapp update ' "$JOURNAL")" = 1 ]
+verifie "VERSION inchangé" [ "$(version)" = 0.1.53 ]
+fichier_env avec-dev
+FAUX_LISTE_EN_ECHEC=1 lance deploy.sh --promote
+verifie "impossible de savoir si une opération est en cours : aucune écriture" sans_ecriture
 
 echo "— rollback.sh : la version remise ne démarre jamais"
 export FAUX_REVISIONS="$DEUX" FAUX_IMAGE_PROD="$B"
-lance rollback.sh --yes
+FAUX_DEMARRAGE=echec lance rollback.sh --yes
+verifie "la version demandée a été essayée" journal_contient "containerapp update --name $PROD"
 verifie "échec annoncé ($CODE)" [ "$CODE" != "0" ]
 verifie "pas de succès annoncé" eval '! sortie_contient "Version remise en service"'
 
@@ -189,6 +235,8 @@ export FAUX_OPERATION_FIN_APRES=2
 lance deploy.sh
 verifie "déploiement mené à bien ($CODE)" [ "$CODE" = "0" ]
 verifie "attente annoncée" sortie_contient "Opération en cours sur $DEV"
+verifie "ne pas reprovisionner avec une image lue avant la fin de la bascule" \
+  test "$(grep -n 'InProgress' "$JOURNAL" | sed -n '3s/:.*//p')" -lt "$(grep -n '^containerapp revision show ' "$JOURNAL" | head -1 | cut -d: -f1)"
 verifie "provisionnement lancé ensuite" journal_contient "deployment sub create"
 verifie "VERSION incrémenté" [ "$(version)" = "0.1.54" ]
 unset FAUX_OPERATION_FIN_APRES
@@ -206,7 +254,8 @@ lance deploy.sh --dev
 verifie "--dev : arrêt ($CODE)" [ "$CODE" != "0" ]
 verifie "--dev : application non modifiée" journal_sans "containerapp update"
 lance deploy.sh --promote
-verifie "--promote : l'opération du dev ne bloque pas la production ($CODE)" [ "$CODE" = "0" ]
+verifie "--promote : ne pas promouvoir pendant un changement du dev ($CODE)" [ "$CODE" != "0" ]
+verifie "aucune écriture en production" sans_ecriture
 fichier_env avec-dev; export FAUX_OPERATION_EN_COURS="$PROD"
 lance deploy.sh --promote
 verifie "--promote : arrêt si la production est occupée ($CODE)" [ "$CODE" != "0" ]

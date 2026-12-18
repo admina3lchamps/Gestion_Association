@@ -140,7 +140,7 @@ az postgres flexible-server db create --resource-group "$RG" --server-name "$SER
 trap - EXIT
 info "Redémarrage de l'application de dev : elle recrée le schéma et, sauf si ORG_START_EMPTY=true, les données d'exemple"
 relance || fail "$RELANCE_MANUELLE"
-if wait_for_health "$URI"; then
+if wait_for_health "$URI" 120; then
   info "Environnement de développement remis à zéro : $URI"
   exit 0
 fi

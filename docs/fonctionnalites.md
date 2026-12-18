@@ -377,7 +377,7 @@
 
 20. **Environnement de développement et retour arrière** (facultatifs, voir [Déploiement sur Microsoft Azure](deploiement-azure.md))
    - Une seconde application Azure et sa base, pour essayer une version sans toucher à la production ; l'application y affiche un bandeau « Environnement de développement » et n'envoie aucun e-mail aux membres ; l'application Android de développement s'installe à côté de celle de production.
-   - `./scripts/azure/rollback.sh` remet en service la version précédente ; la base n'est pas modifiée, d'où la règle des migrations.
+   - `./scripts/azure/rollback.sh --list` distingue l'image demandée de celle qui a démarré. `./scripts/azure/rollback.sh` propose un retour confirmé sans reconstruire l'image ni restaurer la base.
 
 21. **Sûreté : limites et alerte aux administrateurs**
    - **Modifications et suppressions en série** : pour les opérations de l'Historique, annulations comprises, l'application refuse toute l'action si elle dépasserait un plafond. Les administrateurs sont exemptés de ces plafonds. Une alerte n'empêche pas de continuer tant que le plafond n'est pas atteint.

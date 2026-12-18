@@ -4,7 +4,14 @@
 # - Répond aux lectures d'après des variables d'environnement :
 #     FAUX_APP_PROD, FAUX_APP_DEV   noms des deux applications
 #     FAUX_IMAGE_PROD, FAUX_IMAGE_DEV   image en place dans chacune
-#     FAUX_REVISIONS   révisions rendues par « containerapp revision list » (lignes « date<TAB>image »)
+#     FAUX_REVISIONS   historique (date, image, provisionnement, exécution, santé, dernière activité, séparés par TAB)
+#     FAUX_DERNIERE_EN_ECHEC    application dont la dernière demande a échoué ; l'image en place reste celle d'avant
+#     FAUX_REVISION_ILLISIBLE   application dont la révision prête ne peut pas être lue
+#     FAUX_REVISION_DEGRADEE    application dont la dernière révision prête n'est plus saine
+#     FAUX_MODE_MULTIPLE       application dont le trafic peut être partagé entre plusieurs révisions
+#     FAUX_BASCULE             une autre révision prend le relais entre deux lectures de l'application
+#     FAUX_DEMARRAGE           après update : echec, attente, ancienne, remplacee, autre-image ou transitoire
+#     FAUX_CONSOLE             sortie de la console de la révision demandée
 #     FAUX_VERROU      nom d'un verrou CanNotDelete du groupe de ressources (vide : aucun)
 #     FAUX_SECRET_ABSENT=1   le secret du coffre n'existe pas encore (code 3 d'Azure CLI : ressource introuvable) ;
 #                            =message : même absence, dite par le seul message d'Azure (« ResourceNotFound », code 1)
@@ -69,6 +76,13 @@ if [ "${1:-} ${2:-}" = "acr build" ]; then
 fi
 [ -z "${FAUX_ARGUMENTS:-}" ] || printf '%s\n' "$@" >> "$FAUX_ARGUMENTS"
 args="$*"
+argument() {
+  local recherche="$1"; shift
+  while [ "$#" -ge 2 ]; do
+    if [ "$1" = "$recherche" ]; then printf '%s' "$2"; return; fi
+    shift
+  done
+}
 # L'arrêt demandé par « /stop? » est-il encore en cours ? (FAUX_ARRET_LENT)
 arret_en_cours() {
   [ -n "${FAUX_ARRET_LENT:-}" ] && grep -q '/stop?' "$ORG_FAUX_AZ_JOURNAL" \
@@ -93,7 +107,7 @@ case "$args" in
     [ "${FAUX_LISTE_EN_ECHEC:-0}" = "1" ] && exit 1
     case "$args" in
       *provisioningState*)
-        lectures="$(grep -c provisioningState "$ORG_FAUX_AZ_JOURNAL")"
+        lectures="$(grep -c '^containerapp list .*provisioningState' "$ORG_FAUX_AZ_JOURNAL")"
         if [ -n "${FAUX_OPERATION_EN_COURS:-}" ] && { [ -z "${FAUX_OPERATION_FIN_APRES:-}" ] || [ "$lectures" -le "$FAUX_OPERATION_FIN_APRES" ]; }; then
           echo "$FAUX_OPERATION_EN_COURS"
         fi
@@ -101,8 +115,8 @@ case "$args" in
       *customDomains*)
         if [ "${FAUX_DOMAINES_EN_ECHEC:-0}" = "1" ]; then echo "ERROR: (TooManyRequests) erreur passagère" >&2; exit 1; fi
         echo "${FAUX_DOMAINES-[]}" ;;
-      *"=='web-dev'"*) echo "${FAUX_IMAGE_DEV:-}" ;;
-      *"=='web'"*) echo "${FAUX_IMAGE_PROD:-}" ;;
+      *"=='web-dev'"*) [ -z "${FAUX_IMAGE_DEV:-}" ] || echo "$FAUX_APP_DEV" ;;
+      *"=='web'"*) [ -z "${FAUX_IMAGE_PROD:-}" ] || echo "$FAUX_APP_PROD" ;;
     esac ;;
   "group show"*)
     if [ "${FAUX_GROUPE_ILLISIBLE:-0}" = "1" ]; then echo "ERROR: (TooManyRequests) erreur passagère" >&2; exit 1; fi
@@ -147,8 +161,64 @@ case "$args" in
           *) echo "valeur-essai" ;;
         esac ;;
     esac ;;
-  "containerapp show"*|"rest --method get "*runningStatus*)
+  "containerapp show"*|"containerapp revision show"*|"rest --method get "*runningStatus*)
+    app="$(argument --name "$@")"
+    if [ "$app" = "${FAUX_APP_DEV:-}" ]; then image="${FAUX_IMAGE_DEV:-}"; else image="${FAUX_IMAGE_PROD:-}"; fi
+    image="${image:-mcr.microsoft.com/azuredocs/containerapps-helloworld:latest}"
+    prete="$app--stable"
+    demandee="$prete"
+    mode=Single
+    [ "$app" != "${FAUX_MODE_MULTIPLE:-aucune}" ] || mode=Multiple
+    if [ "$app" = "${FAUX_DERNIERE_EN_ECHEC:-aucune}" ]; then demandee="$app--echec"; fi
+    if [ "$app" = "${FAUX_REVISION_NON_PRETE:-aucune}" ]; then demandee="$app--attente"; fi
+    if [ "$app" = "${FAUX_BASCULE:-aucune}" ] && [ "$(grep -c "^containerapp show --name $app .*latestReadyRevisionName" "$ORG_FAUX_AZ_JOURNAL")" -ge 2 ]; then
+      demandee="$app--autre"; prete="$demandee"
+    fi
+    # Seule la dernière mise à jour de cette application peut faire changer sa révision.
+    mise_a_jour="$(awk -v app="$app" '$1=="containerapp" && $2=="update" && $4==app {
+      for (i=5; i<NF; i++) {
+        if ($i=="--image") image=$(i+1)
+        if ($i=="--revision-suffix") suffixe=$(i+1)
+      }
+      print image, suffixe
+    }' "$ORG_FAUX_AZ_JOURNAL" | tail -1)"
+    if [ -n "$mise_a_jour" ]; then
+      read -r nouvelle suffixe <<< "$mise_a_jour"
+      cible="$app--${suffixe:-automatique}"
+      demandee="$cible"
+      etat=$'Provisioned\tRunning\tHealthy'
+      case "${FAUX_DEMARRAGE:-}" in
+        echec) etat=$'Failed\tFailed\tUnhealthy' ;;
+        attente) etat=$'Provisioning\tProcessing\tNone' ;;
+        ancienne) demandee="$prete" ;;
+        remplacee) demandee="$app--autre"; prete="$demandee" ;;
+        autre-image) prete="$cible"; nouvelle="$image" ;;
+        transitoire)
+          if [ "$(grep -c "^containerapp revision show .*--revision $cible " "$ORG_FAUX_AZ_JOURNAL")" -lt 2 ]; then
+            etat=$'Provisioning\tProcessing\tUnhealthy'
+          else
+            prete="$cible"
+          fi ;;
+        *) [ "$app" = "${FAUX_REVISION_NON_PRETE:-aucune}" ] || prete="$cible" ;;
+      esac
+    fi
     case "$args" in
+      "containerapp revision show"*)
+        [ "$app" != "${FAUX_REVISION_ILLISIBLE:-aucune}" ] || exit 1
+        case "$(argument --revision "$@")" in
+          "${cible:-aucune}") printf '%s\t%s\n' "$nouvelle" "$etat" ;;
+          "$app--stable")
+            if [ "$app" = "${FAUX_REVISION_DEGRADEE:-aucune}" ]; then
+              printf '%s\tProvisioned\tDegraded\tUnhealthy\n' "$image"
+            else
+              printf '%s\tProvisioned\tRunning\tHealthy\n' "$image"
+            fi ;;
+          "$app--autre") printf 'acressai.azurecr.io/gestion-association:v1.2.3-autre\tProvisioned\tRunning\tHealthy\n' ;;
+          "$app--echec") printf 'image-refusee\tFailed\tFailed\tUnhealthy\n' ;;
+          *) exit 3 ;;
+        esac ;;
+      *latestRevisionName*latestReadyRevisionName*)
+        printf '%s\t%s\t%s\n' "$demandee" "$prete" "$mode" ;;
       *latestReadyRevisionName*)
         case "$args" in
           *"--name ${FAUX_REVISION_NON_PRETE:-aucune-application}"*) echo "revision-ancienne" ;;
@@ -163,12 +233,22 @@ case "$args" in
       *"--query id"*) echo "/subscriptions/0/resourceGroups/rg-essai/providers/Microsoft.App/containerApps/$(printf '%s' "$args" | sed -n 's/.*--name \([^ ]*\).*/\1/p')" ;;
       *customDomains*) ;;
       *"containers[0].image"*)
-        case "$args" in
-          *"${FAUX_APP_DEV:-aucune-application-dev}"*) echo "${FAUX_IMAGE_DEV:-}" ;;
-          *) echo "${FAUX_IMAGE_PROD:-}" ;;
-        esac ;;
+        if [ "$demandee" = "$app--echec" ]; then echo "acressai.azurecr.io/gestion-association:v0.1.99-echec"; else echo "$image"; fi ;;
     esac ;;
-  "containerapp revision list"*) printf '%s' "${FAUX_REVISIONS:-}" ;;
+  "containerapp logs show"*) printf '%s\n' "${FAUX_CONSOLE:-}" ;;
+  "containerapp revision list"*)
+    app="$(argument --name "$@")"
+    i=0
+    while IFS=$'\t' read -r date image provision execution sante activite; do
+      [ -n "$date" ] || continue
+      i=$((i+1))
+      if [[ "$args" = *provisioningState* ]]; then
+        printf '%s\t%s--r%s\t%s\t%s\t%s\t%s\t%s\n' "$date" "$app" "$i" "$image" \
+          "${provision:-Provisioned}" "${execution:-Stopped}" "${sante:-None}" "${activite:-$date}"
+      else
+        printf '%s\t%s\n' "$date" "$image"
+      fi
+    done <<< "${FAUX_REVISIONS:-}" ;;
   "keyvault show"*) echo "/subscriptions/0/resourceGroups/rg-essai/providers/Microsoft.KeyVault/vaults/kv-essai" ;;
   "resource show"*)
     if [ "${FAUX_SECRET_ILLISIBLE:-0}" = "1" ]; then echo "ERROR: (TooManyRequests) erreur passagère" >&2; exit 1; fi

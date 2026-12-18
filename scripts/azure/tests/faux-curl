@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
-# Faux « curl » pour les tests des scripts de déploiement : l'application « répond » toujours 200, sans réseau.
-case "$*" in *http_code*) printf '200' ;; esac
+# La sonde répond sans réseau. Une panne peut concerner un seul des deux environnements.
+if [[ "$*" = *http_code* ]]; then
+  code=200
+  corps='{"status":"UP"}'
+  if [[ "$*" = *"${FAUX_SONDE_URL:-}"* ]]; then
+    code="${FAUX_HTTP:-200}"
+    corps="${FAUX_CORPS-$corps}"
+    [ "${FAUX_CURL_ECHEC:-0}" != 1 ] || exit 28
+  fi
+  [[ "$*" = *"-o /dev/null"* ]] || printf '%s ' "$corps"
+  printf '%s' "$code"
+fi
 exit 0

@@ -33,6 +33,30 @@ lance rollback.sh --yes --image "acressai.azurecr.io/gestion-association:inconnu
 verifie "image absente des révisions : refus ($CODE)" [ "$CODE" != "0" ]
 verifie "aucune écriture" sans_ecriture
 
+echo "— retour guidé : écarter une tentative qui n'a jamais été prête"
+export FAUX_REVISIONS="$(printf '2026-11-01\t%s\tDeprovisioned\tStopped\tNone\t2026-11-02\n2026-11-03\t%s\tFailed\tFailed\tUnhealthy\n2026-11-04\t%s\n' "$A" "$B" "$C")"
+lance rollback.sh --list
+verifie "liste sans confirmation et sans écriture" [ "$CODE" = 0 ]
+verifie "aucune écriture" sans_ecriture
+verifie "la liste distingue la révision prête" sortie_contient "$PROD--stable"
+verifie "une révision refusée est identifiable" sortie_contient "Failed"
+REPONSE=oui lance rollback.sh
+verifie "retour vers l'image fonctionnelle, même inactive" journal_contient "containerapp update --name $PROD --resource-group rg-essai --image $A"
+lance rollback.sh --image "$B" --yes
+verifie "pas de retour forcé vers la tentative en échec" sans_ecriture
+verifie "refus explicite" [ "$CODE" != 0 ]
+FAUX_DERNIERE_EN_ECHEC="$PROD" lance rollback.sh --yes
+verifie "la dernière tentative n'a pas pris le relais : ne pas remplacer la révision prête" sans_ecriture
+FAUX_BASCULE="$PROD" REPONSE=oui lance rollback.sh
+verifie "révision changée pendant la confirmation : abandon" [ "$CODE" != 0 ]
+verifie "aucune écriture concurrente" sans_ecriture
+FAUX_REVISIONS="$(printf '2026-11-01\t%s\tProvisioning\tProcessing\tNone\n2026-11-02\t%s\tProvisioned\tDegraded\tUnhealthy\n2026-11-03\t%s\n' "$A" "$B" "$C")" lance rollback.sh --yes
+verifie "pas d'image saine antérieure : aucune écriture" sans_ecriture
+FAUX_REVISIONS="$(printf '2026-11-01\t%s\tProvisioned\tUnknown\t-\n2026-11-03\t%s\n' "$A" "$C")" lance rollback.sh --yes
+verifie "état inconnu : ne pas recommander l'image" sans_ecriture
+FAUX_REVISIONS="$(printf '2026-11-01\t%s\n2026-11-02\t%s\n' 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest' "$C")" lance rollback.sh --yes
+verifie "pas de retour à l'image provisoire" sans_ecriture
+
 echo "— rollback.sh : aucune version précédente"
 export FAUX_REVISIONS="$(printf '2026-12-01T09:05:00\t%s\n' "$C")"
 lance rollback.sh --yes
