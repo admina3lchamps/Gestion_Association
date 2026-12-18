@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
 import { MessagesService } from '../services/messages.service';
-import { ChatService } from '../services/chat.service';
+import { injectChat } from '../../modules';
 import { NavService } from '../services/nav.service';
 import { IconComponent } from '../components/icon.component';
 import { DateInputComponent } from '../components/date-input.component';
@@ -33,7 +33,7 @@ export class MessagesPageComponent implements OnChanges {
     return !this.state.readOnlyView && !this.state.readOnlyBlocked;
   }
   protected readonly messages = inject(MessagesService);
-  protected readonly chat = inject(ChatService);
+  protected readonly chat = injectChat();
   protected readonly nav = inject(NavService);
 
   constructor() {

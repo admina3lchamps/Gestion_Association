@@ -22,6 +22,7 @@ const MIN_SIZE = 0.05;
  */
 @Component({
   selector: 'div[app-photo-editor]',
+  host: { class: 'modal-backdrop photo-editor' },
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   changeDetection: ChangeDetectionStrategy.Eager,

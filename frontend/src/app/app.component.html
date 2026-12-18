@@ -34,7 +34,7 @@
                 [attr.data-nav-key]="p.id" [attr.aria-keyshortcuts]="nav.canArrange ? 'Alt+ArrowUp Alt+ArrowDown' : null"
                 [title]="p.label" [attr.aria-current]="!nav.arriving && nav.menu === p.id ? (nav.visibleSubs(p.id).length > 1 ? 'true' : 'page') : null">
           <app-icon [name]="p.icon"></app-icon><span class="side-label">{{ p.label }}</span>
-          <span class="side-count" *ngIf="p.id === nav.menuOfKey('comms:chat') && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span>
+          <span class="side-count" *ngIf="chat && p.id === nav.menuOfKey('comms:chat') && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span>
         </button>
         <button type="button" class="side-chev" *ngIf="nav.visibleSubs(p.id).length > 1" (click)="toggleSideGroup(p.id)"
                 [attr.aria-expanded]="isSideOpen(p.id)" [attr.aria-label]="(isSideOpen(p.id) ? 'Replier ' : 'Déplier ') + p.label"
@@ -46,7 +46,7 @@
                 [attr.title]="nav.isMasked(s) ? maskedTip : null"
                 [attr.data-nav-key]="s.key" [attr.data-nav-menu]="p.id" [attr.aria-keyshortcuts]="nav.canArrange ? 'Alt+ArrowUp Alt+ArrowDown' : null"
                 (click)="nav.go(s.page, s.id)"><span class="side-tab-label">{{ s.label }}</span>
-          <span class="side-count" *ngIf="s.key === 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> non lu(s)</span></span></button>
+          <span class="side-count" *ngIf="chat && s.key === 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> non lu(s)</span></span></button>
       </div>
     </ng-template>
     <ng-container *ngFor="let p of nav.mainPages"><ng-container *ngTemplateOutlet="sideEntry; context: { $implicit: p }"></ng-container></ng-container>
@@ -250,7 +250,7 @@
                     [attr.aria-label]="'Onglets de ' + nav.currentMenu.label + ' : ' + (nav.currentSub?.label ?? '')">
               <app-icon name="menu"></app-icon>
               <span class="sub-menu-current">{{ nav.currentSub?.label }}</span>
-              <span class="sub-count" *ngIf="nav.menu === nav.menuOfKey('comms:chat') && nav.currentSub?.key !== 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span>
+              <span class="sub-count" *ngIf="chat && nav.menu === nav.menuOfKey('comms:chat') && nav.currentSub?.key !== 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span>
               <app-icon class="sm sub-menu-chev" name="chev-down"></app-icon>
             </button>
             <div class="menu-backdrop" *ngIf="subMenuOpen" (click)="closeMenus()"></div>
@@ -258,7 +258,7 @@
               <button type="button" role="menuitemradio" *ngFor="let s of nav.visibleSubs()" [class.on]="nav.isCurrent(s)" [attr.aria-checked]="nav.isCurrent(s)"
                       [class.masked]="nav.isMasked(s)" [title]="nav.isMasked(s) ? maskedTip : s.label"
                       (click)="pickSub(s)"><app-icon class="sm" [name]="s.icon"></app-icon><span class="sub-menu-label">{{ s.label }}</span>
-                <span class="sub-count" *ngIf="s.key === 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> non lu(s)</span></span>
+                <span class="sub-count" *ngIf="chat && s.key === 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> non lu(s)</span></span>
                 <app-icon class="sm sub-menu-check" name="check" *ngIf="nav.isCurrent(s)"></app-icon></button>
             </div>
           </ng-container>
@@ -266,7 +266,7 @@
             <button type="button" role="tab" *ngFor="let s of nav.visibleSubs()" [class.on]="nav.isCurrent(s)" [attr.aria-selected]="nav.isCurrent(s)"
                     [class.masked]="nav.isMasked(s)" [title]="nav.isMasked(s) ? maskedTip : s.label"
                     (click)="nav.go(s.page, s.id)"><app-icon class="sm" [name]="s.icon"></app-icon>{{ s.label }}
-              <span class="sub-count" *ngIf="s.key === 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> non lu(s)</span></span></button>
+              <span class="sub-count" *ngIf="chat && s.key === 'comms:chat' && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> non lu(s)</span></span></button>
           </div>
         </div>
 
@@ -328,16 +328,6 @@
           <!-- Échanges -->
           <section *ngSwitchCase="'comms:polls'" class="panel bare" app-polls-tab></section>
           <section *ngSwitchCase="'comms:messages'" class="panel bare" app-messages-page view="inbox"></section>
-          <!-- Galerie photos : chargée à la demande, comme ses fenêtres (plus bas), pour ne pas alourdir le démarrage -->
-          <ng-container *ngSwitchCase="'comms:photos'">
-            @defer (on immediate) {
-              <section class="panel" app-photos-tab></section>
-            } @placeholder {
-              <section class="panel"><p class="photo-more">Chargement…</p></section>
-            } @error {
-              <section class="panel"><p class="photo-more" role="alert">La galerie n'a pas pu être chargée : rechargez la page.</p></section>
-            }
-          </ng-container>
           <!-- Espace bureau -->
           <section *ngSwitchCase="'bureau:overview'" class="panel bare" app-bureau-overview></section>
           <section *ngSwitchCase="'bureau:events'" class="panel" app-events-tab></section>
@@ -380,7 +370,7 @@
   <nav class="bnav" aria-label="Navigation" [style.--bnav-n]="nav.mainPages.length">
     <button type="button" *ngFor="let p of nav.mainPages" [class.active]="!nav.arriving && nav.menu === p.id" (click)="nav.go(p.id)" [attr.aria-current]="!nav.arriving && nav.menu === p.id ? 'page' : null">
       <span class="bnav-pill"><app-icon [name]="p.icon"></app-icon>
-        <span class="bnav-badge" *ngIf="p.id === nav.menuOfKey('comms:chat') && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span></span><span class="bnav-label">{{ p.label }}</span>
+        <span class="bnav-badge" *ngIf="chat && p.id === nav.menuOfKey('comms:chat') && chat.unreadTotal > 0">{{ chat.unreadTotal > 99 ? '99+' : chat.unreadTotal }}<span class="visually-hidden"> message(s) non lu(s)</span></span></span><span class="bnav-label">{{ p.label }}</span>
     </button>
   </nav>
   <button type="button" class="fab" *ngIf="fabAction as fab" (click)="fab.run()" [attr.aria-label]="fab.label" [title]="fab.label"><app-icon name="plus"></app-icon></button>
@@ -466,37 +456,17 @@
   <!-- ===== Fenêtre : nouveau sondage ou modification (onglet Sondages, et « Sondage » de la messagerie) ===== -->
   <div class="modal-backdrop" *ngIf="polls.modalOpen" app-poll-edit-dialog (click)="polls.closeModal()"></div>
 
-  <!-- Galerie photos : visionneuse (plein écran) et fenêtre de dépôt -->
-  @if (photos.current) {
-    @defer (on immediate) {
-      <div class="modal-backdrop photo-viewer" app-photo-viewer (click)="photos.close()"></div>
-    }
-  }
-  <!-- Retouche : si le chargement échoue (application mise à jour pendant la visite), le dire plutôt que ne rien ouvrir -->
-  @if (photos.editing) {
-    @defer (on immediate) {
-      <div class="modal-backdrop photo-editor" app-photo-editor></div>
-    } @error {
-      <div class="modal-backdrop" (click)="photos.editing = null">
-        <div class="modal-card" role="alertdialog" aria-label="Retouche indisponible" (click)="$event.stopPropagation()">
-          <button type="button" class="modal-close" (click)="photos.editing = null" title="Fermer" aria-label="Fermer">✕</button>
-          <p>La retouche n'a pas pu être chargée : rechargez la page, puis réessayez.</p>
-        </div>
-      </div>
-    }
-  }
-  @if (photos.collage) {
-    @defer (on immediate) {
-      <div class="modal-backdrop photo-collage" app-photo-collage></div>
-    }
-  }
-  @if (photos.uploadOpen) {
-    @defer (on immediate) {
-      <div class="modal-backdrop" app-photo-upload-dialog></div>
-    }
+  <!-- Une photo peut aussi s'ouvrir depuis une conversation ou un lien direct. -->
+  @if (photos; as gallery) {
+    <app-module-page *ngIf="gallery.current" screen="dialog:viewer" (dismiss)="gallery.close()"></app-module-page>
+    <app-module-page *ngIf="gallery.editing" screen="dialog:editor" (dismiss)="gallery.editing = null"></app-module-page>
+    <app-module-page *ngIf="gallery.collage" screen="dialog:collage" (dismiss)="gallery.collage = null"></app-module-page>
+    <app-module-page *ngIf="gallery.uploadOpen" screen="dialog:upload" (dismiss)="gallery.closeUpload()"></app-module-page>
   }
   <!-- ===== Fenêtre : partager un sondage ou un message du bureau dans la messagerie ===== -->
-  <div class="modal-backdrop" *ngIf="chat.share" app-chat-share-dialog (click)="chat.share = undefined"></div>
+  @if (chat; as messagesChat) {
+    <app-module-page *ngIf="messagesChat.share" screen="dialog:share" (dismiss)="messagesChat.share = undefined"></app-module-page>
+  }
 
   <!-- ===== Fenêtre : « Mes tâches » (à l'ouverture de l'application, après les messages du bureau) ===== -->
   <div class="modal-backdrop message-backdrop" *ngIf="myTasks.showMyTasks && myTasks.data" app-my-tasks-dialog></div>

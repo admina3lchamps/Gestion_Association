@@ -6,7 +6,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from '../services/planning-api.service';
 import { AppStateService, TabId } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
-import { GymService } from '../services/gym.service';
+import { injectGym } from '../../modules';
 import { AndroidNotificationsService } from '../services/android-notifications.service';
 import { MessagesService } from '../services/messages.service';
 import { IconComponent } from '../components/icon.component';
@@ -44,7 +44,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
   protected readonly state = inject(AppStateService);
   protected readonly appearance = inject(AppearanceService);
   protected readonly nav = inject(NavService);
-  protected readonly gym = inject(GymService);
+  private readonly gym = injectGym();
   protected readonly push = inject(AndroidNotificationsService);
   protected readonly messages = inject(MessagesService);
   private readonly api = inject(PlanningApiService);
@@ -357,7 +357,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
     this.state.loadMe();
     this.messages.loadActiveMessages();
     // Les autres écrans relisent leurs données en s'ouvrant ; la Gym garde les siennes en mémoire
-    if (this.gym.loaded) this.gym.load();
+    if (this.gym?.loaded) this.gym.load();
   }
 
   /** Ferme l'avertissement « import fait, reprise en échec » ; le foyer du clavier passe à la commande voisine. */

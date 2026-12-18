@@ -5,8 +5,7 @@ import { NavService } from './nav.service';
 import { DetailService } from './detail.service';
 import { MyTasksService } from './my-tasks.service';
 import { PollsService } from './polls.service';
-import { ChatService } from './chat.service';
-import { PhotosService } from './photos.service';
+import { injectChat, injectPhotos } from '../../modules';
 import { TasksService } from './tasks.service';
 import { CrService } from './cr.service';
 
@@ -48,6 +47,8 @@ const SCREENS: { [name: string]: Screen } = {
 export class DeepLinkService {
   /** Au-delà (serveur injoignable…), le lien est abandonné */
   private static readonly MAX_WAIT_MS = 30_000;
+  private readonly chat = injectChat();
+  private readonly photos = injectPhotos();
 
   constructor(
     private state: AppStateService,
@@ -55,8 +56,6 @@ export class DeepLinkService {
     private detail: DetailService,
     private myTasks: MyTasksService,
     private polls: PollsService,
-    private chat: ChatService,
-    private photos: PhotosService,
     private tasks: TasksService,
     private cr: CrService
   ) {}
@@ -103,19 +102,21 @@ export class DeepLinkService {
   }
 
   private open(screen: Screen | undefined, id: number | undefined, openTab: (tab: TabId) => boolean): void {
-    if (screen === 'messages') {
+    if ((screen === 'chat' && !this.chat) || (screen === 'photos' && !this.photos)) {
+      this.state.showToast('Ce lien n’est pas disponible dans cette version');
+    } else if (screen === 'messages') {
       this.nav.go('comms', 'messages');
     } else if (screen === 'chat') {
       // Messagerie désactivée (ou « Vue comme ») : la rubrique Échanges s'ouvre sur sa première sous-rubrique
       this.nav.go('comms', 'chat');
-      if (id !== undefined && this.chat.enabled) {
+      if (id !== undefined && this.chat?.enabled) {
         this.chat.open(id);
       }
     } else if (screen === 'photos') {
       // Galerie (sa première sous-rubrique visible si Photos est masquée) ; avec un identifiant, la photo s'ouvre par-dessus
       this.nav.go('comms', 'photos');
       if (id !== undefined) {
-        this.photos.openById(id);
+        this.photos?.openById(id);
       }
     } else if (screen === 'emails') {
       this.openEmailSettings();

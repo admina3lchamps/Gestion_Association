@@ -5,8 +5,7 @@ import { AppStateService, TabId } from './app-state.service';
 import { NavService, PageId } from './nav.service';
 import { DetailService } from './detail.service';
 import { TodosService } from './todos.service';
-import { NotesService } from './notes.service';
-import { StocksService } from './stocks.service';
+import { injectNotes, injectStocks } from '../../modules';
 import { PollsService } from './polls.service';
 import { CrService } from './cr.service';
 
@@ -38,8 +37,8 @@ export class ItemLinksService {
   private readonly nav = inject(NavService);
   private readonly detail = inject(DetailService);
   private readonly todos = inject(TodosService);
-  private readonly notes = inject(NotesService);
-  private readonly stocks = inject(StocksService);
+  private readonly notes = injectNotes();
+  private readonly stocks = injectStocks();
   private readonly polls = inject(PollsService);
   private readonly cr = inject(CrService);
   private waiting?: ReturnType<typeof setInterval>;
@@ -114,15 +113,21 @@ export class ItemLinksService {
         this.todos.loadTodos();
         this.when(() => !this.todos.todosLoading && this.todos.items.find((t) => t.id === id), (t) => this.detail.openTodoDetail(t));
         break;
-      case 'note':
+      case 'note': {
+        const notes = this.notes;
+        if (!notes) break;
         this.nav.go('resources', 'notes');
-        this.when(() => !this.notes.loading && this.notes.sections.flatMap((s) => s.pages).find((p) => p.id === id),
-          (p) => this.notes.selectPage(p));
+        this.when(() => !notes.loading && notes.sections.flatMap((s) => s.pages).find((p) => p.id === id),
+          (p) => notes.selectPage(p));
         break;
-      case 'stock':
+      }
+      case 'stock': {
+        const stocks = this.stocks;
+        if (!stocks) break;
         this.nav.go('resources', 'stocks');
-        this.when(() => !this.stocks.loading && this.stocks.items.find((s) => s.id === id), (s) => this.stocks.openEditModal(s));
+        this.when(() => !stocks.loading && stocks.items.find((s) => s.id === id), (s) => stocks.openEditModal(s));
         break;
+      }
       case 'poll':
         this.nav.go('comms', 'polls');
         this.when(() => !this.polls.loading && this.polls.items.find((p) => p.id === id), () => this.polls.focusPoll(id));

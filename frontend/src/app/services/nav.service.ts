@@ -113,6 +113,8 @@ export class NavService {
   readonly pages: PageDef[];
   private readonly pagesById = new Map<string, PageDef>();
   private readonly subsByKey = new Map<string, SubDef>();
+  /** Les sauvegardes et les changements de saison concernent aussi les données des écrans non construits. */
+  private readonly catalog = new Map<string, SubDef>();
   /** Rubriques vues comme des menus à organiser (utils/nav-layout) */
   readonly menuSeeds: NavMenuSeed[];
 
@@ -204,11 +206,11 @@ export class NavService {
         ]
       }
     ];
-    this.pages = seeds.map((p) => ({
-      ...p, defaultLabel: p.label,
-      subs: p.subs.map((sub) => ({ ...sub, page: p.id, key: `${p.id}:${sub.id}`, defaultLabel: sub.label }))
-        .filter(sub => screenLoader(sub.key) !== null)
-    }));
+    this.pages = seeds.map((p) => {
+      const subs = p.subs.map((sub) => ({ ...sub, page: p.id, key: `${p.id}:${sub.id}`, defaultLabel: sub.label }));
+      subs.forEach((sub) => this.catalog.set(sub.key, sub));
+      return { ...p, defaultLabel: p.label, subs: subs.filter(sub => screenLoader(sub.key) !== null) };
+    });
     for (const p of this.pages) {
       this.pagesById.set(p.id, p);
       p.subs.forEach((sub) => this.subsByKey.set(sub.key, sub));
@@ -237,9 +239,9 @@ export class NavService {
     const labels = this.state.navLabels;
     for (const p of this.pages) {
       p.label = labels[p.id]?.trim() || p.defaultLabel;
-      for (const sub of p.subs) {
-        sub.label = labels[sub.key]?.trim() || sub.defaultLabel;
-      }
+    }
+    for (const sub of this.catalog.values()) {
+      sub.label = labels[sub.key]?.trim() || sub.defaultLabel;
     }
   }
 
@@ -250,7 +252,8 @@ export class NavService {
 
   /** « Menu › Onglet » d'un écran, avec les libellés affichés et le menu où il est rangé (textes d'aide, infobulles). */
   pathLabel(page: PageId, sub: string): string {
-    const def = this.subsByKey.get(`${page}:${sub}`);
+    const def = this.catalog.get(`${page}:${sub}`);
+    if (def && !this.subsByKey.has(def.key)) return def.label;
     return def ? `${this.labelOf(this.menuOf(def))} › ${def.label}` : this.labelOf(page);
   }
 
@@ -260,7 +263,7 @@ export class NavService {
       // Désigne le Planning entier, pas l'une de ses présentations
       return this.labelOf('planning');
     }
-    for (const sub of this.subsByKey.values()) {
+    for (const sub of this.catalog.values()) {
       if (sub.tab === tab) {
         return sub.label;
       }

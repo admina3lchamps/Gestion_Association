@@ -2,8 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
-import { StocksService } from './stocks.service';
-import { GymService } from './gym.service';
+import { injectGym, injectStocks } from '../../modules';
 import { PollsService } from './polls.service';
 import { CrService } from './cr.service';
 import { MultiSelectOption } from '../components/multi-select.component';
@@ -29,11 +28,12 @@ export interface RestorePreview {
  */
 @Injectable({ providedIn: 'root' })
 export class ChangeHistoryService {
+  private readonly stocks = injectStocks();
+  private readonly gym = injectGym();
+
   constructor(
     private api: PlanningApiService,
     private state: AppStateService,
-    private stocks: StocksService,
-    private gym: GymService,
     private polls: PollsService,
     private cr: CrService
   ) {}
@@ -178,9 +178,9 @@ export class ChangeHistoryService {
     this.state.loadSeasons();
     this.state.loadDashboard();
     this.cr.loadPinned();
-    if (this.stocks.loaded) this.stocks.loadStocks(false);
+    if (this.stocks?.loaded) this.stocks.loadStocks(false);
     if (this.polls.loaded) this.polls.loadPolls(false);
-    if (this.gym.loaded) this.gym.load();
+    if (this.gym?.loaded) this.gym.load();
     this.loadChanges();
   }
 

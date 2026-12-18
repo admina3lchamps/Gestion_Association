@@ -5,7 +5,7 @@
     <button type="button" class="btn btn-primary" *ngIf="!state.readOnlyView && !state.readOnlyBlocked" (click)="fadmin.openAddModal()">+ Nouvelle entrée</button>
     <!-- Bureau : gestion des catégories (fenêtre ci-dessous) -->
     <button type="button" class="btn btn-outline-dark" *ngIf="state.isBureau && !state.readOnlyView && !state.readOnlyBlocked" (click)="fadmin.showCategoriesModal = true">Catégories…</button>
-    <button type="button" class="btn btn-outline-dark" *ngIf="state.accountingAccess" (click)="nav.go('bureau', 'accounting')">Ouvrir la comptabilité</button>
+    <button type="button" class="btn btn-outline-dark" *ngIf="nav.isVisible('bureau', 'accounting')" (click)="nav.go('bureau', 'accounting')">Ouvrir la comptabilité</button>
   </div>
 </div>
 <app-dismissible-hint key="fete-administratif" *ngIf="!state.isBureau">Vous pouvez ajouter une entrée et modifier les vôtres ; la suppression et les mots de passe sont réservés au bureau.</app-dismissible-hint>

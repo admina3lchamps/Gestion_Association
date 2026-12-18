@@ -84,8 +84,8 @@
       </div>
     </div>
 
-    <div class="poll-card-footer" *ngIf="chat.enabled || (p.canManage && polls.canEdit)">
-      <button type="button" class="btn btn-outline-dark btn-sm" *ngIf="chat.enabled" (click)="chat.openShare('POLL', p.id, p.title)">
+    <div class="poll-card-footer" *ngIf="chat?.enabled || (p.canManage && polls.canEdit)">
+      <button type="button" class="btn btn-outline-dark btn-sm" *ngIf="chat?.enabled" (click)="chat.openShare('POLL', p.id, p.title)">
         💬 Partager dans la messagerie
       </button>
       <ng-container *ngIf="p.canManage && polls.canEdit">

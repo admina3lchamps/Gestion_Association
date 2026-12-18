@@ -12,6 +12,7 @@ import { Photo, PhotoComment, PhotoTarget } from '../models/planning.models';
  */
 @Component({
   selector: 'div[app-photo-viewer]',
+  host: { class: 'modal-backdrop photo-viewer', '(click)': 'photos.close()' },
   standalone: true,
   imports: [PersonComponent, CommonModule, FormsModule, IconComponent],
   changeDetection: ChangeDetectionStrategy.Eager,

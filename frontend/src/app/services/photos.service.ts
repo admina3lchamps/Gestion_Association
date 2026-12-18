@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
-import { ChatService } from './chat.service';
+import { injectChat } from '../../modules';
 import { Photo, PhotoComment, PhotoConfig, PhotoDetail, PhotoFacets, PhotoFilters, PhotoMemory, PhotoMonth, PhotoTarget } from '../models/planning.models';
 import { exifDate } from './photo-exif';
 import { NBSP, keepUnits } from '../utils/typography';
@@ -130,7 +130,9 @@ export class PhotosService {
   private slideTimer?: ReturnType<typeof setInterval>;
   private probed = false;
 
-  constructor(private api: PlanningApiService, private state: AppStateService, private chat: ChatService) {
+  private readonly chat = injectChat();
+
+  constructor(private api: PlanningApiService, private state: AppStateService) {
     // Présentation changée par un administrateur : le fil est regroupé autrement
     this.state.settingsApplied.subscribe(() => {
       if (this.groupedAs !== this.state.photoLayout) {
@@ -148,19 +150,19 @@ export class PhotosService {
 
   /** La messagerie est utilisable : les photos peuvent y être partagées. */
   get canShare(): boolean {
-    return this.chat.enabled;
+    return !!this.chat?.enabled;
   }
 
   /** Au plus dix photos par message. */
   get selectionShareable(): boolean {
-    return this.selected.length >= 1 && this.selected.length <= ChatService.MAX_SHARED_PHOTOS;
+    return !!this.chat?.canSharePhotos(this.selected.length);
   }
 
   /** Partage dans la messagerie : choix de la conversation, puis un seul message qui ne recopie pas les images. */
   share(photos: Photo[]): void {
     this.stopSlideshow();
     const fromSelection = photos === this.selected;
-    this.chat.openSharePhotos(photos.map((p) => p.id), () => {
+    this.chat?.openSharePhotos(photos.map((p) => p.id), () => {
       if (fromSelection) {
         this.clearSelection();
       }

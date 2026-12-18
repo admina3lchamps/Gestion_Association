@@ -12,6 +12,7 @@ import { initialsOf } from '../utils/text';
  */
 @Component({
   selector: 'div[app-chat-share-dialog]',
+  host: { class: 'modal-backdrop', '(click)': 'chat.share = undefined' },
   standalone: true,
   imports: [CommonModule, IconComponent],
   changeDetection: ChangeDetectionStrategy.Eager,

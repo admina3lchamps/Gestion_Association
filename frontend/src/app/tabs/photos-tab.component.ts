@@ -19,6 +19,7 @@ const SIZE_LABELS: Record<PhotoSize, string> = { xsmall: 'Très petites', small:
  */
 @Component({
   selector: 'section[app-photos-tab]',
+  host: { class: 'panel' },
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent],
   changeDetection: ChangeDetectionStrategy.Eager,

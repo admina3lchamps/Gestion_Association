@@ -52,6 +52,7 @@ const LAYOUTS: { [count: number]: Cell[][] } = {
  */
 @Component({
   selector: 'div[app-photo-collage]',
+  host: { class: 'modal-backdrop photo-collage' },
   standalone: true,
   imports: [CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.Eager,

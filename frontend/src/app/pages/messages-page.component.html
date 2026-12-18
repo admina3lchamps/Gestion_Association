@@ -18,9 +18,9 @@
   <section class="card msg-card" *ngFor="let m of messages.inboxMessages; trackBy: state.trackById" [class.expired]="!m.current">
     <div class="mh"><app-icon class="sm" name="pin" *ngIf="m.pinned && m.current"></app-icon><b>{{ m.title }}</b>
       <span class="badge" [ngClass]="m.current ? 'ok' : 'muted'">{{ m.current ? 'En cours' : 'Terminé' }}</span>
-      <button type="button" class="icon-btn end" *ngIf="chat.enabled" (click)="chat.openShare('MESSAGE', m.id, m.title)"
+      <button type="button" class="icon-btn end" *ngIf="chat?.enabled" (click)="chat.openShare('MESSAGE', m.id, m.title)"
               title="Partager dans la messagerie" aria-label="Partager dans la messagerie"><app-icon class="sm" name="chat"></app-icon></button>
-      <button type="button" class="icon-btn" [class.end]="!chat.enabled" (click)="messages.deleteInboxMessage(m)" title="Effacer ce message" aria-label="Effacer ce message">
+      <button type="button" class="icon-btn" [class.end]="!chat?.enabled" (click)="messages.deleteInboxMessage(m)" title="Effacer ce message" aria-label="Effacer ce message">
         <app-icon class="sm" name="trash"></app-icon></button></div>
     <div class="meta">{{ messages.messagePeriod(m) }}</div>
     <p *ngIf="m.body">{{ m.body }}</p>
@@ -44,7 +44,7 @@
       <div class="acts">
         <button class="btn" *ngIf="canWrite" (click)="messages.togglePinMessage(m)"><app-icon class="sm" name="pin"></app-icon>{{ m.pinned ? 'Désépingler' : 'Épingler' }}</button>
         <button class="btn" *ngIf="canWrite" (click)="messages.editMessage(m)"><app-icon class="sm" name="edit"></app-icon>Modifier</button>
-        <button class="btn" *ngIf="chat.enabled && m.id" (click)="chat.openShare('MESSAGE', m.id, m.title)"><app-icon class="sm" name="chat"></app-icon>Partager dans la messagerie</button>
+        <button class="btn" *ngIf="chat?.enabled && m.id" (click)="chat.openShare('MESSAGE', m.id, m.title)"><app-icon class="sm" name="chat"></app-icon>Partager dans la messagerie</button>
         <button class="btn danger" *ngIf="canWrite" (click)="messages.deleteMessage(m)"><app-icon class="sm" name="trash"></app-icon>Supprimer</button>
       </div>
     </section>

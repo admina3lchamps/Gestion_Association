@@ -58,22 +58,31 @@ Puis ouvrez **http://localhost:8080/dev-login?as=admin** (ou `as=bureau`, `as=me
 
 ## Choisir les écrans à construire
 
-Par défaut, tous les écrans sont disponibles. Comptabilité, Gym, Stocks, Notes et Messagerie sont téléchargés
-séparément, à la première ouverture. Pour simplement alléger le démarrage, il n'y a donc rien à régler.
+Par défaut, tous les écrans sont disponibles. Comptabilité, Gym, Stocks, Notes, Photos et Messagerie se chargent
+à leur première ouverture. Pour ne pas livrer du tout un écran, modifiez **`frontend/modules.conf`**. Exemple :
 
-Pour une variante du site sans certains écrans, ouvrez `frontend/src/modules.ts` avant la construction et
-remplacez seulement le chargeur de chaque écran à exclure par `null`, par exemple :
-
-```ts
-'resources:notes': null,
+```ini
+comptabilite=yes
+stock=no
+notes=yes
+photos=no
+messagerie=yes
+gym=yes
 ```
 
-Gardez les autres lignes et toutes les clés. Reconstruisez avec `pnpm --dir frontend run build`. Angular inclut
-les dépendances des écrans conservés, y compris celles qu'ils partagent. L'écran exclu n'est plus proposé, même
-aux administrateurs. Remettez son chargeur puis reconstruisez pour le rétablir. L'application Android ouvre la
-même interface web : aucun APK spécial n'est nécessaire.
+Un nom par ligne, `yes` pour inclure, `no` pour exclure, `#` pour un commentaire. Un nom absent vaut `yes`.
+Un doublon, un nom inconnu ou une autre valeur arrête la construction en indiquant la ligne à corriger.
+Relancez `pnpm --dir frontend run build` ou `pnpm --dir frontend start` après tout changement. Ces commandes
+préparent le catalogue avant Angular : utilisez-les plutôt que `ng build` ou `ng serve` directement.
+La construction de l'image Docker utilise le même fichier ; commitez vos choix avant le déploiement.
 
-Cette configuration concerne **l'interface seulement**. Les services partagés, les API du serveur, les données,
+Ici, le stock de Ressources et la galerie ne sont ni construits ni proposés, même aux administrateurs.
+Le stock de la fête reste indépendant. La messagerie garde les photos jointes directement aux conversations ;
+les anciens partages depuis la galerie indiquent qu'elle est indisponible. À l'inverse, sans messagerie, la
+galerie fonctionne sans le bouton de partage. Un écran exclu retrouve ses données après remise à `yes` et
+reconstruction. L'application Android ouvre cette même interface web, sans nouvel APK.
+
+Cette configuration concerne **l'interface seulement**. Le code commun, les API du serveur, les données,
 les sauvegardes et les traitements planifiés restent en place. Elle ne remplace pas les droits d'accès.
 Pour désactiver la messagerie sur le serveur, utilisez aussi le réglage d'administration correspondant.
 

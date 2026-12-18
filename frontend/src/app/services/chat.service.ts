@@ -1,5 +1,4 @@
 import { Injectable } from '@angular/core';
-import { MODULES } from '../../modules';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, Subscription, takeUntil } from 'rxjs';
 import { ChatAttachment, ChatAttachmentRequest, ChatConversation, ChatLinkTarget, ChatMessage, ChatMessagePage, ChatPerson, FavoriteKind } from '../models/planning.models';
@@ -54,7 +53,6 @@ export class ChatService {
   users: ChatPerson[] = [];
   /** Sondage, message du bureau ou photos de la galerie à partager : fenêtre de choix de la conversation (dialogs/chat-share-dialog) */
   share?: { kind: 'POLL' | 'MESSAGE' | 'PHOTOS'; id?: number; ids?: number[]; title: string; done?: () => void };
-  static readonly MAX_SHARED_PHOTOS = 10;
   /** Le fil doit défiler : « bottom » (ouverture, envoi) ou « new » (message reçu : seulement si le bas était affiché) */
   readonly scrolled = new Subject<'bottom' | 'new'>();
 
@@ -76,7 +74,7 @@ export class ChatService {
 
   /** Messagerie utilisable par la personne connectée. */
   get enabled(): boolean {
-    return !!MODULES['comms:chat'] && this.state.settingsLoaded && this.state.chatEnabled && !!this.state.me && !this.state.me.viewAsUser;
+    return this.state.settingsLoaded && this.state.chatEnabled && !!this.state.me && !this.state.me.viewAsUser;
   }
 
   /** Seul le fil commun « Association » est disponible (conversations entre membres désactivées par les administrateurs). */
@@ -102,7 +100,6 @@ export class ChatService {
 
   /** Démarre la relève (une fois, au lancement de l'application). */
   start(): void {
-    if (!MODULES['comms:chat']) return;
     setInterval(() => this.poll(), ChatService.POLL_MS);
     const resume = () => {
       if (!document.hidden) {
@@ -444,9 +441,13 @@ export class ChatService {
     this.loadConversations();
   }
 
+  canSharePhotos(count: number): boolean {
+    return this.enabled && count >= 1 && count <= 10;
+  }
+
   /** Partage de photos de la galerie (1 à 10) : un seul message, qui ne recopie pas les images ; `done` après l'envoi. */
   openSharePhotos(ids: number[], done?: () => void): void {
-    if (ids.length >= 1 && ids.length <= ChatService.MAX_SHARED_PHOTOS) {
+    if (this.canSharePhotos(ids.length)) {
       this.share = { kind: 'PHOTOS', ids, title: ids.length === 1 ? '1 photo' : `${ids.length} photos`, done };
       this.loadConversations();
     }

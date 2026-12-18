@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
 import { PollsService } from '../services/polls.service';
-import { ChatService } from '../services/chat.service';
+import { injectChat } from '../../modules';
 import { Poll, PollOption } from '../models/planning.models';
 import { FavoriteStarComponent } from '../components/favorite-star.component';
 
@@ -22,7 +22,7 @@ import { FavoriteStarComponent } from '../components/favorite-star.component';
 export class PollsTabComponent {
   protected readonly state = inject(AppStateService);
   protected readonly polls = inject(PollsService);
-  protected readonly chat = inject(ChatService);
+  protected readonly chat = injectChat();
 
   trackByPoll(_: number, p: Poll): number {
     return p.id;

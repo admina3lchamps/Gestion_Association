@@ -73,14 +73,15 @@
               <!-- Photos de la galerie : vignettes servies par l'application ; un clic ouvre la photo par-dessus la conversation -->
               <ng-container *ngSwitchCase="'PHOTOS'">
                 <span class="chat-card-kind"><app-icon class="sm" name="image"></app-icon>{{ a.title }}</span>
-                <span class="chat-photos">
+                <span class="chat-photos" *ngIf="photos as gallery; else noGallery">
                   <ng-container *ngFor="let id of sharedPhotos(a); trackBy: trackShared">
-                    <button type="button" class="chat-shared" *ngIf="!goneShared.has(id); else goneTpl" (click)="photos.openById(id)">
+                    <button type="button" class="chat-shared" *ngIf="!goneShared.has(id); else goneTpl" (click)="gallery.openById(id)">
                       <img [src]="'/api/photos/' + id + '/thumb?size=s'" alt="Ouvrir la photo partagée" loading="lazy" (load)="onImageLoad()"
                            (error)="goneShared.add(id)" /></button>
                     <ng-template #goneTpl><span class="chat-shared gone">Photo supprimée</span></ng-template>
                   </ng-container>
                 </span>
+                <ng-template #noGallery>Galerie indisponible dans cette version.</ng-template>
               </ng-container>
               <a *ngSwitchCase="'FILE'" class="chat-file" [href]="a.url" target="_blank" rel="noopener noreferrer">
                 <app-icon name="file"></app-icon><span>{{ a.title }}<span class="visually-hidden"> (document, nouvel onglet)</span></span></a>

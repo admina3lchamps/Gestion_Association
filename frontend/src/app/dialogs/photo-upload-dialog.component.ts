@@ -12,6 +12,7 @@ import { PhotoTarget } from '../models/planning.models';
  */
 @Component({
   selector: 'div[app-photo-upload-dialog]',
+  host: { class: 'modal-backdrop' },
   standalone: true,
   imports: [CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.Eager,

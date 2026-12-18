@@ -10,7 +10,7 @@ import { AppearanceService } from '../services/appearance.service';
 import { ChatService } from '../services/chat.service';
 import { NavService } from '../services/nav.service';
 import { PollsService } from '../services/polls.service';
-import { PhotosService } from '../services/photos.service';
+import { injectPhotos } from '../../modules';
 import { PlanningApiService } from '../services/planning-api.service';
 import { IconComponent } from '../components/icon.component';
 import { SharePointBrowserComponent } from '../components/sharepoint-browser.component';
@@ -41,7 +41,7 @@ export class ChatPageComponent implements OnInit, AfterViewChecked, OnDestroy {
   protected readonly appearance = inject(AppearanceService);
   private readonly api = inject(PlanningApiService);
   private readonly polls = inject(PollsService);
-  protected readonly photos = inject(PhotosService);
+  protected readonly photos = injectPhotos();
   /** Images de profil : la pastille d'une personne porte l'image qu'elle a choisie */
   protected readonly avatars = inject(AvatarsService);
 

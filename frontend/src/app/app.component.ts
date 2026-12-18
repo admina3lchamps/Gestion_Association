@@ -2,6 +2,7 @@ import { AfterViewChecked, Component, HostListener, NgZone, OnInit, ViewEncapsul
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription } from 'rxjs';
+import { injectChat, injectGym, injectNotes, injectPhotos, injectStocks } from '../modules';
 import { PlanningApiService } from './services/planning-api.service';
 import { AppStateService, TabId } from './services/app-state.service';
 import { AppearanceService } from './services/appearance.service';
@@ -14,14 +15,10 @@ import { MembersService } from './services/members.service';
 import { TodosService } from './services/todos.service';
 import { AdherentsService } from './services/adherents.service';
 import { CrService } from './services/cr.service';
-import { NotesService } from './services/notes.service';
-import { StocksService } from './services/stocks.service';
 import { PollsService } from './services/polls.service';
-import { GymService } from './services/gym.service';
 import { AndroidNotificationsService } from './services/android-notifications.service';
 import { ChangeHistoryService } from './services/change-history.service';
 import { MessagesService } from './services/messages.service';
-import { ChatService } from './services/chat.service';
 import { MyTasksService } from './services/my-tasks.service';
 import { DetailService } from './services/detail.service';
 import { DeepLinkService } from './services/deep-link.service';
@@ -36,16 +33,9 @@ import { SettingsMenuComponent } from './shell/settings-menu.component';
 import { CommandPaletteComponent } from './shell/command-palette.component';
 import { HomePageComponent } from './pages/home-page.component';
 import { DocsPageComponent } from './pages/docs-page.component';
-import { PhotosTabComponent } from './tabs/photos-tab.component';
-import { PhotoViewerComponent } from './dialogs/photo-viewer.component';
-import { PhotoUploadDialogComponent } from './dialogs/photo-upload-dialog.component';
-import { PhotoEditorComponent } from './dialogs/photo-editor.component';
-import { PhotoCollageComponent } from './dialogs/photo-collage.component';
-import { PhotosService } from './services/photos.service';
 import { MessagesPageComponent } from './pages/messages-page.component';
 import { ModulePageComponent } from './shell/module-page.component';
 import { MembersAdminComponent } from './shell/members-admin.component';
-import { ChatShareDialogComponent } from './dialogs/chat-share-dialog.component';
 import { PollEditDialogComponent } from './dialogs/poll-edit-dialog.component';
 import { AttachmentViewerDialogComponent } from './dialogs/attachment-viewer-dialog.component';
 import { TaskAttachmentsService } from './services/task-attachments.service';
@@ -129,12 +119,12 @@ interface BrowserCloseWatcher {
   selector: 'app-root',
   standalone: true,
   imports: [CommonModule, IconComponent, SwipeDownDirective, PullRefreshComponent, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
-    DocsPageComponent, PhotosTabComponent, PhotoViewerComponent, PhotoUploadDialogComponent, PhotoEditorComponent, PhotoCollageComponent, MessagesPageComponent, ModulePageComponent, MembersAdminComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
+    DocsPageComponent, MessagesPageComponent, ModulePageComponent, MembersAdminComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
     PlanningTabComponent, UpcomingTabComponent, TodoTabComponent, MembersTabComponent, EventsTabComponent, AdminTabComponent,
     AdherentsTabComponent, CrTabComponent, FestivalTabComponent, FestivalStocksTabComponent, FestivalAdminTabComponent, PollsTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
     AddAdminDialogComponent, DetailDialogComponent, PopupMessageDialogComponent, MemberLinksDialogComponent,
     AboutDialogComponent, HelpDialogComponent, AccountDialogComponent, AddMemberDialogComponent, AdherentDialogComponent,
-    AddCrDialogComponent, PinCrDialogComponent, MyTasksDialogComponent, ChatShareDialogComponent, PollEditDialogComponent, AttachmentViewerDialogComponent],
+    AddCrDialogComponent, PinCrDialogComponent, MyTasksDialogComponent, PollEditDialogComponent, AttachmentViewerDialogComponent],
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.css', './redesign.css'],
   // Styles globaux : app.component.css s'applique aussi aux composants enfants (tabs/, dialogs/, shell/)
@@ -142,6 +132,12 @@ interface BrowserCloseWatcher {
   encapsulation: ViewEncapsulation.None
 })
 export class AppComponent implements OnInit, AfterViewChecked {
+  private readonly notes = injectNotes();
+  private readonly stocks = injectStocks();
+  private readonly gym = injectGym();
+  protected readonly chat = injectChat();
+  protected readonly photos = injectPhotos();
+
   constructor(
     private api: PlanningApiService,
     protected readonly state: AppStateService,
@@ -155,16 +151,11 @@ export class AppComponent implements OnInit, AfterViewChecked {
     protected readonly todos: TodosService,
     protected readonly adherents: AdherentsService,
     protected readonly cr: CrService,
-    protected readonly notes: NotesService,
-    protected readonly stocks: StocksService,
     protected readonly polls: PollsService,
     protected readonly taskFiles: TaskAttachmentsService,
-    protected readonly gym: GymService,
     private readonly push: AndroidNotificationsService,
     protected readonly changeHistory: ChangeHistoryService,
     protected readonly messages: MessagesService,
-    protected readonly chat: ChatService,
-    protected readonly photos: PhotosService,
     protected readonly myTasks: MyTasksService,
     protected readonly detail: DetailService,
     private readonly favorites: FavoritesService,
@@ -230,13 +221,13 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.undo.undone.subscribe(() => {
       this.state.loadDashboard();
       this.cr.loadPinned();
-      if (this.stocks.loaded) {
+      if (this.stocks?.loaded) {
         this.stocks.loadStocks(false);
       }
       if (this.polls.loaded) {
         this.polls.loadPolls(false);
       }
-      if (this.gym.loaded) {
+      if (this.gym?.loaded) {
         this.gym.load();
       }
       this.loadFor();
@@ -263,7 +254,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.favorites.start();
     this.state.refreshLocks();
     // Messagerie : relève des nouveaux messages (pastille des menus, fil affiché)
-    this.chat.start();
+    this.chat?.start();
     // Lien direct (ex. mail récapitulatif : /?ouvrir=presences) : écran ouvert une fois les données chargées
     this.deepLink.start((tab) => this.nav.goTab(tab));
     setInterval(() => {
@@ -320,16 +311,16 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.tasks.clearQuickFilters();
     this.tasks.filtersOpen = false;
     this.todos.showDoneTodos = false;
-    this.stocks.resetFilters();
+    this.stocks?.resetFilters();
     this.admin.resetFilters();
-    this.notes.searchQuery = '';
+    if (this.notes) this.notes.searchQuery = '';
     this.adherents.resetFilters();
     this.events.onlyWithoutLead = false;
-    this.gym.setFilter('all');
-    this.gym.onSearchChange('');
+    this.gym?.setFilter('all');
+    this.gym?.onSearchChange('');
     this.polls.setFilter('open');
     this.changeHistory.clearChangeFilters();
-    this.photos.resetFilters();
+    this.photos?.resetFilters();
   }
 
   /**
@@ -346,15 +337,15 @@ export class AppComponent implements OnInit, AfterViewChecked {
     switch (tab) {
       case 'history': this.changeHistory.openHistory(); break;
       case 'cr': this.cr.loadCrLinks(); break;
-      case 'notes': this.notes.loadNotes(); break;
+      case 'notes': this.notes?.loadNotes(); break;
       // Relus à chaque arrivée : une liste périmée ferait écraser la quantité saisie entre-temps par quelqu'un d'autre
-      case 'stocks': this.stocks.loadStocks(false); break;
+      case 'stocks': this.stocks?.loadStocks(false); break;
       case 'polls': this.polls.loadPolls(false); break;
-      case 'gym': this.gym.load(); break;
+      case 'gym': this.gym?.load(); break;
       case 'todo': this.todos.loadTodos(); break;
       case 'adherents': this.adherents.loadAdherents(); break;
     }
-    if (key === 'comms:photos') {
+    if (key === 'comms:photos' && this.photos) {
       if (arriving) {
         this.photos.open();
       } else if (this.photos.refresh()) {
@@ -377,7 +368,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
   private loadForRole(): void {
     const key = `${this.nav.page}:${this.nav.sub}`;
     if (this.nav.currentSub?.tab === 'gym') {
-      this.gym.load();
+      this.gym?.load();
     }
     if (key === 'bureau:messages' && this.state.isBureau) {
       this.messages.loadMessages();
@@ -395,17 +386,17 @@ export class AppComponent implements OnInit, AfterViewChecked {
     this.avatars.load();
     this.state.loadSeasons();
     this.state.loadDashboard();
-    if (this.stocks.loaded) {
+    if (this.stocks?.loaded) {
       this.stocks.loadStocks(false);
     }
     if (this.polls.loaded) {
       this.polls.loadPolls(false);
     }
     // Messagerie : rien ne reste du compte ou de la vue précédente
-    this.chat.reset();
-    this.photos.reset();
+    this.chat?.reset();
+    this.photos?.reset();
     // Les données de la Gym ne restent pas en mémoire pour un profil hors bureau
-    this.gym.overview = undefined;
+    if (this.gym) this.gym.overview = undefined;
     this.loadFor();
   }
 
@@ -1043,9 +1034,9 @@ export class AppComponent implements OnInit, AfterViewChecked {
       if (spBack) {
         spBack.click();
       } else if (this.notesPageOpen) {
-        this.notes.closeMobilePage();
+        this.notes?.closeMobilePage();
       } else if (this.chatThreadOpen) {
-        this.chat.closeThread();
+        this.chat?.closeThread();
       }
       return;
     }
@@ -1100,12 +1091,12 @@ export class AppComponent implements OnInit, AfterViewChecked {
 
   /** Smartphone : une page de Notes est affichée (écran qui suit la liste des pages). */
   private get notesPageOpen(): boolean {
-    return this.appearance.isMobile && this.nav.page === 'resources' && this.nav.sub === 'notes' && this.notes.mobilePageOpen;
+    return this.appearance.isMobile && this.nav.page === 'resources' && this.nav.sub === 'notes' && !!this.notes?.mobilePageOpen;
   }
 
   /** Smartphone : une conversation de la messagerie est affichée en plein écran (écran qui suit la liste). */
   private get chatThreadOpen(): boolean {
-    return this.appearance.isMobile && this.chat.onPage && this.chat.activeId !== undefined && !this.chat.solo;
+    return this.appearance.isMobile && !!this.chat?.onPage && this.chat.activeId !== undefined && !this.chat.solo;
   }
 
   // ===== Clavier : Échap ferme la fenêtre du dessus, Entrée ouvre la ligne qui a le focus =====
