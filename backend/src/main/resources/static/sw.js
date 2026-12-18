@@ -2,7 +2,7 @@
 // Seules les ouvertures de pages sont concernées ; les données (API) ne sont jamais mises en cache.
 // Nom du cache : « org-offline-v<n> ». Les caches des versions précédentes sont supprimés à l'activation, une fois le
 // nouveau cache rempli (étape d'installation).
-const CACHE = 'org-offline-v1';
+const CACHE = 'org-offline-v2';
 const OLD_CACHES = /^org-offline-/;
 const OFFLINE_URL = '/offline.html';
 

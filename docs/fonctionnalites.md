@@ -12,7 +12,8 @@
 > s'afficher dans un menu ☰ (Paramètres › Apparence) ; un trait sous l'icône de la barre du bas
 > repère la rubrique affichée, et de même l'onglet affiché est **bleuté avec un trait dessous** partout (menu latéral, onglets en haut de la page,
 > menu ☰, rubriques Participants / Séances de la Gym), sans qu'aucun onglet ne change de place. Les interrupteurs ont une piste fine et un bouton rond (bleu : activé). Notes : sections en puces sur ordinateur,
-> en liste déroulante sur smartphone, comme les catégories des Stocks et de l'Administratif. Dans la suite de ce
+> en liste déroulante sur smartphone, comme les catégories des Stocks et de l'Administratif. En clair comme en sombre,
+> le fond de la page sépare les cartes et les lignes, comme dans Événements. Les fenêtres reprennent ce fond. Dans la suite de ce
 > document, « onglet X » désigne la sous-rubrique correspondante :
 >
 > | Rubrique | Sous-rubriques |
@@ -264,6 +265,7 @@
    - Administrateurs : les onglets masqués pour les autres restent visibles pour eux, en italique barré, et utilisables.
 
 10 bis. **Apparence (menu du compte › Paramètres › Apparence)**
+   - **Fond des pages et des fenêtres** : les listes et les photos apparaissent directement sur la page, sans cadre supplémentaire. Les champs se détachent du fond des fiches et des menus. Les retards, les sélections et le Jour J gardent leurs repères. Les pages de connexion impossible, d'accès refusé et de connexion perdue suivent le thème de l'appareil.
    - **Couleurs des événements** (interrupteur, dans le menu du compte sous le thème et dans Paramètres › Apparence) : activé par défaut, chaque événement garde sa couleur. Désactivé, toutes les couleurs des événements prennent les **gris du thème**, lisibles en clair comme en sombre : pastilles du nom de l'événement (À venir, À faire, Événements, fiches, « Mes tâches »), bande de gauche des activités de Planning › Liste et leur barre d'avancement, Chronologie (points, losanges du Jour J, barres des tâches), étiquettes du Tableau, repères « ★ Jour J » d'À venir, dates et barres d'avancement de l'Accueil, « Prochain événement » du Suivi du bureau. Les couleurs de **statut** restent (en retard, fait, annulé), et le choix de la couleur d'un événement (Espace bureau › Événements) montre toujours la couleur enregistrée. Choix personnel, comme le thème : enregistré pour le compte, séparément pour l'ordinateur et pour le smartphone, gardé par « Rétablir » et proposé même quand l'apparence est imposée à tous.
    - **Densité** : Compact (par défaut, plus d'informations à l'écran) ou Confort (plus d'espace, plus lisible). En Confort, les listes sont aérées sur tous les appareils — navigateur sur ordinateur et smartphone comme application Android : espacement doublé entre les lignes de À faire, À venir, Événements, Adhérents, Comptes rendus, Historique et de leurs cartes sur smartphone, des Stocks, des Sondages, des séances de la Gym et des Présences ; Planning › Liste garde son espacement.
    - **Fermeture des fenêtres (smartphone)** : croix en bas, glissement de droite à gauche, ou les deux.

@@ -30,7 +30,7 @@ const PHONE = { width: 360, height: 740, deviceScaleFactor: 2, isMobile: true, h
 const GENERIC_NAME = 'Mon association';
 // Membres des données d'exemple (V2__initial_data.sql) auxquels relier les comptes simulés, pour que l'Accueil
 // affiche « Mes tâches » ; le nom du membre remplace aussi « Test bureau » et « Test membre ».
-const MEMBERS = { bureau: 'Odile', membre: 'Karine' };
+const MEMBERS = { bureau: { personId: 5, name: 'Odile' }, membre: { personId: 8, name: 'Karine' } };
 
 const fail = (message) => {
   console.error('✗ ' + message);
@@ -138,14 +138,15 @@ const desk = await session('bureau', DESKTOP);
 const dark = await session('bureau', DESKTOP, true);
 const phone = await session('membre', PHONE);
 const links = (await api(admin, 'GET', '/api/member-links')).body;
-for (const [role, member] of Object.entries(MEMBERS)) {
+for (const [role, { personId, name }] of Object.entries(MEMBERS)) {
   const account = links.accounts.find((a) => a.username.startsWith(role + '@'));
-  if (!account || !links.members.includes(member)) {
-    fail(`compte « ${role} » ou membre « ${member} » absent : base neuve attendue (données d'exemple)`);
+  const choice = links.choices.find((c) => c.personId === personId);
+  if (!account || choice?.name !== name) {
+    fail(`compte « ${role} » ou membre « ${name} » absent : base neuve attendue (données d'exemple)`);
   }
-  const linked = await api(admin, 'PUT', `/api/member-links/${encodeURIComponent(account.username)}`, { memberName: member, displayName: member });
+  const linked = await api(admin, 'PUT', `/api/member-links/${encodeURIComponent(account.username)}`, { personId, displayName: name });
   if (linked.status !== 200) {
-    fail(`compte « ${role} » non relié à « ${member} » (réponse ${linked.status})`);
+    fail(`compte « ${role} » non relié à « ${name} » (réponse ${linked.status})`);
   }
 }
 for (const page of [desk, dark, phone]) {

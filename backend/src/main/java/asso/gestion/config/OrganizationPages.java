@@ -149,7 +149,7 @@ public class OrganizationPages implements ResourceTransformer {
             }
             case "sw.js" -> {
                 if (renew) {
-                    texts.put("const CACHE = 'org-offline-v1';", "const CACHE = 'org-offline-v1-" + revision(view) + "';");
+                    texts.put("const CACHE = 'org-offline-v2';", "const CACHE = 'org-offline-v2-" + revision(view) + "';");
                 }
             }
             default -> {

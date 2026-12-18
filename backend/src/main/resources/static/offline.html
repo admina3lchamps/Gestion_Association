@@ -9,10 +9,16 @@
   <link rel="icon" type="image/png" href="/icons/icon-192.png">
   <style>
     body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; text-align: center;
-      font-family: Arial, Helvetica, sans-serif; color: #1e293b; background: #f8fafc; padding: 1.5rem; box-sizing: border-box; }
-    @media (prefers-color-scheme: dark) { body { color: #e6edf3; background: #0d1117; } }
+      font-family: system-ui, sans-serif; color: #161a26; background: #f5f7fb; padding: 1rem; box-sizing: border-box; }
+    main { max-width: 35rem; padding: clamp(1rem, 5vw, 2rem); overflow-wrap: anywhere; background: #fff; border: 1px solid #e2e6ee; border-radius: 16px; }
+    h1 { font-size: 1.5rem; }
     img { width: 120px; height: auto; border-radius: 16px; background: #fff; padding: 8px; }
-    a { display: inline-block; margin-top: 1rem; padding: 0.6rem 1.2rem; border-radius: 8px; background: #2563eb; color: #fff; font-size: 1rem; text-decoration: none; }
+    a { display: inline-block; margin-top: 1rem; padding: 0.6rem 1rem; border-radius: 8px; background: #2563eb; color: #fff; font-weight: 600; text-decoration: none; }
+    @media (prefers-color-scheme: dark) {
+      body { color: #e7ebf3; background: #0d1117; }
+      main { background: #151a23; border-color: #2a3140; }
+      a { background: #5b8cff; color: #0b1020; }
+    }
   </style>
 </head>
 <body>

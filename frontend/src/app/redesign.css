@@ -154,9 +154,6 @@
 .card-body { padding: 4px 18px 16px; }
 .stack { display: grid; gap: 16px; }
 
-.app-shell .panel { border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); padding: 18px; }
-.app-shell .panel.bare { background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; }
-
 .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 3px; gap: 2px; }
 .seg button {
   border: 0; background: transparent; padding: 6px 12px; min-height: 30px; border-radius: 6px; font-weight: 600; color: var(--muted); display: inline-flex;
@@ -257,7 +254,7 @@ button.status:not(:disabled):hover { outline: 1px solid var(--border-strong); }
 .switch:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ===================== Menus, notifications, recherche, message temporaire ===================== */
-.popover { position: absolute; z-index: 150; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); animation: fadeUp .15s; }
+.popover { position: absolute; z-index: 150; border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); animation: fadeUp .15s; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 15; }
 .notif-pop { top: 54px; right: 60px; width: 380px; max-width: calc(100vw - 24px); overflow: hidden auto; max-height: calc(100dvh - 80px); }
 .pop-head { display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--border); }
@@ -286,8 +283,8 @@ button.status:not(:disabled):hover { outline: 1px solid var(--border-strong); }
 .season-pop { top: calc(100% + 6px); left: 0; width: 240px; padding: 6px; }
 
 .palette-wrap { position: fixed; inset: 0; z-index: 600; background: var(--scrim); display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
-.palette { width: min(620px, 92%); background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); overflow: hidden; border: 1px solid var(--border); animation: fadeUp .15s; }
-.palette-input { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); color: var(--faint); }
+.palette { width: min(620px, 92%); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); overflow: hidden; border: 1px solid var(--border); animation: fadeUp .15s; }
+.palette-input { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--faint); }
 .app-shell .palette-input input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 1rem; color: var(--text); min-width: 0; min-height: 40px; }
 .palette-list { max-height: min(380px, 55dvh); overflow: auto; padding: 6px; }
 .palette-group { font-size: 0.7rem; font-weight: 700; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; padding: 10px 10px 4px; }
@@ -498,7 +495,7 @@ button.tl-name b { overflow: hidden; text-overflow: ellipsis; }
 }
 .board .due { flex-wrap: wrap; white-space: normal; }
 .board .status-select { max-width: 100%; }
-.board .col { background: var(--surface-2); border-radius: var(--radius-lg); padding: 10px; min-height: 200px; border: 2px dashed transparent; transition: .15s; }
+.board .col { border-radius: var(--radius-lg); padding: 10px; min-height: 200px; border: 2px dashed transparent; transition: .15s; }
 .board .col.over { border-color: var(--primary); background: var(--primary-soft); }
 .col-head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 10px; font-weight: 700; }
 .col-head .n { color: var(--faint); font-weight: 600; }
@@ -803,13 +800,13 @@ html.has-overlay .scroll-top { display: none; }
 .card-more { margin: 0; padding: 6px 18px 12px; color: var(--muted); font-size: 0.78rem; }
 
 /* ===== Messagerie (Échanges › Messagerie, pages/chat-page.component.html) ===== */
-.chat { display: grid; grid-template-columns: 320px minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; min-height: 420px; }
+.chat { display: grid; grid-template-columns: 320px minmax(0, 1fr); overflow: hidden; min-height: 420px; }
 .chat-list { display: flex; flex-direction: column; border-right: 1px solid var(--border); min-height: 0; min-width: 0; }
 .chat-list-head { display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--border); }
 .chat-list-head .input { flex: 1; min-width: 0; }
-.chat-items { flex: 1; overflow-y: auto; min-height: 0; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.chat-items { flex: 1; overflow-y: auto; min-height: 0; padding: 6px; display: flex; flex-direction: column; gap: .55rem; }
 .app-shell .chat-item {
-  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; background: none; border-radius: var(--radius-sm); text-align: left;
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-sm); text-align: left;
   cursor: pointer; color: var(--text); width: 100%; min-height: 58px; font: inherit; flex: none;
 }
 .app-shell .chat-item:hover { background: var(--surface-2); }
@@ -831,7 +828,7 @@ html.has-overlay .scroll-top { display: none; }
 .chat-lock { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 14px; font-size: 0.74rem; color: var(--muted); border-top: 1px solid var(--border); }
 .chat-none { color: var(--muted); text-align: center; padding: 18px 12px; margin: 0; font-size: 0.85rem; }
 
-.chat-thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; background: var(--surface); }
+.chat-thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; background: var(--bg); }
 .chat-thread.chat-pick { align-items: center; justify-content: center; color: var(--muted); gap: 8px; text-align: center; padding: 24px; }
 .chat-thread.chat-pick p { margin: 0; }
 .chat-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
@@ -840,7 +837,7 @@ html.has-overlay .scroll-top { display: none; }
 .chat-head-text h3, .chat-head-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-head-text small { color: var(--muted); font-size: 0.76rem; }
 .notes-mobile-back.chat-back { margin: 0; }
-.chat-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; background: var(--bg); }
+.chat-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .chat-day { text-align: center; margin: 10px 0 6px; }
 .chat-day span { background: var(--surface); border: 1px solid var(--border); color: var(--muted); border-radius: var(--radius-full); padding: 2px 12px; font-size: 0.72rem; font-weight: 600; }
 .chat-older { align-self: center; }
@@ -858,7 +855,7 @@ html.has-overlay .scroll-top { display: none; }
 .chat-msg:hover .chat-del, .app-shell .chat-del:focus-visible { opacity: 1; }
 @media (hover: none) { .app-shell .chat-del { opacity: 0.7; } }
 .app-shell .chat-new-below { position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%); box-shadow: var(--shadow-lg); background: var(--surface); }
-.chat-compose { border-top: 1px solid var(--border); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
+.chat-compose { border-top: 1px solid var(--border); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .chat-compose-row { display: flex; align-items: flex-end; gap: 8px; }
 .app-shell .chat-compose textarea { flex: 1; min-width: 0; resize: none; min-height: 40px; max-height: 140px; padding: 9px 12px; line-height: 1.35; height: 40px; }
 .app-shell .chat-send { width: 44px; min-height: 40px; padding: 0; justify-content: center; flex: none; }
@@ -896,7 +893,7 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 .chat-attach-wrap { position: relative; flex: none; }
 .chat-attach-backdrop { position: fixed; inset: 0; z-index: 29; }
 .chat-attach-menu {
-  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; background: var(--surface); border: 1px solid var(--border);
+  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 6px; display: flex; flex-direction: column; min-width: 190px;
 }
 .app-shell .chat-attach-menu .menu-item {
@@ -910,8 +907,8 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 .avatar.sm.general { background: var(--primary); color: var(--on-primary); }
 
 @media (max-width: 768px) {
-  .chat { display: block; border: 0; background: none; min-height: 0; overflow: visible; }
-  .chat-list { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .chat { display: block; min-height: 0; overflow: visible; }
+  .chat-list { border: 0; }
   .chat.thread-open .chat-list, .chat-thread.chat-pick { display: none; }
   .chat-items { overflow: visible; }
   /* Conversation ouverte : plein écran, au-dessus des barres du haut et du bas (hauteur suivie par le composant : clavier) */
@@ -920,7 +917,7 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
   .chat-msg { max-width: 88%; }
   .chat-compose { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
   /* Fil commun seul : affiché dans la page (hauteur fixée par le composant), barres du haut et du bas conservées */
-  .chat.solo { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+  .chat.solo { display: flex; flex-direction: column; overflow: hidden; }
   .chat.solo .chat-thread { position: relative; height: auto; flex: 1; z-index: auto; top: auto; }
   .chat.solo .chat-head { padding: 8px 10px; }
   .chat.solo .chat-compose { padding-bottom: 10px; }
@@ -1121,7 +1118,7 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
   .sub-menu-list {
     position: absolute; z-index: 1; left: 12px; right: 12px; top: calc(100% - 2px); max-height: calc(100dvh - 190px); overflow-y: auto;
     display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius);
-    background: var(--surface); box-shadow: var(--shadow-lg, var(--shadow-sm));
+    box-shadow: var(--shadow-lg, var(--shadow-sm));
   }
   .sub-menu-list button {
     display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 8px; background: none;
@@ -1198,7 +1195,7 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 .side-ms.fly .side-tab { padding-left: 12px; }
 .shell .side-ms.fly .side-tabs {
   display: flex; position: fixed; left: calc(var(--side-w, 72px) + 6px); z-index: 30; min-width: 200px; padding: 6px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg);
 }
 .side-ms.fly .menu-backdrop { z-index: 29; }
 
@@ -1272,7 +1269,7 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 .photo-nav.next { right: 12px; }
 .photo-nav:hover { background: rgba(16, 17, 20, 0.85); }
 .modal-backdrop .photo-nav:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.photo-side { display: flex; flex-direction: column; gap: 14px; padding: 52px 18px 18px; overflow-y: auto; min-height: 0; background: var(--surface); }
+.photo-side { display: flex; flex-direction: column; gap: 14px; padding: 52px 18px 18px; overflow-y: auto; min-height: 0; }
 .photo-title { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
 .photo-season { color: var(--muted); font-weight: 500; font-size: 0.86rem; margin-left: 4px; white-space: nowrap; }
 .photo-caption { margin: 6px 0 0; overflow-wrap: anywhere; }
@@ -3046,7 +3043,7 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
    calculée par le composant (centré sur smartphone). Cases de 44 px sur smartphone. */
 .cal-panel {
   position: fixed; z-index: 1000; box-sizing: border-box; width: max-content; max-width: calc(100vw - 16px);
-  padding: 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  padding: 0.5rem; border: 1px solid var(--border); border-radius: var(--radius);
   color: var(--text); box-shadow: var(--shadow-lg); font-size: 0.88rem; line-height: 1.2;
   animation: cal-in 120ms var(--ease);
 }
@@ -3125,3 +3122,10 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
 }
 
 .gym-month-title .head-count { text-transform: none; }
+
+/* Les fenêtres et listes dépliées reprennent le fond opaque de la page. Les cartes et champs
+   se détachent sur ce fond ; les images gardent leur propre fond dans les visionneuses. */
+.modal-card, .photo-side, .palette, .popover, .sub-menu-list, .side-ms.fly .side-tabs,
+.ms-panel, .cp-panel, .note-color-popover, .chat-attach-menu {
+  background: var(--bg);
+}

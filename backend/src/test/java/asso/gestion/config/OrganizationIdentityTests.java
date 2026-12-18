@@ -327,8 +327,8 @@ class OrganizationIdentityTests {
         // Page hors connexion : gardée par le service worker, dont le cache change de nom avec l'identité
         assertEquals(file("offline.html"), text(mvc.perform(get("/offline.html")).andExpect(status().isOk())));
         String worker = text(mvc.perform(get("/sw.js")).andExpect(status().isOk()));
-        assertTrue(worker.matches("(?s).*const CACHE = 'org-offline-v1-[0-9a-f]{8}';.*"), worker);
-        assertEquals(file("sw.js").replaceAll("'org-offline-v1'", "X"), worker.replaceAll("'org-offline-v1-[0-9a-f]{8}'", "X"));
+        assertTrue(worker.matches("(?s).*const CACHE = 'org-offline-v2-[0-9a-f]{8}';.*"), worker);
+        assertEquals(file("sw.js").replaceAll("'org-offline-v2'", "X"), worker.replaceAll("'org-offline-v2-[0-9a-f]{8}'", "X"));
 
         // E-mails : logo choisi joint à la place du logo par défaut ; le nom est écrit en texte
         String header = MailLayout.header(organization);

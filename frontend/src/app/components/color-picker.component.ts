@@ -75,8 +75,8 @@ const PALETTE: string[][] = (() => {
       <span class="cp-swatch" [style.background]="value"></span>
       <span class="cp-swatch cp-dayj" [style.background]="dayJ"></span>
     </button>
-    <div class="cp-panel" *ngIf="open" role="dialog" aria-label="Choisir la couleur des tâches"
-         [style.top.px]="panelTop" [style.left.px]="panelLeft" (click)="$event.stopPropagation()">
+    <div #panel class="cp-panel" *ngIf="open" role="dialog" aria-label="Choisir la couleur des tâches"
+         (click)="$event.stopPropagation()">
       <div class="cp-grid">
         <ng-container *ngFor="let row of palette">
           <button type="button" *ngFor="let c of row" class="cp-cell" [style.background]="c" [class.selected]="c === value"
@@ -84,8 +84,8 @@ const PALETTE: string[][] = (() => {
         </ng-container>
       </div>
       <div class="cp-preview">
-        <span class="cp-pill" [style.background]="value">Tâches</span>
-        <span class="cp-pill cp-pill-dark" [style.background]="dayJ">Jour&nbsp;J</span>
+        <span class="cp-label"><span class="cp-swatch" [style.background]="value"></span>Tâches</span>
+        <span class="cp-label"><span class="cp-swatch" [style.background]="dayJ"></span>Jour&nbsp;J</span>
         <span class="cp-note">Jour&nbsp;J calculé automatiquement</span>
       </div>
     </div>
@@ -103,18 +103,18 @@ const PALETTE: string[][] = (() => {
     .cp-trigger:not(.compact) .cp-swatch { width: 2.2rem; height: 1.5rem; }
     .cp-dayj { width: 0.9rem !important; }
     .cp-panel {
-      position: fixed; z-index: 1000; width: 19.5rem; max-width: calc(100vw - 1rem);
-      background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.2); padding: 0.55rem;
+      position: fixed; z-index: 1000; width: 19.5rem; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto;
+      color: var(--text); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow-lg); padding: 0.55rem;
     }
     .cp-grid { display: grid; grid-template-columns: repeat(18, 1fr); gap: 2px; }
     .cp-cell { aspect-ratio: 1; min-width: 0; padding: 0; border: 1px solid rgba(0,0,0,0.12); border-radius: 3px; cursor: pointer; }
     .cp-cell:hover { transform: scale(1.25); position: relative; z-index: 1; }
-    .cp-cell.selected { outline: 2px solid #0f172a; outline-offset: 1px; }
-    .cp-preview { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.5rem; font-size: 0.78rem; }
-    .cp-pill { padding: 0.1rem 0.5rem; border-radius: 5px; font-weight: 700; color: var(--text); white-space: nowrap; }
-    .cp-pill-dark { color: #ffffff; }
-    .cp-note { color: var(--muted); }
+    .cp-cell.selected { outline: 2px solid var(--text); outline-offset: 1px; }
+    .cp-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.5rem; font-size: 0.78rem; }
+    .cp-label { display: inline-flex; align-items: center; gap: 0.3em; font-weight: 700; }
+    .cp-preview .cp-swatch { width: 1.25em; height: 1.25em; border-color: var(--border-strong); }
+    .cp-note { flex: 1 1 8rem; color: var(--muted); overflow-wrap: anywhere; }
   `]
 })
 export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
@@ -124,13 +124,17 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
   @Output() colorChange = new EventEmitter<string>();
 
   @ViewChild('trigger') private trigger?: ElementRef<HTMLButtonElement>;
+  private popup?: HTMLElement;
+
+  @ViewChild('panel') set panel(ref: ElementRef<HTMLElement> | undefined) {
+    this.popup = ref?.nativeElement;
+    this.position();
+  }
 
   readonly palette = PALETTE;
   value = '#9DC3E6';
   disabled = false;
   open = false;
-  panelTop = 0;
-  panelLeft = 0;
 
   private onChange: (value: string) => void = () => undefined;
   private onTouched: () => void = () => undefined;
@@ -151,24 +155,21 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
   }
 
   toggle(): void {
-    if (this.open) {
-      this.open = false;
-      return;
-    }
-    this.open = true;
-    this.position();
+    this.open = !this.open;
   }
 
-  /** Panneau positionné à l'écran (fixe) : jamais coupé par un tableau défilant ou une fenêtre. */
+  /** La taille de la palette dépend du texte : la mesurer une fois affichée, comme le calendrier. */
   private position(): void {
     const r = this.trigger?.nativeElement.getBoundingClientRect();
-    if (!r) {
+    const panel = this.popup;
+    if (!r || !panel) {
       return;
     }
-    const width = Math.min(312, window.innerWidth - 16);
-    const height = 270;
-    this.panelLeft = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
-    this.panelTop = r.bottom + height + 8 > window.innerHeight ? Math.max(8, r.top - height - 4) : r.bottom + 4;
+    const rightmost = document.documentElement.clientWidth - panel.offsetWidth - 8;
+    const lowest = window.innerHeight - panel.offsetHeight - 8;
+    const top = r.bottom + 4 <= lowest ? r.bottom + 4 : r.top - panel.offsetHeight - 4;
+    panel.style.left = `${Math.max(8, Math.min(r.left, rightmost))}px`;
+    panel.style.top = `${Math.max(8, Math.min(top, lowest))}px`;
   }
 
   choose(color: string): void {

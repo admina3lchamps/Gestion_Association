@@ -313,6 +313,29 @@ public class AuthController {
         return UsernamePasswordAuthenticationToken.authenticated(current.getPrincipal(), null, authorities);
     }
 
+    /** Avant l'ouverture de l'application, les deux pages reprennent les couleurs de styles.css selon le thème du système. */
+    private static final String LOGIN_STYLE = """
+            <style>
+            body { margin:0; font-family:system-ui,sans-serif; background:#f5f7fb; color:#161a26;
+                   display:flex; justify-content:center; padding:10vh 1rem 1rem }
+            .card { background:#fff; border:1px solid #e2e6ee; border-radius:16px; padding:clamp(1rem,5vw,2rem);
+                    max-width:35rem; overflow-wrap:anywhere }
+            h1 { margin:0; font-size:1.5rem }
+            a { color:#1d4ed8 }
+            button, .btn { display:inline-block; margin:.3rem .5rem .3rem 0; padding:.6rem 1rem; border:0; border-radius:8px;
+                           font:inherit; font-weight:600; background:#2563eb; color:#fff; text-decoration:none; cursor:pointer }
+            .btn.outline { color:#1d4ed8; border:1px solid currentColor; background:transparent }
+            small { color:#5b6375 }
+            @media (prefers-color-scheme: dark) {
+              body { background:#0d1117; color:#e7ebf3 }
+              .card { background:#151a23; border-color:#2a3140 }
+              button, .btn { background:#5b8cff; color:#0b1020 }
+              a, .btn.outline { color:#8fb0ff }
+              small { color:#a1a9ba }
+            }
+            </style>
+            """;
+
     /** Échec de la connexion Microsoft 365 (voir LoginFailureHandler) : explications et nouvel essai. */
     @GetMapping(value = "/connexion-erreur", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> loginError(@RequestParam(defaultValue = "") String code) {
@@ -320,12 +343,8 @@ public class AuthController {
                 <!doctype html>
                 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
                 <title>Connexion impossible - %s</title>
-                <style>body{font-family:system-ui,sans-serif;background:#f8fafc;display:flex;justify-content:center;padding:10vh 1rem 0}
-                .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:1.5rem 2rem;max-width:560px}
-                a.btn{display:inline-block;margin:.3rem .5rem .3rem 0;background:#2563eb;color:#fff;border-radius:6px;padding:.6rem 1rem;text-decoration:none}
-                a.btn.outline{background:#fff;color:#1d4ed8;border:1px solid #1d4ed8}
-                small{color:#64748b}</style></head>
-                <body><div class="card">
+                %s</head>
+                <body><main class="card">
                 <h1>Connexion impossible</h1>
                 <p>La connexion avec Microsoft 365 n'a pas abouti. C'est souvent le cas lorsque plusieurs comptes Microsoft
                 sont ouverts dans le navigateur (compte personnel, compte d'une autre organisation…) : choisissez votre compte
@@ -333,8 +352,8 @@ public class AuthController {
                 <p><a class="btn" href="/oauth2/authorization/azure?choix-compte">Choisir un autre compte</a>
                 <a class="btn outline" href="/oauth2/authorization/azure">Réessayer</a></p>
                 <p><small>Si le problème persiste, ouvrez une fenêtre de navigation privée. Code : %s</small></p>
-                </div></body></html>
-                """.formatted(HtmlUtils.htmlEscape(organization.appName(), "UTF-8"), HtmlUtils.htmlEscape(properties.getTenantDomain()),
+                </main></body></html>
+                """.formatted(HtmlUtils.htmlEscape(organization.appName(), "UTF-8"), LOGIN_STYLE, HtmlUtils.htmlEscape(properties.getTenantDomain()),
                 HtmlUtils.htmlEscape(code.isBlank() ? "inconnu" : code));
         return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(html);
     }
@@ -367,18 +386,17 @@ public class AuthController {
         CurrentUserService.CurrentUser u = currentUserService.current();
         String html = """
                 <!doctype html>
-                <html lang="fr"><head><meta charset="utf-8"><title>Accès refusé - %s</title>
-                <style>body{font-family:system-ui,sans-serif;background:#f8fafc;display:flex;justify-content:center;padding-top:10vh}
-                .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:2rem;max-width:520px}
-                button{background:#2563eb;color:#fff;border:0;border-radius:6px;padding:.6rem 1rem;cursor:pointer}</style></head>
-                <body><div class="card">
+                <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>Accès refusé - %s</title>
+                %s</head>
+                <body><main class="card">
                 <h1>Accès refusé</h1>
                 %s
                 <p><a href="/oauth2/authorization/azure?choix-compte">Choisir un autre compte Microsoft</a></p>
                 <form method="post" action="/logout"><input type="hidden" name="%s" value="%s"><button type="submit">Se déconnecter</button></form>
-                </div></body></html>
+                </main></body></html>
                 """.formatted(
-                HtmlUtils.htmlEscape(organization.appName(), "UTF-8"),
+                HtmlUtils.htmlEscape(organization.appName(), "UTF-8"), LOGIN_STYLE,
                 accessDeniedReason(environment.dev(), u.username(), properties.getMembersGroup()),
                 HtmlUtils.htmlEscape(csrfToken.getParameterName()),
                 HtmlUtils.htmlEscape(csrfToken.getToken()));

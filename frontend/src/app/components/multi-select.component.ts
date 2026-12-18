@@ -52,7 +52,7 @@ export interface MultiSelectOption<T = string | number> {
     .ms-panel {
       position: absolute; top: calc(100% + 4px); left: 0; z-index: 50;
       min-width: 100%; max-width: 320px; max-height: 320px; overflow-y: auto;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      border: 1px solid var(--border); border-radius: 8px;
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.15); padding: 0.3rem 0;
     }
     .ms-option {
