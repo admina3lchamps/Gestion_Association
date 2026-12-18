@@ -38,6 +38,7 @@ import {
   EditLock,
   LockType,
   Profile,
+  PrivacyPurgeProposal,
   Season,
   DashboardResponse,
   EventColumn,
@@ -417,6 +418,16 @@ export class PlanningApiService {
   /** POST /api/seasons/next — prépare la saison suivante (copie de la dernière). Qui : administrateurs. */
   createNextSeason(): Observable<Season> {
     return this.http.post<Season>(`${this.baseUrl}/seasons/next`, null);
+  }
+
+  /** Fiches des saisons archivées à examiner, sans les valeurs à effacer. Qui : administrateurs. */
+  previewPrivacyPurge(): Observable<PrivacyPurgeProposal[]> {
+    return this.http.get<PrivacyPurgeProposal[]>(`${this.baseUrl}/admin/privacy-purge`);
+  }
+
+  /** Effacement définitif sur les seules fiches choisies dans l'aperçu. Qui : administrateurs. */
+  purgePrivateData(tokens: string[]): Observable<{ purged: number }> {
+    return this.http.post<{ purged: number }>(`${this.baseUrl}/admin/privacy-purge`, { tokens, confirm: true });
   }
 
   /**

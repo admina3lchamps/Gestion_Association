@@ -39,7 +39,7 @@ export function tabOfChangeLabel(label: string): string {
   if (l.includes('catégorie administrative')) return 'Administratif';
   if (/^(ajout|modification|suppression) du compte rendu/.test(l)) return 'CR';
   if (/^(ajout|modification|suppression) du message/.test(l)) return 'Messages';
-  if (l.startsWith('import des données')) return 'Données';
+  if (l.startsWith('import des données') || l.startsWith('purge rgpd')) return 'Données';
   if (/^(création|suppression) de la saison/.test(l)) return 'Saisons';
   return 'Autre';
 }

@@ -1,6 +1,7 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { AppStateService } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
 import { GymService } from '../services/gym.service';
 import { IconComponent } from '../components/icon.component';
@@ -20,6 +21,7 @@ import { KeepUnitsPipe } from '../components/keep-units.pipe';
   templateUrl: './gym-tab.component.html'
 })
 export class GymTabComponent {
+  protected readonly state = inject(AppStateService);
   protected readonly appearance = inject(AppearanceService);
   protected readonly gym = inject(GymService);
 

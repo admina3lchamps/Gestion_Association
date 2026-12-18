@@ -3129,3 +3129,12 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
 .ms-panel, .cp-panel, .note-color-popover, .chat-attach-menu {
   background: var(--bg);
 }
+
+/* Purge RGPD : garder la confirmation à portée, même après plusieurs saisons d'inscriptions. */
+.privacy-list { max-height: min(30rem, 50dvh); overflow-y: auto; }
+.privacy-choice { width: 100%; flex-wrap: nowrap; cursor: pointer; }
+.privacy-choice input { flex: none; }
+.privacy-choice .person { max-width: 100%; font-weight: 600; }
+.privacy-choice .person-name { white-space: normal; }
+.privacy-purge .txt, .privacy-purge .hint-box span { overflow-wrap: anywhere; }
+.app-shell .privacy-purge .btn { max-width: 100%; white-space: normal; }

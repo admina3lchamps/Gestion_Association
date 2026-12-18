@@ -87,6 +87,14 @@ export class ChangeHistoryService {
     });
   }
 
+  /** Ne plus afficher les anciens détails, même le temps de relire l'Historique. */
+  reloadAfterPurge(): void {
+    this.changes = [];
+    this.filteredChangesSource = undefined;
+    this.filteredChangesCache = [];
+    this.loadChanges();
+  }
+
   /** Bouton « Actualiser » de l'onglet Historique : animation visible et message de confirmation. */
   refreshChanges(): void {
     if (this.changesRefreshing) {
@@ -137,7 +145,7 @@ export class ChangeHistoryService {
     this.filterChangeTabs = this.filterChangeTabs.filter((t) => tabs.has(t));
   }
 
-  /** Simple mention (message de la messagerie supprimé) : aucune donnée à restaurer. */
+  /** Simple mention (suppression d'un message, purge RGPD) : aucune donnée à restaurer. */
   isNote(c: ChangeEntry): boolean {
     return !c.revertOfId && c.inserts + c.updates + c.deletes === 0;
   }

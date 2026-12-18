@@ -1,0 +1,55 @@
+<div class="card-head"><h3>Purge RGPD des anciennes fiches</h3></div>
+<div class="set-row">
+  <div class="txt">
+    <b>Saisons closes depuis au moins 3&nbsp;ans</b>
+    <small>Examinez les fiches de « {{ nav.labelOfTab('adherents') }} » et de « {{ nav.labelOfTab('gym') }} »,
+      toutes activités confondues. Rien n'est effacé automatiquement.</small>
+  </div>
+  <div class="ctl">
+    <button type="button" class="btn privacy-review" [disabled]="reading || saving" (click)="review()">
+      {{ reading ? 'Lecture…' : readError ? 'Réessayer' : rows ? 'Actualiser la liste' : 'Examiner les fiches' }}
+    </button>
+  </div>
+</div>
+@if (result) {
+  <div class="hint-box privacy-result" role="status"><span>{{ result }}</span></div>
+}
+@if (refusal || readError) {
+  <div class="hint-box warn privacy-error" role="alert"><app-icon class="sm" name="alert"></app-icon>
+    <span>{{ refusal }} {{ readError }}</span>
+  </div>
+}
+@if (rows?.length) {
+  <div class="hint-box"><span>Cochez les fiches à traiter. Seules les données indiquées seront effacées,
+    y compris dans « {{ nav.labelOfTab('history') }} ». Les noms, les cotisations et les paiements restent.</span></div>
+  <div class="privacy-list" role="group" aria-label="Fiches à examiner">
+    @for (row of rows; track row.token) {
+      <label class="set-row privacy-choice">
+        <input #box type="checkbox" [checked]="selected.has(row.token)" [disabled]="reading || saving || !!readError"
+               (change)="choose(row.token, box.checked)" />
+        <span class="txt">
+          <app-person [name]="row.name" [person]="row.personId"></app-person>
+          <small>{{ row.season }} · {{ nav.labelOfTab(row.activity ? 'gym' : 'adherents') }}
+            @if (row.activity && row.activity !== nav.labelOfTab('gym')) { · {{ row.activity }} }
+            · Fiche n°&nbsp;{{ row.id }}
+          </small>
+          <small>{{ row.categories.join(' · ') }}
+            @if (row.historyOnly) { (uniquement dans « {{ nav.labelOfTab('history') }} ») }
+          </small>
+        </span>
+      </label>
+    }
+  </div>
+  <div class="set-row">
+    <div class="txt">
+      <b role="status">Sélection : {{ selected.size }} sur {{ rows?.length }}</b>
+      <small>L'effacement est définitif. Les sauvegardes et les exports déjà créés ne changent pas.</small>
+    </div>
+    <div class="ctl">
+      <button type="button" class="btn danger privacy-confirm" [disabled]="!selected.size || reading || saving || !!readError"
+              (click)="purge()"><app-icon class="sm" name="trash"></app-icon>{{ saving ? 'Effacement…' : 'Effacer les données…' }}</button>
+    </div>
+  </div>
+} @else if (rows && !readError && !reading) {
+  <div class="hint-box privacy-none" role="status"><span>Aucune fiche à traiter pour ces saisons.</span></div>
+}

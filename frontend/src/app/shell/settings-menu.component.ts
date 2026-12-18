@@ -18,6 +18,7 @@ import { downloadBlob } from '../utils/csv';
 import { localPrefs } from '../utils/storage';
 import { OrganizationIdentityComponent } from './organization-identity.component';
 import { AccountingExportComponent } from './accounting-export.component';
+import { PrivacyPurgeComponent } from './privacy-purge.component';
 import { NBSP } from '../utils/typography';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
 import { screenRefresh } from '../utils/screen-refresh';
@@ -36,7 +37,7 @@ interface PresenceEventSelection {
   selector: '[app-settings-menu]',
   standalone: true,
   imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent,
-    AccountingExportComponent, KeepUnitsPipe],
+    AccountingExportComponent, PrivacyPurgeComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './settings-menu.component.html'
 })

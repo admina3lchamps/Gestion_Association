@@ -149,6 +149,19 @@ export class GymService {
     });
   }
 
+  reloadAfterPurge(): void {
+    if (!this.participantOpen || !this.overview?.editable) {
+      this.closeParticipant();
+      this.participantDraft = this.emptyParticipant();
+    }
+    this.cachedVisible = [];
+    this.dirty = true;
+    if (this.loaded || this.loading) {
+      this.overview = undefined;
+      this.load();
+    }
+  }
+
   selectActivity(id: number): void {
     if (id === this.selectedActivityId || !this.activities.some((activity) => activity.id === id)) {
       return;

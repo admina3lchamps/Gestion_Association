@@ -277,6 +277,15 @@
   <div class="hint-box"><app-icon class="sm" name="alert"></app-icon><span>Supprimer une saison efface ses activités, tâches, présences, adhérents, données de l'onglet « {{ nav.labelOfTab('gym') }} »,
     comptes rendus et sondages. Le nom de la saison est demandé pour confirmer ; la suppression figure dans l'onglet « {{ nav.labelOfTab('history') }} » et peut y être annulée.</span></div>
 </section>
+@if (showSection('seasons') && !state.readOnlyView && !state.accountLeft) {
+  @defer (on immediate) {
+    <section app-privacy-purge></section>
+  } @placeholder {
+    <section class="card set-card"><p class="photo-more">Chargement…</p></section>
+  } @error {
+    <section class="card set-card"><p class="photo-more" role="alert">La purge RGPD n'a pas pu être chargée : rechargez la page.</p></section>
+  }
+}
 <section class="card set-card" *ngIf="showSection('thresholds')">
   <div class="card-head"><h3>Seuils de présence</h3></div>
   <div class="hint-box"><app-icon class="sm" name="alert"></app-icon><span>En dessous de ces pourcentages, le total des présences passe en orange, puis en rouge. Le seuil rouge doit être inférieur ou égal au seuil orange.</span></div>

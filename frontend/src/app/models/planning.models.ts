@@ -514,6 +514,19 @@ export interface ChangeEntry {
   details: string[];
 }
 
+/** Ancienne fiche proposée à la purge : nature des champs à effacer, jamais leur contenu. */
+export interface PrivacyPurgeProposal {
+  token: string;
+  id: number;
+  season: string;
+  name: string;
+  personId?: number | null;
+  /** Sans activité : adhérent de l'association. */
+  activity?: string | null;
+  categories: string[];
+  historyOnly: boolean;
+}
+
 /** Saison du planning : du 1er août de startYear au 31 juillet de l'année suivante. */
 export interface Season {
   id: number;

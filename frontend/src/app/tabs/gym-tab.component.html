@@ -187,6 +187,9 @@
       <app-icon class="win-icon" name="gym"></app-icon>
       {{ gym.editingParticipantId ? (gym.canEdit ? 'Modifier le participant' : 'Participant') : 'Nouveau participant' }}
     </h3>
+    <p class="hint" *ngIf="state.isAdmin && gym.overview?.editable === false && gym.editingParticipantId != null">
+      Fiche n°&nbsp;{{ gym.editingParticipantId }}
+    </p>
 
     <div class="form-grid-2 keep-2">
       <div class="form-row">

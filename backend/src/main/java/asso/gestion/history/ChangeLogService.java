@@ -578,6 +578,17 @@ public class ChangeLogService {
     private static final int RESTORE_BATCH = 100;
     private final UUID previewKey = UUID.randomUUID();
 
+    /** Un aperçu ne vaut que pour son auteur, sur cette instance et pour les données qu'il a examinées. */
+    MessageDigest previewDigest(Object target) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update(objectMapper.writeValueAsBytes(List.of(previewKey, currentUserService.current().username(), target)));
+            return digest;
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Effet net sur les données suivies, sans le contenu des lignes. Les mentions restent dans le journal. */
     public record RestorePreview(LocalDateTime at, int actions, int mentions, int inserts, int updates, int deletes,
                                  List<String> tables, String token) {}
@@ -695,13 +706,7 @@ public class ChangeLogService {
                 Long.class, headers.getLast().id(), cutoff).isEmpty()) {
             throw new ChangeConflictException("L'ordre des dates de l'historique est incertain à cet instant.", List.of());
         }
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-        digest.update(objectMapper.writeValueAsBytes(List.of(previewKey, currentUserService.current().username(), at)));
+        MessageDigest digest = previewDigest(at);
         var current = snapshotAll();
         Map<String, Map<Long, Map<String, Object>>> target = new LinkedHashMap<>();
         current.forEach((table, rows) -> {
@@ -1353,11 +1358,13 @@ public class ChangeLogService {
                         + "WHERE change_id IN (:ids) ORDER BY id",
                 new MapSqlParameterSource("ids", changeIds),
                 rs -> {
+                    var before = fromJson(rs.getString("before_json"));
+                    var after = fromJson(rs.getString("after_json"));
+                    // La purge peut effacer la seule différence. Comme dans diff(), ne pas rejouer une
+                    // ligne identique : elle empêcherait d'annuler les autres lignes d'une restauration.
+                    if (before != null && before.equals(after)) return;
                     result.computeIfAbsent(rs.getLong("change_id"), k -> new ArrayList<>()).add(new RowChange(
-                            rs.getString("table_name"),
-                            rs.getLong("row_id"),
-                            fromJson(rs.getString("before_json")),
-                            fromJson(rs.getString("after_json"))));
+                            rs.getString("table_name"), rs.getLong("row_id"), before, after));
                 });
         return result;
     }
@@ -1583,7 +1590,7 @@ public class ChangeLogService {
         return table;
     }
 
-    private String toJson(Map<String, Object> row) {
+    String toJson(Map<String, Object> row) {
         if (row == null) return null;
         try {
             return objectMapper.writeValueAsString(row);
@@ -1592,7 +1599,7 @@ public class ChangeLogService {
         }
     }
 
-    private Map<String, Object> fromJson(String json) {
+    Map<String, Object> fromJson(String json) {
         if (json == null) return null;
         try {
             Map<String, Object> raw = objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});

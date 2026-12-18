@@ -37,6 +37,7 @@ export class AdherentsService {
   list: Adherent[] = [];
   /** La liste a déjà été demandée : elle suit alors la saison choisie */
   private loadedOnce = false;
+  private read = 0;
   adherentsLoading = false;
   /** Recherche par nom, prénom, e-mail ou téléphone */
   adherentSearch = '';
@@ -93,18 +94,29 @@ export class AdherentsService {
 
   /** GET /api/adherents pour la saison affichée */
   loadAdherents(seasonId = this.state.selectedSeasonId ?? this.state.dashboard?.season?.id): void {
+    const read = ++this.read;
     this.adherentsLoading = true;
     this.loadedOnce = true;
     this.api.getAdherents(seasonId).subscribe({
       next: (list) => {
+        if (read !== this.read) return;
         this.list = list;
         this.adherentsLoading = false;
       },
       error: (e: HttpErrorResponse) => {
+        if (read !== this.read) return;
         this.adherentsLoading = false;
         this.state.onReadError(e);
       }
     });
+  }
+
+  /** Une recherche ne doit pas rouvrir la fiche d'avant la purge, même si la relecture échoue. */
+  reloadAfterPurge(): void {
+    if (!this.loadedOnce) return;
+    if (this.adherentDraft && !this.state.season?.editable) this.closeAdherent();
+    this.list = [];
+    this.loadAdherents();
   }
 
   /** Adhérents affichés (recherche, statut et cotisation), dans l'ordre alphabétique du serveur */

@@ -10,7 +10,9 @@
  * Chaque membre choisit parmi ses dix dernières actions encore annulables des 24 dernières heures par le bouton
  * « Annuler » de la barre du haut ({@link asso.gestion.history.MyChangesController}, {@code /api/my-changes}).
  * <p>
- * Toute écriture de données métier doit passer par {@code changeLog.record(...)} (voir les contrôleurs).
+ * Les écritures métier passent par {@code changeLog.record(...)}. Exception : pour ne pas pouvoir rétablir les
+ * champs effacés, {@link asso.gestion.history.PrivacyPurgeService} traite les anciennes fiches et leurs versions
+ * sous le même verrou, sans nouvelle copie, et ne laisse qu'une mention.
  * <p>
  * {@link asso.gestion.history.AuthorAccountConversion} retrouve dans l'Historique, par l'identifiant de la ligne et
  * jamais par un nom, le compte de l'auteur des comptes rendus, messages du bureau et « À faire » écrits avant qu'il

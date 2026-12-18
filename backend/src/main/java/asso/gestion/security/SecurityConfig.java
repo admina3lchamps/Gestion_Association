@@ -91,8 +91,8 @@ public class SecurityConfig {
                 // Mail récapitulatif : préférences de chacun ; envoi immédiat pour tous réservé aux administrateurs
                 .requestMatchers("/api/me/notifications", "/api/me/notifications/**").hasRole(Roles.MEMBRE)
                 .requestMatchers("/api/admin/mail/**", "/api/admin/report/**").hasRole(Roles.ADMIN)
-                // Historique et préparation de la saison suivante : administrateurs uniquement
-                .requestMatchers("/api/changes/**", "/api/seasons/next").hasRole(Roles.ADMIN)
+                // Historique, préparation de la saison et purge des anciennes fiches (aperçu compris)
+                .requestMatchers("/api/changes/**", "/api/seasons/next", "/api/admin/privacy-purge").hasRole(Roles.ADMIN)
                 // Suppression d'une saison : administrateurs uniquement
                 .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/seasons/*").hasRole(Roles.ADMIN)
                 // Export / import de toutes les données, leur dépôt quotidien dans SharePoint et l'export hebdomadaire de
