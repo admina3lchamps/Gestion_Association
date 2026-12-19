@@ -156,7 +156,7 @@ public class AccountSwitchService {
                 hash(token.get()));
     }
 
-    /** Même condition que pour l'ajout : profil administrateur et premier compte de l'appareil administrateur. */
+    /** Un administrateur peut oublier un autre compte mémorisé sur cet appareil, même absent de la session. */
     @Transactional
     public List<ConnectedAccount> removeAccount(String targetUsername, HttpServletRequest request) {
         if (!currentUserService.current().admin() || currentUserService.viewAs() != null) {
@@ -165,8 +165,7 @@ public class AccountSwitchService {
         String current = currentUserService.authenticatedUsername().strip().toLowerCase(Locale.ROOT);
         String hash = knownDeviceHash(request).orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
         List<ConnectedAccount> accounts = listAccounts(request, current);
-        if (accounts.isEmpty() || !"Admin".equals(accounts.getFirst().role())
-                || accounts.stream().noneMatch(ConnectedAccount::current)) {
+        if (accounts.stream().noneMatch(ConnectedAccount::current)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         String target = targetUsername == null ? "" : targetUsername.strip().toLowerCase(Locale.ROOT);
@@ -175,7 +174,7 @@ public class AccountSwitchService {
         }
         if (target.isEmpty() || jdbc.update("DELETE FROM device_accounts WHERE switcher_hash = ? AND username = ?",
                 hash, target) == 0) {
-            throw new IllegalArgumentException("Compte non connecté sur cet appareil");
+            throw new IllegalArgumentException("Compte non mémorisé sur cet appareil");
         }
         // Le téléphone reçoit aussi les notifications du compte qui l'a enregistré, même absent de la liste.
         jdbc.update("UPDATE user_devices SET username = ? WHERE switcher_hash = ? AND username = ?", current, hash, target);

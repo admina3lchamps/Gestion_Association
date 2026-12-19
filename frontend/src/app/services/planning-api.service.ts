@@ -1108,8 +1108,8 @@ export class PlanningApiService {
   }
 
   /** Oublie un autre compte de cet appareil et rend les comptes restants. Qui : administrateurs. */
-  removeAccount(username: string): Observable<ConnectedAccount[]> {
-    return this.http.post<ConnectedAccount[]>(`${this.baseUrl}/me/accounts/remove`, { username });
+  removeAccount(username: string, currentUsername: string): Observable<ConnectedAccount[]> {
+    return this.http.post<ConnectedAccount[]>(`${this.baseUrl}/me/accounts/remove`, { username, currentUsername });
   }
 
   /** POST /logout — ferme la session (et oublie les comptes mémorisés sur l'appareil). */

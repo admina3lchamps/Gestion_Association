@@ -378,6 +378,7 @@ button.kpi:hover { border-color: var(--primary); }
 .tx small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .next-ev { display: flex; gap: 12px; align-items: center; padding: 10px 0; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; color: var(--text); }
 .next-ev:hover b { color: var(--primary-text); }
+.next-ev .tx small { white-space: normal; overflow-wrap: anywhere; }
 .next-ev .progress { margin-top: 6px; }
 .next-ev .progress > span { background: var(--ev-color, var(--primary)); }
 .date-tile { width: 46px; text-align: center; border-radius: 10px; padding: 4px 0; flex: none; color: var(--ev-ink, #161a26); background: var(--ev-soft, #cfe0ff); }
@@ -999,7 +1000,7 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 }
 .side-tab:hover { background: var(--surface-2); color: var(--text); }
 .side-tab.active { background: var(--primary-soft); color: var(--primary-text); font-weight: 600; }
-.side-tab.masked .side-tab-label { font-style: italic; text-decoration: line-through; }
+.side-tab.masked .side-tab-label, .side-item.masked .side-label { font-style: italic; text-decoration: line-through; }
 .side-tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Trait entre les rubriques de tous et celles du bureau et des administrateurs */
 .side-sep { flex: none; height: 1px; margin: 10px 6px 0; background: var(--border); }
@@ -3139,7 +3140,7 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
 .privacy-purge .txt, .privacy-purge .hint-box span { overflow-wrap: anywhere; }
 .app-shell .privacy-purge .btn { max-width: 100%; white-space: normal; }
 
-/* Planning : garder les actions accessibles avec l'export vers un agenda. */
+/* Planning : garder les actions accessibles quand le texte est agrandi. */
 [app-planning-toolbar] .toolbar-btns { flex-wrap: wrap; justify-content: flex-end; }
 
 /* Menu du compte : la croix retire le compte sans déclencher la bascule. */

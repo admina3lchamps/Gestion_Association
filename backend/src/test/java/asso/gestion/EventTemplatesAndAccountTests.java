@@ -153,7 +153,7 @@ class EventTemplatesAndAccountTests {
         try {
             SecurityContextHolder.setContext(previous);
             assertThrows(IllegalArgumentException.class,
-                    () -> auth.removeAccount(new AuthController.SwitchAccountPayload("membre"), pending));
+                    () -> auth.removeAccount(new AuthController.RemoveAccountPayload("membre", "admin"), pending));
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -161,13 +161,32 @@ class EventTemplatesAndAccountTests {
     }
 
     @Test
-    void onlyAnAdministratorCanForgetAnotherAccountOnAnAdminStartedDevice() throws Exception {
-        var session = new org.springframework.mock.web.MockHttpSession();
+    void removalFromAStaleTabDoesNotActAsAnotherAdministrator() throws Exception {
+        var phone = mvc.perform(get("/api/me").with(membre())).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("ORG_ACCOUNTS");
+        var session = new MockHttpSession();
+        mvc.perform(get("/api/me").session(session).cookie(phone).with(admin())).andExpect(status().isOk());
+        mvc.perform(get("/api/me").session(session).cookie(phone).with(user("autre").roles("MEMBRE", "BUREAU", "ADMIN")))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/me/accounts/switch").session(session).cookie(phone).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"admin\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.username").value("admin"));
+
+        // Dans l'onglet resté sur « autre », le retrait n'est envoyé qu'après la bascule.
+        mvc.perform(post("/api/me/accounts/remove").session(session).cookie(phone).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"membre\",\"currentUsername\":\"autre\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/me").session(session).cookie(phone)).andExpect(jsonPath("$.accounts.length()").value(3))
+                .andExpect(jsonPath("$.accounts[0].username").value("membre"));
+    }
+
+    @Test
+    void onlyAnAdministratorCanForgetAnotherAccountOnThisDevice() throws Exception {
+        var session = new MockHttpSession();
         var phone = mvc.perform(get("/api/me").session(session).with(admin())).andExpect(status().isOk())
                 .andReturn().getResponse().getCookie("ORG_ACCOUNTS");
         var other = mvc.perform(get("/api/me").with(membre())).andExpect(status().isOk())
                 .andReturn().getResponse().getCookie("ORG_ACCOUNTS");
-        mvc.perform(get("/api/me").cookie(other).with(admin())).andExpect(status().isOk());
         mvc.perform(get("/api/me").session(session).cookie(phone).with(membre())).andExpect(status().isOk());
         mvc.perform(get("/api/me").session(session).cookie(phone).with(admin())).andExpect(status().isOk());
 
@@ -181,6 +200,7 @@ class EventTemplatesAndAccountTests {
             mvc.perform(post(remove).cookie(phone).with(who).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(target))
                     .andExpect(status().isForbidden());
         }
+        // L'administrateur n'est pas encore mémorisé sur l'autre appareil.
         mvc.perform(post(remove).cookie(other).with(admin()).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(target))
                 .andExpect(status().isForbidden());
         for (String username : List.of(" ADMIN ", "", "absent")) {
@@ -193,7 +213,17 @@ class EventTemplatesAndAccountTests {
                 .andExpect(jsonPath("$[0].username").value("admin")).andExpect(jsonPath("$[0].current").value(true));
         mvc.perform(post("/api/me/accounts/switch").session(session).cookie(phone).with(admin()).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(target)).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/me").cookie(other).with(admin())).andExpect(jsonPath("$.accounts.length()").value(2));
+
+        // Sur l'autre appareil, le membre était le premier compte. Seul l'administrateur a ouvert la nouvelle session.
+        var newSession = new MockHttpSession();
+        mvc.perform(get("/api/me").session(newSession).cookie(other).with(admin()))
+                .andExpect(jsonPath("$.accounts.length()").value(2))
+                .andExpect(jsonPath("$.accounts[0].username").value("membre"));
+        mvc.perform(post(remove).session(newSession).cookie(other).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"membre\",\"currentUsername\":\"admin\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].username").value("admin")).andExpect(jsonPath("$[0].current").value(true));
+        mvc.perform(get("/api/me").session(newSession).cookie(other)).andExpect(jsonPath("$.accounts.length()").value(1));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM app_users WHERE username = 'membre'", Integer.class));
 
         // Reconnexion dans une autre session : l'ancienne ne dispose plus de la bascule immédiate.

@@ -563,13 +563,15 @@ export class AppStateService {
     return (this.me?.accounts ?? []).filter((a) => !a.current);
   }
 
-  /** « Ajouter un compte » : proposé uniquement si le premier utilisateur connecté sur l'appareil est administrateur. */
+  /** Le retrait ne dépend ni de l'ordre des comptes de l'appareil ni de la connexion du compte à retirer. */
+  get canRemoveAccount(): boolean {
+    return this.isAdmin && !this.readOnlyView;
+  }
+
+  /** Pour l'ajout, le premier compte mémorisé sur l'appareil doit aussi être administrateur. */
   get canAddAccount(): boolean {
-    if (!this.me?.admin || this.me.viewAsUser) {
-      return false;
-    }
-    const accounts = this.me.accounts ?? [];
-    return accounts.length === 0 || accounts[0].role === 'Admin';
+    const first = this.me?.accounts?.[0];
+    return this.canRemoveAccount && (!first || first.role === 'Admin');
   }
 
   /** Met immédiatement à jour l'avatar et l'identité visibles avant même la réponse réseau (changement ultra-rapide). */

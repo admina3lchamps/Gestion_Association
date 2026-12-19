@@ -6,7 +6,6 @@ import { NavService } from './nav.service';
 import { AssociationEvent, DashboardResponse } from '../models/planning.models';
 import { normalizeForSearch } from '../utils/text';
 import { todayIso } from '../utils/dates';
-import { downloadCalendar } from '../utils/icalendar';
 
 /**
  * Événements (activités) de la saison (injecté sous le nom `events`) : fenêtre « Nouvel événement »
@@ -51,12 +50,6 @@ export class EventsService {
       this.visibleCache = this.onlyWithoutLead ? this.withoutLead : dashboard?.events ?? [];
     }
     return this.visibleCache;
-  }
-
-  exportCalendar(): void {
-    if (!downloadCalendar('evenements', this.visibleEvents.map(e => ({ id: e.id, date: e.dateJ, summary: e.name })))) {
-      this.state.showToast('Aucun événement daté à exporter.');
-    }
   }
 
   /** Ouvre Espace bureau › Événements sur les événements à venir sans responsable global. */

@@ -217,6 +217,12 @@ export class AppComponent implements OnInit, AfterViewChecked {
       this.undo.refresh();
       this.avatars.refreshIfOld();
     });
+    // Un menu masqué à distance ne doit pas rouvrir son panneau flottant quand il réapparaît.
+    this.state.settingsApplied.subscribe(() => {
+      if (!this.state.isAdmin && this.nav.microsoftMasked) {
+        this.msOpen = false;
+      }
+    });
     // Action annulée : tout ce qui est affiché se relit
     this.undo.undone.subscribe(() => {
       this.state.loadDashboard();
@@ -857,11 +863,11 @@ export class AppComponent implements OnInit, AfterViewChecked {
 
   removeAccount(account: ConnectedAccount): void {
     const me = this.state.me;
-    if (!me || !this.state.canAddAccount || account.current || this.removingAccount || this.switchingAccount) return;
+    if (!me || !this.state.canRemoveAccount || account.current || this.removingAccount || this.switchingAccount) return;
     if (!window.confirm(`Retirer ${account.displayName} (${account.username}) de cet appareil ?\n\n`
       + 'Le compte Microsoft et ses données seront conservés. Pour le retrouver ici, il faudra l’ajouter à nouveau.')) return;
     this.removingAccount = true;
-    this.api.removeAccount(account.username).subscribe({
+    this.api.removeAccount(account.username, me.username).subscribe({
       next: accounts => {
         this.removingAccount = false;
         if (this.state.me !== me) return;

@@ -65,6 +65,15 @@
       </ng-container>
       <p class="nav-ed-empty" *ngIf="m.holds && m.subs.length === 0">Aucun onglet : ce menu n'est pas affiché. Déposez-y un onglet pour le faire réapparaître.</p>
     </div>
+    <div class="nav-ed-menu" *ngIf="d.id === 'desktop' && g.id === 'main'">
+      <label class="nav-ed-row menu fixed check-row" [class.masked]="nav.microsoftMasked">
+        <app-icon class="sm nav-ed-icon" name="apps"></app-icon>
+        <span class="nav-ed-label">Microsoft</span>
+        <input #microsoft type="checkbox" class="switch" [checked]="!nav.microsoftMasked" (change)="toggleMicrosoft(!microsoft.checked)"
+               aria-label="Afficher le menu Microsoft sur ordinateur"
+               [title]="nav.microsoftMasked ? 'Masqué pour les autres utilisateurs' : 'Affiché pour tous'" />
+      </label>
+    </div>
   </ng-container>
 </div>
 

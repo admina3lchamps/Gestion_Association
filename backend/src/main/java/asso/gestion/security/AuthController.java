@@ -63,6 +63,8 @@ public class AuthController {
     /** Attribut de session : la connexion précédente a déjà été notée pour cette session. */
     private static final String LOGIN_NOTED_ATTRIBUTE = "org.loginNoted";
 
+    private static final String ACCOUNT_CHANGED = "Le compte ou la vue a changé dans un autre onglet. Rechargez la page.";
+
     /** Agent utilisateur de l'application Android : « OrgAppAndroid/<version> ». */
     private static final String ANDROID_APP_AGENT = "OrgAppAndroid";
 
@@ -95,7 +97,7 @@ public class AuthController {
         synchronized (WebUtils.getSessionMutex(request.getSession())) {
             Authentication active = securityContextRepository.loadDeferredContext(request).get().getAuthentication();
             if (!Objects.equals(active, SecurityContextHolder.getContext().getAuthentication())) {
-                throw new IllegalArgumentException("Le compte ou la vue a changé dans un autre onglet. Rechargez la page.");
+                throw new IllegalArgumentException(ACCOUNT_CHANGED);
             }
             return action.get();
         }
@@ -142,13 +144,21 @@ public class AuthController {
         return me;
     }
 
-    public record SwitchAccountPayload(String username) {}
+    public record RemoveAccountPayload(String username, String currentUsername) {}
 
     @PostMapping("/api/me/accounts/remove")
-    public List<AccountSwitchService.ConnectedAccount> removeAccount(@RequestBody SwitchAccountPayload payload,
-                                                                      HttpServletRequest request) {
-        return withCurrentAccount(request, () -> accountSwitch.removeAccount(payload.username(), request));
+    public List<AccountSwitchService.ConnectedAccount> removeAccount(@RequestBody RemoveAccountPayload payload,
+                                                                    HttpServletRequest request) {
+        return withCurrentAccount(request, () -> {
+            // Si la bascule a précédé l'envoi, seule l'identité affichée dans l'onglet permet de la détecter.
+            if (payload.currentUsername() != null && !payload.currentUsername().equalsIgnoreCase(currentUserService.authenticatedUsername())) {
+                throw new IllegalArgumentException(ACCOUNT_CHANGED);
+            }
+            return accountSwitch.removeAccount(payload.username(), request);
+        });
     }
+
+    public record SwitchAccountPayload(String username) {}
 
     /**
      * Passe à un autre compte déjà connecté sur cet appareil (ou au compte suivant si {@code username} est absent).

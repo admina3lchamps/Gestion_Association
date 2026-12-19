@@ -45,6 +45,7 @@ interface UpcomingEvent {
   event: AssociationEvent;
   done: number;
   total: number;
+  participants: number | null;
   days: number;
 }
 
@@ -508,7 +509,8 @@ export class HomePageComponent implements OnInit, OnDestroy {
   private withProgress(event: AssociationEvent, d: DashboardResponse): UpcomingEvent {
     // La tâche « Jour J » n'a pas de statut : elle ne compte pas dans l'avancement, ni une tâche annulée
     const ts = d.tasks.filter((t) => t.eventId === event.id && !this.tasks.isDayJ(t) && !isTaskCancelled(t));
-    return { event, total: ts.length, done: ts.filter((t) => t.status === 'Fait').length,
+    const participants = event.trackAttendance && event.id != null ? d.memberMatrix.totalAllPresentByEvent[event.id] ?? 0 : null;
+    return { event, participants, total: ts.length, done: ts.filter((t) => t.status === 'Fait').length,
       days: Math.round((Date.parse(event.dateJ) - Date.parse(this.today)) / 86_400_000) };
   }
 
@@ -523,9 +525,7 @@ export class HomePageComponent implements OnInit, OnDestroy {
     if (d !== this.myEventsSource || member !== this.myEventsMember) {
       this.myEventsSource = d;
       this.myEventsMember = member;
-      this.myEventsCache = (d?.events ?? []).filter((e) => e.dateJ >= this.today && this.myTasks.isMine(e.globalResponsible))
-        .sort((a, b) => a.dateJ.localeCompare(b.dateJ))
-        .map((event) => this.withProgress(event, d!));
+      this.myEventsCache = this.upcoming.filter((u) => this.myTasks.isMine(u.event.globalResponsible));
     }
     return this.myEventsCache;
   }

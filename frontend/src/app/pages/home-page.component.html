@@ -127,36 +127,43 @@
                 </div>
               </section>
             }
-            @case ('myEvents') {
-              <!-- Événements à venir dont la personne est responsable globale -->
-              <section class="card">
-                <div class="card-head"><h3>Mes événements</h3><span class="muted head-note">responsable global</span></div>
-                <div class="card-body">
-                  <p class="muted" *ngIf="myEvents.length === 0">Vous n'êtes responsable global d'aucun événement à venir cette saison.</p>
-                  <button type="button" class="next-ev" *ngFor="let u of firstRows('myEvents', myEvents)" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
-                    <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
-                    <span class="tx"><b>{{ u.event.name }}</b><small>{{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }} tâches</small>
-                      <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.--ev-color]="u.event.dayJColor"></span></span></span>
-                  </button>
-                  <!-- Ce bloc n'a ni lien « Tout voir » ni compteur : ce que la taille choisie masque est dit ici -->
-                  <p class="card-more in-body" *ngIf="myEvents.length > rowsOf('myEvents')">et {{ myEvents.length - rowsOf('myEvents') }} autre(s)</p>
-                </div>
-              </section>
-              <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: myEvents.length }"></ng-container>
-            }
+            @case ('myEvents')
             @case ('upcoming') {
+              @let entries = id === 'myEvents' ? myEvents : upcoming;
               <section class="card">
-                <div class="card-head"><h3>Prochains événements</h3><button type="button" class="link" (click)="nav.go('planning', 'timeline')">{{ nav.pathLabel('planning', 'timeline') }} <app-icon class="sm" name="arrow"></app-icon></button></div>
+                <div class="card-head">
+                  <h3>{{ blockLabel(id) }}</h3>
+                  @if (id === 'myEvents') {
+                    <span class="muted head-note">responsable global</span>
+                  } @else {
+                    <button type="button" class="link" (click)="nav.go('planning', 'timeline')">{{ nav.pathLabel('planning', 'timeline') }} <app-icon class="sm" name="arrow"></app-icon></button>
+                  }
+                </div>
                 <div class="card-body">
-                  <p class="muted" *ngIf="upcoming.length === 0">Aucun événement à venir cette saison.</p>
-                  <button type="button" class="next-ev" *ngFor="let u of firstRows('upcoming', upcoming)" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')" [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
-                    <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
-                    <span class="tx"><b>{{ u.event.name }}</b><small>{{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }} tâches</small>
-                      <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.--ev-color]="u.event.dayJColor"></span></span></span>
-                  </button>
+                  @for (u of firstRows(id, entries); track u.event.id) {
+                    <button type="button" class="next-ev" (click)="tasks.revealEvent(u.event); nav.goFiltered('planning', 'list')"
+                            [title]="'Voir les tâches de cet événement dans ' + nav.pathLabel('planning', 'list')">
+                      <span class="date-tile" [style.--ev-soft]="u.event.taskColor"><b>{{ u.event.dateJ | date:'d' }}</b><small>{{ u.event.dateJ | date:'MMM' }}</small></span>
+                      <span class="tx">
+                        <b>{{ u.event.name }}</b>
+                        <small>
+                          {{ rel(u.event.dateJ) }} · {{ u.done }}/{{ u.total }}&nbsp;tâches
+                          @if (u.participants !== null) {
+                            · {{ u.participants }}&nbsp;participant{{ u.participants > 1 ? 's' : '' }}
+                          }
+                        </small>
+                        <span class="progress"><span [style.width.%]="u.total ? u.done / u.total * 100 : 0" [style.--ev-color]="u.event.dayJColor"></span></span>
+                      </span>
+                    </button>
+                  } @empty {
+                    <p class="muted">{{ id === 'myEvents' ? "Vous n'êtes responsable global d'aucun événement à venir cette saison." : 'Aucun événement à venir cette saison.' }}</p>
+                  }
+                  @if (id === 'myEvents' && entries.length > rowsOf(id)) {
+                    <p class="card-more in-body">et {{ entries.length - rowsOf(id) }} autre(s)</p>
+                  }
                 </div>
               </section>
-              <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: upcoming.length }"></ng-container>
+              <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: entries.length }"></ng-container>
             }
             @case ('activity') {
               <section class="card">

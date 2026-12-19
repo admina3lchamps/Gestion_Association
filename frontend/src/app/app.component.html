@@ -51,9 +51,10 @@
     </ng-template>
     <ng-container *ngFor="let p of nav.mainPages"><ng-container *ngTemplateOutlet="sideEntry; context: { $implicit: p }"></ng-container></ng-container>
     <!-- Microsoft 365 : liens vers les applications en ligne (nouvel onglet). Menu réduit : liens dans un menu flottant. -->
-    <div class="side-ms" [class.open]="msOpen" [class.fly]="msOpen && railMode">
-      <button type="button" class="side-item side-ms-btn" (click)="toggleMicrosoft($event)" [attr.aria-expanded]="msOpen" aria-controls="side-ms-links"
-              title="Microsoft 365">
+    <div class="side-ms" *ngIf="!appearance.isMobile && (state.isAdmin || (state.settingsLoaded && !nav.microsoftMasked))"
+         [class.open]="msOpen" [class.fly]="msOpen && railMode">
+      <button type="button" class="side-item side-ms-btn" [class.masked]="nav.microsoftMasked" (click)="toggleMicrosoft($event)"
+              [attr.aria-expanded]="msOpen" aria-controls="side-ms-links" [title]="nav.microsoftMasked ? 'Microsoft 365 — ' + maskedTip : 'Microsoft 365'">
         <app-icon name="apps"></app-icon><span class="side-label">Microsoft</span><app-icon class="sm side-ms-chev" name="chev-down"></app-icon>
       </button>
       <div class="menu-backdrop" *ngIf="msOpen && railMode" (click)="msOpen = false"></div>
@@ -166,7 +167,7 @@
               <span class="avatar sm"><img *ngIf="acc.avatar; else accInitials" [src]="acc.avatar" alt="" /><ng-template #accInitials>{{ state.initialsFor(acc.displayName) }}</ng-template></span>
               <span class="grow">{{ acc.displayName }}</span><span class="badge muted">{{ acc.role }}</span>
             </button>
-            <button type="button" class="icon-btn" *ngIf="state.canAddAccount" [disabled]="removingAccount"
+            <button type="button" class="icon-btn" *ngIf="state.canRemoveAccount" [disabled]="removingAccount"
                     [attr.aria-label]="'Retirer de cet appareil : ' + acc.displayName" title="Retirer de cet appareil"
                     (click)="removeAccount(acc)"><app-icon class="sm" name="x"></app-icon></button>
           </div>

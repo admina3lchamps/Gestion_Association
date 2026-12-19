@@ -272,24 +272,29 @@ export class NavEditorComponent implements OnDestroy {
 
   // ===== Onglets masqués =====
 
-  /**
-   * Masque ou affiche un onglet sur un appareil pour tous, sauf les administrateurs. Seul le changement est envoyé
-   * (appareil, onglet, masqué ou non) : le serveur l'applique à sa propre liste.
-   */
-  toggleHidden(device: NavDevice, sub: SubDef, hidden: boolean): void {
-    const next = this.state.hiddenNavs[device].filter((k) => k !== sub.key);
+  /** Seul le changement est envoyé : le serveur l'applique à sa propre liste. */
+  private setMask(device: NavDevice, key: string, hidden: boolean, toast: string | (() => string)): void {
+    const next = this.state.hiddenNavs[device].filter((k) => k !== key);
     if (hidden) {
-      next.push(sub.key);
+      next.push(key);
     }
     this.state.settingsEdited();
     this.state.hiddenNavs = { ...this.state.hiddenNavs, [device]: next };
+    this.send({ navMask: { device, key, hidden } }, toast);
+  }
+
+  toggleMicrosoft(hidden: boolean): void {
+    this.setMask('desktop', this.nav.microsoftKey, hidden, `Menu Microsoft ${hidden ? 'masqué' : 'affiché'} sur ordinateur`);
+  }
+
+  toggleHidden(device: NavDevice, sub: SubDef, hidden: boolean): void {
     const other = this.otherDevice(device);
     // Réaffiché sur un appareil mais encore masqué sur l'autre : le dire, c'est la cause habituelle d'un onglet « toujours barré »
     const stillMasked = !hidden && this.state.hiddenNavs[other].includes(sub.key);
     const told = `« ${this.nav.labelOfKey(navMenuOf(this.saved(device), sub.key) ?? sub.page)} › ${sub.label} » ${hidden ? 'masqué' : 'affiché'} sur ${this.deviceName(device)}`
       + (stillMasked ? ` — toujours masqué sur ${this.deviceName(other)}` : '');
     const wasOpen = this.state.accountingEnabled;
-    this.send({ navMask: { device, key: sub.key, hidden } },
+    this.setMask(device, sub.key, hidden,
       sub.key === ACCOUNTING_TAB ? () => this.accountingTold(device, wasOpen) || told : told);
   }
 
@@ -668,7 +673,10 @@ export class NavEditorComponent implements OnDestroy {
     if (!menuEl) {
       return undefined;
     }
-    const menuId = menuEl.dataset['menu']!;
+    const menuId = menuEl.dataset['menu'];
+    if (!menuId) {
+      return null; // Le menu fixe Microsoft ne reçoit ni menu ni onglet.
+    }
     if (drag.isMenu) {
       // Un menu se range parmi les menus de son groupe, devant ou derrière celui que survole le pointeur
       const group = data.staff.includes(drag.key) ? data.staff : data.main;

@@ -500,6 +500,13 @@ export class NavService {
     return this.isMaskable(sub.page) && this.state.hiddenNavs[device].includes(sub.key);
   }
 
+  /** Liens externes du menu latéral : une seule clé de masquage, sans écran ni onglet à déplacer. */
+  readonly microsoftKey = 'microsoft:links';
+
+  get microsoftMasked(): boolean {
+    return this.state.hiddenNavs.desktop.includes(this.microsoftKey);
+  }
+
   /**
    * Rubrique d'origine dont les sous-rubriques peuvent être masquées, chacune séparément : toutes, sauf l'Administration
    * (réservée aux administrateurs, pour qui rien n'est masqué) et les Paramètres personnels.
