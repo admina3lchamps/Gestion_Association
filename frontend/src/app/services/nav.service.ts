@@ -19,6 +19,8 @@ interface SubSeed {
   icon: string;
   /** Ancien identifiant d'onglet : sert au chargement des données et aux liens directs */
   tab?: TabId;
+  /** Clé de masquage de la présentation Tableau, indépendante de celle de l'onglet */
+  boardKey?: string;
   /** Sous-rubrique réservée (ex. Gym : bureau) ou désactivable (Messagerie) */
   allowed?: () => boolean;
   /** Ne quitte pas sa rubrique : l'onglet qui porte les réglages des menus reste dans Administration */
@@ -139,8 +141,8 @@ export class NavService {
         id: 'planning', label: 'Planning', icon: 'calendar', subs: [
           { id: 'list', label: 'Liste', icon: 'list', tab: 'planning' },
           { id: 'timeline', label: 'Chronologie', icon: 'gantt', tab: 'planning' },
-          { id: 'upcoming', label: 'À venir', icon: 'clock', tab: 'upcoming' },
-          { id: 'todo', label: 'À faire', icon: 'check', tab: 'todo' }
+          { id: 'upcoming', label: 'À venir', icon: 'clock', tab: 'upcoming', boardKey: 'board:upcoming' },
+          { id: 'todo', label: 'À faire', icon: 'check', tab: 'todo', boardKey: 'board:todo' }
         ]
       },
       {
@@ -230,6 +232,7 @@ export class NavService {
       this.applyLabels();
       this.ensureAllowed();
     });
+    appearance.deviceChanged.subscribe(() => this.ensureAllowed());
   }
 
   // ===== Libellés =====
@@ -500,6 +503,17 @@ export class NavService {
     return this.isMaskable(sub.page) && this.state.hiddenNavs[device].includes(sub.key);
   }
 
+  isBoardMasked(sub = this.currentSub, device: NavDevice = this.state.navDevice): boolean {
+    return !!sub?.boardKey && this.state.hiddenNavs[device].includes(sub.boardKey);
+  }
+
+  /** Le bouton, les liens directs et l'aide attendent les réglages avant de proposer un tableau aux membres. */
+  isBoardVisible(page: PageId = this.page, sub = this.sub): boolean {
+    const def = this.subsByKey.get(`${page}:${sub}`);
+    return !!def?.boardKey && this.subVisible(def)
+      && (this.state.isAdmin || (this.state.settingsLoaded && !this.isBoardMasked(def)));
+  }
+
   /** Liens externes du menu latéral : une seule clé de masquage, sans écran ni onglet à déplacer. */
   readonly microsoftKey = 'microsoft:links';
 
@@ -553,7 +567,7 @@ export class NavService {
   go(page: PageId, sub?: string): void {
     this.arriving = false;
     const from = this.hash;
-    this.boardView = false;
+    this.wantedBoard = false;
     this.wantedPage = this.pagesById.has(page) ? page : 'home';
     // Sans sous-rubrique demandée (clic dans le menu) : toujours la première
     this.wantedSub = sub ?? '';
@@ -572,11 +586,17 @@ export class NavService {
     this.readHash(true);
   }
 
-  /** Présentation du même écran : changer de vue garde la recherche et ne crée pas d'étape de navigation. */
-  boardView = false;
+  /** Un lien peut demander le tableau avant que le profil et les réglages soient connus. */
+  private wantedBoard = false;
 
+  get boardView(): boolean {
+    return this.wantedBoard && this.isBoardVisible(this.wantedPage, this.wantedSub);
+  }
+
+  /** Présentation du même écran : changer de vue garde la recherche et ne crée pas d'étape de navigation. */
   setBoard(show: boolean): void {
-    this.boardView = show;
+    if (this.boardView === show || !this.isBoardVisible()) return;
+    this.wantedBoard = show;
     history.replaceState(history.state, '', this.hash);
   }
 
@@ -584,8 +604,7 @@ export class NavService {
   private get hash(): string {
     const screen = this.screen;
     if (!screen) return '#/home';
-    const board = this.boardView && (screen.key === 'planning:upcoming' || screen.key === 'planning:todo');
-    return `#/${screen.page}/${screen.id}${board ? '/board' : ''}`;
+    return `#/${screen.page}/${screen.id}${this.boardView ? '/board' : ''}`;
   }
 
   /** Nombre d'écrans ouverts avant celui-ci depuis l'arrivée dans l'application (0 : premier écran). */
@@ -649,7 +668,7 @@ export class NavService {
    */
   openArrival(): void {
     this.arriving = false;
-    this.boardView = false;
+    this.wantedBoard = false;
     const from = this.screen;
     const arrival = this.arrivalScreen;
     this.wantedPage = arrival?.page ?? 'home';
@@ -698,8 +717,10 @@ export class NavService {
     }
     const target = this.hash;
     if (location.hash && location.hash !== target) {
+      // Tableau masqué sur l'onglet en cours : passer en liste sans remettre à zéro les filtres communs.
+      const sameTab = this.wantedBoard && this.isVisible(this.wantedPage, this.wantedSub);
       history.replaceState(history.state, '', target);
-      this.readHash(true);
+      this.readHash(!sameTab);
     } else {
       this.syncLegacyTab();
     }
@@ -709,9 +730,9 @@ export class NavService {
     const [, rawPage = 'home', rawSub, view] = location.hash.split('/');
     const shown = this.screen;
     this.wantedPage = this.pagesById.has(rawPage) ? rawPage as PageId : 'home';
-    this.boardView = rawPage === 'planning' && (rawSub === 'board' ||
-      (view === 'board' && (rawSub === 'upcoming' || rawSub === 'todo')));
-    if (rawPage === 'planning' && rawSub === 'board') {
+    const legacyBoard = rawPage === 'planning' && rawSub === 'board';
+    this.wantedBoard = legacyBoard || (view === 'board' && !!this.subsByKey.get(`${rawPage}:${rawSub}`)?.boardKey);
+    if (legacyBoard) {
       this.wantedSub = 'upcoming';
     } else if (rawPage === 'admin' && rawSub === 'bureau') {
       this.wantedSub = 'accounts';
@@ -726,6 +747,8 @@ export class NavService {
     // Adresse d'un écran réservé ou masqué, ou sans sous-rubrique : remplacée par celle de l'écran affiché
     if (known && location.hash && location.hash !== this.hash) {
       history.replaceState(history.state, '', this.hash);
+      // L'onglet de repli ne doit pas hériter du tableau demandé sur un onglet masqué.
+      this.wantedBoard = this.boardView;
       const screen = this.screen;
       this.wantedPage = screen?.page ?? 'home';
       this.wantedSub = screen?.id ?? '';

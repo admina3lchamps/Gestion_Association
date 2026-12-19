@@ -155,7 +155,7 @@ export class NavEditorComponent implements OnDestroy {
     return view.groups;
   }
 
-  /** Onglets proposés pour un appareil : ceux absents du smartphone (Tableau) n'y figurent pas. */
+  /** Onglets proposés pour un appareil : ceux réservés à l'ordinateur ne figurent pas sur smartphone. */
   private listed(device: NavDevice, keys: string[]): SubDef[] {
     return keys.map((key) => this.subOf(key)).filter((s) => device === 'desktop' || !s.desktopOnly);
   }
@@ -285,6 +285,10 @@ export class NavEditorComponent implements OnDestroy {
 
   toggleMicrosoft(hidden: boolean): void {
     this.setMask('desktop', this.nav.microsoftKey, hidden, `Menu Microsoft ${hidden ? 'masqué' : 'affiché'} sur ordinateur`);
+  }
+
+  toggleBoard(device: NavDevice, key: string, label: string, hidden: boolean): void {
+    this.setMask(device, key, hidden, `Vue Tableau de « ${label} » ${hidden ? 'masquée' : 'affichée'} sur ${this.deviceName(device)}`);
   }
 
   toggleHidden(device: NavDevice, sub: SubDef, hidden: boolean): void {

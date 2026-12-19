@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { Subject } from 'rxjs';
 import { DeviceAppearance, PhotoSize, UiCloseMode, UiDensity, UiDetailNav, UiSubNav } from '../models/planning.models';
 import { PlanningApiService } from './planning-api.service';
 import { isAndroidApp } from '../utils/android';
@@ -40,6 +41,7 @@ export class AppearanceService {
   adminAccount = false;
   /** Affichage smartphone détecté automatiquement (écran ≤ 768 px ou WebView mobile étroite) */
   isMobile = false;
+  readonly deviceChanged = new Subject<void>();
 
   /** Indique que l'utilisateur est connecté et hors mode « Vue comme… » : sauvegarde serveur active */
   private canSyncToServer = false;
@@ -67,6 +69,7 @@ export class AppearanceService {
       if (this.isMobile !== nextMobile) {
         this.isMobile = nextMobile;
         this.syncActiveDeviceTheme();
+        this.deviceChanged.next();
       }
     });
 

@@ -280,11 +280,13 @@
           </div>
         </div>
 
-        @if (nav.currentSub?.key === 'planning:upcoming' || nav.currentSub?.key === 'planning:todo') {
+        @if (nav.isBoardVisible()) {
+          @let masked = nav.isBoardMasked();
           <div class="seg view-tabs board-switch" role="group" aria-label="Présentation des tâches">
-            <button type="button" [class.on]="!nav.boardView" [attr.aria-pressed]="!nav.boardView" (click)="switchBoard(false)">
+            <button type="button" [class.on]="!nav.boardView" [attr.aria-pressed]="!nav.boardView" (click)="nav.setBoard(false)">
               <app-icon class="sm" name="list"></app-icon>Liste</button>
-            <button type="button" [class.on]="nav.boardView" [attr.aria-pressed]="nav.boardView" (click)="switchBoard(true)">
+            <button type="button" [class.on]="nav.boardView" [attr.aria-pressed]="nav.boardView" (click)="nav.setBoard(true)"
+                    [class.masked]="masked" [attr.title]="masked ? maskedTip : null">
               <app-icon class="sm" name="board"></app-icon>Tableau</button>
           </div>
         }

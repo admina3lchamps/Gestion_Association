@@ -44,6 +44,12 @@ export class UpcomingTabComponent {
   protected readonly detail = inject(DetailService);
   private readonly myTasks = inject(MyTasksService);
 
+  constructor() {
+    // Retour en liste, volontaire ou après masquage : ne pas garder de filtre propre au tableau sans commande pour le retirer.
+    this.tasks.filterStatuses = this.tasks.upcomingFilterStatuses;
+    this.tasks.onlyLate = this.tasks.onlyUnassigned = this.tasks.onlyInactive = this.tasks.showDoneEvents = false;
+  }
+
   /**
    * Choix « Responsable » du tableau, chacun avec l'identité de la personne du membre : même menu que dans Planning ›
    * Liste (mêmes tableaux tant que la liste des membres ne change pas).

@@ -7,6 +7,7 @@ import { normalizeForSearch } from '../utils/text';
 interface Question {
   title: string;
   answer: string;
+  boardHint?: string;
   target?: [PageId, string];
   role?: 'bureau' | 'admin';
 }
@@ -18,12 +19,14 @@ const QUESTIONS: Question[] = [
   },
   {
     title: 'Comment voir les tâches par statut ?',
-    answer: 'Passez de Liste à Tableau. Déplacez une carte dans une colonne ou touchez son statut pour le changer. La liste montre les échéances à venir et en retard ; le tableau permet aussi de retrouver les tâches faites ou annulées.',
+    answer: 'Dans la liste, utilisez le filtre « Statut » pour voir les tâches à faire ou en cours. Sur smartphone, ouvrez d’abord « Filtres ».',
+    boardHint: 'Passez de Liste à Tableau pour retrouver aussi les tâches faites ou annulées. Déplacez une carte dans une colonne ou touchez son statut pour le changer.',
     target: ['planning', 'upcoming']
   },
   {
     title: 'Comment suivre une décision ou une action à faire ?',
-    answer: 'Choisissez « + Ajouter », indiquez le titre et, si besoin, un responsable et une échéance. Passez à « En cours » quand vous commencez. Pour retrouver une action terminée, affichez les tâches terminées ou choisissez Tableau.',
+    answer: 'Choisissez « + Ajouter », indiquez le titre et, si besoin, un responsable et une échéance. Passez à « En cours » quand vous commencez. Pour retrouver une action terminée, cochez « Afficher les tâches terminées » dans la liste.',
+    boardHint: 'La vue Tableau montre aussi les actions terminées.',
     target: ['planning', 'todo']
   },
   {
@@ -75,7 +78,7 @@ const QUESTIONS: Question[] = [
   },
   {
     title: 'Comment rendre un écran disponible aux membres ?',
-    answer: 'Dans « Menus et onglets », choisissez ordinateur ou smartphone, puis affichez l’onglet concerné. Le déplacer ou le renommer ne change pas les droits nécessaires pour y accéder.',
+    answer: 'Dans « Menus et onglets », choisissez ordinateur ou smartphone, puis affichez l’onglet concerné. Pour ne proposer que la liste, désactivez « Vue Tableau » sous son nom. Le déplacer ou le renommer ne change pas les droits nécessaires pour y accéder.',
     target: ['admin', 'access'], role: 'admin'
   },
   {
@@ -107,7 +110,7 @@ const QUESTIONS: Question[] = [
       @for (q of questions; track q.title) {
         <details>
           <summary>{{ q.title }}</summary>
-          <p>{{ q.answer }}</p>
+          <p>{{ answer(q) }}</p>
           @if (q.target; as target) {
             <button type="button" class="btn btn-outline" (click)="open(target)">Ouvrir {{ nav.pathLabel(...target) }}</button>
           }
@@ -132,12 +135,16 @@ export class HelpDialogComponent {
   protected readonly nav = inject(NavService);
   protected search = '';
 
+  protected answer(q: Question): string {
+    return q.boardHint && q.target && this.nav.isBoardVisible(...q.target) ? `${q.answer} ${q.boardHint}` : q.answer;
+  }
+
   protected get questions(): Question[] {
     const query = normalizeForSearch(this.search.trim());
     return QUESTIONS.filter(q => {
       if (q.role === 'admin' && !this.state.isAdmin || q.role === 'bureau' && !this.state.isBureau) return false;
       if (q.target && !this.nav.isVisible(...q.target)) return false;
-      return !query || normalizeForSearch(`${q.title} ${q.answer} ${q.target ? this.nav.pathLabel(...q.target) : ''}`).includes(query);
+      return !query || normalizeForSearch(`${q.title} ${this.answer(q)} ${q.target ? this.nav.pathLabel(...q.target) : ''}`).includes(query);
     });
   }
 

@@ -717,16 +717,6 @@ export class AppComponent implements OnInit, AfterViewChecked {
     return `Masqué pour les autres utilisateurs (${this.nav.pathLabel('admin', 'access')})`;
   }
 
-  switchBoard(show: boolean): void {
-    if (this.nav.boardView === show) return;
-    if (!show && this.nav.sub === 'upcoming') {
-      // Les filtres propres au tableau ne doivent pas écarter des lignes sans commande pour les réafficher.
-      this.tasks.filterStatuses = this.tasks.upcomingFilterStatuses;
-      this.tasks.onlyLate = this.tasks.onlyUnassigned = this.tasks.onlyInactive = this.tasks.showDoneEvents = false;
-    }
-    this.nav.setBoard(show);
-  }
-
   /** Smartphone : bouton flottant « + » selon l'écran affiché. */
   get fabAction(): { label: string; run: () => void } | null {
     if (this.state.readOnlyBlocked || this.state.readOnlyView || !this.state.dashboard?.season.editable) {

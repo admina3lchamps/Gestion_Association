@@ -3148,3 +3148,7 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
 .device-account .menu-item { min-width: 0; flex: 1; flex-wrap: wrap; }
 .device-account .grow { flex: 1 1 5em; overflow-wrap: anywhere; }
 .device-account .icon-btn { flex: 0 0 44px; height: 44px; }
+
+/* Menus et onglets : séparer les zones tactiles de l'onglet et de sa présentation, même en affichage compact. */
+.app-shell .nav-ed-row .nav-ed-board { justify-content: space-between; min-height: 44px; margin-top: 4px; padding: 0 0 0 76px; cursor: pointer; }
+.nav-ed-board.masked { font-style: italic; text-decoration: line-through; }

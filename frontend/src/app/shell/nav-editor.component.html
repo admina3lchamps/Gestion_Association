@@ -60,6 +60,13 @@
           <!-- Affiché ici mais encore masqué sur l'autre appareil : rappel permanent, et raccourci pour l'y afficher aussi -->
           <button type="button" class="link nav-ed-note order-other" *ngIf="maskedElsewhere(d.id, s)" (click)="toggleHidden(otherDevice(d.id), s, false)"
                   [title]="'Afficher aussi ' + s.label + ' sur ' + deviceName(otherDevice(d.id))">Masqué sur {{ deviceName(otherDevice(d.id)) }} : afficher<span class="visually-hidden"> {{ m.page.label }} › {{ s.label }}</span></button>
+          <label *ngIf="s.boardKey as key" class="nav-ed-note check-row nav-ed-board" [class.masked]="nav.isBoardMasked(s, d.id)">
+            Vue Tableau
+            <input #board type="checkbox" class="switch" [checked]="!nav.isBoardMasked(s, d.id)"
+                   (change)="toggleBoard(d.id, key, s.label, !board.checked)"
+                   [attr.aria-label]="'Afficher la vue Tableau de ' + m.page.label + ' › ' + s.label + ' sur ' + deviceName(d.id)"
+                   [title]="nav.isBoardMasked(s, d.id) ? 'Masquée pour les autres utilisateurs' : 'Affichée pour tous'" />
+          </label>
         </div>
         <ng-container *ngIf="isGrabbed(d.id, s.key)"><ng-container *ngTemplateOutlet="grabPanel; context: { device: d.id, key: s.key }"></ng-container></ng-container>
       </ng-container>
