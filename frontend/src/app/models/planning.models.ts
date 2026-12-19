@@ -468,6 +468,7 @@ export interface CurrentUser {
   username: string;
   displayName: string;
   /** Droits effectifs, selon le profil de visualisation choisi */
+  member: boolean;
   bureau: boolean;
   admin: boolean;
   /** Compte administrateur (admin@…), quel que soit le profil affiché */

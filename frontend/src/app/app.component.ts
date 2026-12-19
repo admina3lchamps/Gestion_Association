@@ -865,7 +865,8 @@ export class AppComponent implements OnInit, AfterViewChecked {
     const me = this.state.me;
     if (!me || !this.state.canRemoveAccount || account.current || this.removingAccount || this.switchingAccount) return;
     if (!window.confirm(`Retirer ${account.displayName} (${account.username}) de cet appareil ?\n\n`
-      + 'Le compte Microsoft et ses données seront conservés. Pour le retrouver ici, il faudra l’ajouter à nouveau.')) return;
+      + 'Votre compte restera connecté. Le compte Microsoft et ses données seront conservés. '
+      + 'Pour retrouver le compte retiré sur cet appareil, il faudra l’ajouter à nouveau.')) return;
     this.removingAccount = true;
     this.api.removeAccount(account.username, me.username).subscribe({
       next: accounts => {

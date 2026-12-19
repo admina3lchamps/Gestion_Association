@@ -29,7 +29,7 @@
 >
 > **Gym** : activités indépendantes, chacune avec ses participants, paiements et séances. Le calendrier affiche le nombre de séances par mois, les annulations à part. Une activité archivée reste consultable mais ne se modifie plus. Les tarifs de séance sont datés par activité et alimentent une prévision saisonnière repliable (voir « Comptabilité », point 23).
 >
-> - **Comptes de l'appareil** : depuis le menu du compte, un administrateur peut retirer un autre compte mémorisé sur cet appareil, même déconnecté, sans le supprimer chez Microsoft.
+> - **Comptes de l'appareil** : depuis le menu du compte, tout membre peut déconnecter un autre compte de cet appareil sans passer sur ce compte ni quitter le sien.
 > - **Aide** : dans le menu latéral ou le menu du compte, recherchez une question par mot-clé. Les réponses tiennent compte du profil affiché et des écrans disponibles. Les boutons ouvrent directement l'onglet concerné, même renommé ou déplacé.
 > - **Accueil** : les blocs « Mes tâches » et « À faire » indiquent le statut de chaque action ouverte, en plus de l'échéance ou du retard. Le bouton de validation permet de la terminer directement. « Mes événements » et « Prochains événements » indiquent le nombre de participants à côté de l'avancement des tâches si les présences sont suivies.
 > - **Protection des données** : les administrateurs sont prévenus en cas de hausse inhabituelle d'activité. Des plafonds limitent les changements en série. Dans l'Historique, un administrateur peut revenir à une date après aperçu et sauvegarde (points 9 et 21).
@@ -297,7 +297,7 @@
    - Planning › À faire : bouton **⧉ Dupliquer** dans la fiche de chaque entrée.
 
 13. **Menu du compte (initiales en haut à droite)**
-   - **Retirer de cet appareil** : avec le profil administrateur, hors « Vue comme », utilisez la croix à côté d'un autre compte, puis confirmez. Peu importe quel compte a été mémorisé en premier : le compte à retirer peut être déconnecté. Il disparaît du menu et du changement rapide. Le téléphone ne reçoit plus ses notifications. Son compte Microsoft, ses données et ses autres appareils ne changent pas. Le compte en cours ne peut pas être retiré. Si vous avez changé de compte dans un autre onglet, rechargez la page avant de réessayer.
+   - **Retirer de cet appareil** : quel que soit votre rôle, utilisez la croix à côté de l'autre compte, puis confirmez. Vous restez sur votre compte. Le compte choisi disparaît du menu et du changement rapide, et le téléphone ne reçoit plus ses notifications. Vous pouvez aussi retirer un compte déjà déconnecté. Le compte Microsoft, ses données et les autres appareils ne changent pas. La croix n'est pas proposée pour le compte en cours ni en « Vue comme une personne ». Si vous avez changé de compte dans un autre onglet, rechargez la page avant de réessayer.
    - Cercle avec l'initiale du prénom (deux initiales pour un prénom composé, ex. « AS » pour Anne-Sophie). Chacun peut le remplacer par une **image** (partie choisie par déplacement et zoom ; enregistrée en 256 × 256).
    - Le menu (titre : Prénom Nom) propose :
      - **À propos** : version, mention de la licence (logiciel libre, AGPL-3.0) avec le lien « Code source » (qu'une association peut masquer : voir [Licence](../README.md#licence)), et informations sur les cookies.

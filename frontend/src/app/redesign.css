@@ -278,7 +278,7 @@ button.status:not(:disabled):hover { outline: 1px solid var(--border-strong); }
 .menu-lbl { font-size: 0.72rem; color: var(--faint); font-weight: 700; padding: 6px 8px 4px; text-transform: uppercase; letter-spacing: .05em; }
 .menu-item { display: flex; width: 100%; align-items: center; gap: 10px; padding: 9px 8px; min-height: 38px; border: 0; background: none; border-radius: var(--radius-sm); text-align: left; cursor: pointer; color: var(--text); }
 .menu-item:hover { background: var(--surface-2); }
-.user-pop .seg { display: flex; width: 100%; margin: 2px 0 6px; }
+.user-pop .seg { display: flex; flex-wrap: wrap; width: 100%; margin: 2px 0 6px; }
 .user-pop .seg button { flex: 1; }
 .season-pop { top: calc(100% + 6px); left: 0; width: 240px; padding: 6px; }
 

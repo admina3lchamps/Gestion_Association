@@ -156,10 +156,10 @@ public class AccountSwitchService {
                 hash(token.get()));
     }
 
-    /** Un administrateur peut oublier un autre compte mémorisé sur cet appareil, même absent de la session. */
+    /** Tout membre peut oublier un autre compte mémorisé sur cet appareil, même absent de la session. */
     @Transactional
     public List<ConnectedAccount> removeAccount(String targetUsername, HttpServletRequest request) {
-        if (!currentUserService.current().admin() || currentUserService.viewAs() != null) {
+        if (!currentUserService.current().member() || currentUserService.viewAs() != null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         String current = currentUserService.authenticatedUsername().strip().toLowerCase(Locale.ROOT);

@@ -181,7 +181,30 @@ class EventTemplatesAndAccountTests {
     }
 
     @Test
-    void onlyAnAdministratorCanForgetAnotherAccountOnThisDevice() throws Exception {
+    void aMemberCanDisconnectAnotherAccountWithoutLeavingTheirOwn() throws Exception {
+        var session = new MockHttpSession();
+        var phone = mvc.perform(get("/api/me").session(session).with(admin())).andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("ORG_ACCOUNTS");
+        mvc.perform(get("/api/me").session(session).cookie(phone).with(membre()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.accounts.length()").value(2));
+
+        String remove = "/api/me/accounts/remove";
+        String target = "{\"username\":\"admin\",\"currentUsername\":\"membre\"}";
+        mvc.perform(post(remove).session(session).cookie(phone).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(target))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].username").value("membre")).andExpect(jsonPath("$[0].current").value(true));
+        mvc.perform(post("/api/me/accounts/switch").session(session).cookie(phone).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"admin\"}")).andExpect(status().isBadRequest());
+        mvc.perform(post(remove).session(session).cookie(phone).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"membre\",\"currentUsername\":\"membre\"}")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/me").session(session).cookie(phone)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("membre")).andExpect(jsonPath("$.admin").value(false))
+                .andExpect(jsonPath("$.accounts.length()").value(1));
+    }
+
+    @Test
+    void forgettingAnotherAccountRequiresMembershipOnTheSameDevice() throws Exception {
         var session = new MockHttpSession();
         var phone = mvc.perform(get("/api/me").session(session).with(admin())).andExpect(status().isOk())
                 .andReturn().getResponse().getCookie("ORG_ACCOUNTS");
@@ -196,7 +219,7 @@ class EventTemplatesAndAccountTests {
                 .andExpect(status().isUnauthorized());
         mvc.perform(post(remove).cookie(phone).with(admin()).contentType(MediaType.APPLICATION_JSON).content(target))
                 .andExpect(status().isForbidden());
-        for (var who : List.of(membre(), bureau(), user("autre").roles("MEMBRE", "BUREAU", "ADMIN"))) {
+        for (var who : List.of(user("admin").roles(), bureau(), user("autre").roles("MEMBRE", "BUREAU", "ADMIN"))) {
             mvc.perform(post(remove).cookie(phone).with(who).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(target))
                     .andExpect(status().isForbidden());
         }

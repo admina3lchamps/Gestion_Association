@@ -82,15 +82,16 @@ class DeviceAccountsNotificationTests {
 
     @Test
     void forgettingTheRegisteredOwnerOnlyStopsTheirNotificationsOnThisPhone() throws Exception {
-        Cookie phone = open(null, admin());
+        Cookie phone = open(null, bureau());
         open(phone, monique());
         register(monique(), phone, TOKEN);
         Cookie other = open(null, monique());
         register(monique(), other, OTHER_TOKEN);
-        assertEquals(List.of("admin", "monique"), notifications.device(TOKEN).orElseThrow().accounts());
-        mvc.perform(post("/api/me/accounts/remove").cookie(phone).with(admin()).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"monique\"}")).andExpect(status().isOk());
-        assertEquals(List.of("admin"), notifications.device(TOKEN).orElseThrow().accounts());
+        assertEquals(List.of("bureau", "monique"), notifications.device(TOKEN).orElseThrow().accounts());
+        mvc.perform(post("/api/me/accounts/remove").cookie(phone).with(bureau()).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"monique\",\"currentUsername\":\"bureau\"}"))
+                .andExpect(status().isOk());
+        assertEquals(List.of("bureau"), notifications.device(TOKEN).orElseThrow().accounts());
         assertEquals(List.of("monique"), notifications.device(OTHER_TOKEN).orElseThrow().accounts());
     }
 

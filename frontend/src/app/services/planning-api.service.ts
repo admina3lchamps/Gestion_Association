@@ -1107,7 +1107,7 @@ export class PlanningApiService {
     return this.http.post<CurrentUser & { redirect?: string }>(`${this.baseUrl}/me/accounts/switch`, username ? { username } : {});
   }
 
-  /** Oublie un autre compte de cet appareil et rend les comptes restants. Qui : administrateurs. */
+  /** Oublie un autre compte de cet appareil et rend les comptes restants. Qui : membres. */
   removeAccount(username: string, currentUsername: string): Observable<ConnectedAccount[]> {
     return this.http.post<ConnectedAccount[]>(`${this.baseUrl}/me/accounts/remove`, { username, currentUsername });
   }

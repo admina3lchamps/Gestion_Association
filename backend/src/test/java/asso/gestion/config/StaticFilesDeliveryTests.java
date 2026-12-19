@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -92,18 +93,24 @@ class StaticFilesDeliveryTests {
         assertArrayEquals(file, plain.body());
         keptOneYear(plain);
 
+        // Tous les fichiers chargés à la demande sont gardés, même ceux sous le seuil de compression de Tomcat.
+        String chunk = null;
+        for (Resource other : chunks()) {
+            String path = "/" + other.getFilename();
+            keptOneYear(get(path, true));
+            if (chunk == null && other.contentLength() >= 2_048) {
+                chunk = path;
+            }
+        }
+        assertNotNull(chunk, "un fichier chargé à la demande atteint le seuil de compression de 2 ko");
+
         // Les autres fichiers à empreinte : styles, compléments du navigateur, écran chargé à la demande
-        String chunk = "/" + chunks()[0].getFilename();
         for (String path : List.of("/" + named("(styles-[A-Za-z0-9_-]{8}\\.css)"), "/" + named("(polyfills-[A-Za-z0-9_-]{8}\\.js)"), chunk)) {
             HttpResponse<byte[]> answer = get(path, true, "Accept-Encoding", "gzip");
             assertEquals(200, answer.statusCode(), path);
             assertEquals("gzip", header(answer, "content-encoding"), path);
             assertArrayEquals(file(path.substring(1)), gunzip(answer.body()), path);
             keptOneYear(answer);
-        }
-        // Chacun des fichiers chargés à la demande, quelle que soit la forme de son empreinte
-        for (Resource other : chunks()) {
-            keptOneYear(get("/" + other.getFilename(), true));
         }
     }
 
