@@ -137,7 +137,7 @@ etiquette_construite() { sed -n 's/^acr build .*--image gestion-association:\([^
 
 ETAT_DEV="containerapp show --name $DEV --resource-group rg-essai --query [[properties.latestRevisionName,properties.latestReadyRevisionName,properties.configuration.activeRevisionsMode]] -o tsv"
 DETAIL='--query [[properties.template.containers[0].image,properties.provisioningState,properties.runningState,properties.healthState]] -o tsv'
-AVANT="containerapp list -g rg-essai --query [?properties.provisioningState=='InProgress'].name -o tsv
+AVANT="containerapp show --name $DEV --resource-group rg-essai --query properties.provisioningState -o tsv
 $ETAT_DEV
 containerapp revision show --name $DEV --resource-group rg-essai --revision $DEV--stable $DETAIL"
 APRES="$ETAT_DEV
@@ -145,7 +145,7 @@ containerapp revision show --name $DEV --resource-group rg-essai --revision $DEV
 $ETAT_DEV"
 APPELS_DEV="account show
 config set extension.use_dynamic_install=yes_without_prompt
-acr build --registry acressai --image gestion-association:v0.1.53-<DATE>-<COMMIT> --build-arg APP_VERSION=0.1.53 --file <RACINE>/Dockerfile <RACINE> --output none
+acr build --registry acressai --resource-group rg-essai --no-logs --image gestion-association:v0.1.53-<DATE>-<COMMIT> --build-arg APP_VERSION=0.1.53 --file <RACINE>/Dockerfile <RACINE> --output none
 $AVANT
 containerapp update --name $DEV --resource-group rg-essai --image acressai.azurecr.io/gestion-association:v0.1.53-<DATE>-<COMMIT> --revision-suffix <CIBLE> --no-wait --output none
 $APRES"

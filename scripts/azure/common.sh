@@ -166,19 +166,31 @@ image_a_garde_fous() {
 
 # Une application dont une opération est en cours (révision qui démarre, provisionnement précédent) refuse toute
 # modification (« ContainerAppOperationInProgress ») : attend la fin de l'opération, dix minutes au plus.
-# attend_operations <groupe de ressources> [application]   (sans application : toutes celles du groupe)
+# attend_operations <groupe de ressources> [application [--creation-possible]]
+# Seul le provisionnement doit lister le groupe : toutes les applications ou une qui peut ne pas encore exister.
 # Au retour en échec, ORG_APPS_OCCUPEES nomme les applications encore occupées.
 attend_operations() {
-  local rg="$1" app="${2:-}" essai
+  local rg="$1" app="${2:-}" essai etat
   for essai in $(seq 1 60); do
-    ORG_APPS_OCCUPEES="$(az containerapp list -g "$rg" --query "[?properties.provisioningState=='InProgress'].name" -o tsv)" \
-      || { ORG_APPS_OCCUPEES=""; warn "Impossible de vérifier les opérations en cours dans $rg."; return 1; }
-    if [ -n "$app" ]; then
-      ORG_APPS_OCCUPEES="$(printf '%s\n' "$ORG_APPS_OCCUPEES" | grep -xF -- "$app" || true)"
+    ORG_APPS_OCCUPEES=""
+    if [[ -n "$app" && "${3:-}" != --creation-possible ]]; then
+      etat="$(az containerapp show --name "$app" --resource-group "$rg" --query properties.provisioningState -o tsv)" \
+        || { warn "Impossible de vérifier les opérations en cours sur $app."; return 1; }
+      case "$etat" in
+        Succeeded|Failed|Canceled) return 0 ;;
+        InProgress) ORG_APPS_OCCUPEES="$app" ;;
+        *) warn "État de provisionnement inattendu pour $app : ${etat:-absent}."; return 1 ;;
+      esac
+    else
+      ORG_APPS_OCCUPEES="$(az containerapp list -g "$rg" --query "[?properties.provisioningState=='InProgress'].name" -o tsv)" \
+        || { ORG_APPS_OCCUPEES=""; warn "Impossible de vérifier les opérations en cours dans $rg."; return 1; }
+      if [ -n "$app" ]; then
+        ORG_APPS_OCCUPEES="$(printf '%s\n' "$ORG_APPS_OCCUPEES" | grep -xF -- "$app" || true)"
+      fi
+      ORG_APPS_OCCUPEES="$(printf '%s' "$ORG_APPS_OCCUPEES" | tr '\n' ' ')"
+      ORG_APPS_OCCUPEES="${ORG_APPS_OCCUPEES% }"
+      [ -z "$ORG_APPS_OCCUPEES" ] && return 0
     fi
-    ORG_APPS_OCCUPEES="$(printf '%s' "$ORG_APPS_OCCUPEES" | tr '\n' ' ')"
-    ORG_APPS_OCCUPEES="${ORG_APPS_OCCUPEES% }"
-    [ -z "$ORG_APPS_OCCUPEES" ] && return 0
     if (( essai == 1 || essai % 6 == 0 )); then
       info "Opération en cours sur $ORG_APPS_OCCUPEES : attente de sa fin ($essai/60)"
     fi

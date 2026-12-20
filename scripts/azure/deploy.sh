@@ -177,6 +177,7 @@ verifie_installation() {
 # Construit l'image de l'arbre de travail dans le registre ; renseigne IMAGE
 construit_image() {
   local tag version source
+  local -a options_acr=(--registry "$ACR_NAME" --resource-group "$RG")
   version="$(app_version)"
   source="$(source_image)"
   tag="v$version-$(date +%Y%m%d-%H%M%S)-$source"
@@ -185,7 +186,9 @@ construit_image() {
   pose_installation
   recompte_installation
   info "Construction de l'image dans Azure Container Registry ($IMAGE)"
-  az acr build --registry "$ACR_NAME" --image "gestion-association:$tag" --build-arg APP_VERSION="$version" \
+  # En dev, attendre le résultat sans demander d'accès aux journaux de toutes les constructions du registre.
+  if [ "$MODE" = dev ]; then options_acr+=(--no-logs); fi
+  az acr build "${options_acr[@]}" --image "gestion-association:$tag" --build-arg APP_VERSION="$version" \
     --file "$ORG_ROOT/Dockerfile" "$ORG_ROOT" --output none
   controle_apres_construction
   retire_installation
@@ -478,7 +481,7 @@ if [ "$MODE" = "infra-dev" ]; then
 
   # Lire l'image à conserver après l'attente, jamais avant une bascule en cours.
   if [ "$WHAT_IF" != 1 ] && [ -n "${AZURE_CONTAINER_APP_DEV_NAME:-}" ]; then
-    attend_operations "$RG" "$AZURE_CONTAINER_APP_DEV_NAME" || operation_bloquee "$RG" "Rien n'a été provisionné."
+    attend_operations "$RG" "$AZURE_CONTAINER_APP_DEV_NAME" --creation-possible || operation_bloquee "$RG" "Rien n'a été provisionné."
   fi
   CURRENT_DEV_IMAGE="$(image_du_service "$RG" web-dev)" \
     || fail "Lecture de l'image du dev impossible : rien n'a été provisionné, relancez la commande"
@@ -631,7 +634,7 @@ if [ "$GROUPE" = "0" ]; then
     if [ "$DEV_ENABLED" = "true" ]; then
       attend_operations "$RG" || operation_bloquee "$RG" "Rien n'a été provisionné ni déployé."
     else
-      attend_operations "$RG" "${AZURE_CONTAINER_APP_NAME:-}" || operation_bloquee "$RG" "Rien n'a été provisionné ni déployé."
+      attend_operations "$RG" "${AZURE_CONTAINER_APP_NAME:-}" --creation-possible || operation_bloquee "$RG" "Rien n'a été provisionné ni déployé."
     fi
   fi
   CURRENT_IMAGE="$(image_du_service "$RG" web)" \

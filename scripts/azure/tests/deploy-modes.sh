@@ -253,8 +253,9 @@ verifie "aucune écriture" sans_ecriture
 
 echo "— --promote : l'image du dev en production"
 fichier_env avec-dev; export FAUX_IMAGE_PROD="$ANCIENNE" FAUX_IMAGE_DEV="$NOUVELLE"
-lance deploy.sh --promote
+FAUX_LISTE_EN_ECHEC=1 lance deploy.sh --promote
 verifie "code de retour 0 ($CODE)" [ "$CODE" = "0" ]
+verifie "promotion sans droit de lister les applications du groupe" journal_sans "containerapp list"
 verifie "production mise à jour avec l'image du dev" journal_contient "containerapp update --name $PROD --resource-group rg-essai --image $NOUVELLE"
 verifie "aucune construction" journal_sans "acr build"
 verifie "aucun provisionnement" journal_sans "deployment sub create"

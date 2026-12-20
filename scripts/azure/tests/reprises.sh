@@ -57,9 +57,15 @@ verifie "page 200 autre que la sonde : échec" [ "$CODE" != 0 ]
 verifie "retour manuel proposé" sortie_contient "rollback.sh --image $A"
 verifie "pas de retour forcé" [ "$(grep -c '^containerapp update ' "$JOURNAL")" = 1 ]
 verifie "VERSION inchangé" [ "$(version)" = 0.1.53 ]
+for panne in erreur vide Deleting; do
+  fichier_env avec-dev
+  FAUX_ETAT_APP="$panne" lance deploy.sh --promote
+  verifie "état de l'application inconnu ($panne) : promotion refusée" [ "$CODE" != 0 ]
+  verifie "état de l'application inconnu ($panne) : aucune écriture" sans_ecriture
+done
 fichier_env avec-dev
-FAUX_LISTE_EN_ECHEC=1 lance deploy.sh --promote
-verifie "impossible de savoir si une opération est en cours : aucune écriture" sans_ecriture
+FAUX_ETAT_APP=Failed lance deploy.sh --promote
+verifie "une opération terminée en échec ne bloque pas une nouvelle promotion saine" [ "$CODE" = 0 ]
 
 echo "— rollback.sh : la version remise ne démarre jamais"
 export FAUX_REVISIONS="$DEUX" FAUX_IMAGE_PROD="$B"

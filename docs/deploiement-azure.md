@@ -71,7 +71,7 @@ Sorties du déploiement : `WEB_URI`, `AZURE_RESOURCE_GROUP`, `AZURE_CONTAINER_AP
 ## Prérequis
 
 - Un **abonnement Azure** (de préférence rattaché au tenant Microsoft 365 de l'association), [Azure CLI](https://aka.ms/installazurecli) avec `containerapp update --no-wait --revision-suffix`, Git, Bash 4 ou plus récent et `curl`.
-- Un compte **administrateur général** du tenant Microsoft 365 pour l'inscription d'application et le consentement administrateur (Microsoft 365 Basic inclut Entra ID Free, suffisant).
+- Un compte **administrateur général** du tenant Microsoft 365 pour l'inscription d'application et le consentement administrateur (Microsoft 365 Basic inclut Entra ID Free, suffisant). Ne l'utilisez pas pour les [mises à jour quotidiennes](#compte-de-déploiement-à-droits-limités).
 - Pas besoin de Docker en local : l'image est construite dans Azure Container Registry. Seuls les dossiers `frontend/` et `backend/` y sont envoyés (`.dockerignore`, en liste blanche) : ni `.env.azure`, ni `.config/` (clé de signature Android, projet Firebase), ni `android/` (APK), ni un fichier posé à la racine du dépôt.
 
 ## Option A : Azure CLI (script complet)
@@ -159,6 +159,9 @@ minute, le coût au repos est négligeable) et sa propre clé de chiffrement (`a
   l'application de dev (ses paramètres se lisent sur les ressources existantes) : il l'indique par un diagnostic.
 
 **Au quotidien** :
+
+Si l'infrastructure existe déjà, utilisez [un compte de déploiement à droits limités](#compte-de-déploiement-à-droits-limités)
+pour le parcours `--dev` puis `--promote`. Les autres lignes du tableau ne sont pas toutes accessibles à ce compte.
 
 | Commande | Effet |
 |---|---|
@@ -266,6 +269,79 @@ la séparation tient à sa configuration (adresse de la base, nom de la clé), p
 PostgreSQL est partagé : un essai lourd peut ralentir la production. Pour une isolation complète, déployer un second
 environnement (`AZURE_ENV_NAME` différent, dans un autre fichier désigné par `ORG_ENV_FILE`), au prix d'un coût Azure
 à peu près doublé.
+
+## Compte de déploiement à droits limités
+
+Pour **construire en dev puis promouvoir** sur une installation existante, séparez le compte de déploiement du
+compte d'administration. Réservez à ce dernier le provisionnement (sans option, `--infra`, `--infra-dev`),
+les changements Entra ID, les rôles Azure et la remise à zéro de la base. Le registre et les deux applications
+doivent déjà exister, dans le même groupe de ressources, avec le registre en mode RBAC classique comme dans
+`infra/resources.bicep`. Un registre configuré en mode ABAC demande une étude distincte.
+
+**À faire par l'administrateur :**
+
+1. Dans Microsoft Entra ID → Utilisateurs → Nouvel utilisateur, créez un compte **individuel** (par exemple
+   `copilot@association.example`, sur votre domaine vérifié), confié à une seule personne, sans rôle d'annuaire.
+   Imposez l'authentification multifacteur (MFA) pour Azure CLI et le portail par la stratégie du tenant.
+   Faites inscrire le second facteur par cette personne. Ne partagez ni mot de passe ni session avec un assistant.
+2. Dans le groupe de ressources → **Contrôle d'accès (IAM)** → Ajouter un rôle personnalisé, créez les deux
+   rôles ci-dessous à partir de zéro. Limitez les *étendues attribuables* au groupe de cette installation.
+   Inscrivez les opérations dans `Actions`, sans joker, avec `DataActions` vide. Cette étape définit les rôles
+   mais ne donne encore aucun accès.
+3. Ouvrez ensuite **chaque ressource** → Contrôle d'accès (IAM) → Ajouter une attribution de rôle.
+   Sélectionnez le rôle indiqué et l'utilisateur par son identifiant d'objet. Il faut **trois attributions**,
+   aucune au groupe ni à l'abonnement. Vérifiez aussi les droits hérités et ceux des groupes de l'utilisateur
+   avec « Vérifier l'accès » : les droits s'additionnent.
+
+| Rôle personnalisé | Attribuer sur | `Actions` |
+|---|---|---|
+| Construction de l'image | Le registre `AZURE_CONTAINER_REGISTRY_NAME` seulement | `Microsoft.ContainerRegistry/registries/read`<br>`Microsoft.ContainerRegistry/registries/listBuildSourceUploadUrl/action`<br>`Microsoft.ContainerRegistry/registries/scheduleRun/action`<br>`Microsoft.ContainerRegistry/registries/runs/read` |
+| Mise à jour de l'application | D'abord `AZURE_CONTAINER_APP_DEV_NAME`, puis séparément `AZURE_CONTAINER_APP_NAME` pour la promotion | `Microsoft.App/containerApps/read`<br>`Microsoft.App/containerApps/revisions/read`<br>`Microsoft.App/containerApps/write` |
+
+`--dev` indique le groupe au registre pour éviter une recherche dans l'abonnement. Il envoie les sources et attend
+le résultat de la construction **sans lire son journal** (`--no-logs`). En cas d'échec, indiquez à l'administrateur
+l'identifiant de la construction. `--promote` ne reconstruit rien. Les deux commandes lisent l'état de chaque
+application par son nom, pas la liste du groupe. L'identité managée tire les images : ne donnez au compte ni
+`AcrPull` ni `AcrPush`, ni accès direct au coffre, à PostgreSQL, aux secrets des applications ou à Microsoft Graph.
+
+**Journaux de démarrage.** Le contrôle des révisions et la sonde HTTP restent obligatoires sans accès à la console.
+Le diagnostic automatique d'une erreur Flyway peut alors manquer. Faites vérifier le journal de la révision par
+l'administrateur avant de promouvoir et après la mise en production. Pour déléguer aussi cette vérification,
+créez un rôle distinct sur les seules applications concernées : `Microsoft.App/containerApps/revisions/replicas/read`
+et `Microsoft.App/containerApps/getAuthToken/action` dans `Actions`, `Microsoft.App/containerApps/logstream/action`
+dans `DataActions`. Les journaux peuvent contenir des données privées. N'ajoutez ni `exec` ni `debug`.
+
+**Limite importante :** Azure RBAC ne restreint pas `write` au changement d'image ni au passage par `--promote`.
+Ce compte peut changer la configuration ou exécuter du code sous l'identité managée, partagée par le dev et la
+production. La construction peut aussi publier d'autres images dans le registre. Ne confiez ces droits qu'à une
+personne habilitée à intervenir en production. Retirez les attributions et désactivez le compte en fin de mission.
+
+**Sur le poste de déploiement**, n'envoyez pas le `.env.azure` de l'administrateur. Préparez hors du dépôt un
+fichier Bash privé et de confiance (il est exécuté par le script) avec les seules valeurs `AZURE_RESOURCE_GROUP`,
+`AZURE_CONTAINER_REGISTRY_NAME`, `AZURE_CONTAINER_REGISTRY_ENDPOINT`, `AZURE_CONTAINER_APP_DEV_NAME`, `DEV_WEB_URI`,
+`AZURE_CONTAINER_APP_NAME`, `WEB_URI` et, si l'installation en utilise, `ORG_INSTALLATION_DIR` pointant vers les
+[fichiers propres à l'installation](installation.md#fichiers-propres-à-linstallation). Aucun certificat Entra ni
+mot de passe de base n'est nécessaire. Dans un terminal dédié, remplacez le domaine, l'abonnement et le chemin :
+
+```bash
+az login --tenant association.example
+az account set --subscription "<identifiant de l'abonnement>"
+az account show --query '[user.name,tenantId,id]' -o tsv
+export ORG_ENV_FILE="$HOME/deploiement-association.env"
+./scripts/azure/rollback.sh --dev --list
+./scripts/azure/rollback.sh --list
+```
+
+Vérifiez l'identité et les deux applications **sans écriture**. Ces lectures ne prouvent pas les droits de
+construction ou de mise à jour. Validez-les à la prochaine livraison autorisée : `./scripts/azure/deploy.sh --dev`
+depuis `main` propre, contrôles du dev, puis `./scripts/azure/deploy.sh --promote` depuis le même commit.
+En cas de refus, relevez l'opération et la ressource indiquées par Azure, vérifiez l'abonnement, la propagation
+des attributions et la version de la CLI avec l'administrateur ; n'accordez pas « Contributeur » par défaut.
+
+Références Microsoft : [rôles personnalisés](https://learn.microsoft.com/fr-fr/azure/role-based-access-control/custom-roles-portal),
+[opérations ACR](https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/containers#microsoftcontainerregistry),
+[opérations Container Apps](https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute#microsoftapp)
+et [options de construction](https://learn.microsoft.com/fr-fr/cli/azure/acr#az-acr-build).
 
 ## Revenir à la version précédente
 

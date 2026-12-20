@@ -18,6 +18,7 @@
 #     FAUX_SECRET_ILLISIBLE=1   la vérification du secret échoue sans dire s'il existe (erreur passagère)
 #     FAUX_REVISION_NON_PRETE   nom d'une application dont la dernière révision ne devient jamais prête
 #     FAUX_LISTE_EN_ECHEC=1     « containerapp list » échoue (erreur passagère)
+#     FAUX_ETAT_APP             lecture ciblée de provisioningState : erreur, vide ou état renvoyé
 #     FAUX_DOMAINES             domaines personnalisés liés à l'application de production (JSON ; absent : aucun ;
 #                               vide : réponse vide, celle d'Azure CLI quand l'application n'existe pas encore)
 #     FAUX_DOMAINES_EN_ECHEC=1  la lecture de ces domaines échoue, elle seule (erreur passagère)
@@ -88,6 +89,10 @@ arret_en_cours() {
   [ -n "${FAUX_ARRET_LENT:-}" ] && grep -q '/stop?' "$ORG_FAUX_AZ_JOURNAL" \
     && [ "$(sed -n '/\/stop?/,$p' "$ORG_FAUX_AZ_JOURNAL" | grep -c provisioningState)" -le "$FAUX_ARRET_LENT" ]
 }
+operation_en_cours() {
+  [ -n "${FAUX_OPERATION_EN_COURS:-}" ] || return 1
+  [ -z "${FAUX_OPERATION_FIN_APRES:-}" ] || [ "$(grep -c "$1" "$ORG_FAUX_AZ_JOURNAL")" -le "$FAUX_OPERATION_FIN_APRES" ]
+}
 case "$args" in
   "account show"*)
     case "$args" in
@@ -107,8 +112,7 @@ case "$args" in
     [ "${FAUX_LISTE_EN_ECHEC:-0}" = "1" ] && exit 1
     case "$args" in
       *provisioningState*)
-        lectures="$(grep -c '^containerapp list .*provisioningState' "$ORG_FAUX_AZ_JOURNAL")"
-        if [ -n "${FAUX_OPERATION_EN_COURS:-}" ] && { [ -z "${FAUX_OPERATION_FIN_APRES:-}" ] || [ "$lectures" -le "$FAUX_OPERATION_FIN_APRES" ]; }; then
+        if operation_en_cours '^containerapp list .*provisioningState'; then
           echo "$FAUX_OPERATION_EN_COURS"
         fi
         if arret_en_cours; then echo "${FAUX_APP_DEV:-}"; fi ;;
@@ -161,6 +165,15 @@ case "$args" in
           *) echo "valeur-essai" ;;
         esac ;;
     esac ;;
+  "containerapp show"*"--query properties.provisioningState "*)
+    case "${FAUX_ETAT_APP:-}" in erreur) exit 1 ;; vide) exit 0 ;; esac
+    app="$(argument --name "$@")"
+    if { [ "$app" = "${FAUX_OPERATION_EN_COURS:-}" ] && operation_en_cours "^containerapp show --name $app .*--query properties.provisioningState "; } \
+       || { [ "$app" = "$FAUX_APP_DEV" ] && arret_en_cours; }; then
+      echo InProgress
+    else
+      echo "${FAUX_ETAT_APP:-Succeeded}"
+    fi ;;
   "containerapp show"*|"containerapp revision show"*|"rest --method get "*runningStatus*)
     app="$(argument --name "$@")"
     if [ "$app" = "${FAUX_APP_DEV:-}" ]; then image="${FAUX_IMAGE_DEV:-}"; else image="${FAUX_IMAGE_PROD:-}"; fi
