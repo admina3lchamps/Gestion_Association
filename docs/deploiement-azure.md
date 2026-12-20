@@ -278,7 +278,68 @@ les changements Entra ID, les rôles Azure et la remise à zéro de la base. Le 
 doivent déjà exister, dans le même groupe de ressources, avec le registre en mode RBAC classique comme dans
 `infra/resources.bicep`. Un registre configuré en mode ABAC demande une étude distincte.
 
-**À faire par l'administrateur :**
+### Création assistée du compte et des droits
+
+Depuis la racine du dépôt, utilisez [compte-copilot.sh](../scripts/azure/compte-copilot.sh) avec Bash 4 ou plus
+récent, Azure CLI à jour et Python 3.8 ou plus récent. **Sans `--appliquer`, les deux étapes sont en lecture
+seule.** Elles peuvent être réalisées par deux administrateurs différents. Ne donnez pas leurs privilèges au compte
+créé. Le script cible un utilisateur cloud du tenant de l'abonnement, sur un domaine vérifié non fédéré.
+
+Le script charge `.env.azure` s'il existe. Pour éviter de partager ce fichier, chaque administrateur peut préparer
+un **fichier Bash privé et de confiance**, hors du dépôt, et indiquer `export ORG_ENV_FILE="$HOME/compte-copilot.env"`
+dans son terminal. Ne mettez aucun mot de passe dans ce fichier. Remplacez les exemples entre chevrons :
+
+```bash
+# Pour les deux étapes
+ORG_ENTRA_TENANT_ID=00000000-0000-0000-0000-000000000000
+ORG_TENANT_DOMAIN=association.example
+# Pour l'étape droits uniquement : reprendre les identifiants de l'installation existante
+AZURE_SUBSCRIPTION_ID='<GUID de l’abonnement>'
+AZURE_RESOURCE_GROUP='<groupe de ressources>'
+AZURE_CONTAINER_REGISTRY_NAME='<nom du registre sans .azurecr.io>'
+AZURE_CONTAINER_APP_DEV_NAME='<nom de l’application de dev>'
+AZURE_CONTAINER_APP_NAME='<nom de l’application de production>'
+```
+
+**1. Administrateur des utilisateurs Entra ID.** Connectez-vous au tenant indiqué dans le fichier. L'accès
+à un abonnement Azure n'est pas nécessaire à cette étape.
+
+```bash
+az login --tenant association.example --allow-no-subscriptions
+./scripts/azure/compte-copilot.sh compte
+./scripts/azure/compte-copilot.sh compte --appliquer
+```
+
+Vérifiez l'adresse proposée, tapez `oui`, puis saisissez deux fois un mot de passe temporaire unique en saisie
+masquée. Transmettez-le au titulaire par un canal sécurisé. Conservez l'**identifiant d'objet** affiché pour
+l'étape 2. Si l'adresse existe déjà, le script n'en change pas le mot de passe : contrôlez l'identité du
+titulaire dans Entra ID avant de continuer.
+
+**Entre les étapes**, imposez la MFA dans la stratégie du tenant pour Azure CLI et le portail. Faites effectuer
+la première connexion, le changement du mot de passe et l'inscription du second facteur par le titulaire.
+Vérifiez une connexion avec MFA. Le script ne modifie pas cette stratégie et ne contrôle pas lui-même la MFA.
+
+**2. Administrateur des accès Azure.** Il faut pouvoir lire l'utilisateur Entra et les ressources, créer des
+rôles personnalisés au niveau du groupe (`Microsoft.Authorization/roleDefinitions/write`) et les attribuer
+aux ressources (`Microsoft.Authorization/roleAssignments/write`). Un rôle d'administrateur Entra seul ne
+donne pas ces droits. Dans le terminal de cet administrateur, sélectionnez le même tenant et le bon abonnement :
+
+```bash
+az login --tenant association.example
+az account set --subscription '<GUID de l’abonnement>'
+OBJET='<identifiant d’objet de l’étape 1>'
+./scripts/azure/compte-copilot.sh droits "$OBJET"
+./scripts/azure/compte-copilot.sh droits "$OBJET" --appliquer
+```
+
+Contrôlez le titulaire, les trois ressources et les opérations affichées. Tapez `MFA` **seulement après la
+vérification** pour autoriser les attributions. Le script ne donne pas accès aux journaux. Il refuse un rôle
+homonyme non conforme ou une attribution inattendue détectée sur ces ressources, y compris par héritage ou
+par groupe. Il ne retire aucun accès existant. Après une interruption ou un délai de propagation Azure,
+relancez d'abord l'aperçu : les opérations déjà effectuées sont conservées, seules les manquantes sont proposées.
+Contrôlez ensuite les accès effectifs dans IAM et les appartenances aux groupes dans Entra ID.
+
+### Autre méthode : création manuelle dans les portails
 
 1. Dans Microsoft Entra ID → Utilisateurs → Nouvel utilisateur, créez un compte **individuel** (par exemple
    `copilot@association.example`, sur votre domaine vérifié), confié à une seule personne, sans rôle d'annuaire.
