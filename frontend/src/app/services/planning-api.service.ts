@@ -9,6 +9,7 @@ import {
   AdminAccount,
   AdminCategory,
   AppSettings,
+  AppVersion,
   ChatAttachmentRequest,
   ChatConversation,
   ChatLinkTarget,
@@ -125,11 +126,11 @@ export class PlanningApiService {
 
   /**
    * GET /api/version — version de l'application (fenêtre « À propos »), environnement (« dev » : application de
-   * développement, signalée par un bandeau) et adresse https:// du code source (logiciel libre sous licence AGPL-3.0).
+   * développement, signalée par un bandeau), auteur et adresse https:// du code source (licence AGPL-3.0).
    * Qui : membres.
    */
-  getVersion(): Observable<{ version: string; environment?: string; sourceUrl?: string }> {
-    return this.http.get<{ version: string; environment?: string; sourceUrl?: string }>(`${this.baseUrl}/version`);
+  getVersion(): Observable<AppVersion> {
+    return this.http.get<AppVersion>(`${this.baseUrl}/version`);
   }
 
   /** GET /api/me/profile — profil (image) de l'utilisateur connecté. Qui : membres. */

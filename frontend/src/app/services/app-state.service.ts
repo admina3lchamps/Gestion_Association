@@ -307,6 +307,7 @@ export class AppStateService {
 
   /** Version de l'application (« À propos ») ; vide tant qu'elle n'a pas été lue */
   appVersion = '';
+  appAuthor = '';
   /** Environnement : « dev » = application de développement (bandeau permanent, titre « [DEV] ») */
   environment: 'prod' | 'dev' = 'prod';
   /**
@@ -327,11 +328,12 @@ export class AppStateService {
     }
   }
 
-  /** GET /api/version : version, environnement et adresse du code source, au démarrage. */
+  /** GET /api/version : version, auteur, environnement et adresse du code source, au démarrage. */
   loadVersion(): void {
     this.api.getVersion().subscribe({
       next: (v) => {
         this.appVersion = v.version;
+        this.appAuthor = v.author ?? '';
         this.environment = v.environment === 'dev' ? 'dev' : 'prod';
         // Le serveur ne rend qu'une adresse https:// ; toute autre valeur n'est pas proposée comme lien
         this.sourceUrl = /^https:\/\//i.test(v.sourceUrl ?? '') ? (v.sourceUrl ?? '') : '';

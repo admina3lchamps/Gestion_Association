@@ -1,16 +1,21 @@
 package asso.gestion.config;
 
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
- * Adresse du code source de l'application, proposée à tous les utilisateurs dans la fenêtre « À propos »
- * ({@code GET /api/version}, champ {@code sourceUrl}).
+ * Auteur du logiciel et adresse du code source dans la fenêtre « À propos »
+ * ({@code GET /api/version}, champs {@code author} et {@code sourceUrl}).
  * <p>
  * L'application est un logiciel libre sous licence GNU AGPL version 3 (fichier {@code LICENSE}). Son article 13 impose
  * à qui met en service une version <em>modifiée</em> d'en proposer le code source à ses utilisateurs : une
@@ -38,6 +43,7 @@ public class SourceCode {
     public static final String DEFAULT_URL = "https://github.com/admina3lchamps/Gestion_Association";
 
     private static final int MAX_LENGTH = 1000;
+    private static final String AUTHOR = readAuthor();
 
     private final String url;
     private final boolean linkShown;
@@ -62,6 +68,26 @@ public class SourceCode {
     /** Faux si l'association a masqué le lien « Code source » de la fenêtre « À propos ». */
     public boolean linkShown() {
         return linkShown;
+    }
+
+    /** Crédit du logiciel, indépendant de l'association qui l'installe et de la visibilité du lien. */
+    public String author() {
+        return AUTHOR;
+    }
+
+    private static String readAuthor() {
+        var log = LoggerFactory.getLogger(SourceCode.class);
+        try {
+            String readme = new ClassPathResource("project/README.md").getContentAsString(StandardCharsets.UTF_8);
+            var credit = Pattern.compile("(?m)^Application développée par (.+)\\.\\h*$").matcher(readme);
+            if (credit.find()) {
+                return credit.group(1).strip();
+            }
+            log.warn("Crédit du logiciel absent du README.md");
+        } catch (IOException e) {
+            log.warn("Lecture du crédit du logiciel impossible", e);
+        }
+        return "";
     }
 
     private static boolean shown(String value) {

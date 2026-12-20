@@ -18,6 +18,7 @@ FROM maven:3.10-eclipse-temurin-25 AS backend-build
 WORKDIR /workspace/backend
 COPY backend/pom.xml ./
 RUN mvn dependency:go-offline -B
+COPY README.md /workspace/README.md
 COPY backend/src ./src
 COPY --from=frontend-build /workspace/frontend/dist/gestion-association-frontend/browser ./src/main/resources/static
 # Licences des bibliothèques livrées au navigateur (extraites par le build Angular), servies avec l'interface

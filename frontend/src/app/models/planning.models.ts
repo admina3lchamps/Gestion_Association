@@ -747,6 +747,14 @@ export interface ChatMessagePage {
 /** Disposition des flèches précédent / suivant dans les fiches */
 export type UiDetailNav = 'top' | 'sides' | 'none';
 
+/** Informations sur le logiciel dans « À propos ». */
+export interface AppVersion {
+  version: string;
+  environment?: string;
+  author?: string;
+  sourceUrl?: string;
+}
+
 /** Menu « Mon compte » */
 export interface UserProfile {
   username: string;

@@ -72,7 +72,7 @@ Sorties du déploiement : `WEB_URI`, `AZURE_RESOURCE_GROUP`, `AZURE_CONTAINER_AP
 
 - Un **abonnement Azure** (de préférence rattaché au tenant Microsoft 365 de l'association), [Azure CLI](https://aka.ms/installazurecli) avec `containerapp update --no-wait --revision-suffix`, Git, Bash 4 ou plus récent et `curl`.
 - Un compte **administrateur général** du tenant Microsoft 365 pour l'inscription d'application et le consentement administrateur (Microsoft 365 Basic inclut Entra ID Free, suffisant). Ne l'utilisez pas pour les [mises à jour quotidiennes](#compte-de-déploiement-à-droits-limités).
-- Pas besoin de Docker en local : l'image est construite dans Azure Container Registry. Seuls les dossiers `frontend/` et `backend/` y sont envoyés (`.dockerignore`, en liste blanche) : ni `.env.azure`, ni `.config/` (clé de signature Android, projet Firebase), ni `android/` (APK), ni un fichier posé à la racine du dépôt.
+- Pas besoin de Docker en local : l'image est construite dans Azure Container Registry. Seuls les dossiers `frontend/` et `backend/` et le fichier `README.md` (crédit du logiciel) y sont envoyés (`.dockerignore`, en liste blanche) : ni `.env.azure`, ni `.config/` (clé de signature Android, projet Firebase), ni `android/` (APK), ni aucun autre fichier posé à la racine du dépôt.
 
 ## Option A : Azure CLI (script complet)
 

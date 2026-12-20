@@ -288,10 +288,10 @@ verifie "sans option : la production reçoit la nouvelle image (à ne pas lancer
 
 echo "— ce que « az acr build » envoie au registre : ni secrets, ni fichiers étrangers au build"
 # az acr build envoie le dossier du dépôt moins les motifs de .dockerignore, écrit en liste blanche : tout est exclu
-# (« * ») sauf frontend/ et backend/ — donc .pnpm-store, android/, les sauvegardes posées à la racine…
+# (« * ») sauf frontend/, backend/ et README.md — donc .pnpm-store, android/, les sauvegardes posées à la racine…
 verifie ".dockerignore exclut tout par défaut" grep -qxF -- '*' "$RACINE/.dockerignore"
-verifie ".dockerignore ne laisse passer que frontend et backend" \
-  eval '[ "$(grep -c "^!" "$RACINE/.dockerignore")" = "2" ] && grep -qxF -- "!frontend" "$RACINE/.dockerignore" && grep -qxF -- "!backend" "$RACINE/.dockerignore"'
+verifie ".dockerignore ne laisse passer que frontend, backend et le README" \
+  diff -u <(printf '%s\n' '!README.md' '!backend' '!frontend') <(grep '^!' "$RACINE/.dockerignore" | LC_ALL=C sort)
 for motif in '**/.env*' 'frontend/node_modules' 'backend/target' 'backend/data'; do
   verifie ".dockerignore exclut $motif" grep -qxF -- "$motif" "$RACINE/.dockerignore"
 done

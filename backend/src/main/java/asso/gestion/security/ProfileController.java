@@ -53,7 +53,7 @@ public class ProfileController {
     }
 
     /**
-     * Version de l'application, environnement (« prod » ou « dev » : bandeau de l'application de développement) et
+     * Version de l'application, environnement (« prod » ou « dev » : bandeau de l'application de développement), auteur et
      * adresse du code source, proposée à tous les membres dans « À propos » (licence AGPL-3.0, {@link SourceCode}).
      * Sans le champ {@code sourceUrl} quand l'association a masqué le lien : « À propos » ne l'affiche alors pas.
      */
@@ -62,6 +62,7 @@ public class ProfileController {
         Map<String, String> body = new LinkedHashMap<>();
         body.put("version", version);
         body.put("environment", environment.name());
+        body.put("author", sourceCode.author());
         if (sourceCode.linkShown()) {
             body.put("sourceUrl", sourceCode.url());
         }

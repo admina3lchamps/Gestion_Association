@@ -17,6 +17,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,11 +48,19 @@ class SourceCodeTests {
 
     private static RequestPostProcessor membre() { return user("membre").roles("MEMBRE"); }
 
+    private static String projectAuthor() throws IOException {
+        String prefix = "Application développée par ";
+        String credit = Files.readAllLines(Path.of("../README.md")).stream()
+                .filter(line -> line.startsWith(prefix)).findFirst().orElseThrow();
+        return credit.substring(prefix.length(), credit.lastIndexOf('.'));
+    }
+
     @Test
     void everyMemberIsOfferedTheSourceCodeOfTheOriginalRepositoryByDefault() throws Exception {
         // Sans réglage : le dépôt d'origine, lu par un simple membre avec la version
         mvc.perform(get("/api/version").with(membre())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.sourceUrl").value(DEFAULT))
+                .andExpect(jsonPath("$.author").value(projectAuthor()))
                 .andExpect(jsonPath("$.version").exists())
                 .andExpect(jsonPath("$.environment").value("prod"));
         // Réservé aux personnes qui utilisent l'application : ni sans connexion, ni avec un compte sans droit
@@ -145,6 +155,7 @@ class SourceCodeTests {
         void theSourceLinkCanBeHidden() throws Exception {
             // Sans le champ sourceUrl, « À propos » n'affiche pas le lien ; la version reste lue
             mvc.perform(get("/api/version").with(membre())).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.author").value(projectAuthor()))
                     .andExpect(jsonPath("$.version").exists())
                     .andExpect(jsonPath("$.environment").value("prod"))
                     .andExpect(jsonPath("$.sourceUrl").doesNotExist());
