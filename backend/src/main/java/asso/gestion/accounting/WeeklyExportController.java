@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 /**
- * Export hebdomadaire de la comptabilité dans SharePoint ({@link WeeklyExportService}) : <b>administrateurs
+ * Export planifié de la comptabilité dans SharePoint ({@link WeeklyExportService}) : <b>administrateurs
  * uniquement</b>, lecture comprise. Les routes sont sous {@code /api/backup} à dessein — c'est la règle
  * {@code /api/backup/**} de SecurityConfig qui les réserve aux administrateurs ; sous {@code /api/accounting}, elles
  * seraient ouvertes au bureau.
@@ -26,13 +26,13 @@ public class WeeklyExportController {
         this.exports = exports;
     }
 
-    /** Dossier, dernier export réussi, dernière erreur. */
+    /** Fréquence, dossier, dernier export réussi, dernière erreur. */
     @GetMapping
     public WeeklyExportService.Status status() {
         return exports.status();
     }
 
-    /** « Exporter maintenant » : même dépôt que le passage du samedi ; renvoie l'état mis à jour. */
+    /** « Exporter maintenant » : même dépôt que le passage planifié ; renvoie l'état mis à jour. */
     @PostMapping
     public WeeklyExportService.Status exportNow() {
         return exports.exportNow();

@@ -425,7 +425,7 @@
     (le {{ backupStatus?.lastErrorAt | date:"d MMMM yyyy 'à' HH:mm" }}) : {{ backupStatus?.lastError | keepUnits }}</span></div>
 </section>
 
-<!-- Administration › Sauvegarde : export hebdomadaire du classeur de la comptabilité dans SharePoint (shell/accounting-export).
+<!-- Administration › Sauvegarde : export planifié du classeur de la comptabilité dans SharePoint (shell/accounting-export).
      Chargé à la demande : seuls les administrateurs l'ouvrent -->
 @if (showSection('backup')) {
   @defer (on immediate) {

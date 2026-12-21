@@ -38,7 +38,7 @@ ORG_TEST_DB_URL="jdbc:h2:file:/tmp/asso-verif/local;DB_CLOSE_DELAY=-1;AUTO_SERVE
   (`InMemoryPhotoStore`), vidé à l'arrêt du serveur ; les vraies vignettes et les droits SharePoint restent à vérifier
   sur l'environnement de dev. De même les justificatifs de la comptabilité (`InMemoryReceiptStore`) : le dépôt au nom
   de l'application dans le dossier réservé de SharePoint reste à vérifier sur l'environnement de dev. De même encore
-  l'export hebdomadaire de la comptabilité (`InMemoryExportArchive`) : « Exporter maintenant » (Administration ›
+  l'export planifié de la comptabilité (`InMemoryExportArchive`) : « Exporter maintenant » (Administration ›
   Sauvegarde) y dépose en mémoire, rien n'y est planifié ; ce que le serveur local ne produit pas — erreur de
   SharePoint, environnement de développement, SharePoint absent — se montre en simulant la réponse de
   `/api/backup/accounting-export` (`page.setRequestInterception`, Chrome), le vrai dépôt sur l'environnement de dev.

@@ -96,7 +96,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/changes/**", "/api/seasons/next", "/api/admin/privacy-purge").hasRole(Roles.ADMIN)
                 // Suppression d'une saison : administrateurs uniquement
                 .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/seasons/*").hasRole(Roles.ADMIN)
-                // Export / import de toutes les données, leur dépôt quotidien dans SharePoint et l'export hebdomadaire de
+                // Export / import de toutes les données, leur dépôt quotidien dans SharePoint et l'export planifié de
                 // la comptabilité (/api/backup/accounting-export) : administrateurs uniquement, lecture de l'état comprise
                 .requestMatchers("/api/backup/**").hasRole(Roles.ADMIN)
                 // Paramètres (lien SharePoint) : lecture par tous, modification par les administrateurs

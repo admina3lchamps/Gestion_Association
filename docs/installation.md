@@ -42,7 +42,7 @@ La boîte d'envoi (`ORG_MAIL_SENDER`) et le domaine des comptes (`ORG_TENANT_DOM
 | `ORG_BUREAU_GROUP` | `bureau@association.example` | Groupe du bureau |
 | `ORG_ADMINS` | `admin@association.example` | Administrateurs de l'application : identifiants de connexion ou adresses de groupe, séparés par des virgules |
 | `ORG_MAIL_SENDER` | `contact@association.example` | Boîte d'envoi des e-mails (une boîte partagée suffit) |
-| `ORG_SHAREPOINT_SITE` *(facultative)* | `association.sharepoint.example` | Site SharePoint des documents ; vide = pas de documents, de galerie photos, de sauvegarde quotidienne ni d'export hebdomadaire de la comptabilité, et pas de lien « SharePoint » dans le menu Microsoft |
+| `ORG_SHAREPOINT_SITE` *(facultative)* | `association.sharepoint.example` | Site SharePoint des documents ; vide = pas de documents, de galerie photos, de sauvegarde quotidienne ni d'export planifié de la comptabilité, et pas de lien « SharePoint » dans le menu Microsoft |
 
 Pour Azure : copiez `.env.azure.example` en `.env.azure`, réglez `AZURE_ENV_NAME` et ces variables, puis `ORG_APP_URL` (adresse publique, pour les liens des e-mails) ; laissez `ORG_ENTRA_CLIENT_ID` et `ORG_ENTRA_CLIENT_CERTIFICATE` vides, `deploy.sh` les remplit. La suite est décrite dans [Déploiement sur Microsoft Azure](deploiement-azure.md).
 

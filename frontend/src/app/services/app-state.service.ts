@@ -22,7 +22,8 @@ import {
   Season,
   SharePointConfig,
   UserProfile,
-  ViewAsUser
+  ViewAsUser,
+  AccountingExportFrequency
 } from '../models/planning.models';
 import { computeTaskDate, relativeDayLabel, todayIso } from '../utils/dates';
 import { NBSP, keepUnits } from '../utils/typography';
@@ -285,8 +286,10 @@ export class AppStateService {
   boardFirst: Record<NavDevice, string[]> = { desktop: [], mobile: [] };
   /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
   backupSharepointEnabled = true;
-  /** Export hebdomadaire de la comptabilité dans SharePoint activé (Administration › Sauvegarde) */
+  /** Export planifié de la comptabilité dans SharePoint activé (Administration › Sauvegarde) */
   accountingExportEnabled = true;
+  /** Fréquence de cet export, choisie par les administrateurs (sans choix : chaque semaine) */
+  accountingExportFrequency: AccountingExportFrequency = 'WEEKLY';
   festivalEnabled = false;
   /**
    * Comptabilité ouverte au bureau : un administrateur a affiché son onglet sur un appareil au moins (« Menus et
@@ -429,6 +432,8 @@ export class AppStateService {
     this.boardFirst = { desktop: settings.boardFirst ?? [], mobile: settings.boardFirstMobile ?? [] };
     this.backupSharepointEnabled = settings.backupSharepointEnabled !== false;
     this.accountingExportEnabled = settings.accountingExportEnabled !== false;
+    const frequency = settings.accountingExportFrequency;
+    this.accountingExportFrequency = frequency === 'DAILY' || frequency === 'MONTHLY' ? frequency : 'WEEKLY';
     this.festivalEnabled = settings.festivalEnabled === true;
     this.accountingEnabled = !!settings.accountingEnabled;
     this.photosFolder = settings.photosFolder || 'Photos';

@@ -945,6 +945,12 @@ bundle initial n'en grossit pas, et seuls les administrateurs le chargent. Ne pa
 seule la réponse de la dernière lecture s'applique, un dépôt réussi rend l'état (et périme les lectures parties
 avant) ; un dépôt en échec dit le message du serveur puis relit l'état, où l'erreur vient d'être enregistrée — elle
 n'est montrée que si elle est plus récente que la dernière réussite (dates au même format, comparées en texte).
+La liste « Fréquence » (`select.ax-frequency` : chaque jour, chaque semaine, chaque mois) est le réglage commun
+`accountingExportFrequency`, enregistré de même ; liste sans modèle (`[selected]`), que le composant remet à sa place
+quand le serveur refuse, et l'état est relu après le choix (le nombre de classeurs gardés suit la fréquence). Sous
+la liste, la carte ne promet l'avertissement du rapport hebdomadaire que s'il est activé (`state.adminReportEnabled`,
+désactivé au départ) ; sinon elle dit qu'il est désactivé et où l'activer — ne jamais annoncer à l'écran un
+avertissement qui dépend d'un réglage sans lire ce réglage.
 L'interrupteur est le réglage commun `accountingExportEnabled` (`state.saveSettings`, puis `applySettings`) : case
 sans modèle, que le composant remet à sa place quand le serveur refuse. Chemin de dossier, nom de fichier et message
 d'erreur sont de longs mots sans espace : `overflow-wrap: anywhere` (bloc de la carte, fin de `redesign.css`), à

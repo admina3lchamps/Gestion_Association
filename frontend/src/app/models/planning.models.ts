@@ -355,16 +355,24 @@ export interface SharePointBackupStatus {
   backupFormat: string;
 }
 
-/** Export hebdomadaire de la comptabilité dans SharePoint : dossier, dernier export, dernière erreur (administrateurs). */
+/**
+ * Fréquence de l'export planifié de la comptabilité dans SharePoint, choisie par les administrateurs : chaque jour,
+ * chaque semaine (le samedi : réglage de départ) ou chaque mois (le 1er).
+ */
+export type AccountingExportFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY';
+
+/** Export planifié de la comptabilité dans SharePoint : fréquence, dossier, dernier export, dernière erreur (administrateurs). */
 export interface AccountingExportStatus {
   /** Un site SharePoint est configuré sur le serveur */
   configured: boolean;
   /** L'export planifié existe dans cet environnement (jamais dans celui de développement) */
   weekly: boolean;
+  /** Fréquence de l'export planifié */
+  frequency: AccountingExportFrequency;
   /** Chemin du dossier des exports, depuis la racine de la bibliothèque `library` */
   folder: string;
   library: string;
-  /** Nombre de classeurs gardés dans le dossier */
+  /** Nombre de classeurs gardés dans le dossier, à cette fréquence */
   keep: number;
   /** Date et heure de Paris (« 2026-12-05T01:00:00 ») */
   lastSuccessAt?: string | null;
@@ -640,8 +648,10 @@ export interface AppSettings {
   photoThumbsMobile?: 'small' | 'large' | 'xlarge';
   /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
   backupSharepointEnabled?: boolean;
-  /** Export hebdomadaire de la comptabilité dans SharePoint activé (Administration › Sauvegarde) */
+  /** Export planifié de la comptabilité dans SharePoint activé (Administration › Sauvegarde) */
   accountingExportEnabled?: boolean;
+  /** Fréquence de cet export (absente : chaque semaine) */
+  accountingExportFrequency?: AccountingExportFrequency;
   festivalEnabled?: boolean;
   /**
    * Lecture seulement : comptabilité (Espace bureau › Comptabilité) ouverte au bureau — son onglet est affiché sur un

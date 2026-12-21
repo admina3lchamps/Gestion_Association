@@ -134,7 +134,7 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
   (`SharePointBackupFolder.asApplication`). L'erreur montrée aux administrateurs cite les permissions du jeton et la
   réponse de Graph (`SharePointException.getGraphDetail()`), jamais le jeton : `SharePointBackupFolder.explain` est la
   SEULE traduction d'un refus de Graph en phrase pour les administrateurs, pour tout ce que l'application range dans
-  ce dossier (sauvegarde, export hebdomadaire de la comptabilité) — ne pas la recopier. L'état d'un dépôt planifié
+  ce dossier (sauvegarde, export planifié de la comptabilité) — ne pas la recopier. L'état d'un dépôt planifié
   (dernière réussite, dernière erreur, jour du passage pris) se tient par les mêmes aides de `SettingsService`
   (`DepositState`, `DepositKeys`) : un nouveau dépôt planifié y ajoute ses clés, et les ajoute à
   `BackupService.IGNORED_SETTINGS`.
@@ -434,12 +434,23 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   exercice). Tout texte saisi passe par `text(…)` (jamais une formule) ; la seule formule est la ligne de totaux du
   Journal (`SUBTOTAL`, qui suit les filtres). Styles dans `WorkbookLook` (explicites : mêmes dans Excel et
   LibreOffice). Tests : `AccountingFullExportTests`.
-- **Export hebdomadaire dans SharePoint** (`WeeklyExportService` ; `WeeklyExportScheduler` : le samedi à 1 h, heure
-  de Paris, `asso.backup.accounting-export-cron`) : le classeur complet (`AccountingExportService.fullName`) est
+- **Export planifié dans SharePoint** (`WeeklyExportService` ; `WeeklyExportScheduler` : passage **chaque nuit** à
+  1 h, heure de Paris, `asso.backup.accounting-export-cron`). **Fréquence choisie par les administrateurs**
+  (`ExportFrequency` ; réglage `accounting_export_frequency` d'`app_settings`, sans migration : `WEEKLY` sans choix
+  ou pour une valeur illisible, `DAILY`, `MONTHLY` ; `accountingExportFrequency` de `PUT /api/settings`, valeur
+  inconnue : 400 ; exporté et importé avec la sauvegarde) : c'est `runScheduled` qui ne dépose — et ne prend le
+  passage — que les jours dus (`due` : chaque jour, le samedi, le 1er du mois, à la date de Paris), jamais la
+  planification, qui doit rester quotidienne ; la version précédente ignore le réglage (samedi). Tout ce qui dépend
+  du rythme se lit dans `ExportFrequency` — jours dus, classeurs gardés (`keep` : 30 au moins en quotidien, sinon
+  `accounting-export-keep`), délai avant l'avertissement du rapport (`lateAfterDays` : 3, 8, 32) : une fréquence de
+  plus s'y ajoute, à `SettingsService.ACCOUNTING_EXPORT_FREQUENCIES` et à la liste de l'écran (test
+  `WeeklyExportTests.theFrequencyDecidesTheDaysTheNumberKeptAndTheWarning`). Les noms `WeeklyExport…` datent
+  d'avant ce réglage. Le classeur complet (`AccountingExportService.fullName`) est
   déposé au **jeton d'application** sous `Comptabilite/Exports` du dossier réservé — interface `ExportArchive`,
   `SharePointExportArchive` → `SharePointBackupFolder.replaceUnder` (même nom : remplacé) / `filesUnder` ;
   `Comptabilite/dev/Exports` dans l'environnement de développement, par le bouton seulement. 12 gardés
-  (`accounting-export-keep`) : le ménage ne retire que des fichiers listés dans ce dossier et qui portent exactement
+  (`accounting-export-keep` ; 30 en quotidien), après un dépôt réussi seulement — changer de fréquence ne retire rien
+  sur le moment : le ménage ne retire que des fichiers listés dans ce dossier et qui portent exactement
   le nom d'un export. C'est une copie de secours **des administrateurs** : routes `GET` / `POST
   /api/backup/accounting-export` (`WeeklyExportController`) — sous `/api/backup` à dessein, jamais sous
   `/api/accounting`, que le bureau lit —, sans lien avec l'ouverture de la comptabilité au bureau. Le passage
@@ -447,13 +458,14 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   Mécanique de la sauvegarde quotidienne (modèle : `SharePointBackupService`) : réglage `accountingExportEnabled`
   (activé par défaut), production seulement, état dans `app_settings`
   (`SettingsService.ACCOUNTING_EXPORT_STATE_KEYS`, ni exporté ni importé), un seul serveur prend le passage du jour
-  (`claimAccountingExportRun` — un passage en échec n'est donc pas retenté le jour même), `runWeekly` ne lève jamais.
+  (`claimAccountingExportRun` — un passage en échec n'est donc pas retenté le jour même), `runScheduled` ne lève
+  jamais.
   Rien n'est fait, ni pris, tant que la comptabilité est vide (`AccountingService.blank()` : ni compte, ni
   comptabilité à part). L'erreur gardée et montrée est une phrase de l'application, sans montant ni libellé :
   celle du dossier (`ExportArchiveException`, phrase de `SharePointBackupFolder.explain`), sinon une phrase fixe (le
   détail reste au journal) ; le classeur n'est jamais journalisé. « Exporter maintenant » : 400 avec message (rien à
   exporter, SharePoint absent, dépôt en cours), 502 avec message (dépôt en échec, enregistré) — jamais 403.
-  `late()` (aucun dépôt encore réussi, dernier essai en échec, ou plus de `LATE_AFTER_DAYS` = 8 jours sans
+  `late()` (aucun dépôt encore réussi, dernier essai en échec, ou plus de `ExportFrequency.lateAfterDays` jours sans
   réussite) nourrit le rapport du lundi (`AdminReportService.appendAccountingExportWarning`) : un export attendu qui
   ne se fait pas n'est jamais silencieux — ne pas y remettre de condition « rien tant qu'aucun passage n'a eu lieu »
   (planification coupée, passage interrompu : rien ne serait jamais dit). Tests : `WeeklyExportTests` (double
@@ -559,8 +571,8 @@ l'aperçu d'une réunion, `GET /books/{id}/merge`). Les dépendances vont des se
   `AccountingForecastTests` (prévision des salaires du professeur de Gym),
   `AccountingBulkTests` (modification et suppression en lot), `AccountingFullExportTests` (classeur complet),
   `AccountingMergeTests` (réunion, refus, annulation par un administrateur), `AccountingNoKeyTests`,
-  `SharePointReceiptStoreTests` (Graph simulé : justificatifs, et dossier de l'export hebdomadaire),
-  `WeeklyExportTests` (export hebdomadaire : passage du samedi, échecs, droits, sauvegarde).
+  `SharePointReceiptStoreTests` (Graph simulé : justificatifs, et dossier de l'export planifié),
+  `WeeklyExportTests` (export planifié : passage du samedi, fréquences, échecs, droits, sauvegarde).
 
 ## Membres d'une saison (`member/`, `service/PlanningService`)
 

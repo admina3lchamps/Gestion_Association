@@ -24,8 +24,9 @@ import java.util.*;
  * nombre de personnes connectées par semaine (8 dernières semaines) et nombre d'ouvertures de l'application par personne
  * et par semaine (4 dernières semaines). Envoyé à l'adresse personnelle de chaque administrateur, sinon à son adresse
  * Microsoft 365. Il commence par un avertissement quand la sauvegarde quotidienne dans SharePoint n'a pas réussi depuis
- * plus de trois jours, et par un autre quand l'export hebdomadaire de la comptabilité n'a encore jamais été déposé, que
- * son dernier essai a échoué ou qu'il n'a pas réussi depuis plus de huit jours (un samedi manqué).
+ * plus de trois jours, et par un autre quand l'export planifié de la comptabilité n'a encore jamais été déposé, que
+ * son dernier essai a échoué ou qu'il n'a pas réussi depuis plus longtemps que sa fréquence ne le permet (un passage
+ * manqué).
  */
 @Service
 public class AdminReportService {
@@ -170,8 +171,9 @@ public class AdminReportService {
     }
 
     /**
-     * Export hebdomadaire de la comptabilité dans SharePoint attendu, mais jamais encore déposé, ou dont le dernier
-     * essai a échoué, ou sans réussite depuis plus de huit jours (un samedi manqué) : avertissement, avec l'erreur
+     * Export planifié de la comptabilité dans SharePoint attendu, mais jamais encore déposé, ou dont le dernier
+     * essai a échoué, ou sans réussite depuis plus longtemps que sa fréquence ne le permet (un passage manqué : plus
+     * de trois jours en quotidien, de huit en hebdomadaire, de trente-deux en mensuel) : avertissement, avec l'erreur
      * survenue depuis — une phrase de l'application, sans montant ni libellé. Rien quand tout va bien.
      */
     private void appendAccountingExportWarning(StringBuilder sb) {
@@ -183,14 +185,14 @@ public class AdminReportService {
         boolean never = late.lastSuccessAt() == null;
         sb.append("<p style=\"margin:0;padding:10px 12px;background:#fffbeb;border-left:4px solid #b45309;color:#78350f\"><strong>")
                 .append(!never ? "Aucun export n'a réussi depuis le " + late.lastSuccessAt().format(DATE)
-                                + (late.overdue() ? " (plus de " + WeeklyExportService.LATE_AFTER_DAYS + " jours)" : "") + "."
+                                + (late.overdue() ? " (plus de " + late.afterDays() + " jours)" : "") + "."
                         : late.lastError() != null ? "Aucun export n'a encore réussi." : "Aucun export n'a encore été déposé.")
                 .append("</strong>");
         if (late.lastError() != null) {
             sb.append(" Dernière erreur : ").append(esc(late.lastError())).append('.');
         } else if (never) {
-            // Ni réussite ni erreur : avant le premier samedi, c'est normal ; au-delà, le passage ne se fait pas
-            sb.append(" Le passage du samedi n'a pas encore eu lieu, ou n'a pas abouti.");
+            // Ni réussite ni erreur : avant le premier passage dû, c'est normal ; au-delà, le passage ne se fait pas
+            sb.append(" Le passage planifié n'a pas encore eu lieu, ou n'a pas abouti.");
         }
         sb.append(" Voir Administration › Sauvegarde (bouton « Exporter maintenant »).</p>");
     }

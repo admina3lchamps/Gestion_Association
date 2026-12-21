@@ -1322,7 +1322,7 @@ export class PlanningApiService {
     return this.http.post<SharePointBackupStatus>(`${this.baseUrl}/backup/sharepoint`, null);
   }
 
-  /** GET /api/backup/accounting-export — état de l'export hebdomadaire de la comptabilité dans SharePoint. Qui : administrateurs. */
+  /** GET /api/backup/accounting-export — état de l'export planifié de la comptabilité dans SharePoint. Qui : administrateurs. */
   accountingExportStatus(): Observable<AccountingExportStatus> {
     return this.http.get<AccountingExportStatus>(`${this.baseUrl}/backup/accounting-export`);
   }

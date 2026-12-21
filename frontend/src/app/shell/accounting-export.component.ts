@@ -6,16 +6,25 @@ import { PlanningApiService } from '../services/planning-api.service';
 import { AppStateService } from '../services/app-state.service';
 import { NavService } from '../services/nav.service';
 import { IconComponent } from '../components/icon.component';
-import { AccountingExportStatus } from '../models/planning.models';
+import { AccountingExportFrequency, AccountingExportStatus } from '../models/planning.models';
 import { KeepUnitsPipe } from '../components/keep-units.pipe';
 import { screenRefresh } from '../utils/screen-refresh';
 
+/** Fréquences proposées : ce que le serveur fait de chacune est dans `ExportFrequency.java` (jours, classeurs gardés). */
+const FREQUENCIES: { value: AccountingExportFrequency; label: string; rhythm: string; keep: number }[] = [
+  { value: 'DAILY', label: 'Chaque jour', rhythm: 'un classeur par jour', keep: 30 },
+  { value: 'WEEKLY', label: 'Chaque semaine (le samedi)', rhythm: 'un classeur par semaine, le samedi', keep: 12 },
+  { value: 'MONTHLY', label: 'Chaque mois (le 1er)', rhythm: 'un classeur par mois, le 1er', keep: 12 }
+];
+
 /**
  * Administration › Sauvegarde, carte « Export de la comptabilité dans SharePoint » (administrateurs seulement ; le
- * serveur refuse les autres) : chaque samedi vers 1 h, le serveur dépose de lui-même le classeur complet de la
- * comptabilité — celui de « Tout exporter » — dans le dossier réservé de SharePoint, copie de secours lisible sans
- * l'application. La carte porte l'interrupteur (réglage commun `accountingExportEnabled`), le dossier, le dernier
- * export réussi, la dernière erreur survenue depuis, et « Exporter maintenant » (le même dépôt, à la demande).
+ * serveur refuse les autres) : vers 1 h, à la fréquence choisie — chaque jour, chaque samedi ou le 1er du mois —, le
+ * serveur dépose de lui-même le classeur complet de la comptabilité — celui de « Tout exporter » — dans le dossier
+ * réservé de SharePoint, copie de secours lisible sans l'application. La carte porte l'interrupteur (réglage commun
+ * `accountingExportEnabled`), la fréquence (`accountingExportFrequency`), le dossier, le dernier export réussi, la
+ * dernière erreur survenue depuis, et « Exporter maintenant » (le même dépôt, à la demande). Un export manqué n'est
+ * dit que par le rapport hebdomadaire des administrateurs : la carte dit s'il est désactivé (`adminReportEnabled`).
  * Chargé à la demande (`settings-menu`) : seuls les administrateurs l'ouvrent.
  */
 @Component({
@@ -42,6 +51,25 @@ export class AccountingExportComponent implements OnInit {
   private requested = 0;
   /** L'écran a été quitté : la réponse tardive d'un dépôt n'y relit plus rien */
   private destroyed = false;
+  protected readonly frequencies = FREQUENCIES;
+
+  private get frequency() {
+    return FREQUENCIES.find((f) => f.value === this.state.accountingExportFrequency) ?? FREQUENCIES[1];
+  }
+
+  /** Rythme de l'export, dit dans l'aide de l'interrupteur. */
+  protected get rhythm(): string {
+    return this.frequency.rhythm;
+  }
+
+  /**
+   * Nombre de classeurs gardés : celui que rend le serveur pour la fréquence affichée ; tant que son état n'est pas lu,
+   * ou pas encore relu après un changement de fréquence, le nombre habituel de cette fréquence.
+   */
+  protected get kept(): number {
+    const s = this.status;
+    return s && s.frequency === this.state.accountingExportFrequency ? s.keep : this.frequency.keep;
+  }
 
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => (this.destroyed = true));
@@ -87,7 +115,7 @@ export class AccountingExportComponent implements OnInit {
     this.state.saveSettings({ accountingExportEnabled: value }).subscribe({
       next: (settings) => {
         this.state.applySettings(settings);
-        this.state.showToast(value ? 'Export hebdomadaire de la comptabilité activé' : 'Export hebdomadaire de la comptabilité désactivé');
+        this.state.showToast(value ? 'Export automatique de la comptabilité activé' : 'Export automatique de la comptabilité désactivé');
       },
       error: (e: HttpErrorResponse) => {
         // Une case sans modèle ne revient pas d'elle-même à un réglage resté le même
@@ -97,7 +125,30 @@ export class AccountingExportComponent implements OnInit {
     });
   }
 
-  /** « Exporter maintenant » : même dépôt que le passage du samedi (POST /api/backup/accounting-export). */
+  /**
+   * Liste « Fréquence » : réglage commun (PUT /api/settings), puis relecture de l'état — le nombre de classeurs gardés
+   * suit la fréquence. Refusée, la liste revient à sa place.
+   */
+  protected setFrequency(select: HTMLSelectElement): void {
+    const value = select.value as AccountingExportFrequency;
+    this.state.saveSettings({ accountingExportFrequency: value }).subscribe({
+      next: (settings) => {
+        this.state.applySettings(settings);
+        const chosen = FREQUENCIES.find((f) => f.value === this.state.accountingExportFrequency);
+        this.state.showToast(`Export de la comptabilité : ${(chosen?.label ?? '').toLowerCase()}`);
+        if (!this.busy) {
+          this.load();
+        }
+      },
+      error: (e: HttpErrorResponse) => {
+        // Une liste sans modèle ne revient pas d'elle-même à un réglage resté le même
+        select.value = this.state.accountingExportFrequency;
+        this.state.onWriteError(e);
+      }
+    });
+  }
+
+  /** « Exporter maintenant » : même dépôt que le passage planifié (POST /api/backup/accounting-export). */
   protected exportNow(): void {
     if (this.busy) {
       return;

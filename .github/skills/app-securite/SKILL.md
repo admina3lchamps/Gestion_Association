@@ -193,8 +193,9 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   fermée, comme pour toute route. Le classeur complet (`POST /export?all=true`) porte **toutes** les comptabilités
   en clair : mêmes droits que la lecture, demandé par POST ; cette route ne le dépose jamais ailleurs que sur
   l'appareil.
-- **Export hebdomadaire** (`WeeklyExportService`) : ce même classeur — toute la comptabilité **en clair** — est
-  déposé chaque samedi, au jeton d'application, sous `Comptabilite/Exports` du dossier réservé. **Exception voulue**,
+- **Export planifié** (`WeeklyExportService`) : ce même classeur — toute la comptabilité **en clair** — est
+  déposé à la fréquence choisie par les administrateurs (chaque samedi sans choix, chaque jour ou le 1er du mois),
+  au jeton d'application, sous `Comptabilite/Exports` du dossier réservé. **Exception voulue**,
   comme le fichier de sauvegarde : dossier à réserver aux administrateurs dans SharePoint, masqué et refusé par
   `SharePointService` à toute opération faite au nom d'un utilisateur. C'est une copie **des administrateurs** : son
   état et « Exporter maintenant » passent par `/api/backup/accounting-export` (règle `/api/backup/**`), jamais par

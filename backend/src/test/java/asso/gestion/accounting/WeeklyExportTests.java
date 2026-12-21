@@ -53,7 +53,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,8 +72,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Export hebdomadaire de la comptabilité dans SharePoint : chaque samedi à 1 h, le classeur complet (« Tout
- * exporter ») est déposé dans le dossier réservé, pour les administrateurs. Le dossier est ici un double en mémoire
+ * Export planifié de la comptabilité dans SharePoint : à 1 h, chaque samedi — ou chaque jour, ou le 1er du mois,
+ * au choix des administrateurs —, le classeur complet (« Tout exporter ») est déposé dans le dossier réservé, pour
+ * les administrateurs. Le dossier est ici un double en mémoire
  * ({@link InMemoryExportArchive}) ; le dépôt réel dans SharePoint est vérifié par {@code SharePointReceiptStoreTests}.
  */
 @SpringBootTest
@@ -86,6 +89,7 @@ class WeeklyExportTests extends AccountingTestSupport {
     private static final String EXPORT = "/api/backup/accounting-export";
     private static final String SATURDAY = "comptabilite-complete-2026-12-05.xlsx";
     private static final String REPORT_TITLE = "Export de la comptabilité dans SharePoint";
+    private static final String FREQUENCY = "accounting_export_frequency";
 
     /** Horloge réglable (heure de Paris) ; au départ : samedi 5 décembre 2026, 1 h. */
     static class TestClock extends Clock {
@@ -197,18 +201,24 @@ class WeeklyExportTests extends AccountingTestSupport {
         openExerciseIn(kermesse, day(30));
         addIn(kermesse, entry("INCOME", day(10), caisse, "75.00", "Buvette"));
 
-        // Le moment : chaque samedi à 1 h, heure de Paris (déclaration du planificateur, sans réglage du serveur)
+        // Le moment : chaque nuit à 1 h, heure de Paris (déclaration du planificateur, sans réglage du serveur) ; c'est
+        // le service qui retient les jours de la fréquence choisie — chaque semaine, sans choix : le samedi
         Scheduled schedule = WeeklyExportScheduler.class.getDeclaredMethod("exportToSharePoint").getAnnotation(Scheduled.class);
         assertNotNull(schedule, "passage planifié déclaré");
         assertEquals("Europe/Paris", schedule.zone());
         CronExpression cron = CronExpression.parse(environment.resolveRequiredPlaceholders(schedule.cron()));
         ZonedDateTime first = cron.next(ZonedDateTime.of(2026, 12, 2, 18, 0, 0, 0, PARIS));
-        assertEquals(ZonedDateTime.of(2026, 12, 5, 1, 0, 0, 0, PARIS), first);
-        assertEquals(ZonedDateTime.of(2026, 12, 12, 1, 0, 0, 0, PARIS), cron.next(first));
+        assertEquals(ZonedDateTime.of(2026, 12, 3, 1, 0, 0, 0, PARIS), first);
+        assertEquals(ZonedDateTime.of(2026, 12, 4, 1, 0, 0, 0, PARIS), cron.next(first));
+        clock.now = LocalDateTime.of(2026, 12, 4, 1, 0);
+        exports.runScheduled();
+        assertEquals(0, archive.attempts(), "vendredi : rien en hebdomadaire");
+        assertNull(setting(SettingsService.ACCOUNTING_EXPORT_RUN_DAY), "un jour qui n'est pas dû ne prend pas le passage");
+        clock.now = LocalDateTime.of(2026, 12, 5, 1, 0);
 
         // Samedi 5 décembre, 1 h : le classeur complet, toutes comptabilités confondues, sous le nom du jour
         int history = count("change_log");
-        exports.runWeekly();
+        exports.runScheduled();
         assertEquals(List.of(SATURDAY), archive.names());
         List<String> journal = texts(archive.content(SATURDAY), "Journal");
         assertTrue(journal.contains("Subvention") && journal.contains("Buvette"), journal.toString());
@@ -230,6 +240,7 @@ class WeeklyExportTests extends AccountingTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.configured").value(true))
                 .andExpect(jsonPath("$.weekly").value(true))
+                .andExpect(jsonPath("$.frequency").value("WEEKLY"))
                 .andExpect(jsonPath("$.folder").value("Sauvegardes_Application/Comptabilite/Exports"))
                 .andExpect(jsonPath("$.library").value("Documents"))
                 .andExpect(jsonPath("$.keep").value(12))
@@ -239,7 +250,7 @@ class WeeklyExportTests extends AccountingTestSupport {
                 .andExpect(jsonPath("$.lastError").doesNotExist());
 
         // Second passage planifié le même jour (redémarrage, autre serveur) : rien n'est refait
-        exports.runWeekly();
+        exports.runScheduled();
         assertEquals(1, archive.attempts());
 
         // « Exporter maintenant » le même jour : le fichier du jour est remplacé par le classeur à jour
@@ -259,7 +270,7 @@ class WeeklyExportTests extends AccountingTestSupport {
                 "comptabilite-complete-20260905.xlsx", "comptabilite-complete-2026-09-05 1.xlsx", "comptabilite-kermesse-2026-09-05.xlsx");
         others.forEach(archive::plant);
         clock.now = LocalDateTime.of(2026, 12, 12, 1, 0);
-        exports.runWeekly();
+        exports.runScheduled();
         List<String> kept = archive.names();
         assertFalse(kept.contains(older.get(0)), kept.toString());
         assertTrue(kept.containsAll(older.subList(1, 12)), kept.toString());
@@ -272,7 +283,7 @@ class WeeklyExportTests extends AccountingTestSupport {
         assertTrue(settings.claimAccountingExportRun(LocalDate.of(2026, 12, 19)), "l'autre serveur prend le passage");
         assertFalse(settings.claimAccountingExportRun(LocalDate.of(2026, 12, 19)));
         int attempts = archive.attempts();
-        exports.runWeekly();
+        exports.runScheduled();
         assertEquals(attempts, archive.attempts());
 
         // Environnement de développement : rien de planifié ; le bouton, lui, y dépose (dans son propre dossier : voir
@@ -280,7 +291,7 @@ class WeeklyExportTests extends AccountingTestSupport {
         WeeklyExportService dev = new WeeklyExportService(accounting, workbooks, archive, settings, new AppEnvironment("dev"), clocks, 12);
         assertFalse(dev.status().weekly());
         clock.now = LocalDateTime.of(2026, 12, 26, 1, 0);
-        dev.runWeekly();
+        dev.runScheduled();
         assertEquals(attempts, archive.attempts());
         dev.exportNow();
         assertTrue(archive.names().contains("comptabilite-complete-2026-12-26.xlsx"), archive.names().toString());
@@ -313,13 +324,14 @@ class WeeklyExportTests extends AccountingTestSupport {
         String before = report();
         assertTrue(before.contains(REPORT_TITLE), before);
         assertTrue(before.contains("Aucun export n'a encore été déposé."), before);
+        assertTrue(before.contains("Le passage planifié n'a pas encore eu lieu, ou n'a pas abouti."), before);
         assertFalse(before.contains("Dernière erreur"), before);
         clock.now = LocalDateTime.of(2026, 12, 5, 1, 0);
 
         // Samedi, SharePoint en panne : le planificateur ne lève rien, l'erreur est gardée
         String overloaded = "SharePoint est momentanément surchargé, réessayez dans quelques instants";
         archive.failNext(Step.PUT, new ExportArchiveException(overloaded));
-        assertDoesNotThrow(() -> exports.runWeekly());
+        assertDoesNotThrow(() -> exports.runScheduled());
         SettingsService.DepositState state = settings.accountingExportState();
         assertNull(state.lastSuccessAt());
         assertEquals(LocalDateTime.of(2026, 12, 5, 1, 0), state.lastErrorAt());
@@ -331,7 +343,7 @@ class WeeklyExportTests extends AccountingTestSupport {
                 .andExpect(jsonPath("$.lastErrorAt").value("2026-12-05T01:00:00"))
                 .andExpect(jsonPath("$.lastError").value(overloaded));
         // Le passage du jour est pris : pas de nouvel essai ce jour-là, par ce serveur ni par un autre
-        exports.runWeekly();
+        exports.runScheduled();
         assertEquals(1, archive.attempts());
 
         // Bouton, erreur que l'application n'attend pas : 502 et une phrase de l'application, jamais le détail
@@ -353,7 +365,7 @@ class WeeklyExportTests extends AccountingTestSupport {
         plantTwelveSaturdays();
         archive.failNext(Step.LIST, new ExportArchiveException("SharePoint est injoignable pour le moment, réessayez plus tard"));
         clock.now = LocalDateTime.of(2026, 12, 12, 1, 0);
-        assertDoesNotThrow(() -> exports.runWeekly());
+        assertDoesNotThrow(() -> exports.runScheduled());
         state = settings.accountingExportState();
         assertEquals("comptabilite-complete-2026-12-12.xlsx", state.lastFile());
         assertEquals(LocalDateTime.of(2026, 12, 12, 1, 0), state.lastSuccessAt());
@@ -384,7 +396,7 @@ class WeeklyExportTests extends AccountingTestSupport {
         exportNow().andExpect(status().isOk());
         archive.failNext(Step.PUT, new ExportArchiveException(overloaded));
         clock.now = LocalDateTime.of(2026, 12, 26, 1, 0);
-        exports.runWeekly();
+        exports.runScheduled();
         assertEquals(LocalDateTime.of(2026, 12, 26, 1, 0), settings.accountingExportState().lastErrorAt());
         clock.now = LocalDateTime.of(2026, 12, 28, 7, 30);
         String failed = report();
@@ -395,6 +407,131 @@ class WeeklyExportTests extends AccountingTestSupport {
         // Export hebdomadaire désactivé par un administrateur : rien n'est attendu, donc pas d'avertissement
         settings(Map.of("accountingExportEnabled", false));
         assertFalse(report().contains(REPORT_TITLE));
+    }
+
+    /** Fichiers d'export déjà dans le dossier : un par jour, du premier au dernier compris. */
+    private void plantDays(LocalDate first, LocalDate last) {
+        for (LocalDate day = first; !day.isAfter(last); day = day.plusDays(1)) {
+            archive.plant("comptabilite-complete-" + day + ".xlsx");
+        }
+    }
+
+    private static String file(int year, int month, int day) {
+        return "comptabilite-complete-" + LocalDate.of(year, month, day) + ".xlsx";
+    }
+
+    @Test
+    void theFrequencyDecidesTheDaysTheNumberKeptAndTheWarning() throws Exception {
+        enable();
+        long courant = accountId(overview(), "Compte courant");
+        openExercise(day(30));
+        add(entry("INCOME", day(20), courant, "500.00", "Subvention"));
+
+        // Les valeurs du réglage sont celles que le service connaît ; toute autre vaut « chaque semaine »
+        assertEquals(Set.of(ExportFrequency.values()),
+                SettingsService.ACCOUNTING_EXPORT_FREQUENCIES.stream().map(ExportFrequency::of).collect(Collectors.toSet()));
+        SettingsService.ACCOUNTING_EXPORT_FREQUENCIES.forEach(name -> assertEquals(name, ExportFrequency.of(name).name()));
+        assertEquals(ExportFrequency.WEEKLY, ExportFrequency.of(null));
+        assertEquals(ExportFrequency.WEEKLY, ExportFrequency.of("n'importe quoi"));
+
+        // Chaque semaine, sans choix : dépôt le samedi 5 décembre, douze gardés
+        exports.runScheduled();
+        assertEquals(List.of(file(2026, 12, 5)), archive.names());
+        mvc.perform(get(EXPORT).with(admin())).andExpect(jsonPath("$.frequency").value("WEEKLY")).andExpect(jsonPath("$.keep").value(12));
+
+        // « Chaque jour », choisi le lundi 7 : trente gardés ; les fichiers déjà là (treize) ne bougent pas au
+        // changement de réglage ; dépôt dès la nuit suivante, un par jour, un seul pour deux passages le même jour
+        // (autre serveur, redémarrage)
+        plantTwelveSaturdays();
+        clock.now = LocalDateTime.of(2026, 12, 7, 10, 0);
+        settings(Map.of("accountingExportFrequency", "DAILY"));
+        mvc.perform(get(EXPORT).with(admin())).andExpect(jsonPath("$.frequency").value("DAILY")).andExpect(jsonPath("$.keep").value(30));
+        assertEquals(13, archive.names().size());
+        clock.now = LocalDateTime.of(2026, 12, 8, 1, 0);
+        exports.runScheduled();
+        exports.runScheduled();
+        assertEquals(2, archive.attempts());
+        clock.now = LocalDateTime.of(2026, 12, 9, 1, 0);
+        exports.runScheduled();
+        assertEquals(3, archive.attempts());
+        assertTrue(archive.names().containsAll(List.of(file(2026, 12, 8), file(2026, 12, 9))), archive.names().toString());
+        assertEquals(15, archive.names().size(), "trente gardés : rien à retirer");
+
+        // Trente fichiers datés, du 10 novembre au 9 décembre : celui du 10 décembre fait partir le plus ancien
+        archive.clear();
+        plantDays(LocalDate.of(2026, 11, 10), LocalDate.of(2026, 12, 9));
+        clock.now = LocalDateTime.of(2026, 12, 10, 1, 0);
+        exports.runScheduled();
+        List<String> kept = archive.names();
+        assertEquals(30, kept.size(), kept.toString());
+        assertFalse(kept.contains(file(2026, 11, 10)), kept.toString());
+        assertTrue(kept.containsAll(List.of(file(2026, 11, 11), file(2026, 12, 10))), kept.toString());
+
+        // Retour à « chaque semaine » : rien n'est retiré au changement ; rien le vendredi ; le dépôt du samedi 12
+        // ramène le dossier aux douze plus récents
+        settings(Map.of("accountingExportFrequency", "WEEKLY"));
+        assertEquals(30, archive.names().size());
+        int attempts = archive.attempts();
+        clock.now = LocalDateTime.of(2026, 12, 11, 1, 0);
+        exports.runScheduled();
+        assertEquals(attempts, archive.attempts());
+        clock.now = LocalDateTime.of(2026, 12, 12, 1, 0);
+        exports.runScheduled();
+        kept = archive.names();
+        assertEquals(12, kept.size(), kept.toString());
+        assertTrue(kept.containsAll(List.of(file(2026, 12, 12), file(2026, 12, 10), file(2026, 11, 30))), kept.toString());
+        assertFalse(kept.contains(file(2026, 11, 29)), kept.toString());
+
+        // « Chaque mois » : douze gardés ; rien le 31 ni le 2 — un samedi —, dépôt le 1er
+        settings(Map.of("accountingExportFrequency", "MONTHLY"));
+        mvc.perform(get(EXPORT).with(admin())).andExpect(jsonPath("$.frequency").value("MONTHLY")).andExpect(jsonPath("$.keep").value(12));
+        attempts = archive.attempts();
+        clock.now = LocalDateTime.of(2026, 12, 31, 1, 0);
+        exports.runScheduled();
+        assertEquals(attempts, archive.attempts());
+        clock.now = LocalDateTime.of(2027, 1, 1, 1, 0);
+        exports.runScheduled();
+        assertEquals(attempts + 1, archive.attempts());
+        assertTrue(archive.names().contains(file(2027, 1, 1)), archive.names().toString());
+        clock.now = LocalDateTime.of(2027, 1, 2, 1, 0);
+        exports.runScheduled();
+        assertEquals(attempts + 1, archive.attempts());
+
+        // Serveur à l'heure universelle, le 31 janvier à 23 h 30 : à Paris, c'est le 1er février — jour dû, classeur du 1er
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("horloge", Clock.fixed(Instant.parse("2027-01-31T23:30:00Z"), ZoneOffset.UTC));
+        new WeeklyExportService(accounting, workbooks, archive, settings, new AppEnvironment("prod"),
+                beans.getBeanProvider(Clock.class), 12).runScheduled();
+        assertTrue(archive.names().contains(file(2027, 2, 1)), archive.names().toString());
+
+        // Valeur illisible en base (écrite à la main, autre version) : comme « chaque semaine », sans exception
+        jdbc.update("UPDATE app_settings SET setting_value = ? WHERE setting_key = ?", "n'importe quoi", FREQUENCY);
+        attempts = archive.attempts();
+        clock.now = LocalDateTime.of(2027, 2, 5, 1, 0);
+        assertDoesNotThrow(() -> exports.runScheduled());
+        assertEquals(attempts, archive.attempts());
+        clock.now = LocalDateTime.of(2027, 2, 6, 1, 0);
+        assertDoesNotThrow(() -> exports.runScheduled());
+        assertTrue(archive.names().contains(file(2027, 2, 6)), archive.names().toString());
+        mvc.perform(get(EXPORT).with(admin())).andExpect(jsonPath("$.frequency").value("WEEKLY"));
+
+        // Rapport du lundi : le délai avant l'avertissement suit la fréquence. Dernière réussite : le 6 février
+        settings(Map.of("accountingExportFrequency", "DAILY"));
+        clock.now = LocalDateTime.of(2027, 2, 8, 7, 30);
+        assertFalse(report().contains(REPORT_TITLE), "deux jours sans dépôt : pas encore signalé");
+        clock.now = LocalDateTime.of(2027, 2, 10, 7, 30);
+        String daily = report();
+        assertTrue(daily.contains("Aucun export n'a réussi depuis le 06/02/2027 (plus de 3 jours)."), daily);
+        settings(Map.of("accountingExportFrequency", "WEEKLY"));
+        assertFalse(report().contains(REPORT_TITLE), "quatre jours sans dépôt en hebdomadaire : normal");
+        clock.now = LocalDateTime.of(2027, 2, 15, 7, 30);
+        assertTrue(report().contains("Aucun export n'a réussi depuis le 06/02/2027 (plus de 8 jours)."));
+        settings(Map.of("accountingExportFrequency", "MONTHLY"));
+        clock.now = LocalDateTime.of(2027, 2, 26, 7, 30);
+        assertFalse(report().contains(REPORT_TITLE), "vingt jours sans dépôt en mensuel : normal");
+        clock.now = LocalDateTime.of(2027, 3, 11, 7, 30);
+        String monthly = report();
+        assertTrue(monthly.contains("Aucun export n'a réussi depuis le 06/02/2027 (plus de 32 jours)."), monthly);
     }
 
     @Test
@@ -408,6 +545,8 @@ class WeeklyExportTests extends AccountingTestSupport {
         mvc.perform(post(EXPORT).with(csrf())).andExpect(status().isUnauthorized());
         mvc.perform(post(EXPORT).with(admin())).andExpect(status().isForbidden());
         send(put("/api/settings"), bureau(), Map.of("accountingExportEnabled", false)).andExpect(status().isForbidden());
+        send(put("/api/settings"), bureau(), Map.of("accountingExportFrequency", "DAILY")).andExpect(status().isForbidden());
+        assertEquals("WEEKLY", settings.accountingExportFrequency(), "le bureau ne règle pas la fréquence");
         MockHttpSession session = new MockHttpSession();
         var adminLogin = oidcLogin()
                 .idToken(t -> t.claim("preferred_username", "admin@association.example").claim("name", "Admin Asso"))
@@ -421,7 +560,7 @@ class WeeklyExportTests extends AccountingTestSupport {
 
         // Comptabilité vide (ni compte, ni comptabilité à part) : ni fichier, ni erreur, ni passage pris ; le bouton le dit
         mvc.perform(get(EXPORT).with(admin())).andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(true));
-        exports.runWeekly();
+        exports.runScheduled();
         String nothing = message(exportNow().andExpect(status().isBadRequest()));
         assertEquals("La comptabilité est vide : il n'y a rien à exporter", nothing);
         assertEquals(0, archive.attempts());
@@ -432,7 +571,7 @@ class WeeklyExportTests extends AccountingTestSupport {
         // administrateurs, il ne dépend pas de l'ouverture au bureau
         ok(send(post(URL + "/defaults"), admin(), null));
         mvc.perform(get(URL).with(bureau())).andExpect(status().isForbidden());
-        exports.runWeekly();
+        exports.runScheduled();
         assertEquals(List.of(SATURDAY), archive.names());
         mvc.perform(post(EXPORT).with(bureau()).with(csrf())).andExpect(status().isForbidden());
 
@@ -441,25 +580,40 @@ class WeeklyExportTests extends AccountingTestSupport {
         send(put("/api/settings"), admin(), Map.of("accountingExportEnabled", false))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.accountingExportEnabled").value(false));
         clock.now = LocalDateTime.of(2026, 12, 12, 1, 0);
-        exports.runWeekly();
+        exports.runScheduled();
         assertEquals(1, archive.attempts());
         assertEquals("2026-12-05", setting(SettingsService.ACCOUNTING_EXPORT_RUN_DAY), "passage du 12 non pris");
         exportNow().andExpect(status().isOk()).andExpect(jsonPath("$.lastFile").value("comptabilite-complete-2026-12-12.xlsx"));
         assertEquals(2, archive.attempts());
+
+        // Fréquence : chaque semaine au départ, sans rien d'écrit ; réglée par un administrateur ; une valeur inconnue
+        // est refusée ; une valeur illisible en base (écrite à la main, autre version) vaut « chaque semaine »
+        mvc.perform(get("/api/settings").with(membre())).andExpect(jsonPath("$.accountingExportFrequency").value("WEEKLY"));
+        assertNull(setting(FREQUENCY), "rien n'est écrit tant qu'aucun choix n'est fait");
+        send(put("/api/settings"), admin(), Map.of("accountingExportFrequency", "DAILY"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.accountingExportFrequency").value("DAILY"));
+        String unknown = message(send(put("/api/settings"), admin(), Map.of("accountingExportFrequency", "HOURLY"))
+                .andExpect(status().isBadRequest()));
+        assertEquals("Fréquence de l'export de la comptabilité inconnue : HOURLY", unknown);
+        assertEquals("DAILY", settings.accountingExportFrequency(), "refus sans effet");
+        jdbc.update("UPDATE app_settings SET setting_value = ? WHERE setting_key = ?", "n'importe quoi", FREQUENCY);
+        assertEquals("WEEKLY", settings.accountingExportFrequency());
+        mvc.perform(get("/api/settings").with(admin())).andExpect(jsonPath("$.accountingExportFrequency").value("WEEKLY"));
 
         // Sans SharePoint sur ce serveur : rien de planifié, et le bouton dit pourquoi
         settings(Map.of("accountingExportEnabled", true));
         archive.setEnabled(false);
         mvc.perform(get(EXPORT).with(admin())).andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(false));
         clock.now = LocalDateTime.of(2026, 12, 19, 1, 0);
-        exports.runWeekly();
+        exports.runScheduled();
         String absent = message(exportNow().andExpect(status().isBadRequest()));
         assertTrue(absent.startsWith("SharePoint n'est pas configuré sur ce serveur"), absent);
         assertEquals(2, archive.attempts());
         assertNull(setting(SettingsService.ACCOUNTING_EXPORT_LAST_ERROR), "un refus n'est pas une erreur de l'export");
         archive.setEnabled(true);
 
-        // L'état n'est pas dans la sauvegarde ; le réglage, lui, y est
+        // L'état n'est pas dans la sauvegarde ; les réglages (activé ou non, fréquence), eux, y sont
+        settings(Map.of("accountingExportFrequency", "MONTHLY"));
         archive.failNext(Step.PUT, new ExportArchiveException("SharePoint est injoignable pour le moment, réessayez plus tard"));
         exportNow().andExpect(status().isBadGateway());
         ObjectNode exported = backup();
@@ -467,6 +621,7 @@ class WeeklyExportTests extends AccountingTestSupport {
         List<String> keys = new ArrayList<>();
         rows.forEach(row -> keys.add(row.get("setting_key").asText()));
         assertTrue(keys.contains("accounting_export_sharepoint_enabled"), keys.toString());
+        assertTrue(keys.contains(FREQUENCY), keys.toString());
         assertTrue(keys.stream().noneMatch(SettingsService.ACCOUNTING_EXPORT_STATE_KEYS::contains), keys.toString());
 
         // Import d'un fichier qui porte un autre état (modifié à la main) : l'état reste celui de ce serveur ; le
@@ -474,7 +629,7 @@ class WeeklyExportTests extends AccountingTestSupport {
         for (String key : SettingsService.ACCOUNTING_EXPORT_STATE_KEYS) {
             rows.addObject().put("setting_key", key).put("setting_value", "2001-01-01T00:00:00");
         }
-        settings(Map.of("accountingExportEnabled", false));
+        settings(Map.of("accountingExportEnabled", false, "accountingExportFrequency", "DAILY"));
         Map<String, String> before = new LinkedHashMap<>();
         SettingsService.ACCOUNTING_EXPORT_STATE_KEYS.forEach(key -> before.put(key, setting(key)));
         assertEquals("2026-12-12T01:00", before.get(SettingsService.ACCOUNTING_EXPORT_LAST_SUCCESS_AT));
@@ -482,11 +637,22 @@ class WeeklyExportTests extends AccountingTestSupport {
         restore(exported);
         SettingsService.ACCOUNTING_EXPORT_STATE_KEYS.forEach(key -> assertEquals(before.get(key), setting(key), key));
         assertTrue(settings.accountingExportEnabled(), "réglage restauré depuis le fichier");
+        assertEquals("MONTHLY", settings.accountingExportFrequency(), "fréquence restaurée depuis le fichier");
+
+        // Fichier d'avant ce réglage (sans la clé) : chaque semaine, comme avant
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            if (FREQUENCY.equals(rows.get(i).get("setting_key").asText())) {
+                rows.remove(i);
+            }
+        }
+        restore(exported);
+        assertEquals("WEEKLY", settings.accountingExportFrequency());
+        SettingsService.ACCOUNTING_EXPORT_STATE_KEYS.forEach(key -> assertEquals(before.get(key), setting(key), key));
     }
 
     /**
      * Planification activée, comme en production (le profil de test la coupe : les autres tests appellent le passage
-     * eux-mêmes) : le passage du samedi est bien inscrit auprès du planificateur de Spring, une seule fois.
+     * eux-mêmes) : le passage de chaque nuit est bien inscrit auprès du planificateur de Spring, une seule fois.
      */
     @Nested
     @TestPropertySource(properties = "asso.backup.scheduler-enabled=true")
@@ -495,12 +661,12 @@ class WeeklyExportTests extends AccountingTestSupport {
         @Autowired private ScheduledTaskHolder scheduler;
 
         @Test
-        void theSaturdayPassageIsRegisteredWithTheScheduler() {
+        void theNightlyPassageIsRegisteredWithTheScheduler() {
             List<CronTask> weekly = scheduler.getScheduledTasks().stream()
                     .filter(task -> task.toString().contains("WeeklyExportScheduler.exportToSharePoint"))
                     .map(task -> (CronTask) task.getTask()).toList();
             assertEquals(1, weekly.size(), scheduler.getScheduledTasks().toString());
-            assertEquals("0 0 1 * * SAT", weekly.get(0).getExpression());
+            assertEquals("0 0 1 * * *", weekly.get(0).getExpression());
         }
     }
 }

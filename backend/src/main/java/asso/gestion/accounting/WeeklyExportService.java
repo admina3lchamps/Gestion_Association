@@ -19,19 +19,22 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 /**
- * Export hebdomadaire de la comptabilité dans SharePoint : le classeur complet de
+ * Export planifié de la comptabilité dans SharePoint : le classeur complet de
  * {@link AccountingExportService#exportAll} (toutes les comptabilités, tous leurs exercices — celui de « Tout
  * exporter ») est déposé dans le dossier des exports ({@link ExportArchive}), sous le nom
  * {@code comptabilite-complete-AAAA-MM-JJ.xlsx} (date de Paris) ; un second dépôt le même jour remplace le fichier.
- * Après un dépôt réussi, seuls les {@code asso.backup.accounting-export-keep} exports les plus récents sont gardés
- * (12 par défaut, environ trois mois) ; un fichier qui ne porte pas exactement ce format de nom n'est jamais touché.
+ * Après un dépôt réussi, seuls les exports les plus récents sont gardés ({@link ExportFrequency#keep} : 12 par
+ * défaut — {@code asso.backup.accounting-export-keep} —, 30 au moins quand l'export est quotidien) ; un fichier qui
+ * ne porte pas exactement ce format de nom n'est jamais touché.
  * <p>
  * C'est une copie de secours lisible sans l'application, pour les <b>administrateurs</b> : le dossier leur est
  * réservé dans SharePoint, et l'export ne dépend pas de l'ouverture de la comptabilité au bureau. Le classeur porte
  * toute la comptabilité en clair : il n'est jamais écrit dans le journal.
  * <p>
- * {@link #runWeekly} (chaque samedi à 1 h, {@link WeeklyExportScheduler}) n'agit qu'en production, si SharePoint est
- * configuré, si le réglage est activé et si la comptabilité n'est pas vide ; {@link #exportNow} (bouton « Exporter
+ * {@link #runScheduled} (chaque nuit à 1 h, {@link WeeklyExportScheduler}) n'agit qu'en production, si SharePoint est
+ * configuré, si le réglage est activé, si la comptabilité n'est pas vide et les jours de la fréquence choisie par
+ * les administrateurs ({@link ExportFrequency} : le samedi sans choix, chaque jour, ou le 1er du mois — ce qui
+ * laisse le nom de cette classe, d'avant ce réglage) ; {@link #exportNow} (bouton « Exporter
  * maintenant ») fait le même dépôt à la demande, aussi dans l'environnement de développement — qui a son propre
  * dossier ({@link SharePointExportArchive}).
  * <p>
@@ -41,12 +44,6 @@ import java.util.regex.Pattern;
 @Service
 public class WeeklyExportService {
 
-    /**
-     * Sans export réussi depuis plus de ce nombre de jours — un samedi manqué —, le rapport hebdomadaire des
-     * administrateurs le signale (un dernier essai en échec, ou aucun export encore déposé, l'est sans attendre :
-     * voir {@link #late}).
-     */
-    public static final int LATE_AFTER_DAYS = 8;
     static final String NOT_CONFIGURED = "SharePoint n'est pas configuré sur ce serveur : l'export de la comptabilité ne peut pas y être déposé";
     static final String NOTHING = "La comptabilité est vide : il n'y a rien à exporter";
     /** Nom d'un export ({@link AccountingExportService#fullName}) : le ménage ne retire que ces fichiers-là */
@@ -59,17 +56,19 @@ public class WeeklyExportService {
      *
      * @param configured un site SharePoint est configuré sur ce serveur
      * @param weekly     l'export planifié existe dans cet environnement (jamais dans le dev)
+     * @param frequency  fréquence de l'export planifié ({@link ExportFrequency})
      * @param folder     chemin du dossier des exports, depuis la racine de la bibliothèque
-     * @param keep       nombre d'exports gardés dans le dossier
+     * @param keep       nombre d'exports gardés dans le dossier, à cette fréquence
      */
-    public record Status(boolean configured, boolean weekly, String folder, String library, int keep,
+    public record Status(boolean configured, boolean weekly, String frequency, String folder, String library, int keep,
                          String lastSuccessAt, String lastFile, String lastErrorAt, String lastError) {}
 
     /**
-     * Export hebdomadaire à signaler aux administrateurs : dernière réussite (null : aucun export n'a encore été
-     * déposé), si elle date de plus de {@link #LATE_AFTER_DAYS} jours, et erreur survenue depuis (null : aucune).
+     * Export planifié à signaler aux administrateurs : dernière réussite (null : aucun export n'a encore été
+     * déposé), si elle date de plus de {@code afterDays} jours ({@link ExportFrequency#lateAfterDays} : un passage
+     * manqué à la fréquence choisie), et erreur survenue depuis (null : aucune).
      */
-    public record Late(LocalDateTime lastSuccessAt, boolean overdue, String lastError) {}
+    public record Late(LocalDateTime lastSuccessAt, boolean overdue, int afterDays, String lastError) {}
 
     /** Dépôt impossible ; le message, écrit pour les administrateurs, est aussi enregistré comme dernière erreur. */
     public static class ExportFailedException extends RuntimeException {
@@ -102,12 +101,14 @@ public class WeeklyExportService {
 
     public Status status() {
         SettingsService.DepositState state = settings.accountingExportState();
-        return new Status(archive.enabled(), !environment.dev(), archive.folder(), archive.library(), keep,
+        ExportFrequency frequency = frequency();
+        return new Status(archive.enabled(), !environment.dev(), frequency.name(), archive.folder(), archive.library(),
+                frequency.keep(keep),
                 text(state.lastSuccessAt()), state.lastFile(), text(state.lastErrorAt()), state.lastError());
     }
 
     /**
-     * Dépôt demandé par un administrateur, que l'export hebdomadaire soit activé ou non.
+     * Dépôt demandé par un administrateur, que l'export planifié soit activé ou non.
      *
      * @throws IllegalArgumentException SharePoint non configuré, comptabilité vide, ou dépôt déjà en cours
      * @throws ExportFailedException    dépôt impossible (erreur enregistrée dans l'état)
@@ -131,17 +132,21 @@ public class WeeklyExportService {
     }
 
     /**
-     * Passage planifié : ne lève jamais d'exception (un échec est enregistré dans l'état et journalisé). Plusieurs
-     * serveurs peuvent tourner : rien n'est fait si un export a déjà réussi aujourd'hui, et un seul serveur prend le
-     * passage du jour ({@link SettingsService#claimAccountingExportRun}) — un passage en échec n'est donc pas retenté
-     * le jour même.
+     * Passage planifié de chaque nuit : ne lève jamais d'exception (un échec est enregistré dans l'état et
+     * journalisé). Rien n'est fait — ni pris — un jour qui n'est pas dû à la fréquence choisie
+     * ({@link ExportFrequency#due}). Plusieurs serveurs peuvent tourner : rien n'est fait si un export a déjà réussi
+     * aujourd'hui, et un seul serveur prend le passage du jour ({@link SettingsService#claimAccountingExportRun}) —
+     * un passage en échec n'est donc pas retenté le jour même.
      */
-    public void runWeekly() {
+    public void runScheduled() {
         try {
             if (!expected()) {
                 return;
             }
             LocalDate today = now().toLocalDate();
+            if (!frequency().due(today)) {
+                return;
+            }
             LocalDateTime lastSuccess = settings.accountingExportState().lastSuccessAt();
             if (lastSuccess != null && !lastSuccess.toLocalDate().isBefore(today)) {
                 return;
@@ -157,7 +162,7 @@ public class WeeklyExportService {
         } catch (ExportFailedException e) {
             // déjà journalisé et enregistré dans l'état
         } catch (RuntimeException e) {
-            log.error("Export hebdomadaire de la comptabilité dans SharePoint : erreur inattendue", e);
+            log.error("Export planifié de la comptabilité dans SharePoint : erreur inattendue", e);
         }
     }
 
@@ -166,10 +171,12 @@ public class WeeklyExportService {
      * <ul>
      *   <li>aucun dépôt n'a encore réussi — comme pour la sauvegarde quotidienne : un export attendu qui ne se ferait
      *       jamais (planification coupée sur le serveur, passage interrompu avant d'avoir rien enregistré) ne doit pas
-     *       rester silencieux ; le rapport peut donc le dire une fois avant le premier samedi ;</li>
-     *   <li>ou le dernier essai a échoué (un samedi en panne se dit dès le lundi : le suivant n'est tenté qu'une
-     *       semaine plus tard) ;</li>
-     *   <li>ou aucun dépôt n'a réussi depuis plus de {@link #LATE_AFTER_DAYS} jours (un samedi sans passage).</li>
+     *       rester silencieux ; le rapport peut donc le dire avant le premier passage dû (une fois au plus en
+     *       quotidien et en hebdomadaire, chaque lundi jusqu'au 1er en mensuel) ;</li>
+     *   <li>ou le dernier essai a échoué (un samedi en panne se dit dès le lundi : en hebdomadaire, le suivant n'est
+     *       tenté qu'une semaine plus tard) ;</li>
+     *   <li>ou aucun dépôt n'a réussi depuis plus de {@link ExportFrequency#lateAfterDays} jours (un passage dû
+     *       qui n'a pas eu lieu).</li>
      * </ul>
      * Sinon {@code null}.
      */
@@ -180,15 +187,22 @@ public class WeeklyExportService {
         SettingsService.DepositState state = settings.accountingExportState();
         LocalDateTime success = state.lastSuccessAt();
         boolean failedSince = state.lastErrorAt() != null && (success == null || state.lastErrorAt().isAfter(success));
-        boolean overdue = success != null && success.isBefore(now().minusDays(LATE_AFTER_DAYS));
-        return success == null || failedSince || overdue ? new Late(success, overdue, failedSince ? state.lastError() : null) : null;
+        int afterDays = frequency().lateAfterDays();
+        boolean overdue = success != null && success.isBefore(now().minusDays(afterDays));
+        return success == null || failedSince || overdue
+                ? new Late(success, overdue, afterDays, failedSince ? state.lastError() : null) : null;
     }
 
     // ------------------------------------------------------------------------------------------------
 
-    /** Le passage du samedi a lieu ici : production, SharePoint configuré, réglage activé, comptabilité non vide. */
+    /** Le passage planifié a lieu ici : production, SharePoint configuré, réglage activé, comptabilité non vide. */
     private boolean expected() {
         return !environment.dev() && archive.enabled() && settings.accountingExportEnabled() && !accounting.blank();
+    }
+
+    /** Fréquence choisie par les administrateurs, relue à chaque fois : un changement vaut dès le passage suivant. */
+    private ExportFrequency frequency() {
+        return ExportFrequency.of(settings.accountingExportFrequency());
     }
 
     /** Dépose le classeur du jour, puis fait le ménage ; un échec du dépôt est enregistré dans l'état. */
@@ -207,9 +221,13 @@ public class WeeklyExportService {
         prune();
     }
 
-    /** Ne garde que les {@link #keep} exports les plus récents (la date est dans le nom) ; un échec est sans conséquence. */
+    /**
+     * Ne garde que les exports les plus récents (la date est dans le nom), au nombre de la fréquence choisie
+     * ({@link ExportFrequency#keep}) ; un échec est sans conséquence.
+     */
     private void prune() {
         try {
+            int keep = frequency().keep(this.keep);
             List<ExportArchive.Stored> exports = archive.files().stream()
                     .filter(f -> f.name() != null && FILE_NAMES.matcher(f.name()).matches())
                     .sorted(Comparator.comparing(ExportArchive.Stored::name).reversed())

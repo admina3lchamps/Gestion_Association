@@ -64,11 +64,14 @@
  * présentation ({@link asso.gestion.accounting.WorkbookLook}) ; ces deux routes ne déposent rien ailleurs que sur
  * l'appareil.
  *
- * <p><b>Export hebdomadaire.</b> Chaque samedi à 1 h (heure de Paris), le serveur dépose de lui-même le classeur
+ * <p><b>Export planifié.</b> À 1 h (heure de Paris), à la fréquence choisie par les administrateurs
+ * ({@link asso.gestion.accounting.ExportFrequency} : le samedi sans choix, chaque jour, ou le 1er du mois — le
+ * passage a lieu chaque nuit, le service retient les jours), le serveur dépose de lui-même le classeur
  * complet dans SharePoint ({@link asso.gestion.accounting.WeeklyExportService},
  * {@link asso.gestion.accounting.WeeklyExportScheduler}), sous « Comptabilite/Exports » du dossier réservé aux
  * sauvegardes, au nom de l'application ({@link asso.gestion.accounting.ExportArchive}) : une copie de secours pour
- * les <b>administrateurs</b>, qui ne dépend pas de l'ouverture au bureau. Douze classeurs gardés ; production
+ * les <b>administrateurs</b>, qui ne dépend pas de l'ouverture au bureau. Douze classeurs gardés (trente en
+ * quotidien) ; production
  * seulement ; rien tant que la comptabilité est vide. Son état et « Exporter maintenant » sont aux administrateurs
  * seuls — routes {@code /api/backup/accounting-export}
  * ({@link asso.gestion.accounting.WeeklyExportController}), hors de {@code /api/accounting}, que le bureau lit.

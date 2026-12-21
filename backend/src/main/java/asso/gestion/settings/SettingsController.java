@@ -31,7 +31,8 @@ public class SettingsController {
                                   List<String> navOrderMobile, List<String> hiddenNavMobile, BoardOrder boardOrder,
                                   String photosFolder, String photoLayout, String photoThumbsMobile, NavMask navMask,
                                   Boolean backupSharepointEnabled, NavLabel navLabel, NavMove navMove, NavReset navReset,
-                                  Boolean accountingEnabled, Boolean accountingExportEnabled, Boolean festivalEnabled) {}
+                                  Boolean accountingEnabled, Boolean accountingExportEnabled, String accountingExportFrequency,
+                                  Boolean festivalEnabled) {}
 
     /** Un onglet masqué ou réaffiché sur un appareil (« desktop » ou « mobile »). */
     public record NavMask(String device, String key, Boolean hidden) {}
@@ -137,6 +138,9 @@ public class SettingsController {
         }
         if (payload.accountingExportEnabled() != null) {
             settings.updateAccountingExportEnabled(payload.accountingExportEnabled());
+        }
+        if (payload.accountingExportFrequency() != null) {
+            settings.updateAccountingExportFrequency(payload.accountingExportFrequency());
         }
         if (payload.festivalEnabled() != null && payload.festivalEnabled() != settings.festivalEnabled()) {
             settings.updateFestivalEnabled(payload.festivalEnabled());

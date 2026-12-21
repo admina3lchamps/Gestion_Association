@@ -104,11 +104,14 @@ public class SettingsService {
     public static final String BACKUP_RUN_DAY = "backup_sharepoint_run_day";
     public static final Set<String> BACKUP_STATE_KEYS = Set.of(BACKUP_LAST_SUCCESS_AT, BACKUP_LAST_FILE, BACKUP_LAST_ERROR_AT,
             BACKUP_LAST_ERROR, BACKUP_RUN_DAY);
-    /** Export hebdomadaire de la comptabilité dans SharePoint activé (par défaut) */
+    /** Export planifié de la comptabilité dans SharePoint activé (par défaut) */
     static final String ACCOUNTING_EXPORT = "accounting_export_sharepoint_enabled";
+    /** Fréquence de cet export : chaque semaine (sans choix enregistré), chaque jour ou chaque mois */
+    static final String ACCOUNTING_EXPORT_FREQUENCY = "accounting_export_frequency";
+    public static final List<String> ACCOUNTING_EXPORT_FREQUENCIES = List.of("WEEKLY", "DAILY", "MONTHLY");
     private static final String FESTIVAL_ENABLED = "festival_enabled";
     /**
-     * État de l'export hebdomadaire de la comptabilité dans SharePoint, tenu par l'application comme celui de la
+     * État de l'export planifié de la comptabilité dans SharePoint, tenu par l'application comme celui de la
      * sauvegarde quotidienne : ni exporté, ni remplacé par l'import d'une sauvegarde ({@code BackupService}).
      */
     public static final String ACCOUNTING_EXPORT_LAST_SUCCESS_AT = "accounting_export_last_success_at";
@@ -158,11 +161,12 @@ public class SettingsService {
                            String photosFolder, String photoLayout, String photoThumbsMobile,
                            boolean backupSharepointEnabled, Organization.View organization,
                            Map<String, String> navLabels, Map<String, String> navMenus, Map<String, String> navMenusMobile,
-                           boolean accountingEnabled, boolean accountingExportEnabled, boolean festivalEnabled) {}
+                           boolean accountingEnabled, boolean accountingExportEnabled, String accountingExportFrequency,
+                           boolean festivalEnabled) {}
 
     /**
      * Dernier dépôt réussi dans SharePoint et dernière erreur (valeurs absentes : null) : sauvegarde quotidienne
-     * ({@link #backupState}), export hebdomadaire de la comptabilité ({@link #accountingExportState}).
+     * ({@link #backupState}), export planifié de la comptabilité ({@link #accountingExportState}).
      */
     public record DepositState(LocalDateTime lastSuccessAt, String lastFile, LocalDateTime lastErrorAt, String lastError) {}
 
@@ -216,6 +220,7 @@ public class SettingsService {
                 navMenus(true),
                 accountingEnabled(),
                 accountingExportEnabled(),
+                accountingExportFrequency(),
                 festivalEnabled());
     }
 
@@ -368,7 +373,7 @@ public class SettingsService {
     }
 
     /**
-     * Export hebdomadaire de la comptabilité dans le dossier réservé de SharePoint (activé par défaut, désactivable
+     * Export planifié de la comptabilité dans le dossier réservé de SharePoint (activé par défaut, désactivable
      * par les administrateurs) : voir {@code accounting.WeeklyExportService}.
      */
     public boolean accountingExportEnabled() {
@@ -378,6 +383,22 @@ public class SettingsService {
     @Transactional
     public void updateAccountingExportEnabled(boolean enabled) {
         write(ACCOUNTING_EXPORT, String.valueOf(enabled));
+    }
+
+    /**
+     * Fréquence de cet export, choisie par les administrateurs : {@code WEEKLY} (sans choix enregistré, ou pour une
+     * valeur illisible), {@code DAILY} ou {@code MONTHLY} — ce qu'elle entraîne : {@code accounting.ExportFrequency}.
+     */
+    public String accountingExportFrequency() {
+        return readChoice(ACCOUNTING_EXPORT_FREQUENCY, ACCOUNTING_EXPORT_FREQUENCIES);
+    }
+
+    @Transactional
+    public void updateAccountingExportFrequency(String frequency) {
+        if (!ACCOUNTING_EXPORT_FREQUENCIES.contains(frequency)) {
+            throw new IllegalArgumentException("Fréquence de l'export de la comptabilité inconnue : " + frequency);
+        }
+        write(ACCOUNTING_EXPORT_FREQUENCY, frequency);
     }
 
     public DepositState accountingExportState() {

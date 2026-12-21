@@ -135,7 +135,7 @@ public class BackupService {
 
     /**
      * Paramètres qui ne viennent pas du fichier : ancien lien SharePoint (désormais dans la configuration), état de la
-     * sauvegarde quotidienne et de l'export hebdomadaire de la comptabilité dans SharePoint (dernière réussite,
+     * sauvegarde quotidienne et de l'export planifié de la comptabilité dans SharePoint (dernière réussite,
      * dernière erreur), marqueur « base déjà mise en service » ({@link SettingsService#FIRST_START}), passage de la
      * conversion des liens compte → membre ({@link MemberLinkConversion#CONVERTED_AT}) et de celle des responsables
      * ({@link ResponsiblePersonConversion#CONVERTED_AT}, {@link ResponsiblePersonConversion#CONVERTED_IDS}), propres à

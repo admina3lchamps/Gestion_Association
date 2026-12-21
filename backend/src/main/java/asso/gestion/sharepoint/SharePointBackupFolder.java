@@ -93,7 +93,7 @@ public class SharePointBackupFolder {
 
     /**
      * Comme {@link #putUnder}, mais un fichier du même nom est remplacé (SharePoint en garde les versions
-     * précédentes) : pour un fichier que l'application refait sous le même nom — export hebdomadaire de la comptabilité.
+     * précédentes) : pour un fichier que l'application refait sous le même nom — export planifié de la comptabilité.
      */
     public GraphFiles.FileRef replaceUnder(List<String> folders, String fileName, String contentType, byte[] content) {
         List<String> path = SharePointService.concat(List.of(name()), folders);
