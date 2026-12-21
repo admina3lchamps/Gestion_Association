@@ -51,16 +51,20 @@ export class PlanningTimelineComponent {
 
   /**
    * Saison élargie aux tâches et activités qui en sortent. On retire les mois passés sans travail en attente,
-   * même entre deux mois utiles. Une saison archivée reste consultable en entier.
+   * même entre deux mois utiles, sauf ceux du terminé que l'on a demandé à voir ({@link askedMonths}).
+   * Une saison archivée reste consultable en entier.
    */
   get months(): Month[] {
     const d = this.state.dashboard!;
-    if (d !== this.monthsSource) {
-      this.monthsSource = d;
+    // Les activités affichées changent avec les données comme avec les filtres : les mois les suivent
+    const groups = this.tasks.filteredEventGroups;
+    if (groups !== this.monthsSource) {
+      this.monthsSource = groups;
       const dates = [d.season.startDate, d.season.endDate, ...d.events.map((e) => e.dateJ), ...d.tasks.map((t) => t.taskDate ?? '')]
         .filter((x) => !!x).sort();
       const open = new Set(d.tasks.filter((t) => !isTaskClosed(t) && !this.tasks.isDayJ(t))
         .map((t) => t.taskDate?.slice(0, 7)));
+      const asked = this.askedMonths(groups);
       const first = new Date(Date.parse(dates[0]));
       const last = new Date(Date.parse(dates[dates.length - 1]));
       const end = Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 1);
@@ -71,7 +75,7 @@ export class PlanningTimelineComponent {
       while (cursor.getTime() < end) {
         const next = Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1);
         const key = cursor.toISOString().slice(0, 7);
-        if (!d.season.editable || key >= this.today.slice(0, 7) || open.has(key)) {
+        if (!d.season.editable || key >= this.today.slice(0, 7) || open.has(key) || asked.has(key)) {
           const label = formatter.format(cursor).replace('.', '');
           const days = (next - cursor.getTime()) / DAY;
           out.push({ label: label.charAt(0).toUpperCase() + label.slice(1), start: cursor.getTime(),
@@ -87,6 +91,34 @@ export class PlanningTimelineComponent {
       this.monthsCache = out;
     }
     return this.monthsCache;
+  }
+
+  /**
+   * Mois du terminé que l'on a demandé à voir : tâches et Jour J des événements terminés affichés (puce « Terminés »,
+   * événement choisi dans le filtre « Événement »), tâches faites ou annulées retenues par le filtre « Statut ».
+   */
+  private askedMonths(groups: EventTaskGroup[]): Set<string | undefined> {
+    const byStatus = this.tasks.filterStatuses.length > 0;
+    const asked = new Set<string | undefined>();
+    for (const group of groups) {
+      const done = this.tasks.isEventDone(group.event);
+      if (done) {
+        // Un événement peut ne pas avoir de date (« Date à définir ») : rien à ajouter pour son Jour J
+        asked.add(this.tasks.dayJDate(group)?.slice(0, 7));
+      }
+      if (done || byStatus) {
+        for (const t of this.tasksOf(group)) {
+          if (isTaskClosed(t)) {
+            asked.add(t.taskDate?.slice(0, 7));
+          }
+        }
+      }
+    }
+    return asked;
+  }
+
+  private tasksOf(group: EventTaskGroup): PlanningTask[] {
+    return group.categories.flatMap((c) => c.tasks);
   }
 
   private monthAt(ms: number): Month | undefined {
@@ -112,7 +144,7 @@ export class PlanningTimelineComponent {
 
   /** Tâches d'une activité, hors « Jour J » (déjà représenté par le losange). */
   rows(group: EventTaskGroup): PlanningTask[] {
-    return group.categories.flatMap((c) => c.tasks).filter((t) => !t.taskDate || this.inRange(t.taskDate));
+    return this.tasksOf(group).filter((t) => !t.taskDate || this.inRange(t.taskDate));
   }
 
   isClosed(task: PlanningTask): boolean {

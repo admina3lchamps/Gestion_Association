@@ -373,7 +373,7 @@ export class TasksService {
    * Activité terminée : au moins une tâche, toutes faites ou annulées. La tâche « Jour J », qui n'a plus de ligne dans le
    * Planning, compte aussi comme faite une fois sa date passée.
    */
-  private isEventDone(ev: AssociationEvent): boolean {
+  isEventDone(ev: AssociationEvent): boolean {
     const tasks = this.state.dashboard?.tasks.filter((t) => t.eventId === ev.id) ?? [];
     const today = todayIso();
     return tasks.length > 0
