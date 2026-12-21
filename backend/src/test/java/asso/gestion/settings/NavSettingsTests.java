@@ -88,6 +88,20 @@ class NavSettingsTests {
         jdbc.update("INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?)", key, value);
     }
 
+    @Test
+    void boardOrderIsIndependentByDeviceAndTab() throws Exception {
+        String todo = "{\"boardOrder\":{\"device\":\"mobile\",\"key\":\"board:todo\",\"first\":true}}";
+        save(membre(), todo).andExpect(status().isForbidden());
+        save(admin(), todo).andExpect(status().isOk()).andExpect(jsonPath("$.boardFirstMobile[0]").value("board:todo"));
+        save(admin(), todo.replace("mobile", "desktop").replace("todo", "upcoming")).andExpect(status().isOk());
+        save(admin(), todo.replace("mobile", "other")).andExpect(status().isBadRequest());
+        save(admin(), todo.replace("board:todo", "planning:list")).andExpect(status().isBadRequest());
+        save(admin(), todo.replace("true", "false")).andExpect(status().isOk());
+        var current = settings();
+        assertTrue(current.get("boardFirstMobile").isEmpty());
+        assertEquals("[\"board:upcoming\"]", current.get("boardFirst").toString());
+    }
+
     private String stored(String key) {
         List<String> values = jdbc.queryForList("SELECT setting_value FROM app_settings WHERE setting_key = ?", String.class, key);
         return values.isEmpty() ? null : values.get(0);

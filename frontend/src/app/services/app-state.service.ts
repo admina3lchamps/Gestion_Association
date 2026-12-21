@@ -282,8 +282,7 @@ export class AppStateService {
   chatEnabled = false;
   /** Conversations à deux et groupes autorisés (sinon : fil commun seulement) */
   chatPrivateEnabled = true;
-  /** Fenêtre « Mes tâches à venir » affichée à chacun à l'ouverture de l'application */
-  myTasksStartup = true;
+  boardFirst: Record<NavDevice, string[]> = { desktop: [], mobile: [] };
   /** Sauvegarde quotidienne dans SharePoint activée (Administration › Sauvegarde) */
   backupSharepointEnabled = true;
   /** Export hebdomadaire de la comptabilité dans SharePoint activé (Administration › Sauvegarde) */
@@ -427,7 +426,7 @@ export class AppStateService {
     this.adminReportEnabled = !!settings.adminReportEnabled;
     this.chatEnabled = !!settings.chatEnabled;
     this.chatPrivateEnabled = settings.chatPrivateEnabled !== false;
-    this.myTasksStartup = settings.myTasksStartup !== false;
+    this.boardFirst = { desktop: settings.boardFirst ?? [], mobile: settings.boardFirstMobile ?? [] };
     this.backupSharepointEnabled = settings.backupSharepointEnabled !== false;
     this.accountingExportEnabled = settings.accountingExportEnabled !== false;
     this.festivalEnabled = settings.festivalEnabled === true;

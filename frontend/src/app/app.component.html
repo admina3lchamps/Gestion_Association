@@ -283,11 +283,11 @@
         @if (nav.isBoardVisible()) {
           @let masked = nav.isBoardMasked();
           <div class="seg view-tabs board-switch" role="group" aria-label="Présentation des tâches">
-            <button type="button" [class.on]="!nav.boardView" [attr.aria-pressed]="!nav.boardView" (click)="nav.setBoard(false)">
-              <app-icon class="sm" name="list"></app-icon>Liste</button>
-            <button type="button" [class.on]="nav.boardView" [attr.aria-pressed]="nav.boardView" (click)="nav.setBoard(true)"
-                    [class.masked]="masked" [attr.title]="masked ? maskedTip : null">
-              <app-icon class="sm" name="board"></app-icon>Tableau</button>
+            @for (board of (nav.boardFirst() ? [true, false] : [false, true]); track board) {
+              <button type="button" [class.on]="nav.boardView === board" [attr.aria-pressed]="nav.boardView === board"
+                      (click)="nav.setBoard(board)" [class.masked]="board && masked" [attr.title]="board && masked ? maskedTip : null">
+                <app-icon class="sm" [name]="board ? 'board' : 'list'"></app-icon>{{ board ? 'Tableau' : 'Liste' }}</button>
+            }
           </div>
         }
         <!-- Un écran par identité « rubrique d'origine:sous-rubrique », quel que soit le menu où il est rangé -->

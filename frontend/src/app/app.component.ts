@@ -896,6 +896,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
     // Une seule minuterie : celle d'une bascule précédente ne coupe pas l'attente de celle-ci
     clearTimeout(this.accountArrivingTimer);
     this.accountArrivingTimer = setTimeout(() => (this.accountArriving = false), 3000);
+    this.myTasks.resetForProfile();
     this.state.previewAccountSwitch(username);
     this.avatarSwitched = true;
     setTimeout(() => (this.avatarSwitched = false), 220);
@@ -923,7 +924,7 @@ export class AppComponent implements OnInit, AfterViewChecked {
       error: (e: HttpErrorResponse) => {
         this.switchingAccount = false;
         this.accountArriving = false;
-        this.state.loadMe();
+        this.state.loadMe(() => this.myTasks.refreshMyTasks());
         this.state.onWriteError(e);
       }
     });
@@ -1238,7 +1239,8 @@ export class AppComponent implements OnInit, AfterViewChecked {
         this.state.applyMe(me);
         this.state.showToast(me.viewAsUser ? `Vue comme ${me.viewAsUser.displayName} (consultation seule)` : `Affichage : profil ${this.state.profileLabel}`);
         this.detail.closeDetail();
-        this.api.getMyTasks().subscribe({ next: (mine) => (this.myTasks.data = mine), error: () => undefined });
+        this.myTasks.resetForProfile();
+        this.myTasks.refreshMyTasks();
         this.reloadForProfile();
       },
       error: (e: HttpErrorResponse) => this.state.onWriteError(e)

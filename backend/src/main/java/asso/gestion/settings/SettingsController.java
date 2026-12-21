@@ -28,13 +28,15 @@ public class SettingsController {
                                   Boolean adminReportEnabled, Integer uiFontScale,
                                   String uiDetailNav, Boolean uiDetailSwipe, List<String> navOrder,
                                   Boolean chatEnabled, Boolean chatPrivateEnabled, List<String> hiddenNav,
-                                  Boolean myTasksStartup, List<String> navOrderMobile, List<String> hiddenNavMobile,
+                                  List<String> navOrderMobile, List<String> hiddenNavMobile, BoardOrder boardOrder,
                                   String photosFolder, String photoLayout, String photoThumbsMobile, NavMask navMask,
                                   Boolean backupSharepointEnabled, NavLabel navLabel, NavMove navMove, NavReset navReset,
                                   Boolean accountingEnabled, Boolean accountingExportEnabled, Boolean festivalEnabled) {}
 
     /** Un onglet masqué ou réaffiché sur un appareil (« desktop » ou « mobile »). */
     public record NavMask(String device, String key, Boolean hidden) {}
+
+    public record BoardOrder(String device, String key, Boolean first) {}
 
     /** Libellé d'un menu (« planning ») ou d'un onglet (« resources:stocks ») ; vide ou absent : libellé d'origine. */
     public record NavLabel(String key, String label) {}
@@ -103,6 +105,10 @@ public class SettingsController {
             accountingOpenedOrClosed(accountingOpen);
         }
         // Menus : un changement à la fois, appliqué à ce qui est enregistré, et mentionné dans l'Historique
+        if (payload.boardOrder() != null) {
+            BoardOrder order = payload.boardOrder();
+            logged(settings.updateBoardOrder(order.device(), order.key(), order.first()));
+        }
         if (payload.navReset() != null) {
             logged(settings.resetNavLayout(payload.navReset().device()));
         }
@@ -123,9 +129,6 @@ public class SettingsController {
             settings.updatePhotosFolder(payload.photosFolder());
         }
         settings.updatePhotoDisplay(payload.photoLayout(), payload.photoThumbsMobile());
-        if (payload.myTasksStartup() != null) {
-            settings.updateMyTasksStartup(payload.myTasksStartup());
-        }
         if (payload.chatPrivateEnabled() != null) {
             settings.updateChatPrivateEnabled(payload.chatPrivateEnabled());
         }

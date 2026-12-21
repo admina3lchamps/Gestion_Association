@@ -34,9 +34,22 @@ export class MyTasksService {
   }
 
   private refreshRequest = 0;
+  private profile = 0;
+
+  /** Une réponse encore en route ne doit ni rétablir l'ancien choix ni rouvrir la fenêtre du compte quitté. */
+  resetForProfile(): void {
+    this.profile++;
+    this.refreshRequest++;
+    this.data = undefined;
+    this.showMyTasks = false;
+    this.myTasksChecked = false;
+    this.myTasksFailed = false;
+    this.savingStartup = false;
+  }
 
   /** Relit « Mes tâches » sans rouvrir la fenêtre d'ouverture ; seule la dernière réponse demandée s'applique. */
-  private refreshMyTasks(): void {
+  refreshMyTasks(): void {
+    if (this.state.accountLeft) return;
     const request = ++this.refreshRequest;
     this.api.getMyTasks().subscribe({
       next: (mine) => {
@@ -61,9 +74,31 @@ export class MyTasksService {
 
   /**
    * « Mes tâches » : fenêtre affichée à chaque ouverture de l'application, après les messages du bureau,
-   * avec les tâches non terminées dont l'utilisateur est responsable (désactivable par un administrateur).
+   * avec les tâches non terminées dont l'utilisateur est responsable (désactivable par chacun).
    */
   data?: MyTasks;
+  savingStartup = false;
+
+  setStartup(input: HTMLInputElement): void {
+    const profile = this.profile;
+    const enabled = input.checked;
+    input.checked = !enabled;
+    this.savingStartup = true;
+    this.api.setMyTasksStartup(enabled).subscribe({
+      next: (mine) => {
+        if (profile !== this.profile || this.state.accountLeft) return;
+        this.savingStartup = false;
+        this.refreshRequest++;
+        this.data = mine;
+        this.state.showToast(enabled ? 'Fenêtre « Mes tâches à venir » activée' : 'Fenêtre « Mes tâches à venir » désactivée');
+      },
+      error: (e) => {
+        if (profile !== this.profile) return;
+        this.savingStartup = false;
+        this.state.onWriteError(e);
+      }
+    });
+  }
   /** Fenêtre « Mes tâches » ouverte */
   showMyTasks = false;
   /** « Mes tâches » reçu et pas encore présenté (attend la fin des messages du bureau) */
@@ -83,8 +118,10 @@ export class MyTasksService {
 
   /** GET /api/me/tasks au démarrage ; la fenêtre s'affiche après les messages du bureau. */
   loadMyTasks(): void {
+    const profile = this.profile;
     this.api.getMyTasks().subscribe({
       next: (mine) => {
+        if (profile !== this.profile || this.state.accountLeft) return;
         // Une relecture partie avant cette demande ne remplacera pas sa réponse
         this.refreshRequest++;
         this.data = mine;
@@ -92,6 +129,7 @@ export class MyTasksService {
         this.maybeShowMyTasks();
       },
       error: (e) => {
+        if (profile !== this.profile) return;
         console.error(e);
         this.myTasksFailed = true;
         this.maybeShowMyTasks();
@@ -114,7 +152,6 @@ export class MyTasksService {
     }
     this.myTasksChecked = false;
     // Application ouverte par un lien direct (DeepLinkService) : l'écran demandé n'est pas recouvert.
-    // Réglage des administrateurs (Administration › Accès et affichage) : fenêtre d'ouverture désactivable
     if (!this.skipStartupWindow && mine.startupWindow !== false && mine.tasks.length > 0) {
       this.showMyTasks = true;
     }
@@ -136,8 +173,10 @@ export class MyTasksService {
 
   /** Liste « Mes tâches » relue et présentée de nouveau, sauf s'il ne reste plus aucune tâche. */
   returnToMyTasks(): void {
+    const me = this.state.me;
     this.api.getMyTasks().subscribe({
       next: (mine) => {
+        if (this.state.me !== me || this.state.accountLeft) return;
         this.data = mine;
         if (mine.tasks.length > 0) {
           this.showMyTasks = true;

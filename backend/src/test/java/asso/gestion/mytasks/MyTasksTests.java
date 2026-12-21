@@ -1,5 +1,6 @@
 package asso.gestion.mytasks;
 
+import asso.gestion.security.Roles;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -114,19 +115,38 @@ class MyTasksTests {
         assertEquals(0, mine.get("tasks").size());
         mvc.perform(put(link).with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"personId\":999999}")).andExpect(status().isBadRequest());
+    }
 
-        // Fenêtre « Mes tâches à venir » à l'ouverture de l'application : réglage des administrateurs
-        assertTrue(mine.get("startupWindow").asBoolean());
-        mvc.perform(put("/api/settings").with(monique).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"myTasksStartup\":false}")).andExpect(status().isForbidden());
-        assertTrue(tasks(monique).get("startupWindow").asBoolean());
-        mvc.perform(put("/api/settings").with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"myTasksStartup\":false}")).andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.myTasksStartup").value(false));
-        assertFalse(tasks(monique).get("startupWindow").asBoolean());
-        mvc.perform(put("/api/settings").with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"readOnlyMode\":false}")).andExpect(status().isOk());
-        assertFalse(tasks(monique).get("startupWindow").asBoolean(), "réglage absent de la demande : inchangé");
+    @Test
+    void startupWindowIsPersonalAndInheritsTheFormerSetting() throws Exception {
+        String path = "/api/me/tasks/startup";
+        var one = person("un@association.example", "Un");
+        var two = person("deux@association.example", "Deux");
+        mvc.perform(put(path).with(one).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":false}")).andExpect(status().isOk());
+        assertFalse(tasks(one).get("startupWindow").asBoolean());
+        assertTrue(tasks(two).get("startupWindow").asBoolean());
+        jdbc.update("INSERT INTO app_settings (setting_key, setting_value) VALUES ('my_tasks_startup', 'false')");
+        assertFalse(tasks(two).get("startupWindow").asBoolean());
+        mvc.perform(put(path).with(one).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":true}")).andExpect(status().isOk());
+        mvc.perform(put(path).with(one).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(put(path).with(one).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":false}")).andExpect(status().isForbidden());
+        mvc.perform(put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":false}")).andExpect(status().isUnauthorized());
+        assertTrue(tasks(one).get("startupWindow").asBoolean());
+        assertFalse(tasks(two).get("startupWindow").asBoolean());
+
+        var preview = oidcLogin().idToken(t -> t.claim("preferred_username", "admin@association.example"))
+                .authorities(new SimpleGrantedAuthority("ROLE_MEMBRE"),
+                        new SimpleGrantedAuthority(Roles.ADMIN_ACCOUNT_AUTHORITY),
+                        new SimpleGrantedAuthority(Roles.VIEW_AS_PREFIX + "un@association.example\nUn"));
+        assertFalse(tasks(preview).get("startupWindow").asBoolean());
+        mvc.perform(put(path).with(preview).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":false}")).andExpect(status().isForbidden());
+        assertTrue(tasks(one).get("startupWindow").asBoolean());
     }
 
     @Test

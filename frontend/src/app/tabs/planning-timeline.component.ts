@@ -12,7 +12,10 @@ import { isTaskCancelled, isTaskClosed } from '../utils/task-status';
 
 interface Month {
   label: string;
-  /** Position et largeur en % de la saison */
+  start: number;
+  days: number;
+  offset: number;
+  /** Position et largeur en % des jours affichés */
   left: number;
   width: number;
 }
@@ -42,14 +45,13 @@ export class PlanningTimelineComponent {
   /** Explication affichée par le bouton « i » */
   showHelp = false;
 
-  private startMs = 0;
-  private endMs = 1;
+  private totalDays = 0;
   private monthsCache: Month[] = [];
   private monthsSource?: unknown;
 
   /**
-   * Mois affichés (tableau mis en cache) : la saison, élargie aux mois des tâches et activités qui en sortent
-   * (ex. préparation en juillet pour une activité de septembre).
+   * Saison élargie aux tâches et activités qui en sortent. On retire les mois passés sans travail en attente,
+   * même entre deux mois utiles. Une saison archivée reste consultable en entier.
    */
   get months(): Month[] {
     const d = this.state.dashboard!;
@@ -57,42 +59,60 @@ export class PlanningTimelineComponent {
       this.monthsSource = d;
       const dates = [d.season.startDate, d.season.endDate, ...d.events.map((e) => e.dateJ), ...d.tasks.map((t) => t.taskDate ?? '')]
         .filter((x) => !!x).sort();
+      const open = new Set(d.tasks.filter((t) => !isTaskClosed(t) && !this.tasks.isDayJ(t))
+        .map((t) => t.taskDate?.slice(0, 7)));
       const first = new Date(Date.parse(dates[0]));
       const last = new Date(Date.parse(dates[dates.length - 1]));
-      this.startMs = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 1);
-      this.endMs = Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 1);
+      const end = Date.UTC(last.getUTCFullYear(), last.getUTCMonth() + 1, 1);
       const out: Month[] = [];
-      const total = this.endMs - this.startMs;
-      const cursor = new Date(this.startMs);
-      while (cursor.getTime() < this.endMs) {
+      this.totalDays = 0;
+      const cursor = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 1));
+      const formatter = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' });
+      while (cursor.getTime() < end) {
         const next = Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1);
-        const label = new Intl.DateTimeFormat('fr-FR', { month: 'short', timeZone: 'UTC' }).format(cursor).replace('.', '');
-        out.push({ label: label.charAt(0).toUpperCase() + label.slice(1), left: ((cursor.getTime() - this.startMs) / total) * 100,
-          width: ((next - cursor.getTime()) / total) * 100 });
+        const key = cursor.toISOString().slice(0, 7);
+        if (!d.season.editable || key >= this.today.slice(0, 7) || open.has(key)) {
+          const label = formatter.format(cursor).replace('.', '');
+          const days = (next - cursor.getTime()) / DAY;
+          out.push({ label: label.charAt(0).toUpperCase() + label.slice(1), start: cursor.getTime(),
+            days, offset: this.totalDays, left: 0, width: 0 });
+          this.totalDays += days;
+        }
         cursor.setTime(next);
+      }
+      for (const month of out) {
+        month.left = month.offset / this.totalDays * 100;
+        month.width = month.days / this.totalDays * 100;
       }
       this.monthsCache = out;
     }
     return this.monthsCache;
   }
 
-  /** Position d'une date en % de la saison (bornée à la saison). */
+  private monthAt(ms: number): Month | undefined {
+    return this.months.find((m) => ms >= m.start && ms < m.start + m.days * DAY);
+  }
+
   pos(iso?: string | null): number {
-    if (!iso) {
-      return 0;
-    }
-    const p = ((Date.parse(iso) + DAY / 2 - this.startMs) / (this.endMs - this.startMs)) * 100;
-    return Math.max(0, Math.min(100, p));
+    if (!iso) return 0;
+    const ms = Date.parse(iso);
+    const month = this.monthAt(ms);
+    return month ? (month.offset + (ms - month.start) / DAY + 0.5) / this.totalDays * 100
+      : ms < this.months[0].start ? 0 : 100;
+  }
+
+  /** Date qui tombe dans les mois affichés (les mois passés sans rien à faire sont masqués). */
+  inRange(iso?: string | null): boolean {
+    return !!iso && !!this.monthAt(Date.parse(iso));
   }
 
   get todayVisible(): boolean {
-    const t = Date.parse(this.today);
-    return t >= this.startMs && t < this.endMs;
+    return this.inRange(this.today);
   }
 
   /** Tâches d'une activité, hors « Jour J » (déjà représenté par le losange). */
   rows(group: EventTaskGroup): PlanningTask[] {
-    return group.categories.flatMap((c) => c.tasks);
+    return group.categories.flatMap((c) => c.tasks).filter((t) => !t.taskDate || this.inRange(t.taskDate));
   }
 
   isClosed(task: PlanningTask): boolean {
@@ -173,7 +193,13 @@ export class PlanningTimelineComponent {
       }
       drag.active = true;
     }
-    const days = Math.round((dx / width) * ((this.endMs - this.startMs) / DAY));
+    // Le déplacement suit l'axe comprimé, mais l'enregistrement attend des jours calendaires.
+    const from = Date.parse(drag.task.taskDate!);
+    const month = this.monthAt(from);
+    if (!month) return;
+    const index = month.offset + (from - month.start) / DAY + Math.round(dx / width * this.totalDays);
+    const target = this.months.find((m) => index < m.offset + m.days) ?? this.months[this.months.length - 1];
+    const days = (target.start - from) / DAY + index - target.offset;
     if (days !== drag.days) {
       this.zone.run(() => (drag.days = days));
     }

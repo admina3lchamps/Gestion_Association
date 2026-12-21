@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  *   <li>ordre des menus, onglets affichés dans un autre menu et onglets masqués, par appareil ; libellés des menus
  *       et des onglets ({@link NavCatalog}, {@link NavLayout}) ;</li>
  *   <li>apparence par défaut (densité, taille du texte, flèches des fiches, fermeture des fenêtres) ;</li>
- *   <li>messagerie, fenêtre « Mes tâches à venir », galerie photos (dossier, présentation, miniatures) ;</li>
+ *   <li>messagerie, ordre des vues Liste et Tableau, galerie photos (dossier, présentation, miniatures) ;</li>
  *   <li>interrupteurs : lecture seule ({@code ReadOnlyModeFilter}), mails récapitulatifs, rapport hebdomadaire,
  *       sauvegarde quotidienne dans SharePoint (et son état : dernière réussite, dernière erreur) ;</li>
  *   <li>lien SharePoint (lecture seule : défini uniquement dans la configuration, {@code asso.sharepoint-url}) ;</li>
@@ -67,6 +67,7 @@ public class SettingsService {
     static final String CHAT_ENABLED = "chat_enabled";
     static final String CHAT_PRIVATE = "chat_private_enabled";
     static final String MY_TASKS_STARTUP = "my_tasks_startup";
+    private static final List<String> BOARDS = List.of("board:todo", "board:upcoming");
     /**
      * Rappel des anciennes fonctions au bureau (fiches adhérents, rôle « Bureau ») masqué par un administrateur dans
      * Administration › Bureau ; absent : affiché ({@code member.MemberAdminService#bureauLegacy}).
@@ -152,7 +153,8 @@ public class SettingsService {
                            String uiCloseMode, boolean adminReportEnabled, int uiFontScale,
                            String uiDetailNav, boolean uiDetailSwipe, List<String> navOrder,
                            boolean chatEnabled, boolean chatPrivateEnabled, List<String> hiddenNav,
-                           boolean myTasksStartup, List<String> navOrderMobile, List<String> hiddenNavMobile,
+                           List<String> navOrderMobile, List<String> hiddenNavMobile,
+                           List<String> boardFirst, List<String> boardFirstMobile,
                            String photosFolder, String photoLayout, String photoThumbsMobile,
                            boolean backupSharepointEnabled, Organization.View organization,
                            Map<String, String> navLabels, Map<String, String> navMenus, Map<String, String> navMenusMobile,
@@ -200,9 +202,10 @@ public class SettingsService {
                 chatEnabled(),
                 chatPrivateEnabled(),
                 readHiddenNav(),
-                myTasksStartup(),
                 readNavOrderMobile(),
                 hiddenNavMobile(),
+                boardFirst(false),
+                boardFirst(true),
                 photosFolder(),
                 readChoice(PHOTO_LAYOUT, PHOTO_LAYOUTS),
                 readChoice(PHOTO_THUMBS_MOBILE, PHOTO_THUMB_SIZES),
@@ -274,14 +277,12 @@ public class SettingsService {
         write(CHAT_PRIVATE, String.valueOf(enabled));
     }
 
-    /** Fenêtre « Mes tâches à venir » affichée à chacun à l'ouverture de l'application (par défaut). */
-    public boolean myTasksStartup() {
+    /**
+     * Ancien réglage des administrateurs de la fenêtre « Mes tâches à venir » : ce n'est plus qu'une valeur par défaut,
+     * pour les comptes qui n'ont pas fait leur propre choix (Paramètres › Notifications ; {@code app_users.my_tasks_startup}).
+     */
+    public boolean myTasksStartupDefault() {
         return Boolean.parseBoolean(read(MY_TASKS_STARTUP, "true"));
-    }
-
-    @Transactional
-    public void updateMyTasksStartup(boolean enabled) {
-        write(MY_TASKS_STARTUP, String.valueOf(enabled));
     }
 
     /** Rappel des anciennes fonctions au bureau masqué (Administration › Bureau) ; par défaut, affiché. */
@@ -781,6 +782,26 @@ public class SettingsService {
         }
         write(NAV_LABEL_PREFIX + key, value);
         return "Menus : « " + NavCatalog.describe(key) + " » renommé « " + value + " »";
+    }
+
+    private List<String> boardFirst(boolean mobile) {
+        List<String> keys = List.of(read(mobile ? "board_first_mobile" : "board_first", "").split(","));
+        return BOARDS.stream().filter(keys::contains).toList();
+    }
+
+    @Transactional
+    public String updateBoardOrder(String device, String key, Boolean first) {
+        boolean mobile = navDevice(device);
+        if (key == null || !BOARDS.contains(key) || first == null) {
+            throw new IllegalArgumentException("Onglet ou ordre des vues incorrect");
+        }
+        List<String> keys = new ArrayList<>(boardFirst(mobile));
+        if (keys.contains(key) == first) return null;
+        if (first) keys.add(key);
+        else keys.remove(key);
+        write(mobile ? "board_first_mobile" : "board_first", String.join(",", keys));
+        return navDeviceLabel(mobile) + " : " + ("board:todo".equals(key) ? "À faire" : "À venir")
+                + " — " + (first ? "Tableau" : "Liste") + " en premier";
     }
 
     private static boolean navDevice(String device) {

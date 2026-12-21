@@ -183,7 +183,7 @@ export class MemberLinksDialogComponent {
   /** Lien de son propre compte modifié : « Mes tâches » relu. */
   private refreshMyTasksIfMine(username: string): void {
     if (this.state.me?.username?.toLowerCase() === username.toLowerCase()) {
-      this.api.getMyTasks().subscribe({ next: (mine) => (this.myTasks.data = mine), error: () => undefined });
+      this.myTasks.refreshMyTasks();
     }
   }
 }

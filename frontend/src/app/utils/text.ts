@@ -15,6 +15,10 @@ export function normalizeForSearch(text?: string | null): string {
   return (text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
+export function stripHtml(raw: string): string {
+  return raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 /**
  * Adresse web cliquable : conservée si elle commence par http:// ou https://, complétée par https://
  * si elle ressemble à un nom de domaine (contient un point), sinon chaîne vide (pas de lien).

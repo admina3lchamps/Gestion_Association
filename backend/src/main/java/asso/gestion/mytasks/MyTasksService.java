@@ -37,7 +37,7 @@ public class MyTasksService {
      * @param members    noms des membres de la saison en cours
      * @param tasks      tâches non terminées du membre, par date croissante
      * @param adminConfirmed le lien enregistré a été fixé par un administrateur
-     * @param startupWindow fenêtre « Mes tâches à venir » affichée à l'ouverture de l'application (réglage des administrateurs)
+     * @param startupWindow fenêtre « Mes tâches à venir » affichée à l'ouverture de l'application (choix du compte, sinon l'ancien réglage des administrateurs)
      * @param memberPersonId personne du membre relié ({@link MemberIdentity} ; null : aucun) : sa pastille retrouve son
      *                       image par elle, jamais par le nom
      */
@@ -92,14 +92,33 @@ public class MyTasksService {
         CurrentUser user = currentUser.current();
         Season season = seasonService.resolve(null);
         List<String> members = currentMembers(season);
+        boolean startupWindow = currentUser.viewAs() == null && startupWindow(currentUser.authenticatedUsername());
         List<Map<String, Object>> stored = jdbc.queryForList("SELECT admin_confirmed FROM user_member_links WHERE username = ?",
                 user.username().toLowerCase(Locale.ROOT));
         Optional<LinkedMember> member = linked(season, user.username());
         String memberName = member.map(LinkedMember::name).orElse(null);
         List<PlanningTaskDto> tasks = memberName == null ? List.of() : openTasksOf(season, memberName);
         boolean adminConfirmed = !stored.isEmpty() && Boolean.TRUE.equals(stored.get(0).get("admin_confirmed"));
-        return new MyTasksDto(memberName, !stored.isEmpty(), members, tasks, adminConfirmed, settings.myTasksStartup(),
+        return new MyTasksDto(memberName, !stored.isEmpty(), members, tasks, adminConfirmed, startupWindow,
                 member.map(LinkedMember::personId).orElse(null));
+    }
+
+    /** Choix du compte pour la fenêtre d'ouverture ; sans choix, l'ancien réglage commun. */
+    private boolean startupWindow(String username) {
+        List<Boolean> own = jdbc.queryForList("SELECT my_tasks_startup FROM app_users WHERE username = ? AND my_tasks_startup IS NOT NULL",
+                Boolean.class, username.toLowerCase(Locale.ROOT));
+        return own.isEmpty() ? settings.myTasksStartupDefault() : own.get(0);
+    }
+
+    /** Fenêtre « Mes tâches à venir » à l'ouverture : choix personnel du compte (crée la ligne app_users si besoin). */
+    @Transactional
+    public void updateStartupWindow(boolean enabled) {
+        CurrentUser user = currentUser.current();
+        String key = currentUser.authenticatedUsername().toLowerCase(Locale.ROOT);
+        if (jdbc.update("UPDATE app_users SET my_tasks_startup = ? WHERE username = ?", enabled, key) == 0) {
+            jdbc.update("INSERT INTO app_users (username, display_name, last_seen, my_tasks_startup) VALUES (?, ?, ?, ?)",
+                    key, user.displayName(), Timestamp.valueOf(LocalDateTime.now()), enabled);
+        }
     }
 
     /** Tâches encore à faire (ni faites ni annulées) dont le membre est responsable, par date croissante (sans date en dernier). */

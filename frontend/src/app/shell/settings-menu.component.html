@@ -100,6 +100,17 @@
   }
 }
 
+<section class="card set-card" *ngIf="showSection('notifications') && state.me && !state.readOnlyView && !state.accountLeft">
+  <div class="card-head"><h3>À l'ouverture de l'application</h3></div>
+  <div class="set-row">
+    <div class="txt"><b>Fenêtre « Mes tâches à venir »</b><small>Afficher mes tâches non terminées après les messages du bureau.
+      Elles restent disponibles sur l'accueil, même si je désactive la fenêtre.</small></div>
+    <div class="ctl"><input #startup type="checkbox" class="switch" [checked]="myTasks.data?.startupWindow === true"
+      [disabled]="!myTasks.data || myTasks.savingStartup" (change)="myTasks.setStartup(startup)"
+      aria-label="Fenêtre « Mes tâches à venir » à l'ouverture" /></div>
+  </div>
+</section>
+
 <!-- Paramètres › Notifications par e-mail -->
 <section class="card set-card" data-settings-section="notifications" *ngIf="showSection('notifications')">
   <div class="card-head"><h3>E-mail récapitulatif</h3></div>
@@ -166,11 +177,6 @@
   <div class="set-row">
     <div class="txt"><b>Lecture seule</b><small>Modifications bloquées pour tous, sauf les administrateurs.</small></div>
     <div class="ctl"><input type="checkbox" class="switch" [checked]="state.readOnlyMode" (change)="setFlag('readOnlyMode', $any($event.target).checked)" aria-label="Lecture seule" /></div>
-  </div>
-  <div class="set-row">
-    <div class="txt"><b>Fenêtre « Mes tâches à venir »</b><small>Affichée à chacun à l'ouverture de l'application, quand il lui reste des tâches.
-      Désactivée : ses tâches restent sur l'accueil (« Mes tâches »).</small></div>
-    <div class="ctl"><input type="checkbox" class="switch" [checked]="state.myTasksStartup" (change)="setFlag('myTasksStartup', $any($event.target).checked)" aria-label="Fenêtre « Mes tâches à venir » à l'ouverture" /></div>
   </div>
   <div class="set-row">
     <div class="txt"><b>Messagerie instantanée</b><small>Conversations entre membres ({{ nav.pathLabel('comms', 'chat') }}), chiffrées sur le serveur. Désactivée : la rubrique

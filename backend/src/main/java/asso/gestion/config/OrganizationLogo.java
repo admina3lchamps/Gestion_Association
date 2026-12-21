@@ -55,8 +55,8 @@ public class OrganizationLogo {
     /** Image PNG produite par le serveur et ses dimensions. */
     public record Image(byte[] png, int width, int height) {}
 
-    /** Carré tiré du logo : côté, part du côté laissée au logo, fond blanc (application installée) ou transparent. */
-    private record Square(int size, double room, boolean maskable, boolean opaque) {}
+    /** Carré tiré du logo : côté, part du côté laissée au logo, zone de sécurité et fond blanc imposé. */
+    private record Square(int size, double room, boolean maskable, boolean white) {}
 
     /** Fichiers d'origine remplacés quand un logo est choisi (nom du fichier, sans dossier). */
     private static final Map<String, Square> SQUARES = Map.of(
@@ -214,6 +214,32 @@ public class OrganizationLogo {
         }
     }
 
+    static byte[] favicon(byte[] png) {
+        return square(png, SQUARES.get("favicon.png"));
+    }
+
+    /** À la taille d'un onglet, retirer les marges transparentes et choisir le fond selon les pixels visibles. */
+    private static BufferedImage fitFavicon(BufferedImage image, Graphics2D background, int size) {
+        int left = image.getWidth(), top = image.getHeight(), right = -1, bottom = -1;
+        long brightness = 0, weight = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                int pixel = image.getRGB(x, y);
+                int alpha = pixel >>> 24;
+                if (alpha == 0) continue;
+                left = Math.min(left, x);
+                right = Math.max(right, x);
+                top = Math.min(top, y);
+                bottom = Math.max(bottom, y);
+                brightness += alpha * (299 * ((pixel >> 16) & 255) + 587 * ((pixel >> 8) & 255) + 114 * (pixel & 255));
+                weight += alpha;
+            }
+        }
+        background.setColor(brightness > 128000 * weight ? Color.DARK_GRAY : Color.WHITE);
+        background.fillRect(0, 0, size, size);
+        return weight == 0 ? image : image.getSubimage(left, top, right - left + 1, bottom - top + 1);
+    }
+
     /** Carré contenant le logo entier, centré, à ses proportions. */
     private static byte[] square(byte[] logoPng, Square square) {
         BufferedImage logo;
@@ -223,19 +249,21 @@ public class OrganizationLogo {
             throw new UncheckedIOException(e);
         }
         int size = square.size();
+        BufferedImage canvas = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = canvas.createGraphics();
+        if (square.white()) {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, size, size);
+        } else {
+            logo = fitFavicon(logo, g, size);
+        }
+        g.dispose();
         // Icône rognée par le système : la diagonale du logo tient dans le disque toujours visible ; sinon son plus grand côté
         double scale = square.maskable()
                 ? square.room() * size / Math.hypot(logo.getWidth(), logo.getHeight())
                 : square.room() * size / Math.max(logo.getWidth(), logo.getHeight());
         int width = Math.max(1, Math.min(size, (int) Math.round(logo.getWidth() * scale)));
         int height = Math.max(1, Math.min(size, (int) Math.round(logo.getHeight() * scale)));
-        BufferedImage canvas = new BufferedImage(size, size, square.opaque() ? BufferedImage.TYPE_INT_RGB : BufferedImage.TYPE_INT_ARGB);
-        if (square.opaque()) {
-            Graphics2D g = canvas.createGraphics();
-            g.setColor(Color.WHITE);
-            g.fillRect(0, 0, size, size);
-            g.dispose();
-        }
         draw(canvas, logo, (size - width) / 2, (size - height) / 2, width, height);
         return encode(canvas);
     }

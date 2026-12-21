@@ -83,6 +83,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/me").authenticated()
                 // « Mon compte », thème personnel, changement de compte et retrait d'un autre compte de l'appareil
                 .requestMatchers("/api/me/avatar", "/api/me/appearance", "/api/me/accounts/**").hasRole(Roles.MEMBRE)
+                .requestMatchers(HttpMethod.PUT, "/api/me/tasks/startup").hasRole(Roles.MEMBRE)
                 // Favoris personnels (étoile d'une tâche, d'une note… et bloc « Favoris » de l'Accueil) : chacun les siens
                 .requestMatchers("/api/me/favorites", "/api/me/favorites/**").hasRole(Roles.MEMBRE)
                 // Bouton « Annuler » : chacun annule ses propres actions récentes (auteur, délai, droits et saison

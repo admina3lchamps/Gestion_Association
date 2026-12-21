@@ -5,6 +5,7 @@ import { PlanningApiService } from './planning-api.service';
 import { AppStateService } from './app-state.service';
 import { NotePage, NoteSection } from '../models/planning.models';
 import { LatestWrite } from '../utils/latest-write';
+import { stripHtml } from '../utils/text';
 import { formatDateFr, todayIso } from '../utils/dates';
 
 export interface NoteSearchHit {
@@ -180,7 +181,7 @@ export class NotesService {
     const hits: NoteSearchHit[] = [];
     for (const section of this.sections) {
       for (const page of section.pages) {
-        const plainBody = NotesService.stripHtml(page.body ?? '').toLowerCase();
+        const plainBody = stripHtml(page.body ?? '').toLowerCase();
         if (page.title.toLowerCase().includes(q) || plainBody.includes(q) || section.name.toLowerCase().includes(q)) {
           hits.push({ section, page });
         }
@@ -592,13 +593,6 @@ export class NotesService {
       const escaped = NotesService.escapeHtml(line);
       return `<p>${escaped || '<br>'}</p>`;
     }).join('');
-  }
-
-  static stripHtml(raw: string): string {
-    if (!raw) {
-      return '';
-    }
-    return raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   }
 
   private static escapeHtml(text: string): string {

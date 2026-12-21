@@ -67,6 +67,12 @@
                    [attr.aria-label]="'Afficher la vue Tableau de ' + m.page.label + ' › ' + s.label + ' sur ' + deviceName(d.id)"
                    [title]="nav.isBoardMasked(s, d.id) ? 'Masquée pour les autres utilisateurs' : 'Affichée pour tous'" />
           </label>
+          <label *ngIf="s.boardKey as key" class="nav-ed-note check-row nav-ed-board">
+            Tableau en premier
+            <input #first type="checkbox" class="switch board-first" [checked]="nav.boardFirst(s, d.id)"
+                   (change)="orderBoard(d.id, key, s.label, first.checked)"
+                   [attr.aria-label]="'Tableau en premier pour ' + m.page.label + ' › ' + s.label + ' sur ' + deviceName(d.id)" />
+          </label>
         </div>
         <ng-container *ngIf="isGrabbed(d.id, s.key)"><ng-container *ngTemplateOutlet="grabPanel; context: { device: d.id, key: s.key }"></ng-container></ng-container>
       </ng-container>

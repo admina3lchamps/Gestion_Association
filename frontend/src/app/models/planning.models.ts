@@ -628,8 +628,10 @@ export interface AppSettings {
   chatEnabled?: boolean;
   /** Conversations à deux et groupes autorisés (sinon : fil commun « Association » seulement) */
   chatPrivateEnabled?: boolean;
-  /** Fenêtre « Mes tâches à venir » affichée à chacun à l'ouverture de l'application */
-  myTasksStartup?: boolean;
+  /** Onglets présentant le tableau avant la liste, par appareil. */
+  boardFirst?: string[];
+  boardFirstMobile?: string[];
+  boardOrder?: { device: 'desktop' | 'mobile'; key: string; first: boolean };
   /** Dossier de la galerie photos dans SharePoint, sous le dossier racine des documents (« Photos », « Médias/Photos ») */
   photosFolder?: string;
   /** Présentation de la galerie : albums par activité (« immich ») ou fil par jour (« google ») */
@@ -810,7 +812,7 @@ export interface MyTasks {
   memberName: string | null;
   /** Personne de ce membre (`AvatarsService.urlFor`), null sans membre relié */
   memberPersonId?: number | null;
-  /** Fenêtre « Mes tâches à venir » affichée à l'ouverture de l'application (réglage des administrateurs) */
+  /** Fenêtre « Mes tâches à venir » à l'ouverture de l'application (choix du compte). */
   startupWindow?: boolean;
   tasks: PlanningTask[];
 }

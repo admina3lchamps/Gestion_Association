@@ -2,7 +2,8 @@
   <button tb-extra type="button" class="info-btn" (click)="showHelp = !showHelp" [attr.aria-expanded]="showHelp" aria-controls="tl-help"
           title="Comment utiliser la chronologie"><span aria-hidden="true">i</span><span class="visually-hidden">Comment utiliser la chronologie</span></button>
 </div>
-<div class="hint-box" id="tl-help" *ngIf="showHelp"><span>Le losange marque le Jour&nbsp;J de l'activité. Touchez une tâche pour ouvrir sa fiche.
+<div class="hint-box" id="tl-help" *ngIf="showHelp"><span>Les mois passés sans tâche à faire ou en cours sont masqués hors archives.
+  Le losange marque le Jour&nbsp;J de l'activité. Touchez une tâche pour ouvrir sa fiche.
   <ng-container *ngIf="state.canEditSeason"> Pour changer sa date : sur smartphone, maintenez le doigt appuyé sur la tâche jusqu'à ce qu'elle se soulève, puis
     faites-la glisser ; à la souris, cliquez et faites glisser ; au clavier, flèches gauche et droite (avec Maj : une semaine). Une confirmation est demandée.</ng-container></span></div>
 
@@ -27,7 +28,7 @@
             <ng-container *ngIf="tasks.isCollapsed(group.event.id)">
               <span class="tl-tick" *ngFor="let t of rows(group); trackBy: state.trackById" [style.left.%]="pos(t.taskDate)" [class.done]="isClosed(t)"></span>
             </ng-container>
-            <button type="button" class="tl-diamond" [style.left.%]="pos(tasks.dayJDate(group))" (click)="detail.openEventDetail(group.event)"
+            <button type="button" class="tl-diamond" *ngIf="inRange(tasks.dayJDate(group))" [style.left.%]="pos(tasks.dayJDate(group))" (click)="detail.openEventDetail(group.event)"
                     [title]="group.event.name + ' · Jour J le ' + (tasks.dayJDate(group) | date:'dd/MM/yyyy')"
                     [attr.aria-label]="'Jour J de ' + group.event.name + ' : ' + (tasks.dayJDate(group) | date:'dd/MM/yyyy')"></button>
           </div>

@@ -567,7 +567,7 @@ export class NavService {
   go(page: PageId, sub?: string): void {
     this.arriving = false;
     const from = this.hash;
-    this.wantedBoard = false;
+    this.wantedBoard = undefined;
     this.wantedPage = this.pagesById.has(page) ? page : 'home';
     // Sans sous-rubrique demandée (clic dans le menu) : toujours la première
     this.wantedSub = sub ?? '';
@@ -587,10 +587,14 @@ export class NavService {
   }
 
   /** Un lien peut demander le tableau avant que le profil et les réglages soient connus. */
-  private wantedBoard = false;
+  private wantedBoard?: boolean;
+
+  boardFirst(sub = this.currentSub, device: NavDevice = this.state.navDevice): boolean {
+    return !!sub?.boardKey && this.state.boardFirst[device].includes(sub.boardKey);
+  }
 
   get boardView(): boolean {
-    return this.wantedBoard && this.isBoardVisible(this.wantedPage, this.wantedSub);
+    return (this.wantedBoard ?? this.boardFirst()) && this.isBoardVisible();
   }
 
   /** Présentation du même écran : changer de vue garde la recherche et ne crée pas d'étape de navigation. */
@@ -604,7 +608,9 @@ export class NavService {
   private get hash(): string {
     const screen = this.screen;
     if (!screen) return '#/home';
-    return `#/${screen.page}/${screen.id}${this.boardView ? '/board' : ''}`;
+    const view = this.wantedBoard != null && this.isBoardVisible(this.wantedPage, this.wantedSub)
+      ? (this.wantedBoard ? '/board' : '/list') : '';
+    return `#/${screen.page}/${screen.id}${view}`;
   }
 
   /** Nombre d'écrans ouverts avant celui-ci depuis l'arrivée dans l'application (0 : premier écran). */
@@ -668,7 +674,7 @@ export class NavService {
    */
   openArrival(): void {
     this.arriving = false;
-    this.wantedBoard = false;
+    this.wantedBoard = undefined;
     const from = this.screen;
     const arrival = this.arrivalScreen;
     this.wantedPage = arrival?.page ?? 'home';
@@ -731,7 +737,8 @@ export class NavService {
     const shown = this.screen;
     this.wantedPage = this.pagesById.has(rawPage) ? rawPage as PageId : 'home';
     const legacyBoard = rawPage === 'planning' && rawSub === 'board';
-    this.wantedBoard = legacyBoard || (view === 'board' && !!this.subsByKey.get(`${rawPage}:${rawSub}`)?.boardKey);
+    const hasView = (view === 'board' || view === 'list') && this.subsByKey.get(`${rawPage}:${rawSub}`)?.boardKey;
+    this.wantedBoard = legacyBoard ? true : hasView ? view === 'board' : undefined;
     if (legacyBoard) {
       this.wantedSub = 'upcoming';
     } else if (rawPage === 'admin' && rawSub === 'bureau') {
@@ -746,12 +753,14 @@ export class NavService {
     const known = !!this.state.me && this.state.settingsLoaded;
     // Adresse d'un écran réservé ou masqué, ou sans sous-rubrique : remplacée par celle de l'écran affiché
     if (known && location.hash && location.hash !== this.hash) {
-      history.replaceState(history.state, '', this.hash);
       // L'onglet de repli ne doit pas hériter du tableau demandé sur un onglet masqué.
-      this.wantedBoard = this.boardView;
       const screen = this.screen;
+      if (screen?.page !== this.wantedPage || screen?.id !== this.wantedSub || !this.isBoardVisible()) {
+        this.wantedBoard = undefined;
+      }
       this.wantedPage = screen?.page ?? 'home';
       this.wantedSub = screen?.id ?? '';
+      history.replaceState(history.state, '', this.hash);
     }
     this.syncLegacyTab();
     if (emit) {

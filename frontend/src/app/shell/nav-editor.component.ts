@@ -291,6 +291,15 @@ export class NavEditorComponent implements OnDestroy {
     this.setMask(device, key, hidden, `Vue Tableau de « ${label} » ${hidden ? 'masquée' : 'affichée'} sur ${this.deviceName(device)}`);
   }
 
+  orderBoard(device: NavDevice, key: string, label: string, first: boolean): void {
+    const keys = this.state.boardFirst[device].filter((k) => k !== key);
+    if (first) keys.push(key);
+    this.state.settingsEdited();
+    this.state.boardFirst[device] = keys;
+    this.send({ boardOrder: { device, key, first } },
+      `${first ? 'Tableau' : 'Liste'} en premier pour « ${label} » sur ${this.deviceName(device)}`);
+  }
+
   toggleHidden(device: NavDevice, sub: SubDef, hidden: boolean): void {
     const other = this.otherDevice(device);
     // Réaffiché sur un appareil mais encore masqué sur l'autre : le dire, c'est la cause habituelle d'un onglet « toujours barré »

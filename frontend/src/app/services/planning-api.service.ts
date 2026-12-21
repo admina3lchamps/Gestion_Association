@@ -195,6 +195,10 @@ export class PlanningApiService {
     return this.http.get<MyTasks>(`${this.baseUrl}/me/tasks`);
   }
 
+  setMyTasksStartup(enabled: boolean): Observable<MyTasks> {
+    return this.http.put<MyTasks>(`${this.baseUrl}/me/tasks/startup`, { enabled });
+  }
+
   // ===== Paramètres de l'application et envois d'e-mails =====
 
   /** GET /api/settings — paramètres communs (seuils, apparence, onglets masqués…). Qui : membres. */

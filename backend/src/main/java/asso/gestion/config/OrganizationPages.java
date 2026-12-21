@@ -35,7 +35,7 @@ import java.util.Map;
  *   <li>sigle ou logo réglés par les administrateurs : le cache du service worker change de nom, ce qui lui fait
  *       relire la page hors connexion et son icône (elles ne sont lues qu'à son installation).</li>
  * </ul>
- * Avec l'identité par défaut et sans logo choisi, rien n'est remplacé : le fichier lui-même est servi.
+ * L'icône du navigateur reçoit aussi un fond contrasté quand elle vient des fichiers de l'installation.
  */
 public class OrganizationPages implements ResourceTransformer {
 
@@ -47,6 +47,7 @@ public class OrganizationPages implements ResourceTransformer {
     private final Organization organization;
     /** Images du logo choisi ; null : aucun logo ne peut être choisi (identité de configuration seule). */
     private final OrganizationLogo logo;
+    private volatile byte[] originalFavicon;
 
     public OrganizationPages(Organization organization) {
         this(organization, null);
@@ -65,6 +66,12 @@ public class OrganizationPages implements ResourceTransformer {
         Organization.Custom custom = organization.custom();
         boolean named = !(view.name().equals(Organization.DEFAULT_NAME) && view.shortName().equals(Organization.DEFAULT_SHORT_NAME));
         long version = logo == null ? 0 : view.logoVersion();
+        if (version == 0 && "favicon.png".equals(fileName)) {
+            if (originalFavicon == null) {
+                originalFavicon = OrganizationLogo.favicon(result.getContentAsByteArray());
+            }
+            return served(result, originalFavicon);
+        }
         if (fileName == null || !named && version == 0) {
             return result;
         }

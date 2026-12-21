@@ -8,6 +8,7 @@ import { AppStateService, TabId } from '../services/app-state.service';
 import { AppearanceService } from '../services/appearance.service';
 import { injectGym } from '../../modules';
 import { AndroidNotificationsService } from '../services/android-notifications.service';
+import { MyTasksService } from '../services/my-tasks.service';
 import { MessagesService } from '../services/messages.service';
 import { IconComponent } from '../components/icon.component';
 import { NavService } from '../services/nav.service';
@@ -47,6 +48,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
   protected readonly nav = inject(NavService);
   private readonly gym = injectGym();
   protected readonly push = inject(AndroidNotificationsService);
+  protected readonly myTasks = inject(MyTasksService);
   protected readonly messages = inject(MessagesService);
   private readonly api = inject(PlanningApiService);
   private readonly destroyRef = inject(DestroyRef);
@@ -62,7 +64,7 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
   @Input() embed: string[] = [];
 
   /** Administration (Accès et affichage, E-mails, Sauvegarde) : active ou désactive une option pour tous (PUT /api/settings). */
-  setFlag(flag: 'readOnlyMode' | 'mailEnabled' | 'adminReportEnabled' | 'chatEnabled' | 'chatPrivateEnabled' | 'myTasksStartup'
+  setFlag(flag: 'readOnlyMode' | 'mailEnabled' | 'adminReportEnabled' | 'chatEnabled' | 'chatPrivateEnabled'
     | 'backupSharepointEnabled' | 'festivalEnabled', value: boolean): void {
     this.state.saveSettings({ [flag]: value }).subscribe({
       next: (settings) => {
@@ -71,8 +73,6 @@ export class SettingsMenuComponent implements OnInit, DoCheck {
           ? (value ? 'Mode lecture seule activé pour tous (sauf administrateurs)' : 'Mode lecture seule désactivé')
           : flag === 'chatEnabled'
             ? (value ? 'Messagerie activée' : 'Messagerie désactivée pour tous')
-          : flag === 'myTasksStartup'
-            ? (value ? 'Fenêtre « Mes tâches à venir » affichée à l\'ouverture' : 'Fenêtre « Mes tâches à venir » désactivée à l\'ouverture')
           : flag === 'chatPrivateEnabled'
             ? (value ? 'Conversations entre membres activées' : 'Messagerie réduite au fil commun « Association »')
           : flag === 'adminReportEnabled'

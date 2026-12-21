@@ -14,6 +14,18 @@ public class MyTasksController {
         this.myTasks = myTasks;
     }
 
+    public record StartupPayload(Boolean enabled) {}
+
+    /** Choix personnel : fenêtre « Mes tâches à venir » affichée ou non à l'ouverture de l'application. */
+    @PutMapping("/tasks/startup")
+    public MyTasksDto setStartup(@RequestBody StartupPayload payload) {
+        if (payload == null || payload.enabled() == null) {
+            throw new IllegalArgumentException("Choix manquant");
+        }
+        myTasks.updateStartupWindow(payload.enabled());
+        return myTasks.myTasks();
+    }
+
     /** Tâches non terminées de l'utilisateur courant (saison en cours). */
     @GetMapping("/tasks")
     public MyTasksDto tasks() {

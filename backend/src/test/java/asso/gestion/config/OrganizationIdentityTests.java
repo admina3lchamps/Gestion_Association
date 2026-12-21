@@ -308,9 +308,9 @@ class OrganizationIdentityTests {
                 assertTrue(box[2] - box[0] + 1 >= 0.8 * size, icon[0] + " : logo sur presque toute la largeur");
             }
         }
-        // Icône de l'onglet : carré transparent
+        // Icône de l'onglet : fond opaque contrasté, même sur une barre d'onglets sombre.
         BufferedImage favicon = image(mvc.perform(get("/favicon.png")).andExpect(status().isOk()), 64, 64);
-        assertEquals(0, favicon.getRGB(0, 0) >>> 24);
+        assertEquals(Color.WHITE.getRGB(), favicon.getRGB(0, 0));
         assertEquals(0xFFFF0000, favicon.getRGB(32, 32));
         assertEquals(64, redBox(favicon)[2] - redBox(favicon)[0] + 1);
 
@@ -433,6 +433,21 @@ class OrganizationIdentityTests {
 
     // ------------------------------------------------------------------------------------------------
 
+    @Test
+    void lightFaviconFillsTheTabWithoutItsTransparentMargins() throws IOException {
+        BufferedImage logo = new BufferedImage(200, 200, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = logo.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(110, 60, 40, 20);
+        g.dispose();
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(logo, "png", png);
+        BufferedImage icon = ImageIO.read(new ByteArrayInputStream(OrganizationLogo.favicon(png.toByteArray())));
+        assertEquals(Color.DARK_GRAY.getRGB(), icon.getRGB(32, 4));
+        assertEquals(Color.WHITE.getRGB(), icon.getRGB(1, 32));
+        assertEquals(Color.WHITE.getRGB(), icon.getRGB(62, 32));
+    }
+
     /** Identité lue par un simple membre ({@code GET /api/settings}). */
     private JsonNode organization() throws Exception {
         return body(mvc.perform(get("/api/settings").with(membre())).andExpect(status().isOk())).get("organization");
@@ -448,7 +463,8 @@ class OrganizationIdentityTests {
      */
     private void assertOriginalFiles() throws Exception {
         for (String file : FILES) {
-            assertArrayEquals(new ClassPathResource("static/" + file).getContentAsByteArray(), browse(file), file);
+            byte[] original = new ClassPathResource("static/" + file).getContentAsByteArray();
+            assertArrayEquals(file.equals("favicon.png") ? OrganizationLogo.favicon(original) : original, browse(file), file);
         }
     }
 
