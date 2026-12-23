@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { AsyncPipe, NgComponentOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, Type } from '@angular/core';
 import { screenLoader } from '../../modules';
@@ -6,7 +7,7 @@ import { screenLoader } from '../../modules';
 @Component({
   selector: 'app-module-page',
   standalone: true,
-  imports: [AsyncPipe, NgComponentOutlet],
+  imports: [IconComponent, AsyncPipe, NgComponentOutlet],
   changeDetection: ChangeDetectionStrategy.Eager,
   styles: [':host { display: contents; }'],
   template: `
@@ -14,7 +15,7 @@ import { screenLoader } from '../../modules';
     @if (page === false && dialog) {
       <div class="modal-backdrop" (click)="dismiss.emit()">
         <div class="modal-card" role="alertdialog" aria-label="Fenêtre indisponible" (click)="$event.stopPropagation()">
-          <button type="button" class="modal-close" (click)="dismiss.emit()" title="Fermer" aria-label="Fermer">✕</button>
+          <button type="button" class="modal-close" (click)="dismiss.emit()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
           <p>Cette fenêtre n'a pas pu être chargée. Rechargez la page, puis réessayez.</p>
         </div>
       </div>

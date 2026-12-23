@@ -16,7 +16,7 @@ import { IconComponent } from '../components/icon.component';
   template: `
     <div class="modal-card detail-card acc-viewer" *ngIf="files.viewer as v" (click)="$event.stopPropagation()" role="dialog"
          aria-modal="true" [attr.aria-label]="'Pièce jointe ' + v.attachment.name">
-      <button type="button" class="modal-close" (click)="files.closeViewer()" title="Fermer" aria-label="Fermer">✕</button>
+      <button type="button" class="modal-close" (click)="files.closeViewer()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
       <h3><app-icon class="win-icon" name="image"></app-icon> {{ v.attachment.name }}</h3>
       <div class="acc-viewer-frame" tabindex="0" role="group" aria-label="Image jointe à la tâche">
         <img [src]="v.url" [alt]="v.attachment.name" />

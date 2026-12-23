@@ -1,3 +1,4 @@
+import { IconComponent } from './icon.component';
 import { AfterViewInit, Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, Output, ViewChild, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -12,16 +13,16 @@ import { localPrefs } from '../utils/storage';
 @Component({
   selector: 'app-rich-editor',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [IconComponent, CommonModule, FormsModule],
   template: `
     <div class="rte-collapsed">
       <button type="button" class="note-rte-btn rte-toggle" (click)="toggleToolbar()" [attr.aria-expanded]="toolbarOpen">
-        <span aria-hidden="true">Aa</span> Mise en forme <span aria-hidden="true">{{ toolbarOpen ? '▴' : '▾' }}</span></button>
+        <span aria-hidden="true">Aa</span> Mise en forme <span aria-hidden="true"><app-icon class="sm" [name]="toolbarOpen ? 'chev-up' : 'chev-down'"></app-icon></span></button>
     </div>
     <div class="note-rte-toolbar" *ngIf="toolbarOpen" role="toolbar" aria-label="Mise en forme du texte">
       <div class="note-rte-group">
-        <button type="button" class="note-rte-btn" (mousedown)="exec('undo', $event)" title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
-        <button type="button" class="note-rte-btn" (mousedown)="exec('redo', $event)" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
+        <button type="button" class="note-rte-btn" (mousedown)="exec('undo', $event)" title="Annuler (Ctrl+Z)" aria-label="Annuler"><app-icon class="sm" name="undo"></app-icon></button>
+        <button type="button" class="note-rte-btn" (mousedown)="exec('redo', $event)" title="Rétablir (Ctrl+Y)" aria-label="Rétablir"><app-icon class="sm" name="redo"></app-icon></button>
       </div>
       <div class="note-rte-group">
         <select class="note-rte-select" [(ngModel)]="block" (focus)="saveSelection()" (ngModelChange)="exec('formatBlock', undefined, '<' + $event + '>')"
@@ -62,19 +63,19 @@ import { localPrefs } from '../utils/storage';
         </div>
       </div>
       <div class="note-rte-group">
-        <button type="button" class="note-rte-btn" (mousedown)="exec('justifyLeft', $event)" title="Aligner à gauche" aria-label="Aligner à gauche"><span aria-hidden="true">⇤≡</span></button>
-        <button type="button" class="note-rte-btn" (mousedown)="exec('justifyCenter', $event)" title="Centrer" aria-label="Centrer"><span aria-hidden="true">≡</span></button>
+        <button type="button" class="note-rte-btn" (mousedown)="exec('justifyLeft', $event)" title="Aligner à gauche" aria-label="Aligner à gauche"><span aria-hidden="true"><app-icon class="sm" name="align-left"></app-icon></span></button>
+        <button type="button" class="note-rte-btn" (mousedown)="exec('justifyCenter', $event)" title="Centrer" aria-label="Centrer"><span aria-hidden="true"><app-icon class="sm" name="align-center"></app-icon></span></button>
         <button type="button" class="note-rte-btn" (mousedown)="exec('insertUnorderedList', $event)" title="Liste à puces" aria-label="• Liste à puces">• Liste</button>
         <button type="button" class="note-rte-btn" (mousedown)="exec('insertOrderedList', $event)" title="Liste numérotée" aria-label="1. Liste numérotée">1. Liste</button>
-        <button type="button" class="note-rte-btn" (mousedown)="exec('outdent', $event)" title="Diminuer le retrait" aria-label="Diminuer le retrait"><span aria-hidden="true">⇤</span></button>
-        <button type="button" class="note-rte-btn" (mousedown)="exec('indent', $event)" title="Augmenter le retrait" aria-label="Augmenter le retrait"><span aria-hidden="true">⇥</span></button>
+        <button type="button" class="note-rte-btn" (mousedown)="exec('outdent', $event)" title="Diminuer le retrait" aria-label="Diminuer le retrait"><span aria-hidden="true"><app-icon class="sm" name="outdent"></app-icon></span></button>
+        <button type="button" class="note-rte-btn" (mousedown)="exec('indent', $event)" title="Augmenter le retrait" aria-label="Augmenter le retrait"><span aria-hidden="true"><app-icon class="sm" name="indent"></app-icon></span></button>
       </div>
       <div class="note-rte-group">
-        <button type="button" class="note-rte-btn" (mousedown)="insertLink($event)" title="Insérer un lien" aria-label="Insérer un lien"><span aria-hidden="true">🔗</span></button>
-        <button type="button" class="note-rte-btn" (mousedown)="exec('unlink', $event)" title="Supprimer le lien" aria-label="Supprimer le lien"><span aria-hidden="true">⛓‍💥</span></button>
-        <button type="button" class="note-rte-btn" (mousedown)="exec('insertHorizontalRule', $event)" title="Ligne de séparation" aria-label="Ligne de séparation"><span aria-hidden="true">―</span></button>
-        <button type="button" class="note-rte-btn" (mousedown)="insertDate($event)" title="Insérer la date du jour" aria-label="Date du jour"><span aria-hidden="true">📅</span></button>
-        <button type="button" class="note-rte-btn" (mousedown)="exec('removeFormat', $event)" title="Effacer la mise en forme" aria-label="Effacer la mise en forme"><span aria-hidden="true">⌫</span></button>
+        <button type="button" class="note-rte-btn" (mousedown)="insertLink($event)" title="Insérer un lien" aria-label="Insérer un lien"><span aria-hidden="true"><app-icon class="sm" name="link"></app-icon></span></button>
+        <button type="button" class="note-rte-btn" (mousedown)="exec('unlink', $event)" title="Supprimer le lien" aria-label="Supprimer le lien"><span aria-hidden="true"><app-icon class="sm" name="unlink"></app-icon></span></button>
+        <button type="button" class="note-rte-btn" (mousedown)="exec('insertHorizontalRule', $event)" title="Ligne de séparation" aria-label="Ligne de séparation"><span aria-hidden="true"><app-icon class="sm" name="minus"></app-icon></span></button>
+        <button type="button" class="note-rte-btn" (mousedown)="insertDate($event)" title="Insérer la date du jour" aria-label="Date du jour"><span aria-hidden="true"><app-icon class="sm" name="calendar"></app-icon></span></button>
+        <button type="button" class="note-rte-btn" (mousedown)="exec('removeFormat', $event)" title="Effacer la mise en forme" aria-label="Effacer la mise en forme"><span aria-hidden="true"><app-icon class="sm" name="erase"></app-icon></span></button>
       </div>
     </div>
     <div #editor class="notes-rich-editor rich-editor-area" contenteditable="true" role="textbox" aria-multiline="true" [attr.aria-label]="ariaLabel"

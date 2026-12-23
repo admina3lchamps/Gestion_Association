@@ -611,8 +611,6 @@ button.tl-name b { overflow: hidden; text-overflow: ellipsis; }
   .tl-grid { min-width: 900px; }
   .tl-task-name { padding-left: 12px; }
 
-  .set-row { flex-wrap: wrap; }
-  .set-row .ctl { width: 100%; justify-content: flex-start; }
   .palette-wrap { padding-top: 16px; }
   .palette-foot { display: none; }
 }
@@ -929,8 +927,10 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 .sub-bar { position: sticky; top: 60px; z-index: 12; background: var(--bg); margin: -8px -28px 8px; padding: 8px 28px; }
 @media (max-width: 768px) {
   .sub-bar { top: 56px; margin: -6px -12px 6px; padding: 6px 12px; }
-  /* « À venir » : filtres figés juste sous les onglets (hauteur mesurée par AppComponent.measureSubBar) */
-  .app-shell .toolbar.m-sticky { top: calc(56px + var(--sub-bar-h, 50px)); z-index: 11; }
+  /* « À venir » : barre sous les onglets, sauf si les filtres dépliés ont besoin de défiler. */
+  [app-upcoming-tab] > [app-planning-toolbar]:not(:has(.filters)) {
+    position: sticky; top: calc(56px + var(--sub-bar-h, 50px)); z-index: 11; background: var(--bg);
+  }
 }
 /* Bouton cliqué par le geste retour de l'application Android (écran précédent) : jamais affiché */
 .app-shell .nav-back-hook { display: none; }
@@ -1227,8 +1227,9 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 
 /* ===================== Galerie photos (Échanges › Photos) ===================== */
 .photo-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 16px; }
-.photo-filters .stock-filter-select { width: auto; min-width: 170px; max-width: 280px; flex: 0 1 auto; margin: 0; }
-.photo-filters .stock-search-input { flex: 1 1 240px; max-width: 420px; margin: 0; min-height: 44px; }
+.photo-filters .stock-filter-select, .photo-filters .stock-search-input { min-width: 0; flex: 1 1 10rem; max-width: 280px; margin: 0; }
+.photo-filters .stock-search-input { max-width: 420px; }
+.photo-toggles { display: flex; flex-wrap: wrap; gap: 8px; }
 .photo-banner { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--warning); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); }
 .photo-group { margin: 0 0 22px; }
 .photo-group-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 1rem; }
@@ -1286,7 +1287,9 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 }
 @media (max-width: 768px) {
   .photo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-  .photo-filters .stock-filter-select, .photo-filters .stock-search-input { flex: 1 1 calc(50% - 4px); max-width: none; min-width: 0; }
+  .photo-filters .stock-filter-select, .photo-filters .stock-search-input { flex-basis: max(min(100%, 10rem), 50% - 4px); max-width: none; }
+  .photo-toggles { width: 100%; }
+  .app-shell .photo-toggles .btn { flex: auto; padding-inline: 8px; }
 }
 
 /* Galerie photos : réactions, commentaires, fiche modifiable, pastilles des vignettes */
@@ -1355,7 +1358,7 @@ button.chat-person:hover, label.chat-person:hover { background: var(--surface-2)
 }
 
 /* Galerie photos : sélection de plusieurs photos, collage */
-.photo-filters .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.photo-filters .btn { gap: 6px; }
 /* Bouton de filtre enfoncé : l'aspect d'un filtre choisi (bloc « Filtre choisi », à la fin de cette feuille). Sa règle
    est ici, à part : sur un bouton .btn, la classe filter-on perdrait son fond au survol (« .app-shell .btn:hover »,
    plus précise). Son texte ne change pas quand on l'enfonce : le contour doublé (ombre intérieure, qui ne change pas
@@ -1498,14 +1501,6 @@ video.photo-full { width: 100%; height: 100%; max-height: 100dvh; background: #1
 
 /* Messagerie : la vignette d'une photo partagée la montre en entier */
 .chat-shared img { object-fit: contain; }
-
-/* Administration : dossier des photos */
-.set-row .photos-folder-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
-.set-row .photos-folder-ctl .input { width: min(100%, 260px); }
-/* Smartphone : à gauche, comme les autres réglages (.set-row .ctl) */
-@media (max-width: 768px) {
-  .set-row .photos-folder-ctl { justify-content: flex-start; }
-}
 
 /* ===================== Galerie photos : filtres repliables, plein écran, présentation par jour ===================== */
 .app-shell .photo-filters-toggle { display: inline-flex; align-items: center; gap: 6px; }
@@ -1700,19 +1695,10 @@ html.motion-reduce .home-greeting.wave-on .wave-letter { animation-name: home-wa
 /* ===== Administration › Identité : identité de l'association (nom, sigle, logo), administrateurs =====
    Champs de texte à droite de leur explication ; sur smartphone ils passent dessous, sur toute la largeur. */
 .org-identity .card-head + .hint-box { margin-top: 4px; }
-.set-row .org-text-ctl { flex: 0 1 340px; min-width: 0; }
-.set-row .org-text-ctl .input { width: 100%; min-width: 0; }
-.set-row .org-text-ctl .input.org-short { width: min(100%, 14em); }
-.set-row .org-text-ctl .input.org-year { width: min(100%, 7em); }
 /* Aperçu du logo : entier, sur le fond du menu latéral où il est affiché */
 .org-logo-preview { width: 56px; height: 56px; object-fit: contain; flex: none; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); }
 .org-save-row .txt small { color: var(--warning); }
-/* Texte agrandi sur un écran étroit : un bouton du logo passe à la ligne plutôt que de sortir de la carte */
-.app-shell .org-logo-ctl .btn { max-width: 100%; white-space: normal; text-align: left; padding-top: 6px; padding-bottom: 6px; }
 .org-skeleton { height: 20px; width: 60%; }
-@media (max-width: 768px) {
-  .set-row .org-text-ctl { flex: 1 1 100%; }
-}
 
 /* ===== Menus et onglets : libellés, glisser-déposer (Administration › Accès et affichage, shell/nav-editor) =====
    Un bloc par appareil (.nav-ed-device, positionné : le repère d'insertion .nav-ed-marker s'y place), un bloc
@@ -1812,7 +1798,7 @@ html.motion-reduce .home-greeting.wave-on .wave-letter { animation-name: home-wa
    courte) : un étai invisible et sans largeur, de la hauteur d'un lien (.link : même taille de texte, mêmes 4 px de
    marge intérieure) — le titre et la poignée sont à la même place dans chaque bloc, à toute taille de texte, et la
    poignée de 44 px du smartphone tient dans l'en-tête. La marge négative annule l'espacement (gap) de l'en-tête. */
-.home-block .card-head::after { content: "\200B"; flex: none; width: 0; margin-left: -8px; padding: 4px 0; font-size: 0.81rem; font-weight: 600; }
+:is(.home-block, .home-grid) .card-head::after { content: "\200B"; flex: none; width: 0; margin-left: -8px; padding: 4px 0; font-size: 0.81rem; font-weight: 600; }
 .app-shell .home-grip {
   position: absolute; z-index: 1; top: 11px; left: 10px; width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0;
   display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
@@ -2671,6 +2657,7 @@ span.acc-scope-name { padding: 0.3rem 0; }
 .ma-row.off .avatar { filter: grayscale(1); }
 .ma-who { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; flex: 1 1 18rem; min-width: 0; }
 .ma-name { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.ma-name .person.person-inline .avatar.sm { margin-block: 0; }
 .ma-off { flex: none; padding: 1px 8px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 0.75rem; font-weight: 600; color: var(--muted); background: var(--surface); }
 .ma-accounts, .ma-charge { flex: 1 1 100%; min-width: 0; font-size: 0.84rem; overflow-wrap: anywhere; }
 .ma-accounts { color: var(--muted); }
@@ -2939,15 +2926,39 @@ html.motion-reduce .pull-refresh.busy app-icon {
 @media (pointer: coarse) {
   .presence-slider input[type='range'], .app-shell select.presence-event-select, .app-shell .presence-settings-actions .btn { min-height: 44px; }
 }
-.stock-filter-selects.stock-filter-bar {
+.toolbar.stock-filter-bar {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  max-width: 46rem;
+  gap: 8px;
 }
-.stock-filter-bar select { min-width: 0; }
-.stock-management { margin-bottom: .6rem; }
+.stock-filter-bar select, .stock-filter-bar .stock-search-wrap { min-width: 0; max-width: none; }
+.panel-header.stock-actions { gap: 8px; margin-bottom: 8px; }
 
 .festival-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Barres des listes : les commandes voisines ont la même hauteur, y compris les filtres rapides. */
+.app-shell { --control-h: 38px; }
+.app-shell :is(.toolbar, .photo-filters, .panel-header, .festival-actions, .be) :is(.chip, .btn, .input, .ms-toggle, .stock-filter-select, .stock-search-input, .filters-toggle) {
+  min-height: var(--control-h);
+}
+.app-shell :is(.stock-filter-bar, .photo-filters) :is(input, select) { padding-block: 0; font-size: .875rem; }
+.filters-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.todo-toolbar .only-mine { font-weight: 600; font-size: .88rem; }
+.history-actions { margin-top: .75rem; gap: 8px; }
+:is(.history-table, .upcoming-table, .events-table) thead th:not(.center) { text-align: left; }
+@media (min-width: 769px) {
+  [app-events-tab] .panel-header { align-items: center; }
+}
+@media (max-width: 768px) {
+  .app-shell { --control-h: 44px; }
+  .gym-header { align-items: flex-start; }
+  .gym-header .view-tabs { max-width: 100%; flex-wrap: wrap; }
+  .app-shell :is(.stocks-header-actions, .be-send, .be-actions, .toolbar-btns) .btn {
+    white-space: normal; overflow-wrap: anywhere; max-width: 100%; padding-inline: 10px;
+  }
+  .filter-group app-multi-select, .filter-group input { min-width: 0; }
+  .filter-group label { overflow-wrap: anywhere; }
+}
 .festival-entry, .festival-form { padding: .8rem 1rem; margin-block: .6rem; overflow-wrap: anywhere; }
 .festival-entry { display: grid; gap: .4rem; }
 .festival-entry p { margin: 0; white-space: pre-wrap; }
@@ -3152,3 +3163,28 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
 /* Menus et onglets : séparer les zones tactiles de l'onglet et de sa présentation, même en affichage compact. */
 .app-shell .nav-ed-row .nav-ed-board { justify-content: space-between; min-height: 44px; margin-top: 4px; padding: 0 0 0 76px; cursor: pointer; }
 .nav-ed-board.masked { font-style: italic; text-decoration: line-through; }
+
+/* Réglages : une seule colonne de commandes. L'état de la vue d'ensemble, dans une demi-carte, n'a que des boutons. */
+.set-card .set-row > .ctl { flex: 0 1 340px; }
+.set-row > .ctl, .set-row .seg { min-width: 0; max-width: 100%; }
+.set-row .txt, .set-card .hint-box > span { overflow-wrap: anywhere; }
+.set-row .ctl > .input { width: 100%; min-width: 0; }
+.set-row .photos-folder-ctl > .input { flex: 1 1 0; }
+.app-shell .set-row .btn { max-width: 100%; white-space: normal; padding-block: 5px; line-height: 1.2; overflow-wrap: anywhere; }
+.set-row .seg { flex-wrap: wrap; }
+.set-row .seg button { flex: 1 1 auto; padding-inline: 8px; white-space: normal; }
+@media (max-width: 768px) {
+  .set-row:has(> .ctl) { flex-wrap: wrap; gap: 10px; }
+  .set-row > .txt { flex-basis: 45%; }
+  .set-card .set-row > .ctl { flex: 0 1 auto; margin-left: auto; }
+  .set-card .set-row > .ctl:is(:has(.input, .seg), .font-scale-row, .org-logo-ctl),
+  .set-card .org-save-row > .ctl { flex-basis: 100%; }
+  .set-row .seg { width: 100%; }
+  .org-save-row > .txt:empty { display: none; }
+  /* L'interrupteur reste avec son texte, même si une action supplémentaire passe dessous (e-mails). */
+  .set-row:has(> .ctl > .switch) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .set-row > .ctl:has(> .switch) { display: contents; }
+  .set-row > .ctl:has(> .switch) > button { grid-row: 2; grid-column: 1 / -1; justify-self: end; }
+  .account-card .account-list { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+  .account-card .account-list dt:not(:first-child) { margin-top: 0.55rem; }
+}

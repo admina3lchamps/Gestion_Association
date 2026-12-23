@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { RowSortDirective } from '../components/row-sort.directive';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -15,7 +16,7 @@ import { IconComponent } from '../components/icon.component';
 @Component({
   selector: 'div[app-admin-categories-dialog]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, RowSortDirective],
+  imports: [PluralPipe, CommonModule, FormsModule, IconComponent, RowSortDirective],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './admin-categories-dialog.component.html'
 })

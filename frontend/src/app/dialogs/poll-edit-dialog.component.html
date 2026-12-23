@@ -1,7 +1,7 @@
 <!-- Fenêtre « Nouveau sondage » / « Modifier le sondage » (état et enregistrement : PollsService) -->
 <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
      [attr.aria-label]="polls.editingPollId ? 'Modifier le sondage' : 'Nouveau sondage'">
-  <button type="button" class="modal-close" (click)="polls.closeModal()" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="polls.closeModal()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
   <h3>
     <app-icon class="win-icon" name="polls"></app-icon>
     {{ polls.editingPollId ? 'Modifier le sondage' : 'Nouveau sondage rapide' }}
@@ -9,9 +9,9 @@
 
   <div class="poll-type-switch" *ngIf="!polls.editingPollId" role="group" aria-label="Type de sondage">
     <button type="button" class="poll-type-btn" [class.active]="polls.draftType === 'DATE'"
-            (click)="polls.onTypeChange('DATE')">📅 Trouver une date</button>
+            (click)="polls.onTypeChange('DATE')"><app-icon class="sm" name="calendar"></app-icon> Trouver une date</button>
     <button type="button" class="poll-type-btn" [class.active]="polls.draftType === 'CHOICE'"
-            (click)="polls.onTypeChange('CHOICE')">🗳️ Vote / Choix</button>
+            (click)="polls.onTypeChange('CHOICE')"><app-icon class="sm" name="poll"></app-icon> Vote / Choix</button>
   </div>
 
   <p class="hint" *ngIf="polls.fromChat">Le sondage est envoyé dans la conversation et publié dans {{ nav.pathLabel('comms', 'polls') }} : il y est
@@ -55,7 +55,7 @@
       <button type="button" class="btn-remove-opt"
               *ngIf="polls.draftOptions.length > (polls.editingPollId ? 0 : 2)"
               (click)="polls.removeOptionRow(idx)"
-              [attr.aria-label]="'Retirer la proposition ' + (idx + 1)">✕</button>
+              [attr.aria-label]="'Retirer la proposition ' + (idx + 1)"><app-icon class="sm" name="x"></app-icon></button>
     </div>
 
     <button type="button" class="btn btn-outline-dark btn-sm" (click)="polls.addOptionRow()">

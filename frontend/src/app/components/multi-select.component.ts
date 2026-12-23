@@ -1,3 +1,4 @@
+import { IconComponent } from './icon.component';
 import { Component, ElementRef, EventEmitter, HostListener, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
@@ -14,13 +15,13 @@ export interface MultiSelectOption<T = string | number> {
 @Component({
   selector: 'app-multi-select',
   standalone: true,
-  imports: [CommonModule],
+  imports: [IconComponent, CommonModule],
   template: `
     <div class="ms" [class.open]="open">
       <button type="button" class="ms-toggle" [class.active]="selected.length > 0" (click)="open = !open"
               [attr.aria-expanded]="open" [attr.aria-label]="ariaLabel ? ariaLabel + ' : ' + summary : null">
         <span class="ms-text">{{ summary }}</span>
-        <span class="ms-caret" aria-hidden="true">▾</span>
+        <span class="ms-caret" aria-hidden="true"><app-icon class="sm" name="chev-down"></app-icon></span>
       </button>
       <!-- Cases à cocher natives : un groupe nommé (un « listbox » exigerait des enfants « option ») -->
       <div class="ms-panel" *ngIf="open" role="group" [attr.aria-label]="ariaLabel || 'Choix'">
@@ -41,7 +42,7 @@ export interface MultiSelectOption<T = string | number> {
     .ms-toggle {
       display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
       min-width: 150px; max-width: 240px; padding: 0 0.75rem;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 999px; min-height: 32px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); min-height: var(--control-h, 38px);
       font: inherit; font-size: 0.81rem; font-weight: 600; color: var(--muted); cursor: pointer;
     }
     .ms-toggle:hover { border-color: var(--primary); }

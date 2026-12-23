@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +13,7 @@ import { MultiSelectComponent } from '../components/multi-select.component';
 @Component({
   selector: 'div[app-task-filters]',
   standalone: true,
-  imports: [CommonModule, FormsModule, MultiSelectComponent],
+  imports: [IconComponent, CommonModule, FormsModule, MultiSelectComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './task-filters.component.html'
 })

@@ -27,6 +27,8 @@ export class AccountDialogComponent {
     return this.state.me!;
   }
 
+  protected readonly usernameParts = this.me.username.split(/(?<=[@.])/);
+
   /** Fermeture de la fenêtre */
   @Output() readonly closed = new EventEmitter<void>();
 

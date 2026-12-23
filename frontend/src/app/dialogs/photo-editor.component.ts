@@ -29,7 +29,7 @@ const MIN_SIZE = 0.05;
   template: `
     <div class="modal-card photo-editor-card" *ngIf="photos.editing as p" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
          aria-label="Retoucher la photo">
-      <button type="button" class="modal-close" (click)="photos.editing = null" title="Fermer" aria-label="Fermer">✕</button>
+      <button type="button" class="modal-close" (click)="photos.editing = null" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
       <div class="photo-editor-bar" role="toolbar" aria-label="Retouche">
         <button type="button" class="btn" (click)="rotate(-1)" [disabled]="!ready || saving" title="Pivoter d'un quart de tour vers la gauche">
           <app-icon class="sm" name="rotate-left"></app-icon><span>Pivoter à gauche</span></button>

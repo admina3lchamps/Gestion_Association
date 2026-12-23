@@ -1,17 +1,17 @@
 <ng-container *ngIf="appearance.detailNav === 'sides' && adherents.adherentIndex >= 0 && adherents.visibleAdherents.length > 1">
-  <button type="button" class="detail-side prev" [disabled]="adherents.adherentIndex === 0" (click)="adherents.openSiblingAdherent(-1)" aria-label="Adhérent précédent">‹</button>
-  <button type="button" class="detail-side next" [disabled]="adherents.adherentIndex === adherents.visibleAdherents.length - 1" (click)="adherents.openSiblingAdherent(1)" aria-label="Adhérent suivant">›</button>
+  <button type="button" class="detail-side prev" [disabled]="adherents.adherentIndex === 0" (click)="adherents.openSiblingAdherent(-1)" aria-label="Adhérent précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
+  <button type="button" class="detail-side next" [disabled]="adherents.adherentIndex === adherents.visibleAdherents.length - 1" (click)="adherents.openSiblingAdherent(1)" aria-label="Adhérent suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
 </ng-container>
 <div class="modal-card detail-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
      (touchstart)="detail.onDetailSwipeStart($event)" (touchend)="detail.onDetailSwipeEnd($event, true)">
-  <button type="button" class="modal-close" (click)="adherents.closeAdherent()" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="adherents.closeAdherent()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
   <div class="detail-nav" *ngIf="appearance.detailNav === 'top' && adherents.adherentIndex >= 0 && adherents.visibleAdherents.length > 1">
-    <button type="button" [disabled]="adherents.adherentIndex === 0" (click)="adherents.openSiblingAdherent(-1)" title="Précédent" aria-label="Adhérent précédent">‹</button>
+    <button type="button" [disabled]="adherents.adherentIndex === 0" (click)="adherents.openSiblingAdherent(-1)" title="Précédent" aria-label="Adhérent précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
     <span class="detail-pos">{{ adherents.adherentIndex + 1 }} / {{ adherents.visibleAdherents.length }}</span>
-    <button type="button" [disabled]="adherents.adherentIndex === adherents.visibleAdherents.length - 1" (click)="adherents.openSiblingAdherent(1)" title="Suivant" aria-label="Adhérent suivant">›</button>
+    <button type="button" [disabled]="adherents.adherentIndex === adherents.visibleAdherents.length - 1" (click)="adherents.openSiblingAdherent(1)" title="Suivant" aria-label="Adhérent suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
   </div>
   <div class="lock-banner" *ngIf="adherents.adherentLockedBy">
-    🔒 En cours d'édition par <strong>{{ adherents.adherentLockedBy }}</strong> : consultation seule pour le moment.
+    <app-icon class="sm" name="lock"></app-icon> En cours d'édition par <strong>{{ adherents.adherentLockedBy }}</strong> : consultation seule pour le moment.
   </div>
   <h3><app-icon class="win-icon" name="adherents"></app-icon> {{ d.id ? 'Adhérent' : 'Nouvel adhérent' }}</h3>
   <p class="hint" *ngIf="state.isAdmin && state.season?.editable === false && d.id != null">Fiche n°&nbsp;{{ d.id }}</p>

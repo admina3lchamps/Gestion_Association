@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, DestroyRef, DoCheck, Input, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -37,7 +38,7 @@ interface PresenceEventSelection {
 @Component({
   selector: '[app-settings-menu]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent,
+  imports: [PluralPipe, CommonModule, FormsModule, IconComponent, OrganizationIdentityComponent, NavEditorComponent,
     AccountingExportComponent, PrivacyPurgeComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './settings-menu.component.html'

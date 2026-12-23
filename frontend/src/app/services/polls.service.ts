@@ -1,3 +1,4 @@
+import { plural } from '../utils/typography';
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
@@ -415,7 +416,7 @@ export class PollsService {
       next: (res) => {
         this.emailSending = false;
         this.cancelEmailDialog();
-        this.state.showToast(`Sondage envoyé par e-mail à ${res.sent} membre(s)`);
+        this.state.showToast(`Sondage envoyé par e-mail à ${plural(res.sent, 'membre')}`);
       },
       error: (e: HttpErrorResponse) => {
         this.emailSending = false;

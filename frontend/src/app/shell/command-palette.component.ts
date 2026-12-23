@@ -56,7 +56,7 @@ interface SearchItem {
         </ng-container>
       </div>
       <p class="pop-empty" role="status" *ngIf="query.trim() && (pending || failed || !results.length)">
-        {{ pending ? 'Recherche en cours…' : failed ? 'Recherche incomplète : certaines rubriques sont indisponibles.' : 'Aucun résultat pour « ' + query + ' ».' }}
+        {{ pending ? 'Recherche en cours…' : failed ? 'Recherche incomplète : certaines rubriques sont indisponibles.' : 'Aucun résultat pour «&nbsp;' + query + '&nbsp;».' }}
       </p>
       <div class="palette-foot" aria-hidden="true"><span><span class="kbd">↑</span><span class="kbd">↓</span> choisir</span><span><span class="kbd">↵</span> ouvrir</span>
         <span><span class="kbd">Échap</span> fermer</span><span *ngIf="state.canEditSeason"><span class="kbd">Alt</span><span class="kbd">N</span> nouvelle tâche</span></div>

@@ -1,19 +1,19 @@
 <!-- Disposition « côtés » : grandes flèches semi-transparentes de part et d'autre de la fiche -->
 <ng-container *ngIf="appearance.detailNav === 'sides' && detail.detailIndex >= 0 && detail.detailCount > 1">
-  <button type="button" class="detail-side prev" [disabled]="detail.detailIndex === 0" (click)="detail.openSiblingDetail(-1)" aria-label="Élément précédent">‹</button>
-  <button type="button" class="detail-side next" [disabled]="detail.detailIndex === detail.detailCount - 1" (click)="detail.openSiblingDetail(1)" aria-label="Élément suivant">›</button>
+  <button type="button" class="detail-side prev" [disabled]="detail.detailIndex === 0" (click)="detail.openSiblingDetail(-1)" aria-label="Élément précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
+  <button type="button" class="detail-side next" [disabled]="detail.detailIndex === detail.detailCount - 1" (click)="detail.openSiblingDetail(1)" aria-label="Élément suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
 </ng-container>
 <div class="modal-card detail-card" [class.admin-wide]="panel.kind === 'admin'" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
      (touchstart)="detail.onDetailSwipeStart($event)" (touchend)="detail.onDetailSwipeEnd($event)">
-  <button type="button" class="modal-close" (click)="detail.closeDetail()" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="detail.closeDetail()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
   <!-- Élément précédent / suivant de la liste affichée (tâches, événements, entrées, historique…) -->
   <div class="detail-nav" *ngIf="appearance.detailNav === 'top' && detail.detailIndex >= 0 && detail.detailCount > 1">
-    <button type="button" [disabled]="detail.detailIndex === 0" (click)="detail.openSiblingDetail(-1)" title="Précédent" aria-label="Élément précédent">‹</button>
+    <button type="button" [disabled]="detail.detailIndex === 0" (click)="detail.openSiblingDetail(-1)" title="Précédent" aria-label="Élément précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
     <span class="detail-pos">{{ detail.detailIndex + 1 }} / {{ detail.detailCount }}</span>
-    <button type="button" [disabled]="detail.detailIndex === detail.detailCount - 1" (click)="detail.openSiblingDetail(1)" title="Suivant" aria-label="Élément suivant">›</button>
+    <button type="button" [disabled]="detail.detailIndex === detail.detailCount - 1" (click)="detail.openSiblingDetail(1)" title="Suivant" aria-label="Élément suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
   </div>
   <div class="lock-banner" *ngIf="detail.detailLockedBy">
-    🔒 En cours d'édition par <strong>{{ detail.detailLockedBy }}</strong> : consultation seule pour le moment.
+    <app-icon class="sm" name="lock"></app-icon> En cours d'édition par <strong>{{ detail.detailLockedBy }}</strong> : consultation seule pour le moment.
   </div>
 
   <ng-container [ngSwitch]="panel.kind">
@@ -42,7 +42,7 @@
               <button type="button" class="step-btn"
                       [disabled]="!detail.detailEditable || (!panel.draft.fixedDate && panel.draft.offsetValue <= tasks.minOffset)"
                       (click)="tasks.stepDraftOffset(panel.draft, -1, detailOffsetInput)"
-                      aria-label="Diminuer le décalage">−</button>
+                      aria-label="Diminuer le décalage"><app-icon class="sm" name="minus"></app-icon></button>
               <input #detailOffsetInput type="text" inputmode="numeric" maxlength="2" class="offset-input"
                      aria-label="Décalage (-9 à +9)" placeholder="—"
                      [value]="tasks.offsetInputValue(panel.draft)"
@@ -53,7 +53,7 @@
               <button type="button" class="step-btn"
                       [disabled]="!detail.detailEditable || (!panel.draft.fixedDate && panel.draft.offsetValue >= tasks.maxOffset)"
                       (click)="tasks.stepDraftOffset(panel.draft, 1, detailOffsetInput)"
-                      aria-label="Augmenter le décalage">+</button>
+                      aria-label="Augmenter le décalage"><app-icon class="sm" name="plus"></app-icon></button>
             </span>
           </div>
           <div class="form-row offset-cal-col">
@@ -64,7 +64,7 @@
                       (click)="tasks.openTaskCalendar(panel.draft)"
                       aria-haspopup="dialog" [attr.aria-expanded]="tasks.taskCalendarDraft === panel.draft"
                       [title]="panel.draft.fixedDate ? 'Date fixe choisie (' + (panel.draft.fixedDate | date:'dd/MM/yyyy') + ') — choisir une autre date' : 'Choisir directement la date de la tâche dans le calendrier'"
-                      aria-label="Choisir la date de la tâche dans le calendrier">📅</button>
+                      aria-label="Choisir la date de la tâche dans le calendrier"><app-icon class="sm" name="calendar"></app-icon></button>
               @defer (when tasks.taskCalendarDraft === panel.draft; prefetch on idle) {
                 @if (tasks.taskCalendarDraft === panel.draft && detail.detailEditable) {
                   <app-calendar-popup [anchor]="detailCalBtn" label="Choisir la date de la tâche"
@@ -86,14 +86,14 @@
           </div>
         </div>
         <p class="hint fixed-date-hint" *ngIf="panel.draft.fixedDate">
-          📅 Date fixe enregistrée ({{ panel.draft.fixedDate | date:'dd/MM/yyyy' }}). Utilisez − / + ou l'unité pour revenir à un décalage.
+          <app-icon class="sm" name="calendar"></app-icon> Date fixe enregistrée ({{ panel.draft.fixedDate | date:'dd/MM/yyyy' }}). Utilisez − / + ou l'unité pour revenir à un décalage.
         </p>
         <div class="form-row">
           <label for="detail-task-category">Catégorie</label>
           <select id="detail-task-category" *ngIf="tasks.customCategoryDraft !== panel.draft" [ngModel]="panel.draft.category || tasks.otherCategory"
                   (ngModelChange)="tasks.onCategorySelect(panel.draft, $event)" [disabled]="!detail.detailEditable">
             <option *ngFor="let c of tasks.categoryOptions" [value]="c">{{ c }}</option>
-            <option *ngIf="state.isBureau" [value]="tasks.newCategoryValue">➕ Nouvelle catégorie…</option>
+            <option *ngIf="state.isBureau" [value]="tasks.newCategoryValue">Nouvelle catégorie…</option>
           </select>
           <div class="stock-custom-row" *ngIf="tasks.customCategoryDraft === panel.draft">
             <input id="detail-task-category" type="text" [(ngModel)]="panel.draft.category" maxlength="60" placeholder="Nom de la nouvelle catégorie" />
@@ -300,14 +300,15 @@
           <span class="status-pill undo" *ngIf="c.revertOfId && !c.revertedById">Annulation de #{{ c.revertOfId }}</span>
           <span class="status-pill active" *ngIf="!c.revertedById && !c.revertOfId">{{ changeHistory.isNote(c) ? 'Mention' : 'Appliquée' }}</span>
         </p>
-        <p class="hint">{{ c.inserts }} ajout(s), {{ c.updates }} modification(s), {{ c.deletes }} suppression(s)</p>
+        <p class="hint">{{ c.inserts | plural:'ajout' }}, {{ c.updates | plural:'modification' }}, {{ c.deletes | plural:'suppression' }}</p>
         <ul class="change-details" *ngIf="c.details.length > 0">
           <li *ngFor="let d of c.details">{{ d | keepUnits }}</li>
         </ul>
         <div class="modal-actions">
           <span class="detail-left-actions">
             <button type="button" class="btn-undo" [disabled]="!changeHistory.canUndo(c)" (click)="changeHistory.undo(c)">
-              {{ changeHistory.undoInProgress ? '⏳ Annulation…' : '↩️ Annuler cette modification' }}
+              <app-icon class="sm" [name]="changeHistory.undoInProgress ? 'clock' : 'undo'"></app-icon>
+              {{ changeHistory.undoInProgress ? 'Annulation…' : 'Annuler cette modification' }}
             </button>
           </span>
           <button type="button" class="btn btn-outline" (click)="detail.closeDetail()">Fermer</button>
@@ -322,7 +323,7 @@
       <button class="btn btn-outline detail-duplicate" *ngIf="panel.kind === 'task' && state.canEditSeason" [disabled]="detail.saving" (click)="detail.duplicateTask()"
               title="Créer une copie de cette tâche (avec les valeurs affichées) dans la même activité">⧉ Dupliquer</button>
       <button class="btn btn-outline detail-duplicate" *ngIf="panel.kind === 'event' && state.canEditSeasonBureau" [disabled]="detail.saving" (click)="detail.duplicateEvent()"
-              title="Créer une copie de cet événement et de toutes ses tâches (statuts remis à « À faire »)">⧉ Dupliquer</button>
+              title="Créer une copie de cet événement et de toutes ses tâches (statuts remis à «&nbsp;À faire&nbsp;»)">⧉ Dupliquer</button>
       <button class="btn btn-outline detail-duplicate" *ngIf="panel.kind === 'todo' && panel.draft.id && state.canEditTodos" [disabled]="detail.saving" (click)="detail.duplicateTodo()"
               title="Créer une copie de cette chose à faire (avec les valeurs affichées)">⧉ Dupliquer</button>
     </span>

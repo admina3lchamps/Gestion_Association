@@ -1,19 +1,19 @@
 <!-- Disposition « côtés » : grandes flèches semi-transparentes de part et d'autre de la fiche -->
 <ng-container *ngIf="appearance.detailNav === 'sides' && fadmin.detailIndex >= 0 && fadmin.detailCount > 1">
-  <button type="button" class="detail-side prev" [disabled]="fadmin.detailIndex === 0" (click)="fadmin.openSibling(-1)" aria-label="Élément précédent">‹</button>
-  <button type="button" class="detail-side next" [disabled]="fadmin.detailIndex === fadmin.detailCount - 1" (click)="fadmin.openSibling(1)" aria-label="Élément suivant">›</button>
+  <button type="button" class="detail-side prev" [disabled]="fadmin.detailIndex === 0" (click)="fadmin.openSibling(-1)" aria-label="Élément précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
+  <button type="button" class="detail-side next" [disabled]="fadmin.detailIndex === fadmin.detailCount - 1" (click)="fadmin.openSibling(1)" aria-label="Élément suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
 </ng-container>
 <div class="modal-card detail-card admin-wide festival-admin-detail" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
      aria-label="Entrée administrative de la fête"
      (touchstart)="fadmin.onSwipeStart($event)" (touchend)="fadmin.onSwipeEnd($event)">
-  <button type="button" class="modal-close" (click)="fadmin.closeDetail()" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="fadmin.closeDetail()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
   <div class="detail-nav" *ngIf="appearance.detailNav === 'top' && fadmin.detailIndex >= 0 && fadmin.detailCount > 1">
-    <button type="button" [disabled]="fadmin.detailIndex === 0" (click)="fadmin.openSibling(-1)" title="Précédent" aria-label="Élément précédent">‹</button>
+    <button type="button" [disabled]="fadmin.detailIndex === 0" (click)="fadmin.openSibling(-1)" title="Précédent" aria-label="Élément précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
     <span class="detail-pos">{{ fadmin.detailIndex + 1 }} / {{ fadmin.detailCount }}</span>
-    <button type="button" [disabled]="fadmin.detailIndex === fadmin.detailCount - 1" (click)="fadmin.openSibling(1)" title="Suivant" aria-label="Élément suivant">›</button>
+    <button type="button" [disabled]="fadmin.detailIndex === fadmin.detailCount - 1" (click)="fadmin.openSibling(1)" title="Suivant" aria-label="Élément suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
   </div>
   <div class="lock-banner" *ngIf="fadmin.lockedBy">
-    🔒 En cours d'édition par <strong>{{ fadmin.lockedBy }}</strong> : consultation seule pour le moment.
+    <app-icon class="sm" name="lock"></app-icon> En cours d'édition par <strong>{{ fadmin.lockedBy }}</strong> : consultation seule pour le moment.
   </div>
 
   <h3><app-icon class="win-icon" name="admin"></app-icon> Entrée administrative</h3>

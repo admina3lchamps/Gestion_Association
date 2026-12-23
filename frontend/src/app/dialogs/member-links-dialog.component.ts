@@ -111,7 +111,7 @@ export class MemberLinksDialogComponent {
     this.api.setMemberLink(n.username.trim(), choice.personId, n.displayName.trim()).subscribe({
       next: (links) => {
         this.memberLinks = links;
-        this.state.showToast(`${n.displayName.trim()} relié(e) à ${choice.name}`);
+        this.state.showToast(`Compte de ${n.displayName.trim()} relié à ${choice.name}`);
         this.newLink = { username: '', displayName: '', personId: null };
       },
       error: (e: HttpErrorResponse) => this.state.showToast(e.error?.message ?? "Erreur lors de l'enregistrement")

@@ -1,3 +1,4 @@
+import { plural } from '../utils/typography';
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { concatMap, Observable } from 'rxjs';
@@ -526,7 +527,7 @@ export class GymService {
         this.saving = false;
         this.apply(r.overview);
         this.importWarnings = r.warnings ?? [];
-        this.state.showToast(`Import terminé : ${r.created} ajouté(s), ${r.updated} mis à jour, ${r.payments} paiement(s)`);
+        this.state.showToast(`Import terminé : ${plural(r.created, 'ajouté')}, ${r.updated} mis à jour, ${plural(r.payments, 'paiement')}`);
       },
       error: (e: HttpErrorResponse) => {
         this.saving = false;

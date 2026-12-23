@@ -1,3 +1,4 @@
+import { IconComponent } from './icon.component';
 import {
   AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, EventEmitter, HostListener, Input,
   NgZone, OnDestroy, OnInit, Output, ViewChild
@@ -26,15 +27,16 @@ import {
 @Component({
   selector: 'app-calendar-popup',
   standalone: true,
+  imports: [IconComponent],
   template: `
     <div #panel class="cal-panel ms-panel" role="dialog" aria-modal="true" [attr.aria-label]="label"
          (keydown)="onKeydown($event)">
       <div class="cal-head">
         <button type="button" class="cal-nav" (click)="shiftMonth(-1)" [disabled]="!canPrev"
-                aria-label="Mois précédent" title="Mois précédent">‹</button>
+                aria-label="Mois précédent" title="Mois précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
         <span class="cal-title" [id]="titleId" aria-live="polite">{{ title }}</span>
         <button type="button" class="cal-nav" (click)="shiftMonth(1)" [disabled]="!canNext"
-                aria-label="Mois suivant" title="Mois suivant">›</button>
+                aria-label="Mois suivant" title="Mois suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
       </div>
       <table class="cal-grid" role="grid" [attr.aria-labelledby]="titleId">
         <thead>

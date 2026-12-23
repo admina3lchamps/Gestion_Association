@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { Component, Input, OnChanges, inject, ChangeDetectionStrategy } from '@angular/core';
 import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
@@ -20,7 +21,7 @@ import { screenRefresh } from '../utils/screen-refresh';
 @Component({
   selector: 'section[app-messages-page]',
   standalone: true,
-  imports: [PersonComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, BureauEmailComponent, AutoGrowDirective],
+  imports: [PluralPipe, PersonComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, BureauEmailComponent, AutoGrowDirective],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './messages-page.component.html'
 })

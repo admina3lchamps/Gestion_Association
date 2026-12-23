@@ -181,7 +181,7 @@ export class MyTasksService {
         if (mine.tasks.length > 0) {
           this.showMyTasks = true;
         } else {
-          this.state.showToast('Toutes vos tâches sont terminées 🎉');
+          this.state.showToast('Toutes vos tâches sont terminées !');
         }
       },
       error: (e) => console.error(e)

@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { ChangeDetectionStrategy, Component, EventEmitter, Output, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AppStateService } from '../services/app-state.service';
@@ -96,12 +97,12 @@ const QUESTIONS: Question[] = [
 @Component({
   selector: 'div[app-help-dialog]',
   standalone: true,
-  imports: [FormsModule],
+  imports: [IconComponent, FormsModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   host: { '(click)': 'closed.emit()' },
   template: `
     <div class="modal-card faq" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="faq-title">
-      <button type="button" class="modal-close" (click)="closed.emit()" title="Fermer" aria-label="Fermer">✕</button>
+      <button type="button" class="modal-close" (click)="closed.emit()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
       <h3 id="faq-title">Aide · Questions fréquentes</h3>
       <p class="hint">Pour votre profil : {{ state.profileLabel }}</p>
       <label class="form-row">Rechercher dans l’aide

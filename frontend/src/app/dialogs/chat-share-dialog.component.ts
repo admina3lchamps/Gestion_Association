@@ -19,7 +19,7 @@ import { initialsOf } from '../utils/text';
   template: `
     <div class="modal-card chat-dialog" *ngIf="chat.share as share" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
          aria-label="Partager dans la messagerie">
-      <button type="button" class="modal-close" (click)="chat.share = undefined" title="Fermer" aria-label="Fermer">✕</button>
+      <button type="button" class="modal-close" (click)="chat.share = undefined" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
       <h3>Partager dans la messagerie</h3>
       <p class="hint">{{ share.kind === 'POLL' ? 'Sondage' : share.kind === 'PHOTOS' ? 'Galerie' : 'Message du bureau' }} : <b>{{ share.title }}</b></p>
       <div class="chat-people">

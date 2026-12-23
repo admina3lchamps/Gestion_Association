@@ -1,35 +1,42 @@
-<div class="panel-header stocks-header">
+<div class="panel-header stocks-header stock-actions">
   <div class="stocks-header-actions">
-    <button type="button" class="btn btn-primary" *ngIf="stocks.canEdit" (click)="stocks.openNewModal()">+ Ajouter un article</button>
+    <button type="button" class="btn btn-primary" *ngIf="stocks.canEdit" (click)="stocks.openNewModal()"><app-icon class="sm" name="plus"></app-icon>Ajouter un article</button>
     <!-- Smartphone : boutons réduits à une icône (libellé lu par les lecteurs d'écran) -->
     <button type="button" class="btn btn-outline-dark" [class.stock-icon-btn]="appearance.isMobile"
             *ngIf="stocks.lowStockCount > 0" (click)="stocks.copyShoppingList()"
             title="Copier la liste de courses">
-      <span *ngIf="!appearance.isMobile">📋 Copier la liste de courses ({{ stocks.lowStockCount }})</span>
+      <span *ngIf="!appearance.isMobile"><app-icon class="sm" name="clipboard"></app-icon> Copier la liste de courses ({{ stocks.lowStockCount }})</span>
       <ng-container *ngIf="appearance.isMobile">
-        <span aria-hidden="true">📋</span>
+        <span aria-hidden="true"><app-icon class="sm" name="clipboard"></app-icon></span>
         <span class="visually-hidden">Copier la liste de courses : </span>
         <span class="stock-icon-count">{{ stocks.lowStockCount }}</span>
-        <span class="visually-hidden"> article(s) à racheter</span>
+        <span class="visually-hidden"> {{ stocks.lowStockCount > 1 ? 'articles' : 'article' }} à racheter</span>
       </ng-container>
     </button>
     <!-- Bureau : export Excel sur l'appareil (ordinateur) ou dans le dossier SharePoint « Stocks » -->
     <ng-container *ngIf="stocks.canExport && stocks.items.length > 0">
       <a class="btn btn-outline-dark" *ngIf="!appearance.isMobile" [href]="stocks.exportUrl" download
-         title="Télécharger le stock au format Excel (.xlsx) sur cet appareil">⬇ Exporter (Excel)</a>
+         title="Télécharger le stock au format Excel (.xlsx) sur cet appareil"><app-icon class="sm" name="download"></app-icon> Exporter (Excel)</a>
       <button type="button" class="btn btn-outline-dark" [class.stock-icon-btn]="appearance.isMobile"
               *ngIf="state.sharePointConfig?.enabled"
               [disabled]="stocks.exportingToSharePoint" (click)="stocks.exportToSharePoint()"
-              [attr.aria-label]="appearance.isMobile ? 'Exporter le stock (Excel) vers le dossier SharePoint « Stocks »' : null"
-              title="Déposer le stock au format Excel dans le dossier SharePoint « Stocks »">
-        <app-icon name="sharepoint" *ngIf="appearance.isMobile"></app-icon>
-        <span *ngIf="!appearance.isMobile">{{ stocks.exportingToSharePoint ? 'Envoi vers SharePoint…' : '📁 Exporter vers SharePoint' }}</span>
+              [attr.aria-label]="appearance.isMobile ? 'Exporter le stock (Excel) vers le dossier SharePoint «&nbsp;Stocks&nbsp;»' : null"
+              title="Déposer le stock au format Excel dans le dossier SharePoint «&nbsp;Stocks&nbsp;»">
+        <app-icon name="sharepoint" [class.sm]="!appearance.isMobile"></app-icon>
+        <span *ngIf="!appearance.isMobile">{{ stocks.exportingToSharePoint ? 'Envoi vers SharePoint…' : 'Exporter vers SharePoint' }}</span>
       </button>
+    </ng-container>
+  </div>
+  <div class="stocks-header-actions stock-management" *ngIf="stocks.canEdit">
+    <button type="button" class="btn btn-outline-dark" (click)="stocks.openCategories()">Catégories…</button>
+    <ng-container *ngIf="stocks.canDelete">
+      <button type="button" class="btn btn-outline-dark" (click)="stocks.openReferences('locations')">Lieux…</button>
+      <button type="button" class="btn btn-outline-dark" (click)="stocks.openReferences('units')">Unités…</button>
     </ng-container>
   </div>
 </div>
 
-<div class="stock-filter-selects stock-filter-bar">
+<div class="toolbar stocks-toolbar stock-filter-bar">
     <select class="stock-filter-select" [class.filter-on]="stocks.filterMode !== 'all'" [ngModel]="stocks.filterMode"
             (ngModelChange)="stocks.setFilter($event)" aria-label="Filtrer par catégorie ou état du stock">
       <option value="all">Tous les articles ({{ stocks.items.length }})</option>
@@ -51,20 +58,10 @@
     <option [ngValue]="''">Sans lieu</option>
     <option *ngFor="let place of stocks.references.locations; trackBy: trackByName" [ngValue]="place">{{ place }}</option>
   </select>
-</div>
-<div class="stocks-header-actions stock-management" *ngIf="stocks.canEdit">
-  <button type="button" class="btn btn-outline-dark" (click)="stocks.openCategories()">Catégories…</button>
-  <ng-container *ngIf="stocks.canDelete">
-    <button type="button" class="btn btn-outline-dark" (click)="stocks.openReferences('locations')">Lieux…</button>
-    <button type="button" class="btn btn-outline-dark" (click)="stocks.openReferences('units')">Unités…</button>
-  </ng-container>
-</div>
-
-<div class="toolbar stocks-toolbar">
   <div class="stock-search-wrap">
     <input type="search" class="stock-search-input" [ngModel]="stocks.searchQuery"
            (ngModelChange)="stocks.onSearchChange($event)"
-           placeholder="Rechercher un article, un rangement, un emprunteur…"
+           placeholder="Rechercher…" title="Rechercher un article, un rangement, un emprunteur…"
            aria-label="Rechercher dans les stocks" />
   </div>
 </div>
@@ -99,21 +96,21 @@
 <div class="modal-backdrop" *ngIf="stocks.modalOpen" (click)="stocks.closeModal()">
   <ng-container *ngIf="appearance.detailNav === 'sides' && stocks.editingIndex >= 0 && stocks.visibleItems.length > 1">
     <button type="button" class="detail-side prev" [disabled]="stocks.editingIndex === 0"
-            (click)="$event.stopPropagation(); stocks.openSiblingItem(-1)" aria-label="Article précédent">‹</button>
+            (click)="$event.stopPropagation(); stocks.openSiblingItem(-1)" aria-label="Article précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
     <button type="button" class="detail-side next" [disabled]="stocks.editingIndex === stocks.visibleItems.length - 1"
-            (click)="$event.stopPropagation(); stocks.openSiblingItem(1)" aria-label="Article suivant">›</button>
+            (click)="$event.stopPropagation(); stocks.openSiblingItem(1)" aria-label="Article suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
   </ng-container>
 
   <div class="modal-card detail-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
        [attr.aria-label]="stocks.editingId ? 'Fiche article de stock' : 'Nouvel article de stock'"
        (touchstart)="stocks.onSwipeStart($event)" (touchend)="stocks.onSwipeEnd($event)">
-    <button type="button" class="modal-close" (click)="stocks.closeModal()" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="stocks.closeModal()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <div class="detail-nav" *ngIf="appearance.detailNav === 'top' && stocks.editingIndex >= 0 && stocks.visibleItems.length > 1">
       <button type="button" [disabled]="stocks.editingIndex === 0" (click)="stocks.openSiblingItem(-1)"
-              title="Article précédent" aria-label="Article précédent">‹</button>
+              title="Article précédent" aria-label="Article précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
       <span class="detail-pos">{{ stocks.editingIndex + 1 }} / {{ stocks.visibleItems.length }}</span>
       <button type="button" [disabled]="stocks.editingIndex === stocks.visibleItems.length - 1" (click)="stocks.openSiblingItem(1)"
-              title="Article suivant" aria-label="Article suivant">›</button>
+              title="Article suivant" aria-label="Article suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
     </div>
 
     <h3>
@@ -135,7 +132,7 @@
         <select id="stock-cat-input" *ngIf="!stocks.customCategory" [ngModel]="stocks.draft.category"
                 (ngModelChange)="stocks.onCategorySelect($event)" [disabled]="!stocks.canEdit">
           <option *ngFor="let c of stocks.categoryOptions" [value]="c">{{ c }}</option>
-          <option [value]="stocks.customValue">➕ Nouvelle catégorie…</option>
+          <option [value]="stocks.customValue">Nouvelle catégorie…</option>
         </select>
         <div class="stock-custom-row" *ngIf="stocks.customCategory">
           <input id="stock-cat-input" type="text" [(ngModel)]="stocks.draft.category" maxlength="80"
@@ -150,7 +147,7 @@
                 (ngModelChange)="stocks.onSubcategorySelect($event)" [disabled]="!stocks.canEdit">
           <option value="">— Aucune —</option>
           <option *ngFor="let s of stocks.subcategoryOptions" [value]="s">{{ s }}</option>
-          <option [value]="stocks.customValue">➕ Nouvelle sous-catégorie…</option>
+          <option [value]="stocks.customValue">Nouvelle sous-catégorie…</option>
         </select>
         <div class="stock-custom-row" *ngIf="stocks.customSubcategory">
           <input id="stock-subcat-input" type="text" [(ngModel)]="stocks.draft.subcategory" maxlength="80"
@@ -178,11 +175,11 @@
         <div class="stock-modal-qty">
           <button type="button" class="stock-step-btn" *ngIf="stocks.canEdit"
                   (click)="stocks.stepDraftQuantity(-1)" [disabled]="stocks.draft.quantity <= 0"
-                  aria-label="Retirer 1">−</button>
+                  aria-label="Retirer 1"><app-icon class="sm" name="minus"></app-icon></button>
           <input id="stock-qty-input" type="number" min="0" inputmode="numeric" [(ngModel)]="stocks.draft.quantity"
                  [readonly]="!stocks.canEdit" />
           <button type="button" class="stock-step-btn" *ngIf="stocks.canEdit"
-                  (click)="stocks.stepDraftQuantity(1)" aria-label="Ajouter 1">+</button>
+                  (click)="stocks.stepDraftQuantity(1)" aria-label="Ajouter 1"><app-icon class="sm" name="plus"></app-icon></button>
         </div>
       </div>
       <div class="form-row">
@@ -193,7 +190,7 @@
         </select>
       </div>
       <div class="form-row">
-        <label for="stock-min-input">Seuil « à racheter »</label>
+        <label for="stock-min-input">Seuil «&nbsp;à racheter&nbsp;»</label>
         <input id="stock-min-input" type="number" min="0" inputmode="numeric" [(ngModel)]="stocks.draft.minQuantity"
                [readonly]="!stocks.canEdit" title="0 = pas d'alerte" />
       </div>
@@ -244,7 +241,7 @@
      la même que « Sections » des Notes. Une catégorie se désigne par son nom ; seule une catégorie sans article se supprime. -->
 <div class="modal-backdrop" *ngIf="stocks.showCategoriesModal" (click)="stocks.showCategoriesModal = false">
   <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Catégories">
-    <button type="button" class="modal-close" (click)="stocks.showCategoriesModal = false" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="stocks.showCategoriesModal = false" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3><app-icon class="win-icon" name="box"></app-icon> Catégories</h3>
     <p class="hint">Pour tous. Glissez la poignée pour changer l'ordre.
       {{ stocks.canDelete ? 'Seule une catégorie sans article se supprime.' : 'La suppression est réservée au bureau.' }}</p>
@@ -254,10 +251,10 @@
                 title="Glisser pour déplacer (ou flèches haut / bas)"><app-icon class="sm" name="grip"></app-icon></button>
         <input #catInput type="text" [value]="cat" maxlength="80" [attr.aria-label]="'Nom de la catégorie ' + cat" [disabled]="!stocks.canEdit"
                (blur)="stocks.renameCategory(cat, catInput)" (keydown.enter)="catInput.blur()" />
-        <span class="admin-cat-count" [title]="stocks.categoryCount(cat) + ' article(s)'">{{ stocks.categoryCount(cat) }}</span>
+        <span class="admin-cat-count" [title]="stocks.categoryCount(cat) | plural:'article'">{{ stocks.categoryCount(cat) }}</span>
         <button type="button" class="tile-move" [disabled]="!stocks.canDelete || stocks.categoryCount(cat) > 0"
                 (click)="stocks.deleteCategory(cat)" [title]="stocks.categoryDeleteHint(cat)"
-                [attr.aria-label]="'Supprimer la catégorie ' + cat">✕</button>
+                [attr.aria-label]="'Supprimer la catégorie ' + cat"><app-icon class="sm" name="x"></app-icon></button>
       </div>
     </div>
     <p class="hint" *ngIf="stocks.categories.length === 0">Aucune catégorie pour le moment.</p>
@@ -276,7 +273,7 @@
 <div class="modal-backdrop" *ngIf="stocks.referenceDialog as kind" (click)="stocks.referenceDialog = null">
   <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
        aria-labelledby="stock-reference-title">
-    <button type="button" class="modal-close" (click)="stocks.referenceDialog = null" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="stocks.referenceDialog = null" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3 id="stock-reference-title">{{ kind === 'locations' ? 'Lieux de rangement' : 'Unités de stock' }}</h3>
     <p class="hint">Un choix utilisé ne peut être supprimé qu'après réaffectation des articles concernés.</p>
     <div class="tile-row admin-cat-row" *ngFor="let name of stocks.references[kind]; trackBy: trackByName">
@@ -285,7 +282,7 @@
                [attr.aria-label]="'Renommer ' + name" [readOnly]="stocks.referenceSaving"
                (blur)="stocks.changeReference(kind, name, referenceInput)" (keydown.enter)="referenceInput.blur()" />
         <button type="button" class="tile-move" [disabled]="stocks.referenceSaving" (click)="stocks.removeReference(kind, name)"
-                [attr.aria-label]="'Supprimer ' + name" title="Supprimer">✕</button>
+                [attr.aria-label]="'Supprimer ' + name" title="Supprimer"><app-icon class="sm" name="x"></app-icon></button>
       </ng-container>
       <ng-template #defaultUnit><span>{{ name }} (par défaut)</span></ng-template>
     </div>

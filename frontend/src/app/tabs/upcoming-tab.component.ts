@@ -8,8 +8,7 @@ import { AppearanceService } from '../services/appearance.service';
 import { EventTaskGroup, TasksService } from '../services/tasks.service';
 import { MyTasksService } from '../services/my-tasks.service';
 import { DetailService } from '../services/detail.service';
-import { TaskFiltersComponent } from './task-filters.component';
-import { OnlyMineComponent } from './only-mine.component';
+import { PlanningToolbarComponent } from './planning-toolbar.component';
 import { MenuOption, MenuSelectComponent, personOptions } from '../components/menu-select.component';
 import { DashboardResponse, PlanningTask } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
@@ -33,7 +32,7 @@ export interface UpcomingRow {
 @Component({
   selector: 'section[app-upcoming-tab]',
   standalone: true,
-  imports: [PersonComponent, CommonModule, FormsModule, IconComponent, TaskFiltersComponent, OnlyMineComponent, MenuSelectComponent],
+  imports: [PersonComponent, CommonModule, FormsModule, IconComponent, PlanningToolbarComponent, MenuSelectComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './upcoming-tab.component.html'
 })

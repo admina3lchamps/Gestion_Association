@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, DoCheck, inject } from '@angular/core';
@@ -24,7 +25,7 @@ type PersonDraft = Omit<FestivalParticipant, 'id'>;
   selector: 'section[app-festival-tab]',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [CommonModule, FormsModule, PersonComponent],
+  imports: [IconComponent, CommonModule, FormsModule, PersonComponent],
   templateUrl: './festival-tab.component.html'
 })
 export class FestivalTabComponent implements DoCheck {

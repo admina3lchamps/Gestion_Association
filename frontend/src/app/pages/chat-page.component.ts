@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { AfterViewChecked, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { AvatarsService } from '../services/avatars.service';
 import { CommonModule } from '@angular/common';
@@ -31,7 +32,7 @@ import { screenRefresh } from '../utils/screen-refresh';
   selector: 'section[app-chat-page]',
   host: { class: 'panel bare' },
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, SharePointBrowserComponent],
+  imports: [PluralPipe, CommonModule, FormsModule, IconComponent, SharePointBrowserComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './chat-page.component.html'
 })

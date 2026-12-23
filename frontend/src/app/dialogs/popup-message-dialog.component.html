@@ -1,5 +1,5 @@
 <div class="modal-card message-card" role="dialog" aria-modal="true" [attr.aria-label]="pm.title">
-  <button type="button" class="modal-close" (click)="messages.closePopup()" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="messages.closePopup()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
   <h3><app-icon class="win-icon" name="messages"></app-icon> {{ pm.title }}</h3>
   <p class="message-body" *ngIf="pm.body">{{ pm.body }}</p>
   <label class="check-row">

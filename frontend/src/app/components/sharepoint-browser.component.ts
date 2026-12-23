@@ -1,3 +1,5 @@
+import { PluralPipe } from './plural.pipe';
+import { IconComponent } from './icon.component';
 import { Component, EventEmitter, HostBinding, Input, OnInit, Output, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -7,7 +9,7 @@ import { SharePointConfig, SharePointItem } from '../models/planning.models';
 import { DOCUMENT_FILE_TYPES, formatFileSize } from '../utils/files';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { readRetrying, screenRefresh } from '../utils/screen-refresh';
-import { keepUnits } from '../utils/typography';
+import { keepUnits, plural } from '../utils/typography';
 
 /**
  * Documents de l'association (bibliothèque SharePoint) : parcourir les dossiers, rechercher un fichier,
@@ -16,7 +18,7 @@ import { keepUnits } from '../utils/typography';
 @Component({
   selector: 'app-sharepoint-browser',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [PluralPipe, IconComponent, CommonModule, FormsModule],
   template: `
     <div class="sp">
       <button type="button" class="sp-back-hook" *ngIf="backDepth > 0" hidden aria-hidden="true" tabindex="-1" (click)="goBack()"></button>
@@ -28,26 +30,26 @@ import { keepUnits } from '../utils/typography';
       <nav class="sp-crumbs" *ngIf="searchResults === null">
         <ng-container *ngFor="let c of breadcrumb; let last = last">
           <button type="button" class="sp-crumb" [disabled]="last" (click)="open(c.path)">{{ c.name }}</button>
-          <span *ngIf="!last" class="sp-sep">›</span>
+          <span *ngIf="!last" class="sp-sep"><app-icon class="sm" name="chev-right"></app-icon></span>
         </ng-container>
       </nav>
       <div class="sp-crumbs" *ngIf="searchResults !== null">
-        <span>{{ searchResults.length }} résultat(s) pour « {{ lastQuery }} »</span>
+        <span>{{ searchResults.length | plural:'résultat' }} pour «&nbsp;{{ lastQuery }}&nbsp;»</span>
         <button type="button" class="sp-btn" (click)="clearSearch()">Revenir au dossier</button>
       </div>
 
       <div class="sp-actions" *ngIf="searchResults === null && canWrite && !pickMode">
-        <!-- Smartphone : « + Fichiers » ouvre le gestionnaire de fichiers (types de documents, sans appareil photo ni
-             enregistreur) ; « + Photos / vidéos » ouvre la galerie. Le « + » indique un ajout dans le dossier -->
-        <label class="sp-btn sp-primary" [class.disabled]="uploading">
-          {{ uploading ? 'Envoi en cours…' : (touch ? '+ 📂 Fichiers…' : 'Déposer des fichiers…') }}
-          <input #file type="file" multiple hidden [disabled]="uploading" [attr.accept]="touch ? documentTypes : null" (change)="upload(file)" />
-        </label>
-        <label class="sp-btn" *ngIf="touch" [class.disabled]="uploading" title="Ajouter des photos ou vidéos de l'appareil dans ce dossier">
-          + 🖼️ Photos / vidéos…
-          <input #media type="file" multiple hidden [disabled]="uploading" accept="image/*,video/*" (change)="upload(media)" />
-        </label>
-        <button type="button" class="sp-btn" *ngIf="!newFolderOpen" (click)="newFolderOpen = true">+ Dossier</button>
+        <!-- Smartphone : séparer le gestionnaire de fichiers de la galerie. -->
+        <button type="button" class="sp-btn sp-primary" [disabled]="uploading" (click)="file.click()">
+          <app-icon class="sm" name="upload"></app-icon> {{ uploading ? 'Envoi en cours…' : (touch ? 'Fichiers…' : 'Déposer des fichiers…') }}
+        </button>
+        <input #file type="file" multiple hidden [disabled]="uploading" [attr.accept]="touch ? documentTypes : null" (change)="upload(file)" />
+        <button type="button" class="sp-btn" *ngIf="touch" [disabled]="uploading" (click)="media.click()"
+                title="Ajouter des photos ou vidéos de l'appareil dans ce dossier">
+          <app-icon class="sm" name="image"></app-icon> Photos / vidéos…
+        </button>
+        <input #media type="file" multiple hidden [disabled]="uploading" accept="image/*,video/*" (change)="upload(media)" />
+        <button type="button" class="sp-btn" *ngIf="!newFolderOpen" (click)="newFolderOpen = true"><app-icon class="sm" name="plus"></app-icon>Dossier</button>
         <form class="sp-newfolder" *ngIf="newFolderOpen" (ngSubmit)="createFolder()">
           <input name="folder" [(ngModel)]="newFolderName" placeholder="Nom du dossier" autofocus />
           <button type="submit" class="sp-btn" [disabled]="!newFolderName.trim()">Créer</button>
@@ -62,13 +64,13 @@ import { keepUnits } from '../utils/typography';
       <ul class="sp-list" *ngIf="!loading">
         <li *ngFor="let it of (searchResults ?? items)">
           <button type="button" class="sp-item" (click)="activate(it)">
-            <span class="sp-ico">{{ it.folder ? '📁' : fileIcon(it) }}</span>
+            <app-icon class="sp-ico" [name]="it.folder ? 'folder' : fileIcon(it)"></app-icon>
             <span class="sp-name">
               {{ it.name }}
               <small *ngIf="searchResults !== null && it.path">{{ it.path }}</small>
             </span>
             <span class="sp-meta">
-              <ng-container *ngIf="it.folder">{{ it.childCount ?? 0 }} élément(s)</ng-container>
+              <ng-container *ngIf="it.folder">{{ it.childCount ?? 0 | plural:'élément' }}</ng-container>
               <ng-container *ngIf="!it.folder">{{ size(it.size) }}</ng-container>
               <small *ngIf="it.lastModified">{{ it.lastModified | date: 'dd/MM/yyyy' }}<ng-container *ngIf="it.lastModifiedBy"> · {{ it.lastModifiedBy }}</ng-container></small>
             </span>
@@ -80,7 +82,7 @@ import { keepUnits } from '../utils/typography';
       </ul>
 
       <p class="sp-foot" *ngIf="config?.webUrl && !pickMode">
-        <a [href]="config!.webUrl" target="_blank" rel="noopener noreferrer">Ouvrir la bibliothèque dans SharePoint ↗</a>
+        <a [href]="config!.webUrl" target="_blank" rel="noopener noreferrer">Ouvrir la bibliothèque dans SharePoint <app-icon class="sm" name="external"></app-icon></a>
       </p>
     </div>
   `,
@@ -293,7 +295,7 @@ export class SharePointBrowserComponent implements OnInit {
     const next = (i: number): void => {
       if (i >= files.length) {
         this.uploading = false;
-        this.info = `${done} fichier(s) déposé(s).`;
+        this.info = `${plural(done, 'fichier déposé', 'fichiers déposés')}.`;
         this.open(this.path);
         return;
       }
@@ -322,13 +324,12 @@ export class SharePointBrowserComponent implements OnInit {
 
   fileIcon(it: SharePointItem): string {
     const n = it.name.toLowerCase();
-    if (/\.(docx?|odt|rtf)$/.test(n)) return '📝';
-    if (/\.(xlsx?|ods|csv)$/.test(n)) return '📊';
-    if (/\.(pptx?|odp)$/.test(n)) return '📽️';
-    if (/\.pdf$/.test(n)) return '📕';
-    if (/\.(png|jpe?g|gif|webp|heic|svg)$/.test(n)) return '🖼️';
-    if (/\.(mp4|mov|avi|mkv)$/.test(n)) return '🎞️';
-    return '📄';
+    if (/\.(docx?|odt|rtf)$/.test(n)) return 'note';
+    if (/\.(xlsx?|ods|csv)$/.test(n)) return 'chart';
+    if (/\.(pptx?|odp)$/.test(n)) return 'board';
+    if (/\.(png|jpe?g|gif|webp|heic|svg)$/.test(n)) return 'image';
+    if (/\.(mp4|mov|avi|mkv)$/.test(n)) return 'video';
+    return 'file';
   }
 
   private fail(e: HttpErrorResponse, prefix = ''): void {

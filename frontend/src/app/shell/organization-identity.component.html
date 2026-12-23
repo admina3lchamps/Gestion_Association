@@ -1,7 +1,7 @@
 <!-- Administration › Identité : identité de l'association (administrateurs). Une ligne par réglage, comme les autres cartes. -->
 <div class="card-head"><h3>Identité de l'association</h3></div>
 <div class="hint-box"><app-icon class="sm" name="info"></app-icon>
-  <span>Nom, sigle et logo montrés à tous les membres : menu, onglet du navigateur, « À propos », e-mails et application
+  <span>Nom, sigle et logo montrés à tous les membres : menu, onglet du navigateur, «&nbsp;À propos&nbsp;», e-mails et application
     installée. Un champ laissé vide reprend la valeur de la configuration du serveur, rappelée sous son nom.</span></div>
 <ng-container *ngIf="identity as id; else waiting">
   <div class="set-row">
@@ -15,31 +15,36 @@
     </div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Nom complet</b><small>Menu, « À propos », e-mails, application installée. Vide : « {{ fallback.name }} ».</small></div>
-    <div class="ctl org-text-ctl"><input class="input" type="text" maxlength="120" [(ngModel)]="draft.name" [placeholder]="fallback.name"
+    <div class="txt"><b>Nom complet</b><small>Menu, «&nbsp;À propos&nbsp;», e-mails, application installée. Vide : «&nbsp;{{ fallback.name }}&nbsp;».</small></div>
+    <div class="ctl"><input class="input" type="text" maxlength="120" [(ngModel)]="draft.name" [placeholder]="fallback.name"
                                          aria-label="Nom complet de l'association" (keydown.enter)="save()" /></div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Sigle</b><small>Menu, titre de l'onglet, objet des e-mails, nom de l'icône installée. Vide : « {{ fallback.shortName }} ».</small></div>
-    <div class="ctl org-text-ctl"><input class="input org-short" type="text" maxlength="30" [(ngModel)]="draft.shortName" [placeholder]="fallback.shortName"
+    <div class="txt"><b>Sigle</b><small>Menu, titre de l'onglet, objet des e-mails, nom de l'icône installée. Vide : «&nbsp;{{ fallback.shortName }}&nbsp;».</small></div>
+    <div class="ctl"><input class="input" type="text" maxlength="30" [(ngModel)]="draft.shortName" [placeholder]="fallback.shortName"
                                          aria-label="Sigle de l'association" (keydown.enter)="save()" /></div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Nom de l'application</b><small>Pages « Accès refusé » et « Connexion impossible », messages sur la sauvegarde.
-      Vide : « {{ fallback.appName }} ».</small></div>
-    <div class="ctl org-text-ctl"><input class="input" type="text" maxlength="60" [(ngModel)]="draft.appName" [placeholder]="fallback.appName"
+    <div class="txt"><b>Nom de l'application</b><small>Pages «&nbsp;Accès refusé&nbsp;» et «&nbsp;Connexion impossible&nbsp;», messages sur la sauvegarde.
+      Vide : «&nbsp;{{ fallback.appName }}&nbsp;».</small></div>
+    <div class="ctl"><input class="input" type="text" maxlength="60" [(ngModel)]="draft.appName" [placeholder]="fallback.appName"
                                          aria-label="Nom de l'application" (keydown.enter)="save()" /></div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Texte d'accueil</b><small>Affiché sur la page d'accueil. Vide : « {{ fallback.welcome }} ».</small></div>
-    <div class="ctl org-text-ctl"><input class="input" type="text" maxlength="200" [(ngModel)]="draft.welcome" [placeholder]="fallback.welcome"
+    <div class="txt"><b>Texte d'accueil</b><small>Affiché sur la page d'accueil. Vide : «&nbsp;{{ fallback.welcome }}&nbsp;».</small></div>
+    <div class="ctl"><input class="input" type="text" maxlength="200" [(ngModel)]="draft.welcome" [placeholder]="fallback.welcome"
                                          aria-label="Texte d'accueil" (keydown.enter)="save()" /></div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Année de création</b><small>Dates de « À propos »<ng-container *ngIf="shownSince"> : « {{ shownSince }} – {{ currentYear }} »</ng-container>.
+    <div class="txt"><b>Année de création</b><small>Dates de «&nbsp;À propos&nbsp;»<ng-container *ngIf="shownSince"> : «&nbsp;{{ shownSince }} – {{ currentYear }}&nbsp;»</ng-container>.
       Vide : {{ fallback.since ? fallback.since : 'aucune année' }}.</small></div>
-    <div class="ctl org-text-ctl"><input class="input org-year" type="text" inputmode="numeric" maxlength="4" [(ngModel)]="draft.since"
+    <div class="ctl"><input class="input" type="text" inputmode="numeric" maxlength="4" [(ngModel)]="draft.since"
                                          [placeholder]="fallback.since" aria-label="Année de création" (keydown.enter)="save()" /></div>
+  </div>
+  <div class="set-row">
+    <div class="txt"><b>Afficher l'année de création</b><small>Dans «&nbsp;À propos&nbsp;». Ce choix s'applique immédiatement et ne modifie pas l'année saisie.</small></div>
+    <div class="ctl"><input type="checkbox" class="switch" [checked]="!id.custom.sinceHidden" (change)="setSinceHidden($any($event.target))"
+                            aria-label="Afficher l'année de création dans «&nbsp;À propos&nbsp;»" /></div>
   </div>
   <div class="set-row org-save-row">
     <div class="txt"><small *ngIf="dirty">Modifications non enregistrées.</small></div>
@@ -47,11 +52,6 @@
       <button type="button" class="btn" [disabled]="!dirty || saving" (click)="cancel()">Annuler</button>
       <button type="button" class="btn primary" [disabled]="!dirty || saving" (click)="save()">Enregistrer</button>
     </div>
-  </div>
-  <div class="set-row">
-    <div class="txt"><b>Afficher l'année de création</b><small>Dans « À propos ». Désactivé : aucune date n'y est montrée, quelle que soit l'année réglée.</small></div>
-    <div class="ctl"><input type="checkbox" class="switch" [checked]="!id.custom.sinceHidden" (change)="setSinceHidden($any($event.target))"
-                            aria-label="Afficher l'année de création dans « À propos »" /></div>
   </div>
 </ng-container>
 <ng-template #waiting>

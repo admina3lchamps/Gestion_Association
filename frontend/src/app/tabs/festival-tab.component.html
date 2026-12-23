@@ -6,7 +6,7 @@
 
 <ng-container *ngIf="loaded">
   <div class="stocks-header-actions festival-actions">
-    <button *ngIf="canEdit && !editing" type="button" class="btn btn-primary" (click)="openPerson()">Ajouter un participant</button>
+    <button *ngIf="canEdit && !editing" type="button" class="btn btn-primary" (click)="openPerson()"><app-icon class="sm" name="plus"></app-icon>Ajouter un participant</button>
     <!-- Bureau : listes de choix communes à toutes les éditions (même fenêtre que « Lieux… » des Stocks) -->
     <ng-container *ngIf="canManageLists">
       <button type="button" class="btn btn-outline-dark festival-organizations-btn" (click)="openReferences('organizations')">Associations…</button>
@@ -49,7 +49,7 @@
   </form>
 
   <p *ngIf="edition?.editable === false" class="hint">Saison close : les inscriptions sont en consultation seule.</p>
-  <p *ngIf="edition?.participants?.length === 0" class="hint">Aucun participant pour cette édition.</p>
+  <p *ngIf="edition?.participants?.length === 0" class="hint up-empty">Aucun participant pour cette édition.</p>
   <article class="card festival-entry" *ngFor="let entry of edition?.participants; trackBy: trackById" [attr.data-festival-participant-id]="entry.id">
     <app-person [name]="entry.name" [person]="personOf(entry)"></app-person>
     <span>{{ entry.organization }}<ng-container *ngIf="entry.organization && entry.role"> · </ng-container>{{ entry.role }}</span>
@@ -66,7 +66,7 @@
 <div class="modal-backdrop" *ngIf="referenceDialog as kind" (click)="referenceDialog = null">
   <div class="modal-card admin-cat-card festival-reference-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
        aria-labelledby="festival-reference-title">
-    <button type="button" class="modal-close" (click)="referenceDialog = null" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="referenceDialog = null" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3 id="festival-reference-title">{{ referenceTitles[kind] }}</h3>
     <p class="hint">Choix proposés pour les participants de toutes les éditions. Un renommage s'applique aux participants
       des saisons en cours ; un choix utilisé ne peut être supprimé qu'après réaffectation des participants concernés.</p>
@@ -75,7 +75,7 @@
              [attr.aria-label]="'Renommer ' + name" [readOnly]="referenceSaving"
              (blur)="changeReference(kind, name, referenceInput)" (keydown.enter)="referenceInput.blur()" />
       <button type="button" class="tile-move" [disabled]="referenceSaving" (click)="removeReference(kind, name)"
-              [attr.aria-label]="'Supprimer ' + name" title="Supprimer">✕</button>
+              [attr.aria-label]="'Supprimer ' + name" title="Supprimer"><app-icon class="sm" name="x"></app-icon></button>
     </div>
     <p class="hint" *ngIf="references[kind].length === 0">Aucun choix pour le moment.</p>
     <form class="admin-cat-add" (ngSubmit)="changeReference(kind, '')">

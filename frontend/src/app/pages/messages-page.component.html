@@ -9,7 +9,7 @@
 <!-- Historique personnel : messages déjà parus, à effacer un à un ou tous -->
 <ng-container *ngIf="view === 'inbox'">
   <div class="toolbar2" *ngIf="messages.inboxMessages.length > 0">
-    <span class="muted">{{ messages.inboxMessages.length }} message(s)</span>
+    <span class="muted">{{ messages.inboxMessages.length | plural:'message' }}</span>
     <div class="tb-right"><button class="btn" (click)="messages.clearInbox()"><app-icon class="sm" name="trash"></app-icon>Tout effacer</button></div>
   </div>
   <div class="skeleton" style="height: 90px" *ngIf="messages.inboxLoading && messages.inboxMessages.length === 0"></div>
@@ -31,8 +31,8 @@
 <ng-container *ngIf="view === 'manage'">
   <ng-container *ngIf="!messages.messageDraft">
     <div class="hint-box"><app-icon class="sm" name="pin"></app-icon><span>Chaque message s'affiche dans une fenêtre à l'ouverture de l'application, entre ses dates
-      de début et de fin (incluses), jusqu'à ce que la personne coche « Ne plus afficher ». Le message épinglé apparaît aussi en haut de l'accueil (un seul à la fois).</span></div>
-    <div class="toolbar2"><span class="muted">{{ messages.managed.length }} message(s)</span>
+      de début et de fin (incluses), jusqu'à ce que la personne coche «&nbsp;Ne plus afficher&nbsp;». Le message épinglé apparaît aussi en haut de l'accueil (un seul à la fois).</span></div>
+    <div class="toolbar2"><span class="muted">{{ messages.managed.length | plural:'message' }}</span>
       <div class="tb-right"><button class="btn primary" *ngIf="canWrite" (click)="messages.newMessage()"><app-icon class="sm" name="plus"></app-icon>Nouveau message</button></div></div>
     <div class="card empty" *ngIf="messages.managed.length === 0">
       <div class="empty-ill"><app-icon name="pin"></app-icon></div><h3>Aucun message</h3><p>Rédigez un message pour informer tous les membres.</p></div>

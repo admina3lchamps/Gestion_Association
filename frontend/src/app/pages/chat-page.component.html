@@ -3,7 +3,7 @@
   <!-- Liste des conversations (absente quand seul le fil commun existe : il est affiché directement) -->
   <aside class="chat-list" aria-label="Conversations" *ngIf="!chat.solo">
     <div class="chat-list-head">
-      <input type="search" class="input" [(ngModel)]="search" placeholder="Rechercher une conversation" aria-label="Rechercher une conversation" />
+      <input type="search" class="input" [(ngModel)]="search" placeholder="Rechercher…" aria-label="Rechercher une conversation" />
       <button type="button" class="btn primary" (click)="openNew()"><app-icon class="sm" name="plus"></app-icon>Nouvelle</button>
     </div>
     <div class="chat-items">
@@ -16,7 +16,7 @@
         <span class="chat-item-text"><b>{{ c.title }}</b><small>{{ preview(c) }}</small></span>
         <span class="chat-item-meta">
           <time *ngIf="c.last">{{ shortDate(c.last.createdAt) }}</time>
-          <span class="chat-badge" *ngIf="c.unread > 0">{{ c.unread > 99 ? '99+' : c.unread }}<span class="visually-hidden"> message(s) non lu(s)</span></span>
+          <span class="chat-badge" *ngIf="c.unread > 0"><span aria-hidden="true">{{ c.unread > 99 ? '99+' : c.unread }}</span><span class="visually-hidden">{{ c.unread | plural:'message non lu':'messages non lus' }}</span></span>
         </span>
       </button>
       <p class="chat-none" *ngIf="chat.loaded && list.length === 0">Aucune conversation ne correspond.</p>
@@ -139,7 +139,7 @@
 <!-- Fenêtre : nouvelle conversation (une personne) ou nouveau groupe -->
 <div class="modal-backdrop" *ngIf="showNew" (click)="showNew = false">
   <div class="modal-card chat-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Nouvelle conversation">
-    <button type="button" class="modal-close" (click)="showNew = false" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="showNew = false" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3>{{ newGroup ? 'Nouveau groupe' : 'Nouvelle conversation' }}</h3>
     <div class="seg" role="group" aria-label="Type de conversation">
       <button type="button" [class.on]="!newGroup" [attr.aria-pressed]="!newGroup" (click)="newGroup = false"><app-icon class="sm" name="user"></app-icon>Une personne</button>
@@ -168,7 +168,7 @@
 <!-- Fenêtre : groupe (participants ; nom, ajout et retrait par la personne qui le gère) -->
 <div class="modal-backdrop" *ngIf="info as g" (click)="info = undefined">
   <div class="modal-card chat-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="'Groupe ' + g.title">
-    <button type="button" class="modal-close" (click)="info = undefined" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="info = undefined" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3>{{ g.canManage ? 'Gérer le groupe' : g.title }}</h3>
     <ng-container *ngIf="g.canManage; else membersOnly">
       <input type="text" class="input" [(ngModel)]="groupTitle" maxlength="80" placeholder="Nom du groupe" aria-label="Nom du groupe" />
@@ -198,7 +198,7 @@
 <div class="modal-backdrop" *ngIf="chat.linkPicker as picker" (click)="chat.closeLinks()">
   <div class="modal-card chat-dialog chat-link-picker" role="dialog" aria-modal="true" aria-labelledby="chat-link-title"
        (click)="$event.stopPropagation()">
-    <button type="button" class="modal-close" (click)="chat.closeLinks()" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="chat.closeLinks()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3 id="chat-link-title">Joindre un lien interne</h3>
     <select class="input" aria-label="Type d’élément" [ngModel]="picker.target" (ngModelChange)="chat.chooseLink($event)">
       <option *ngFor="let def of picker.kinds" [value]="def.kind">{{ chat.links.label(def) }}</option>
@@ -223,14 +223,14 @@
 <!-- Fenêtre : joindre un document (lien vers un fichier de SharePoint, choisi ou déposé depuis l'appareil) -->
 <div class="modal-backdrop" *ngIf="showDocument" (click)="showDocument = false">
   <div class="modal-card chat-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Joindre un document">
-    <button type="button" class="modal-close" (click)="showDocument = false" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="showDocument = false" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3>Joindre un document</h3>
     <ng-container *ngIf="state.sharePointConfig?.enabled; else docLinkTpl">
       <p class="hint">Le document est partagé par un lien vers SharePoint. Un fichier de l'appareil est d'abord déposé dans SharePoint, dossier
-        « Messagerie » : il y est visible de toutes les personnes ayant accès aux documents, pas seulement des participants.</p>
+        «&nbsp;Messagerie&nbsp;» : il y est visible de toutes les personnes ayant accès aux documents, pas seulement des participants.</p>
       <div class="cr-file" *ngIf="docChosen">
         <span><app-icon class="sm" name="file"></app-icon> {{ docName }}</span>
-        <button type="button" class="cr-file-remove" (click)="clearDocument()" title="Choisir un autre fichier" aria-label="Retirer le document">✕</button>
+        <button type="button" class="cr-file-remove" (click)="clearDocument()" title="Choisir un autre fichier" aria-label="Retirer le document"><app-icon class="sm" name="x"></app-icon></button>
       </div>
       <div class="cr-file-actions" *ngIf="!docChosen">
         <label class="btn" [class.disabled]="docUploading">
@@ -260,6 +260,6 @@
 
 <!-- Fenêtre : photo en grand -->
 <div class="modal-backdrop chat-zoom" *ngIf="zoom as z" (click)="zoomId = undefined">
-  <button type="button" class="modal-close" (click)="zoomId = undefined" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="zoomId = undefined" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
   <img [src]="imageUrl(z)" [alt]="'Photo envoyée par ' + z.senderName" (click)="$event.stopPropagation()" />
 </div>

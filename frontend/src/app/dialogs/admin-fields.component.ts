@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { Component, Input, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PersonSelectComponent } from '../components/person-select.component';
@@ -16,7 +17,7 @@ import { AdminAccount } from '../models/planning.models';
 @Component({
   selector: 'div[app-admin-fields]',
   standalone: true,
-  imports: [CommonModule, FormsModule, AutoGrowDirective, PersonSelectComponent],
+  imports: [IconComponent, CommonModule, FormsModule, AutoGrowDirective, PersonSelectComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './admin-fields.component.html'
 })

@@ -1,3 +1,5 @@
+import { plural } from '../utils/typography';
+import { PluralPipe } from '../components/plural.pipe';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -11,7 +13,7 @@ import { downloadBlob } from '../utils/csv';
 @Component({
   selector: 'app-history-restore',
   standalone: true,
-  imports: [FormsModule],
+  imports: [PluralPipe, FormsModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './history-restore.component.html',
   styleUrl: './history-restore.component.css'
@@ -108,7 +110,7 @@ export class HistoryRestoreComponent {
     const p = this.preview;
     if (!p || this.busy || !this.exported || !this.verified || this.history.undoInProgress) return;
     if (!window.confirm(`Restaurer les données suivies au ${this.when(p)} (Paris) pour tout le monde ?\n\n`
-      + `${p.inserts} ajout(s), ${p.updates} modification(s), ${p.deletes} suppression(s).`)) return;
+      + `${plural(p.inserts, 'ajout')}, ${plural(p.updates, 'modification')}, ${plural(p.deletes, 'suppression')}.`)) return;
     this.history.restore(p);
     this.toggle();
   }

@@ -1,7 +1,7 @@
 <div class="modal-card links-card" role="dialog" aria-modal="true" aria-label="Comptes et membres">
-  <button type="button" class="modal-close" (click)="closed.emit()" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="closed.emit()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
   <h3><app-icon class="win-icon" name="members"></app-icon> Comptes Microsoft 365 et membres</h3>
-  <p class="hint">Choisissez le membre de l'association (colonne « Responsable ») de chaque compte : le lien est
+  <p class="hint">Choisissez le membre de l'association (colonne «&nbsp;Responsable&nbsp;») de chaque compte : le lien est
     confirmé aussitôt. La personne n'a plus à indiquer qui elle est et ne peut plus le modifier. Le lien suit la
     personne : il tient quand son nom change et d'une saison à l'autre ; rien n'est jamais deviné d'après un nom.</p>
   <div class="loading-box" *ngIf="!memberLinks">Chargement…</div>
@@ -15,40 +15,40 @@
           <span class="link-rename">
             <input type="text" [(ngModel)]="renameValue" maxlength="255" aria-label="Nom d'affichage"
                    (keyup.enter)="saveAccountName(a)" (keyup.escape)="renamingUser = undefined" />
-            <button type="button" class="cm-link-btn" (click)="saveAccountName(a)" title="Enregistrer le nom">✔</button>
-            <button type="button" class="cm-link-btn danger" (click)="renamingUser = undefined" title="Annuler">✕</button>
+            <button type="button" class="cm-link-btn" (click)="saveAccountName(a)" title="Enregistrer le nom"><app-icon class="sm" name="check"></app-icon></button>
+            <button type="button" class="cm-link-btn danger" (click)="renamingUser = undefined" title="Annuler"><app-icon class="sm" name="x"></app-icon></button>
           </span>
         </ng-template>
         <span class="m-cell-sub wrap-any">{{ a.username }}</span>
-        <span class="m-cell-sub">{{ a.lastSeen ? 'Dernière ouverture : ' + (a.lastSeen | date:'dd/MM/yyyy') : 'Pas encore connecté(e)' }}</span>
+        <span class="m-cell-sub">{{ a.lastSeen ? 'Dernière ouverture : ' + (a.lastSeen | date:'dd/MM/yyyy') : 'Aucune connexion' }}</span>
         <span class="m-cell-sub wrap-any" *ngIf="emailEditUser !== a.username">
-          ✉️ {{ a.externalEmail || 'Pas d\'adresse e-mail personnelle' }}
+          <app-icon class="sm" name="msg"></app-icon> {{ a.externalEmail || 'Pas d\'adresse e-mail personnelle' }}
           <ng-container *ngIf="a.externalEmail && a.externalEmailSource"> ({{ emailSourceLabel(a.externalEmailSource) }})</ng-container>
           <ng-container *ngIf="a.mailFrequency && a.mailFrequency !== 'NEVER'"> · récapitulatif {{ a.mailFrequency === 'DAILY' ? 'quotidien' : a.mailFrequency === 'WEEKLY' ? 'hebdomadaire' : 'mensuel' }}</ng-container>
         </span>
         <span class="link-rename" *ngIf="emailEditUser === a.username">
           <input type="email" [(ngModel)]="emailValue" maxlength="254" placeholder="adresse@domaine.example" aria-label="Adresse e-mail personnelle"
                  (keyup.enter)="saveAccountEmail(a)" (keyup.escape)="emailEditUser = undefined" />
-          <button type="button" class="cm-link-btn" (click)="saveAccountEmail(a)" title="Enregistrer l'adresse">✔</button>
-          <button type="button" class="cm-link-btn danger" (click)="emailEditUser = undefined" title="Annuler">✕</button>
+          <button type="button" class="cm-link-btn" (click)="saveAccountEmail(a)" title="Enregistrer l'adresse"><app-icon class="sm" name="check"></app-icon></button>
+          <button type="button" class="cm-link-btn danger" (click)="emailEditUser = undefined" title="Annuler"><app-icon class="sm" name="x"></app-icon></button>
         </span>
         <span class="link-account-actions" *ngIf="renamingUser !== a.username">
-          <button type="button" class="cm-link-btn" (click)="startRenameAccount(a)">✏️ Modifier le nom</button>
-          <button type="button" class="cm-link-btn" (click)="startEditAccountEmail(a)">✉️ Adresse e-mail</button>
-          <button type="button" class="cm-link-btn danger" (click)="deleteAccount(a)">🗑️ Supprimer</button>
+          <button type="button" class="cm-link-btn" (click)="startRenameAccount(a)"><app-icon class="sm" name="edit"></app-icon> Modifier le nom</button>
+          <button type="button" class="cm-link-btn" (click)="startEditAccountEmail(a)"><app-icon class="sm" name="msg"></app-icon> Adresse e-mail</button>
+          <button type="button" class="cm-link-btn danger" (click)="deleteAccount(a)"><app-icon class="sm" name="trash"></app-icon> Supprimer</button>
         </span>
       </div>
       <div class="link-member" [attr.data-link-user]="a.username">
         <select [ngModel]="linkSelectValue(a)" (ngModelChange)="setAccountLink(a, $event)" [attr.aria-label]="'Membre de ' + a.displayName">
           <option value="" *ngIf="linkSelectValue(a) === ''">— Non relié —</option>
-          <option value="__relink__" disabled *ngIf="linkSelectValue(a) === '__relink__'">— À relier de nouveau{{ a.memberName ? ' (« ' + a.memberName + ' »)' : '' }} —</option>
+          <option value="__relink__" disabled *ngIf="linkSelectValue(a) === '__relink__'">— À relier de nouveau{{ a.memberName ? ' («&nbsp;' + a.memberName + '&nbsp;»)' : '' }} —</option>
           <option *ngFor="let m of ml.choices; trackBy: trackChoice" [value]="'p:' + m.personId">{{ m.name }}{{ m.inactive ? ' (désactivé)' : '' }}</option>
           <option value="__none__">— Pas membre de l'association —</option>
         </select>
         <div class="link-status">
-          <span class="link-badge ok" *ngIf="isConfirmed(a)" [title]="'Confirmé par ' + (a.confirmedBy || 'un administrateur')">✔ Confirmé</span>
+          <span class="link-badge ok" *ngIf="isConfirmed(a)" [title]="'Confirmé par ' + (a.confirmedBy || 'un administrateur')"><app-icon class="sm" name="check"></app-icon> Confirmé</span>
           <span class="link-badge relink" *ngIf="linkSelectValue(a) === '__relink__'"
-                [title]="'Ce lien ne désigne aucun membre de la saison en cours' + (a.memberName ? ' (dernier nom enregistré : « ' + a.memberName + ' »)' : '') + ' : choisissez le membre dans la liste'">À relier de nouveau</span>
+                [title]="'Ce lien ne désigne aucun membre de la saison en cours' + (a.memberName ? ' (dernier nom enregistré : «&nbsp;' + a.memberName + '&nbsp;»)' : '') + ' : choisissez le membre dans la liste'">À relier de nouveau</span>
           <button type="button" class="cm-link-btn danger" *ngIf="a.linked && a.status === 'admin'" (click)="setAccountLink(a, '')"
                   title="Retirer le lien : le compte ne sera plus relié à aucun membre">Retirer</button>
         </div>

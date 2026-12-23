@@ -11,7 +11,7 @@ import {
   AccountingPaymentMode, AccountingPaymentModeInfo, AccountingPending, AccountingScope, AccountingTotals
 } from '../models/planning.models';
 import { todayIso } from '../utils/dates';
-import { NBSP } from '../utils/typography';
+import { NBSP, plural } from '../utils/typography';
 import { normalizeForSearch } from '../utils/text';
 import { downloadBlob } from '../utils/csv';
 import { saveAndroidBlob } from '../utils/android';
@@ -968,7 +968,7 @@ export class AccountingService {
         return {
           key: `${activity.activityId}-${month.month}`,
           label: label.charAt(0).toUpperCase() + label.slice(1),
-          sub: month.unknownRateSessions > 0 ? `${month.unknownRateSessions}${NBSP}séance(s) sans taux applicable`
+          sub: month.unknownRateSessions > 0 ? `${plural(month.unknownRateSessions, 'séance')} sans taux applicable`
             : index === 0 ? 'Mois en cours, séances déjà passées comprises' : '',
           sessions: month.sessions,
           unknownRateSessions: month.unknownRateSessions,
@@ -995,7 +995,7 @@ export class AccountingService {
     this.forecastTotal = f && f.sessions > 0 ? {
       key: 'total',
       label: 'Total de toutes les activités',
-      sub: f.unknownRateSessions > 0 ? `${f.unknownRateSessions}${NBSP}séance(s) sans taux applicable` : '',
+      sub: f.unknownRateSessions > 0 ? `${plural(f.unknownRateSessions, 'séance')} sans taux applicable` : '',
       sessions: f.sessions,
       unknownRateSessions: f.unknownRateSessions,
       amount: amount(f.total, f.unknownRateSessions)

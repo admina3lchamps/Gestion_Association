@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -18,7 +19,7 @@ import { PersonComponent } from '../components/person.component';
 @Component({
   selector: 'section[app-members-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, DismissibleHintComponent, PersonComponent],
+  imports: [IconComponent, CommonModule, FormsModule, DismissibleHintComponent, PersonComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './members-tab.component.html'
 })

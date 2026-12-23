@@ -1,7 +1,7 @@
 <!-- Même présentation que Stocks : actions, filtre par catégorie, recherche, puis une carte par entrée (la fiche porte le détail) -->
 <div class="panel-header stocks-header">
   <div class="stocks-header-actions">
-    <button type="button" class="btn btn-primary" *ngIf="!state.readOnlyView && !state.readOnlyBlocked" (click)="admin.openAddAdminModal()">+ Nouvelle entrée</button>
+    <button type="button" class="btn btn-primary" *ngIf="!state.readOnlyView && !state.readOnlyBlocked" (click)="admin.openAddAdminModal()"><app-icon class="sm" name="plus"></app-icon>Nouvelle entrée</button>
     <!-- Bureau : gestion des catégories (fenêtre ci-dessous) -->
     <button type="button" class="btn btn-outline-dark" *ngIf="state.isBureau && !state.readOnlyView && !state.readOnlyBlocked" (click)="admin.showCategoriesModal = true">Catégories…</button>
   </div>
@@ -40,7 +40,7 @@
 <div class="toolbar stocks-toolbar admin-toolbar">
   <div class="stock-search-wrap">
     <input type="search" class="stock-search-input" [(ngModel)]="admin.searchQuery"
-           placeholder="Rechercher un nom, un interlocuteur, un identifiant…" aria-label="Rechercher une entrée" />
+           placeholder="Rechercher…" title="Rechercher un nom, un interlocuteur, un identifiant…" aria-label="Rechercher une entrée" />
   </div>
   <!-- Ordinateur : filtre « Administrateur » à côté de la recherche (sur smartphone, sous la liste des catégories) -->
   <ng-container *ngIf="!appearance.isMobile">

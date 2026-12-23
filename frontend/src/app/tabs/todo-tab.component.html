@@ -1,5 +1,5 @@
 <div class="panel-header">
-  <button class="btn btn-primary" *ngIf="state.canEditTodos" (click)="detail.openNewTodo()">+ Ajouter</button>
+  <button class="btn btn-primary" *ngIf="state.canEditTodos" (click)="detail.openNewTodo()"><app-icon class="sm" name="plus"></app-icon>Ajouter</button>
 </div>
 <div class="toolbar todo-toolbar">
   <label class="toggle-gantt only-mine" app-only-mine></label>
@@ -12,7 +12,7 @@
 <div class="loading-box" *ngIf="todos.todosLoading && todos.items.length === 0">Chargement…</div>
 <p class="hint up-empty" *ngIf="!nav.boardView && !todos.todosLoading && todos.visibleTodos.length === 0">
   <!-- Liste vide alors qu'il reste des choses à faire : elles sont confiées à d'autres (case « Mes tâches ») -->
-  {{ todos.items.length === 0 ? 'Rien à faire pour le moment.' : todos.doneTodoCount === todos.items.length ? 'Tout est fait 🎉' : 'Rien à faire pour vous.' }}
+  {{ todos.items.length === 0 ? 'Rien à faire pour le moment.' : todos.doneTodoCount === todos.items.length ? 'Tout est fait !' : 'Rien à faire pour vous.' }}
 </p>
 
 <ng-template #statusChoice let-t>
@@ -44,7 +44,7 @@
       <span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.--ev-soft]="t.eventColor">{{ t.eventName }}</span>
       <span class="my-task-desc todo-title">{{ t.title }}</span>
       <span class="entry-card-sub" *ngIf="t.responsible" [class.unassigned-text]="state.isUnassigned(t.responsible)"><app-person [name]="t.responsible" [person]="t.responsiblePersonId" [inline]="true" [inactive]="state.isInactiveMember(t.responsible)"></app-person></span>
-      <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who">🔒 En cours d'édition par {{ who }}</span>
+      <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who"><app-icon class="sm" name="lock"></app-icon> En cours d'édition par {{ who }}</span>
     </span>
     <span class="entry-card-side entry-check">
       <ng-container *ngTemplateOutlet="statusChoice; context: { $implicit: t }"></ng-container>
@@ -74,7 +74,7 @@
         <td class="nowrap">{{ t.todoDate | date:'dd/MM/yyyy' }}</td>
         <td class="todo-title" [class.has-comment]="!!t.comments?.length" [attr.title]="state.commentTip(t.comments)">
           <span class="fav-end"><span class="fav-text">{{ t.title }}
-            <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who">🔒 En cours d'édition par {{ who }}</span></span>
+            <span class="lock-badge" *ngIf="state.lockedBy('todo', t.id) as who"><app-icon class="sm" name="lock"></app-icon> En cours d'édition par {{ who }}</span></span>
             <app-favorite-star kind="todo" [id]="t.id" [label]="t.title"></app-favorite-star></span>
         </td>
         <td><span class="ev-pill ev-pill-wrap" *ngIf="t.eventName" [style.--ev-soft]="t.eventColor">{{ t.eventName }}</span></td>

@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { Component, DoCheck, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -25,13 +26,13 @@ import { screenRefresh } from '../utils/screen-refresh';
 @Component({
   selector: 'section[app-bureau-overview]',
   standalone: true,
-  imports: [CommonModule, IconComponent, PersonComponent],
+  imports: [PluralPipe, CommonModule, IconComponent, PersonComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="kpis">
       <button type="button" class="card kpi" [class.alert]="unpaid.length > 0" (click)="adherents.showList('unpaid')">
         <span class="lbl"><app-icon class="sm" name="euro"></app-icon>Cotisations en attente</span><span class="val">{{ unpaid.length }}</span>
-        <span class="sub">sur {{ adherents.list.length }} adhérents</span></button>
+        <span class="sub">sur {{ adherents.list.length | plural:'adhérent' }}</span></button>
       <button type="button" class="card kpi" (click)="showUnassigned()">
         <span class="lbl"><app-icon class="sm" name="user"></app-icon>Tâches sans responsable</span><span class="val">{{ tasks.unassignedCount }}</span>
         <span class="sub">toutes activités</span></button>
@@ -46,23 +47,23 @@ import { screenRefresh } from '../utils/screen-refresh';
     <div class="home-grid">
       <section class="card"><div class="card-head"><h3>À traiter</h3></div><div class="card-body">
         <div class="todo-item" *ngIf="unpaid.length > 0"><span class="ti tone-warning"><app-icon class="sm" name="euro"></app-icon></span>
-          <div class="tx"><b>{{ unpaid.length }} cotisation(s) en attente</b><small>{{ unpaidNames }}</small></div>
+          <div class="tx"><b>{{ unpaid.length | plural:'cotisation' }} en attente</b><small>{{ unpaidNames }}</small></div>
           <button type="button" class="btn" (click)="adherents.showList('unpaid')">Voir</button></div>
         <div class="todo-item" *ngIf="tasks.unassignedCount > 0"><span class="ti tone-danger"><app-icon class="sm" name="user"></app-icon></span>
-          <div class="tx"><b>{{ tasks.unassignedCount }} tâche(s) sans responsable</b><small>à attribuer dans {{ nav.pathLabel('planning', 'list') }}</small></div>
+          <div class="tx"><b>{{ tasks.unassignedCount | plural:'tâche' }} sans responsable</b><small>à attribuer dans {{ nav.pathLabel('planning', 'list') }}</small></div>
           <button type="button" class="btn" (click)="showUnassigned()">Attribuer</button></div>
         <div class="todo-item" *ngIf="tasks.inactiveCount > 0"><span class="ti tone-warning"><app-icon class="sm" name="user"></app-icon></span>
-          <div class="tx"><b>{{ tasks.inactiveCount }} tâche(s) confiée(s) à un membre désactivé</b>
+          <div class="tx"><b>{{ tasks.inactiveCount | plural:'tâche confiée':'tâches confiées' }} à un membre désactivé</b>
             <small>à réattribuer dans {{ nav.pathLabel('planning', 'list') }} ; un administrateur peut tout transférer d'un geste ({{ nav.pathLabel('admin', 'accounts') }})</small></div>
           <button type="button" class="btn" (click)="showInactive()">Voir</button></div>
         <div class="todo-item" *ngIf="tasks.lateCount > 0"><span class="ti tone-danger"><app-icon class="sm" name="alert"></app-icon></span>
-          <div class="tx"><b>{{ tasks.lateCount }} tâche(s) en retard</b><small>tous responsables</small></div>
+          <div class="tx"><b>{{ tasks.lateCount | plural:'tâche' }} en retard</b><small>tous responsables</small></div>
           <button type="button" class="btn" (click)="showLate()">Voir</button></div>
         <div class="todo-item" *ngIf="nextEvent as ev"><span class="ti ev-ti" [style.--ev-soft]="ev.taskColor"><app-icon class="sm" name="calendar"></app-icon></span>
-          <div class="tx"><b>{{ ev.name }} · {{ rel(ev.dateJ) | lowercase }}</b><small>{{ openTasks(ev) }} tâche(s) encore ouverte(s)</small></div>
+          <div class="tx"><b>{{ ev.name }} · {{ rel(ev.dateJ) | lowercase }}</b><small>{{ openTasks(ev) | plural:'tâche encore ouverte':'tâches encore ouvertes' }}</small></div>
           <button type="button" class="btn" (click)="showOpenTasks(ev)">Voir</button></div>
         <div class="todo-item" *ngIf="noLead.length > 0"><span class="ti tone-danger"><app-icon class="sm" name="alert"></app-icon></span>
-          <div class="tx"><b>{{ noLead.length }} événement(s) sans responsable global</b><small>{{ noLeadNames }}</small></div>
+          <div class="tx"><b>{{ noLead.length | plural:'événement' }} sans responsable global</b><small>{{ noLeadNames }}</small></div>
           <button type="button" class="btn" (click)="events.showWithoutLead()">Attribuer</button></div>
         <p class="muted" *ngIf="unpaid.length === 0 && tasks.unassignedCount === 0 && tasks.inactiveCount === 0 && tasks.lateCount === 0 && !nextEvent && noLead.length === 0">Rien à traiter pour le moment.</p>
       </div></section>

@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
@@ -32,7 +33,7 @@ import { PersonSelectComponent } from '../components/person-select.component';
 @Component({
   selector: 'div[app-detail-dialog]',
   standalone: true,
-  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, CalendarPopupComponent, ColorPickerComponent, CommentsComponent, TaskAttachmentsComponent, AutoGrowDirective, AdminFieldsComponent,
+  imports: [PluralPipe, PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, CalendarPopupComponent, ColorPickerComponent, CommentsComponent, TaskAttachmentsComponent, AutoGrowDirective, AdminFieldsComponent,
     KeepUnitsPipe, PersonSelectComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './detail-dialog.component.html'

@@ -1,3 +1,4 @@
+import { PluralPipe } from './components/plural.pipe';
 import { AfterViewChecked, Component, HostListener, NgZone, OnInit, ViewEncapsulation, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -118,7 +119,7 @@ interface BrowserCloseWatcher {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, IconComponent, SwipeDownDirective, PullRefreshComponent, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
+  imports: [PluralPipe, CommonModule, IconComponent, SwipeDownDirective, PullRefreshComponent, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
     DocsPageComponent, MessagesPageComponent, ModulePageComponent, MembersAdminComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
     PlanningTabComponent, UpcomingTabComponent, TodoTabComponent, MembersTabComponent, EventsTabComponent, AdminTabComponent,
     AdherentsTabComponent, CrTabComponent, FestivalTabComponent, FestivalStocksTabComponent, FestivalAdminTabComponent, PollsTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,

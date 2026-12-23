@@ -1,5 +1,5 @@
 <div class="modal-card" (click)="$event.stopPropagation()" *ngIf="state.dashboard">
-  <button type="button" class="modal-close" (click)="tasks.showAddTaskModal = false" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="tasks.showAddTaskModal = false" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
   <h3><app-icon class="win-icon" name="planning"></app-icon> Nouvelle tâche dans le planning</h3>
   <div class="form-row">
     <label>Événement</label>
@@ -16,7 +16,7 @@
     <select id="new-task-category" *ngIf="tasks.customCategoryDraft !== tasks.newTask" [ngModel]="tasks.newTask.category || tasks.otherCategory"
             (ngModelChange)="tasks.onCategorySelect(tasks.newTask, $event)">
       <option *ngFor="let c of tasks.categoryOptions" [value]="c">{{ c }}</option>
-      <option *ngIf="state.isBureau" [value]="tasks.newCategoryValue">➕ Nouvelle catégorie…</option>
+      <option *ngIf="state.isBureau" [value]="tasks.newCategoryValue">Nouvelle catégorie…</option>
     </select>
     <div class="stock-custom-row" *ngIf="tasks.customCategoryDraft === tasks.newTask">
       <input id="new-task-category" type="text" [(ngModel)]="tasks.newTask.category" maxlength="60" placeholder="Nom de la nouvelle catégorie" />
@@ -31,7 +31,7 @@
         <button type="button" class="step-btn"
                 [disabled]="!tasks.newTask.fixedDate && (tasks.newTask.offsetValue ?? 0) <= tasks.minOffset"
                 (click)="tasks.stepDraftOffset(tasks.newTask, -1, newOffsetInput)"
-                aria-label="Diminuer le décalage">−</button>
+                aria-label="Diminuer le décalage"><app-icon class="sm" name="minus"></app-icon></button>
         <input #newOffsetInput type="text" inputmode="numeric" maxlength="2" class="offset-input"
                aria-label="Décalage (-9 à +9)" placeholder="—"
                [value]="tasks.offsetInputValue(tasks.newTask)"
@@ -41,7 +41,7 @@
         <button type="button" class="step-btn"
                 [disabled]="!tasks.newTask.fixedDate && (tasks.newTask.offsetValue ?? 0) >= tasks.maxOffset"
                 (click)="tasks.stepDraftOffset(tasks.newTask, 1, newOffsetInput)"
-                aria-label="Augmenter le décalage">+</button>
+                aria-label="Augmenter le décalage"><app-icon class="sm" name="plus"></app-icon></button>
       </span>
     </div>
     <div class="form-row offset-cal-col">
@@ -51,7 +51,7 @@
                 (click)="tasks.openTaskCalendar(tasks.newTask)"
                 aria-haspopup="dialog" [attr.aria-expanded]="tasks.taskCalendarDraft === tasks.newTask"
                 title="Choisir directement la date de la tâche dans le calendrier"
-                aria-label="Choisir la date de la tâche dans le calendrier">📅</button>
+                aria-label="Choisir la date de la tâche dans le calendrier"><app-icon class="sm" name="calendar"></app-icon></button>
         @defer (when tasks.taskCalendarDraft === tasks.newTask; prefetch on idle) {
           @if (tasks.taskCalendarDraft === tasks.newTask) {
             <app-calendar-popup [anchor]="newTaskCalBtn" label="Choisir la date de la tâche"

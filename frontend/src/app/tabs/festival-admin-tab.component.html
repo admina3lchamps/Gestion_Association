@@ -2,7 +2,7 @@
      étoile de favori ni compteur de commentaires ; « Ouvrir la comptabilité » pour qui y a accès. -->
 <div class="panel-header stocks-header">
   <div class="stocks-header-actions">
-    <button type="button" class="btn btn-primary" *ngIf="!state.readOnlyView && !state.readOnlyBlocked" (click)="fadmin.openAddModal()">+ Nouvelle entrée</button>
+    <button type="button" class="btn btn-primary" *ngIf="!state.readOnlyView && !state.readOnlyBlocked" (click)="fadmin.openAddModal()"><app-icon class="sm" name="plus"></app-icon>Nouvelle entrée</button>
     <!-- Bureau : gestion des catégories (fenêtre ci-dessous) -->
     <button type="button" class="btn btn-outline-dark" *ngIf="state.isBureau && !state.readOnlyView && !state.readOnlyBlocked" (click)="fadmin.showCategoriesModal = true">Catégories…</button>
     <button type="button" class="btn btn-outline-dark" *ngIf="nav.isVisible('bureau', 'accounting')" (click)="nav.go('bureau', 'accounting')">Ouvrir la comptabilité</button>
@@ -39,7 +39,7 @@
 <div class="toolbar stocks-toolbar admin-toolbar">
   <div class="stock-search-wrap">
     <input type="search" class="stock-search-input" [(ngModel)]="fadmin.searchQuery"
-           placeholder="Rechercher un nom, un interlocuteur, un identifiant…" aria-label="Rechercher une entrée de la fête" />
+           placeholder="Rechercher…" title="Rechercher un nom, un interlocuteur, un identifiant…" aria-label="Rechercher une entrée de la fête" />
   </div>
   <!-- Ordinateur : filtre « Administrateur » à côté de la recherche (sur smartphone, sous la liste des catégories) -->
   <ng-container *ngIf="!appearance.isMobile">

@@ -6,7 +6,7 @@
 <!-- Smartphone : actions en haut de l'écran, comme Administratif -->
 <div class="panel-header stocks-header" *ngIf="appearance.isMobile && !notes.mobilePageOpen && notes.canEdit">
   <div class="stocks-header-actions">
-    <button type="button" class="btn btn-primary" [disabled]="!notes.activeSection || notes.pageCreating" (click)="notes.createNewPage(null)">+ Nouvelle page</button>
+    <button type="button" class="btn btn-primary" [disabled]="!notes.activeSection || notes.pageCreating" (click)="notes.createNewPage(null)"><app-icon class="sm" name="plus"></app-icon>Nouvelle page</button>
     <button type="button" class="btn btn-outline-dark" (click)="notes.showSectionsModal = true"
             title="Ajouter, renommer, ordonner ou supprimer les sections">Sections…</button>
   </div>
@@ -44,7 +44,7 @@
 <!-- Fenêtre « Sections » : ajouter, renommer, colorer, ordonner en glissant la poignée (RowSortDirective), supprimer -->
 <div class="modal-backdrop" *ngIf="notes.showSectionsModal" (click)="notes.showSectionsModal = false">
   <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Sections">
-    <button type="button" class="modal-close" (click)="notes.showSectionsModal = false" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="notes.showSectionsModal = false" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3><app-icon class="win-icon" name="notes"></app-icon> Sections</h3>
     <p class="hint">Pour tous. Glissez la poignée pour changer l'ordre, touchez la pastille pour changer la couleur.
       {{ notes.canDelete ? 'Supprimer une section supprime aussi ses pages.' : 'La suppression est réservée au bureau.' }}</p>
@@ -56,9 +56,9 @@
                 title="Changer la couleur" [attr.aria-label]="'Changer la couleur de ' + s.name"></button>
         <input #nameInput type="text" [value]="s.name" maxlength="120" aria-label="Nom de la section"
                (blur)="notes.renameSection(s, nameInput)" (keydown.enter)="nameInput.blur()" />
-        <span class="admin-cat-count" [title]="s.pages.length + ' page(s)'">{{ s.pages.length }}</span>
+        <span class="admin-cat-count" [title]="s.pages.length | plural:'page'">{{ s.pages.length }}</span>
         <button type="button" class="tile-move" [disabled]="!notes.canDelete" (click)="notes.deleteSection(s)"
-                [title]="notes.canDelete ? 'Supprimer' : 'Suppression réservée au bureau'" aria-label="Supprimer">✕</button>
+                [title]="notes.canDelete ? 'Supprimer' : 'Suppression réservée au bureau'" aria-label="Supprimer"><app-icon class="sm" name="x"></app-icon></button>
       </div>
     </div>
     <div class="admin-cat-add">
@@ -77,10 +77,10 @@
 <!-- Résultats de recherche transversale (titre uniquement + section) -->
 <div class="notes-search-results" *ngIf="notes.searchQuery.trim()">
   <div class="notes-search-head">
-    <strong>{{ notes.searchHits.length }} page(s) trouvée(s)</strong>
-    <button type="button" class="btn btn-link-reset" (click)="notes.searchQuery = ''">✕ Effacer la recherche</button>
+    <strong>{{ notes.searchHits.length | plural:'page trouvée':'pages trouvées' }}</strong>
+    <button type="button" class="btn btn-link-reset" (click)="notes.searchQuery = ''"><app-icon class="sm" name="x"></app-icon> Effacer la recherche</button>
   </div>
-  <p class="hint" *ngIf="notes.searchHits.length === 0">Aucune note ne correspond à « {{ notes.searchQuery }} ».</p>
+  <p class="hint" *ngIf="notes.searchHits.length === 0">Aucune note ne correspond à «&nbsp;{{ notes.searchQuery }}&nbsp;».</p>
   <div class="my-task-list entry-card-list" *ngIf="notes.searchHits.length > 0">
     <div class="my-task entry-card tappable note-page-card" *ngFor="let hit of notes.searchHits"
          (click)="notes.searchQuery = ''; notes.selectPage(hit.page, hit.section.id)">
@@ -104,7 +104,7 @@
     <div class="notes-pages-header" *ngIf="notes.activeSection as sec">
       <span class="notes-sec-title" [style.borderLeftColor]="sec.color">{{ sec.name }}</span>
       <button type="button" class="btn btn-primary btn-sm" *ngIf="notes.canEdit && !appearance.isMobile" [disabled]="notes.pageCreating" (click)="notes.createNewPage(null)">
-        + Nouvelle page
+        <app-icon class="sm" name="plus"></app-icon>Nouvelle page
       </button>
     </div>
 
@@ -129,7 +129,7 @@
                 (click)="notes.toggleCollapse(node.page.id, $event)"
                 [attr.aria-expanded]="!node.collapsed"
                 [attr.aria-label]="node.collapsed ? 'Déplier les sous-pages' : 'Replier les sous-pages'">
-          {{ node.collapsed ? '▸' : '▾' }}
+          <app-icon class="sm" [name]="node.collapsed ? 'chev-right' : 'chev-down'"></app-icon>
         </button>
         <span class="note-subpage-branch" *ngIf="node.depth > 0 && !node.hasChildren" aria-hidden="true">↳</span>
         <span class="my-task-main">
@@ -138,8 +138,8 @@
         <app-favorite-star kind="note" [id]="node.page.id" [label]="node.page.title"></app-favorite-star>
         <button type="button" class="note-add-subpage-btn" *ngIf="notes.canEdit"
                 [disabled]="notes.pageCreating" (click)="notes.createNewPage(node.page.id, $event)"
-                title="Ajouter une sous-page" aria-label="Ajouter une sous-page">+</button>
-        <span class="entry-card-side" *ngIf="appearance.isMobile" aria-hidden="true">›</span>
+                title="Ajouter une sous-page" aria-label="Ajouter une sous-page"><app-icon class="sm" name="plus"></app-icon></button>
+        <span class="entry-card-side" *ngIf="appearance.isMobile" aria-hidden="true"><app-icon class="sm" name="chev-right"></app-icon></span>
       </div>
     </div>
   </aside>
@@ -182,7 +182,7 @@
           <span class="note-dirty-badge" *ngIf="notes.pageDirty">Modifications non enregistrées</span>
           <span class="notes-toolbar-spacer"></span>
           <button type="button" class="btn btn-outline btn-sm" *ngIf="notes.canEdit"
-                  [disabled]="notes.pageCreating" (click)="notes.createNewPage(page.id)">+ Sous-page</button>
+                  [disabled]="notes.pageCreating" (click)="notes.createNewPage(page.id)"><app-icon class="sm" name="plus"></app-icon>Sous-page</button>
           <button type="button" class="btn-danger-sm" *ngIf="notes.canDelete" (click)="notes.deletePage(page)">Supprimer</button>
           <button type="button" class="btn btn-primary btn-sm" *ngIf="notes.canEdit"
                   [disabled]="notes.saving || !notes.pageDirty" (click)="notes.savePage()">
@@ -194,7 +194,7 @@
         <!-- Repliée par défaut : « Mise en forme » la déplie (choix mémorisé sur l'appareil) ; la photo reste à portée de main -->
         <div class="rte-collapsed" *ngIf="notes.canEdit">
           <button type="button" class="note-rte-btn rte-toggle" (click)="toggleToolbar()" [attr.aria-expanded]="toolbarOpen" aria-controls="notes-rte-toolbar">
-            <span aria-hidden="true">Aa</span> Mise en forme <span aria-hidden="true">{{ toolbarOpen ? '▴' : '▾' }}</span></button>
+            <span aria-hidden="true">Aa</span> Mise en forme <span aria-hidden="true"><app-icon class="sm" [name]="toolbarOpen ? 'chev-up' : 'chev-down'"></app-icon></span></button>
           <label class="note-rte-btn note-photo-btn" *ngIf="!toolbarOpen" title="Insérer une photo de l'appareil" (mousedown)="saveSelection()">
             <app-icon class="sm" name="image"></app-icon> Photo
             <input #photoQuick type="file" accept="image/*" hidden (change)="insertPhoto(photoQuick)" />
@@ -202,8 +202,8 @@
         </div>
         <div class="note-rte-toolbar" id="notes-rte-toolbar" *ngIf="notes.canEdit && toolbarOpen" role="toolbar" aria-label="Mise en forme du texte">
           <div class="note-rte-group">
-            <button type="button" class="note-rte-btn" (mousedown)="exec('undo', undefined, $event)" title="Annuler (Ctrl+Z)" aria-label="Annuler">↶</button>
-            <button type="button" class="note-rte-btn" (mousedown)="exec('redo', undefined, $event)" title="Rétablir (Ctrl+Y)" aria-label="Rétablir">↷</button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('undo', undefined, $event)" title="Annuler (Ctrl+Z)" aria-label="Annuler"><app-icon class="sm" name="undo"></app-icon></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('redo', undefined, $event)" title="Rétablir (Ctrl+Y)" aria-label="Rétablir"><app-icon class="sm" name="redo"></app-icon></button>
           </div>
 
           <div class="note-rte-group">
@@ -275,30 +275,30 @@
           </div>
 
           <div class="note-rte-group">
-            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyLeft', undefined, $event)" title="Aligner à gauche" aria-label="Aligner à gauche"><span aria-hidden="true">☰</span></button>
-            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyCenter', undefined, $event)" title="Centrer" aria-label="Centrer"><span aria-hidden="true">☷</span></button>
-            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyRight', undefined, $event)" title="Aligner à droite" aria-label="Aligner à droite"><span aria-hidden="true">☵</span></button>
-            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyFull', undefined, $event)" title="Justifier" aria-label="Justifier"><span aria-hidden="true">≡</span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyLeft', undefined, $event)" title="Aligner à gauche" aria-label="Aligner à gauche"><span aria-hidden="true"><app-icon class="sm" name="align-left"></app-icon></span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyCenter', undefined, $event)" title="Centrer" aria-label="Centrer"><span aria-hidden="true"><app-icon class="sm" name="align-center"></app-icon></span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyRight', undefined, $event)" title="Aligner à droite" aria-label="Aligner à droite"><span aria-hidden="true"><app-icon class="sm" name="align-right"></app-icon></span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('justifyFull', undefined, $event)" title="Justifier" aria-label="Justifier"><span aria-hidden="true"><app-icon class="sm" name="justify"></app-icon></span></button>
           </div>
 
           <div class="note-rte-group">
             <button type="button" class="note-rte-btn" (mousedown)="exec('insertUnorderedList', undefined, $event)" title="Liste à puces" aria-label="• Liste à puces">• Liste</button>
             <button type="button" class="note-rte-btn" (mousedown)="exec('insertOrderedList', undefined, $event)" title="Liste numérotée" aria-label="1. Liste numérotée">1. Liste</button>
-            <button type="button" class="note-rte-btn" (mousedown)="insertChecklist($event)" title="Insérer une case à cocher" aria-label="☑ Case à cocher">☑ Case</button>
-            <button type="button" class="note-rte-btn" (mousedown)="exec('outdent', undefined, $event)" title="Diminuer le retrait" aria-label="Diminuer le retrait"><span aria-hidden="true">⇤</span></button>
-            <button type="button" class="note-rte-btn" (mousedown)="exec('indent', undefined, $event)" title="Augmenter le retrait" aria-label="Augmenter le retrait"><span aria-hidden="true">⇥</span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="insertChecklist($event)" title="Insérer une case à cocher" aria-label="Case à cocher"><app-icon class="sm" name="check"></app-icon> Case</button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('outdent', undefined, $event)" title="Diminuer le retrait" aria-label="Diminuer le retrait"><span aria-hidden="true"><app-icon class="sm" name="outdent"></app-icon></span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('indent', undefined, $event)" title="Augmenter le retrait" aria-label="Augmenter le retrait"><span aria-hidden="true"><app-icon class="sm" name="indent"></app-icon></span></button>
           </div>
 
           <div class="note-rte-group">
-            <button type="button" class="note-rte-btn" (mousedown)="insertLink($event)" title="Insérer un lien" aria-label="Insérer un lien"><span aria-hidden="true">🔗</span></button>
-            <button type="button" class="note-rte-btn" (mousedown)="exec('unlink', undefined, $event)" title="Supprimer le lien" aria-label="Supprimer le lien"><span aria-hidden="true">⛓‍💥</span></button>
-            <label class="note-rte-btn note-photo-btn" title="Insérer une photo de l'appareil" (mousedown)="saveSelection()">
+            <button type="button" class="note-rte-btn" (mousedown)="insertLink($event)" title="Insérer un lien" aria-label="Insérer un lien"><span aria-hidden="true"><app-icon class="sm" name="link"></app-icon></span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('unlink', undefined, $event)" title="Supprimer le lien" aria-label="Supprimer le lien"><span aria-hidden="true"><app-icon class="sm" name="unlink"></app-icon></span></button>
+            <button type="button" class="note-rte-btn note-photo-btn" title="Insérer une photo de l'appareil" (mousedown)="saveSelection()" (click)="photo.click()">
               <app-icon class="sm" name="image"></app-icon> Photo
-              <input #photo type="file" accept="image/*" hidden (change)="insertPhoto(photo)" />
-            </label>
-            <button type="button" class="note-rte-btn" (mousedown)="exec('insertHorizontalRule', undefined, $event)" title="Ligne de séparation" aria-label="Ligne de séparation"><span aria-hidden="true">―</span></button>
-            <button type="button" class="note-rte-btn" (mousedown)="insertTodayDate($event)" title="Insérer la date du jour" aria-label="Date du jour"><span aria-hidden="true">📅</span></button>
-            <button type="button" class="note-rte-btn" (mousedown)="exec('removeFormat', undefined, $event)" title="Effacer la mise en forme" aria-label="Effacer la mise en forme"><span aria-hidden="true">⌫</span></button>
+            </button>
+            <input #photo type="file" accept="image/*" hidden (change)="insertPhoto(photo)" />
+            <button type="button" class="note-rte-btn" (mousedown)="exec('insertHorizontalRule', undefined, $event)" title="Ligne de séparation" aria-label="Ligne de séparation"><span aria-hidden="true"><app-icon class="sm" name="minus"></app-icon></span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="insertTodayDate($event)" title="Insérer la date du jour" aria-label="Date du jour"><span aria-hidden="true"><app-icon class="sm" name="calendar"></app-icon></span></button>
+            <button type="button" class="note-rte-btn" (mousedown)="exec('removeFormat', undefined, $event)" title="Effacer la mise en forme" aria-label="Effacer la mise en forme"><span aria-hidden="true"><app-icon class="sm" name="erase"></app-icon></span></button>
           </div>
         </div>
 
@@ -323,7 +323,7 @@
       <div class="notes-empty-editor">
         <p class="hint">Sélectionnez une page à gauche ou créez une nouvelle page dans cette section.</p>
         <button type="button" class="btn btn-primary" *ngIf="notes.canEdit && notes.activeSection" [disabled]="notes.pageCreating" (click)="notes.createNewPage(null)">
-          + Créer une page
+          <app-icon class="sm" name="plus"></app-icon>Créer une page
         </button>
       </div>
     </ng-template>

@@ -98,7 +98,7 @@
                     <span class="row-rel" *ngIf="t.dueDate" [class.late]="t.dueDate < today">{{ rel(t.dueDate) }}</span>
                   </span>
                 </div>
-                <p class="card-more" *ngIf="openTodos.length > rowsOf('todos')">et {{ openTodos.length - rowsOf('todos') }} autre(s)</p>
+                <p class="card-more" *ngIf="openTodos.length > rowsOf('todos')">et {{ openTodos.length - rowsOf('todos') | plural:'autre' }}</p>
               </section>
               <ng-container *ngTemplateOutlet="sizer; context: { $implicit: id, lines: openTodos.length }"></ng-container>
             }
@@ -114,15 +114,15 @@
                   <!-- Chaque ligne ouvre la liste correspondante, déjà filtrée -->
                   <button type="button" class="todo-item todo-link" (click)="openPlanning('unassigned')" [title]="'Voir ces tâches dans ' + nav.pathLabel('planning', 'list')">
                     <span class="ti tone-danger"><app-icon class="sm" name="user"></app-icon></span>
-                    <span class="tx"><b>{{ tasks.unassignedCount }} tâche(s) sans responsable</b><small>toutes activités</small></span>
+                    <span class="tx"><b>{{ tasks.unassignedCount | plural:'tâche' }} sans responsable</b><small>toutes activités</small></span>
                     <app-icon class="sm todo-chev" name="chev-right"></app-icon></button>
                   <button type="button" class="todo-item todo-link" (click)="tasks.clearQuickFilters(); tasks.onlyLate = true; nav.goFiltered('planning', 'list')" [title]="'Voir ces tâches dans ' + nav.pathLabel('planning', 'list')">
                     <span class="ti tone-warning"><app-icon class="sm" name="alert"></app-icon></span>
-                    <span class="tx"><b>{{ tasks.lateCount }} tâche(s) en retard</b><small>tous responsables</small></span>
+                    <span class="tx"><b>{{ tasks.lateCount | plural:'tâche' }} en retard</b><small>tous responsables</small></span>
                     <app-icon class="sm todo-chev" name="chev-right"></app-icon></button>
                   <button type="button" class="todo-item todo-link" *ngIf="eventsWithoutLead > 0" (click)="events.showWithoutLead()" title="Voir ces événements">
                     <span class="ti tone-info"><app-icon class="sm" name="calendar"></app-icon></span>
-                    <span class="tx"><b>{{ eventsWithoutLead }} événement(s) sans responsable global</b><small>à venir</small></span>
+                    <span class="tx"><b>{{ eventsWithoutLead | plural:'événement' }} sans responsable global</b><small>à venir</small></span>
                     <app-icon class="sm todo-chev" name="chev-right"></app-icon></button>
                 </div>
               </section>
@@ -159,7 +159,7 @@
                     <p class="muted">{{ id === 'myEvents' ? "Vous n'êtes responsable global d'aucun événement à venir cette saison." : 'Aucun événement à venir cette saison.' }}</p>
                   }
                   @if (id === 'myEvents' && entries.length > rowsOf(id)) {
-                    <p class="card-more in-body">et {{ entries.length - rowsOf(id) }} autre(s)</p>
+                    <p class="card-more in-body">et {{ entries.length - rowsOf(id) | plural:'autre' }}</p>
                   }
                 </div>
               </section>

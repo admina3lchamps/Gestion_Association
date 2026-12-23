@@ -29,7 +29,7 @@ import { formatFileSize } from '../utils/files';
                   [attr.aria-label]="(files.isImage(a) ? 'Voir ' : 'Télécharger ') + a.name">
             {{ files.busyId === a.id ? 'Lecture…' : files.isImage(a) ? 'Voir' : 'Télécharger' }}</button>
           <button type="button" class="btn-remove-opt" *ngIf="canEdit" [disabled]="files.busyId != null || !!files.sending"
-                  (click)="files.remove(a)" title="Retirer ce fichier de la tâche" [attr.aria-label]="'Retirer la pièce jointe ' + a.name">✕</button>
+                  (click)="files.remove(a)" title="Retirer ce fichier de la tâche" [attr.aria-label]="'Retirer la pièce jointe ' + a.name"><app-icon class="sm" name="x"></app-icon></button>
         </li>
         <li class="acc-line pending" *ngFor="let p of files.pending">
           <app-icon class="sm" name="clip"></app-icon>

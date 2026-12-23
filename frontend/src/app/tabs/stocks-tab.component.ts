@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { TileReorderDirective } from '../components/tile-reorder.directive';
 import { RowSortDirective } from '../components/row-sort.directive';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
@@ -19,7 +20,7 @@ import { StockItem } from '../models/planning.models';
   selector: 'section[app-stocks-tab]',
   host: { class: 'panel' },
   standalone: true,
-  imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, TileReorderDirective, RowSortDirective],
+  imports: [PluralPipe, FavoriteStarComponent, CommonModule, FormsModule, IconComponent, DateInputComponent, TileReorderDirective, RowSortDirective],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './stocks-tab.component.html'
 })

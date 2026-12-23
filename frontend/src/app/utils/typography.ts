@@ -10,6 +10,11 @@
 /** Espace insécable */
 export const NBSP = '\u00a0';
 
+/** Compteurs de l'interface : en français, zéro et un prennent le singulier. */
+export function plural(n: number, singular: string, multiple = singular + 's'): string {
+  return `${n}${NBSP}${n > 1 ? multiple : singular}`;
+}
+
 // (la même liste que `UNIT` d'`InterfaceTypographyTests`, la garde JUnit des sources : une unité ajoutée l'est aux deux)
 const UNIT = '(?:j|h|min|s|€|%|o|[Kk]o|Mo|Go|px|km|kg|cm|ans?|jours?|mois|semaines?|heures?|minutes?|secondes?)';
 /** Un chiffre, une espace ordinaire, une unité — qui n'est pas le début d'un autre mot (« 3 jouets », « les 2 s'ouvrent ») */
@@ -19,9 +24,10 @@ const HOUR_MINUTES = new RegExp(`(\\d${NBSP}h) (\\d)`, 'g');
 
 /**
  * Garde ensemble un nombre et son unité dans un texte composé ailleurs (message du serveur, message temporaire) :
- * l'espace ordinaire qui les sépare devient insécable — « 10 Mo au plus », « en 24 heures », « à 7 h 30 ». Rien d'autre
- * n'est touché ; un texte déjà correct est rendu tel quel.
+ * l'espace ordinaire qui les sépare devient insécable — « 10 Mo au plus », « en 24 heures », « à 7 h 30 ».
+ * Les guillemets restent eux aussi avec le mot qu'ils encadrent.
  */
 export function keepUnits(text: string): string {
-  return text.replace(NUMBER_UNIT, `$1${NBSP}$2`).replace(HOUR_MINUTES, `$1${NBSP}$2`);
+  return text.replace(NUMBER_UNIT, `$1${NBSP}$2`).replace(HOUR_MINUTES, `$1${NBSP}$2`)
+    .replaceAll('« ', `«${NBSP}`).replaceAll(' »', `${NBSP}»`);
 }

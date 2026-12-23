@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { TileReorderDirective } from '../components/tile-reorder.directive';
 import { PersonComponent } from '../components/person.component';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
@@ -21,7 +22,7 @@ import { PlanningBoardComponent } from './planning-board.component';
 @Component({
   selector: 'section[app-todo-tab]',
   standalone: true,
-  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, OnlyMineComponent, TileReorderDirective, PlanningBoardComponent],
+  imports: [IconComponent, PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, OnlyMineComponent, TileReorderDirective, PlanningBoardComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './todo-tab.component.html'
 })

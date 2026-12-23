@@ -1,13 +1,4 @@
-<div class="toolbar" [class.m-sticky]="appearance.isMobile">
-  <button type="button" class="filters-toggle" *ngIf="appearance.isMobile" (click)="tasks.filtersOpen = !tasks.filtersOpen"
-          [class.has-filters]="tasks.activeFilterCount > 0" [attr.aria-expanded]="tasks.filtersOpen">
-    🔍 Filtres<span *ngIf="tasks.activeFilterCount > 0">&nbsp;({{ tasks.activeFilterCount }})</span><span class="ft-caret"> {{ tasks.filtersOpen ? '▴' : '▾' }}</span>
-  </button>
-  <div class="filters" *ngIf="!appearance.isMobile || tasks.filtersOpen" app-task-filters></div>
-  <div class="toolbar-right">
-    <label class="toggle-gantt only-mine" app-only-mine></label>
-  </div>
-</div>
+<div app-planning-toolbar [upcoming]="true"></div>
 
 <p class="hint up-empty" *ngIf="tasks.upcomingTasks.length === 0">
   Aucune tâche à venir ni en retard{{ emptyFor }}.
@@ -24,7 +15,7 @@
         <span class="my-task-rel">{{ state.relativeDay(row.date) }}</span>
       </span>
       <span class="my-task-main">
-        <span class="up-dayj-label"><span class="up-dayj-star" aria-hidden="true">★</span><span class="up-dayj-text">Jour&nbsp;J — {{ group.event.name }}</span></span>
+        <span class="up-dayj-label"><span class="up-dayj-star" aria-hidden="true"><app-icon class="sm" name="star"></app-icon></span><span class="up-dayj-text">Jour&nbsp;J — {{ group.event.name }}</span></span>
       </span>
     </button>
     <div class="my-task entry-card tappable" *ngIf="row.task as task"
@@ -41,7 +32,7 @@
         <span class="my-task-desc">{{ task.description }}
           <span class="row-comments row-attachments" *ngIf="task.attachmentCount" [attr.title]="state.attachmentCountLabel(task.attachmentCount)"><app-icon class="sm" name="clip"></app-icon><span aria-hidden="true">{{ task.attachmentCount }}</span><span class="visually-hidden">{{ state.attachmentCountLabel(task.attachmentCount) }}</span></span></span>
         <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(task.responsible)"><app-person [name]="task.responsible" [person]="task.responsiblePersonId" [inline]="true" [inactive]="state.isInactiveMember(task.responsible)"></app-person></span>
-        <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
+        <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who"><app-icon class="sm" name="lock"></app-icon> En cours d'édition par {{ who }}</span>
       </span>
       <span class="entry-card-side" (click)="$event.stopPropagation()">
         <select [(ngModel)]="task.status" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)"
@@ -83,7 +74,7 @@
           </td>
           <td colspan="3" class="up-dayj-cell">
             <button type="button" class="up-dayj-btn" attr.aria-label="Jour&nbsp;J — {{ group.event.name }}, {{ row.date | date:'EEEE d MMMM yyyy' }} : ouvrir la fiche">
-              <span class="up-dayj-star" aria-hidden="true">★</span>Jour&nbsp;J
+              <span class="up-dayj-star" aria-hidden="true"><app-icon class="sm" name="star"></app-icon></span>Jour&nbsp;J
             </button>
           </td>
         </tr>
@@ -104,7 +95,7 @@
           </td>
           <td class="up-desc" [class.has-comment]="!!task.comments?.length" [attr.title]="state.commentTip(task.comments)">{{ task.description }}
             <span class="row-comments row-attachments" *ngIf="task.attachmentCount" [attr.title]="state.attachmentCountLabel(task.attachmentCount)"><app-icon class="sm" name="clip"></app-icon><span aria-hidden="true">{{ task.attachmentCount }}</span><span class="visually-hidden">{{ state.attachmentCountLabel(task.attachmentCount) }}</span></span>
-            <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
+            <span class="lock-badge" *ngIf="state.lockedBy('task', task.id) as who" [title]="'En cours d\'édition par ' + who"><app-icon class="sm" name="lock"></app-icon> En cours d'édition par {{ who }}</span>
           </td>
           <td>
             <select [(ngModel)]="task.status" [disabled]="!state.canEditSeason || !!state.lockedBy('task', task.id)" (change)="tasks.onTaskChange(task)"

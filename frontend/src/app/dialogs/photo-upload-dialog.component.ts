@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -14,11 +15,11 @@ import { PhotoTarget } from '../models/planning.models';
   selector: 'div[app-photo-upload-dialog]',
   host: { class: 'modal-backdrop' },
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [IconComponent, CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="modal-card photo-upload" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Ajouter des photos">
-      <button type="button" class="modal-close" (click)="photos.closeUpload()" title="Fermer" aria-label="Fermer">✕</button>
+      <button type="button" class="modal-close" (click)="photos.closeUpload()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
       <h3>Ajouter des photos</h3>
 
       <ng-container *ngIf="!photos.job; else progress">

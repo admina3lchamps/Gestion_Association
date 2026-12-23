@@ -1,3 +1,5 @@
+import { PluralPipe } from '../components/plural.pipe';
+import { IconComponent } from '../components/icon.component';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
@@ -15,7 +17,7 @@ import { FavoriteStarComponent } from '../components/favorite-star.component';
 @Component({
   selector: 'section[app-polls-tab]',
   standalone: true,
-  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule],
+  imports: [PluralPipe, IconComponent, PersonComponent, FavoriteStarComponent, CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './polls-tab.component.html'
 })

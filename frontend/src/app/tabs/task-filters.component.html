@@ -18,6 +18,6 @@
   </app-multi-select>
 </div>
 <div class="filter-group">
-  <input type="text" [(ngModel)]="tasks.searchQuery" placeholder="Rechercher une tâche…" />
+  <input type="text" class="input" [(ngModel)]="tasks.searchQuery" placeholder="Rechercher une tâche…" aria-label="Rechercher une tâche" />
 </div>
-<button class="btn btn-link-reset" *ngIf="tasks.hasActiveFilters" (click)="tasks.clearFilters()">✕ Effacer les filtres</button>
+<button class="btn btn-link-reset" *ngIf="tasks.hasActiveFilters" (click)="tasks.clearFilters()"><app-icon class="sm" name="x"></app-icon> Effacer les filtres</button>

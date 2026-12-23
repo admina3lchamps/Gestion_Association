@@ -8,16 +8,16 @@
   </div>
   <div class="form-grid-2">
     <div class="form-row">
-      <label>E-mail <a *ngIf="entry.email" [href]="'mailto:' + entry.email" class="detail-link">Écrire ↗</a></label>
+      <label>E-mail <a *ngIf="entry.email" [href]="'mailto:' + entry.email" class="detail-link">Écrire <app-icon class="sm" name="external"></app-icon></a></label>
       <input type="email" [(ngModel)]="entry.email" [disabled]="!editable" maxlength="255" />
     </div>
     <div class="form-row">
-      <label>Téléphone <a *ngIf="entry.phone" [href]="'tel:' + entry.phone" class="detail-link">Appeler ↗</a></label>
+      <label>Téléphone <a *ngIf="entry.phone" [href]="'tel:' + entry.phone" class="detail-link">Appeler <app-icon class="sm" name="external"></app-icon></a></label>
       <input type="tel" [(ngModel)]="entry.phone" [disabled]="!editable" maxlength="100" />
     </div>
   </div>
   <div class="form-row">
-    <label>Site internet <a *ngIf="state.formatUrl(entry.website)" [href]="state.formatUrl(entry.website)" target="_blank" rel="noopener" class="detail-link">Ouvrir ↗</a></label>
+    <label>Site internet <a *ngIf="state.formatUrl(entry.website)" [href]="state.formatUrl(entry.website)" target="_blank" rel="noopener" class="detail-link">Ouvrir <app-icon class="sm" name="external"></app-icon></a></label>
     <textarea appAutoGrow rows="1" class="identifier-input" [(ngModel)]="entry.website" [disabled]="!editable" maxlength="500"
               (keydown.enter)="$event.preventDefault()"></textarea>
   </div>
@@ -41,7 +41,10 @@
         <input [type]="detail.detailPasswordVisible ? 'text' : 'password'" [(ngModel)]="entry.password" [disabled]="!editable"
                maxlength="255" autocomplete="new-password" />
         <button type="button" *ngIf="entry.password" class="btn-eye"
-                (click)="detail.detailPasswordVisible = !detail.detailPasswordVisible">{{ detail.detailPasswordVisible ? '🙈' : '👁️' }}</button>
+                [title]="detail.detailPasswordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+                [attr.aria-label]="detail.detailPasswordVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'"
+                (click)="detail.detailPasswordVisible = !detail.detailPasswordVisible">
+          <app-icon [name]="detail.detailPasswordVisible ? 'eye-off' : 'eye'"></app-icon></button>
       </div>
     </div>
   </div>

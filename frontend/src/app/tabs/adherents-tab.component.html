@@ -1,7 +1,7 @@
 @let visibles = adherents.visibleAdherents;
 <div class="panel-header adherents-header">
   <div class="adherents-tools">
-    <input type="search" class="adherent-search" [(ngModel)]="adherents.adherentSearch" placeholder="Rechercher un adhérent…"
+    <input type="search" class="input adherent-search" [(ngModel)]="adherents.adherentSearch" placeholder="Rechercher…"
            aria-label="Rechercher un adhérent" />
     <select [class.filter-on]="adherents.adherentFeeFilter !== 'all'" [(ngModel)]="adherents.adherentFeeFilter" aria-label="Filtrer par cotisation">
       <option value="all">Tous</option>
@@ -17,12 +17,13 @@
   <div class="adherents-actions">
     <!-- Bureau : fichier CSV (tableur) ; import = ajout ou mise à jour d'après nom et prénom -->
     <button class="btn btn-outline-dark" *ngIf="state.isBureau && adherents.list.length > 0" (click)="adherents.exportAdherentsCsv()"
-            title="Télécharger la liste (fichier CSV, ouvrable dans Excel)">⬇ Exporter</button>
-    <label class="btn btn-outline-dark" *ngIf="adherents.canEditAdherents" title="Importer un fichier CSV (colonnes Nom, Prénom, E-mail…)">
-      ⬆ Importer
+            title="Télécharger la liste (fichier CSV, ouvrable dans Excel)"><app-icon class="sm" name="download"></app-icon> Exporter</button>
+    <ng-container *ngIf="adherents.canEditAdherents">
+      <button type="button" class="btn btn-outline-dark" (click)="adhCsv.click()" title="Importer un fichier CSV (colonnes Nom, Prénom, E-mail…)">
+        <app-icon class="sm" name="upload"></app-icon>Importer</button>
       <input #adhCsv type="file" hidden accept=".csv,text/csv,text/plain" (change)="adherents.importAdherentsCsv(adhCsv)" />
-    </label>
-    <button class="btn btn-primary" *ngIf="adherents.canEditAdherents" (click)="adherents.openAdherent()">+ Ajouter</button>
+    </ng-container>
+    <button class="btn btn-primary" *ngIf="adherents.canEditAdherents" (click)="adherents.openAdherent()"><app-icon class="sm" name="plus"></app-icon>Ajouter</button>
   </div>
 </div>
 
@@ -43,9 +44,9 @@
     </span>
     <span class="my-task-main entry-details-stack"
           *ngIf="(state.isBureau && (a.phone || a.email)) || state.lockedBy('adherent', a.id)">
-      <span class="entry-meta" *ngIf="state.isBureau && a.phone">📞 {{ a.phone }}</span>
-      <span class="entry-meta" *ngIf="state.isBureau && a.email">✉️ {{ a.email }}</span>
-      <span class="lock-badge" *ngIf="state.lockedBy('adherent', a.id) as who">🔒 En cours d'édition par {{ who }}</span>
+      <span class="entry-meta" *ngIf="state.isBureau && a.phone"><app-icon class="sm" name="phone"></app-icon> {{ a.phone }}</span>
+      <span class="entry-meta" *ngIf="state.isBureau && a.email"><app-icon class="sm" name="msg"></app-icon> {{ a.email }}</span>
+      <span class="lock-badge" *ngIf="state.lockedBy('adherent', a.id) as who"><app-icon class="sm" name="lock"></app-icon> En cours d'édition par {{ who }}</span>
     </span>
     <span class="entry-card-side" (click)="state.isBureau && $event.stopPropagation()">
       <label class="fee-check entry-check" *ngIf="state.isBureau; else mobileFeeStatus"
@@ -55,7 +56,7 @@
         <span class="fee-status" [class.paid]="a.feePaid">{{ a.feePaid ? 'Payée' : 'Non payée' }}</span>
       </label>
       <ng-template #mobileFeeStatus>
-        <span class="fee-status" [class.paid]="a.feePaid">{{ a.feePaid ? '✔ Payée' : 'Non payée' }}</span>
+        <span class="fee-status" [class.paid]="a.feePaid"><app-icon *ngIf="a.feePaid" class="sm" name="check"></app-icon> {{ a.feePaid ? 'Payée' : 'Non payée' }}</span>
       </ng-template>
     </span>
   </div>
@@ -79,7 +80,7 @@
         <span class="adherent-who"><app-person aria-hidden="true" [name]="adherents.adherentName(a)" [person]="a.personId" [compact]="true"></app-person>
           <span class="adherent-name">{{ a.firstName }} <strong>{{ a.lastName }}</strong></span></span>
         <span class="role-badge" *ngIf="adherents.roleBadge(a) as badge">{{ badge }}</span>
-        <span class="lock-badge" *ngIf="state.lockedBy('adherent', a.id) as who">🔒 En cours d'édition par {{ who }}</span>
+        <span class="lock-badge" *ngIf="state.lockedBy('adherent', a.id) as who"><app-icon class="sm" name="lock"></app-icon> En cours d'édition par {{ who }}</span>
       </td>
       <td *ngIf="state.isBureau" class="wrap-any">{{ a.email }}</td>
       <td *ngIf="state.isBureau" class="nowrap">{{ a.phone }}</td>
@@ -91,7 +92,7 @@
                  (change)="adherents.toggleAdherentFee(a, $any($event.target).checked, $any($event.target))" [attr.aria-label]="'Cotisation payée : ' + adherents.adherentName(a)" />
         </label>
         <ng-template #feeStatus>
-          <span class="fee-status" [class.paid]="a.feePaid">{{ a.feePaid ? '✔ Payée' : 'Non payée' }}</span>
+          <span class="fee-status" [class.paid]="a.feePaid"><app-icon *ngIf="a.feePaid" class="sm" name="check"></app-icon> {{ a.feePaid ? 'Payée' : 'Non payée' }}</span>
         </ng-template>
       </td>
     </tr>

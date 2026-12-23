@@ -1,3 +1,4 @@
+import { plural } from '../utils/typography';
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
@@ -168,7 +169,7 @@ export class MessagesService {
 
   /** Efface tout l'historique personnel après confirmation (DELETE /api/messages/inbox). */
   clearInbox(): void {
-    if (this.inboxMessages.length === 0 || !window.confirm(`Effacer les ${this.inboxMessages.length} message(s) de votre historique ?`)) {
+    if (this.inboxMessages.length === 0 || !window.confirm(`Effacer ${plural(this.inboxMessages.length, 'message')} de votre historique ?`)) {
       return;
     }
     this.api.clearMessageInbox().subscribe({

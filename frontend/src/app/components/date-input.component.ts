@@ -1,3 +1,4 @@
+import { IconComponent } from './icon.component';
 import { Component, ElementRef, EventEmitter, Input, Output, ViewChild, forwardRef, ChangeDetectionStrategy } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { CalendarPopupComponent } from './calendar-popup.component';
@@ -14,7 +15,7 @@ import { CalendarPopupComponent } from './calendar-popup.component';
 @Component({
   selector: 'app-date-input',
   standalone: true,
-  imports: [CalendarPopupComponent],
+  imports: [IconComponent, CalendarPopupComponent],
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => DateInputComponent), multi: true }],
   template: `
     <span class="di" [class.inline]="appearance === 'inline'" [class.invalid]="invalid">
@@ -24,7 +25,7 @@ import { CalendarPopupComponent } from './calendar-popup.component';
              (input)="onInput(text.value)" (change)="onTyped(text.value)" (blur)="touched()" (keydown.enter)="text.blur()" />
       <button #calBtn type="button" class="di-btn" (click)="openPicker()" [disabled]="disabled"
               [attr.aria-haspopup]="todayButton ? 'dialog' : null" [attr.aria-expanded]="todayButton ? calendarOpen : null"
-              title="Choisir dans le calendrier" aria-label="Choisir dans le calendrier">📅</button>
+              title="Choisir dans le calendrier" aria-label="Choisir dans le calendrier"><app-icon class="sm" name="calendar"></app-icon></button>
       @if (todayButton) {
         @defer (when calendarOpen; prefetch on idle) {
           @if (calendarOpen && !disabled) {

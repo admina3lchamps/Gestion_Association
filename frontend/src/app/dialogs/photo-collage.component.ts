@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { AfterViewInit, Component, ElementRef, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -54,12 +55,12 @@ const LAYOUTS: { [count: number]: Cell[][] } = {
   selector: 'div[app-photo-collage]',
   host: { class: 'modal-backdrop photo-collage' },
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [IconComponent, CommonModule, FormsModule],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="modal-card photo-collage-card" *ngIf="photos.collage as chosen" (click)="$event.stopPropagation()" role="dialog"
          aria-modal="true" aria-label="Créer un collage">
-      <button type="button" class="modal-close" (click)="photos.collage = null" title="Fermer" aria-label="Fermer">✕</button>
+      <button type="button" class="modal-close" (click)="photos.collage = null" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
       <div class="photo-collage-preview">
         <canvas #canvas role="img" [attr.aria-label]="'Aperçu du collage de ' + chosen.length + ' photos'"></canvas>
         <p class="photo-editor-wait" *ngIf="loading" role="status">Préparation de l'aperçu…</p>

@@ -1,9 +1,7 @@
-<div class="panel-header">
-  <div>
-    <app-dismissible-hint key="presences" *ngIf="!state.isBureau">Vous pouvez renseigner les présences ; l'ajout de membres et de participants est réservé au bureau.</app-dismissible-hint>
-  </div>
+<div class="panel-header" *ngIf="!state.isBureau || state.canEditSeasonBureau">
+  <app-dismissible-hint key="presences" *ngIf="!state.isBureau">Vous pouvez renseigner les présences ; l'ajout de membres et de participants est réservé au bureau.</app-dismissible-hint>
 
-  <button class="btn btn-primary" *ngIf="state.canEditSeasonBureau" (click)="members.openAddMemberModal()">+ Ajouter</button>
+  <button class="btn btn-primary" *ngIf="state.canEditSeasonBureau" (click)="members.openAddMemberModal()"><app-icon class="sm" name="plus"></app-icon>Ajouter</button>
 </div>
 
 <div class="table-scroll-container attendance-scroll">
@@ -22,8 +20,8 @@
       <!-- Membres actifs de l'association. Un membre ne se retire plus ici (ses tâches repasseraient à « À définir ») :
            un administrateur le désactive, transfère ce dont il a la charge ou le supprime (Administration › Comptes) -->
       <tr class="att-row" *ngFor="let m of state.regularMembers; trackBy: state.trackById" [class.locked-row]="state.lockedBy('member', m.id)">
-        <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><strong><app-person [name]="m.name" [person]="m.personId" [inline]="true"></app-person></strong><span class="m-chevron">›</span>
-          <span class="lock-badge" *ngIf="state.lockedBy('member', m.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span></td>
+        <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><strong><app-person [name]="m.name" [person]="m.personId" [inline]="true"></app-person></strong><span class="m-chevron"><app-icon class="sm" name="chev-right"></app-icon></span>
+          <span class="lock-badge" *ngIf="state.lockedBy('member', m.id) as who" [title]="'En cours d\'édition par ' + who"><app-icon class="sm" name="lock"></app-icon> En cours d'édition par {{ who }}</span></td>
         <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center">
           <select
             class="att-select" aria-label="Présence"
@@ -72,8 +70,8 @@
         </td>
       </tr>
       <tr class="att-row att-volunteer" *ngFor="let m of state.volunteerMembers; trackBy: state.trackById" [class.locked-row]="state.lockedBy('member', m.id)">
-        <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><app-person [name]="m.name" [person]="m.personId" [inline]="true"></app-person><span class="m-chevron">›</span>
-          <span class="lock-badge" *ngIf="state.lockedBy('member', m.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span></td>
+        <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><app-person [name]="m.name" [person]="m.personId" [inline]="true"></app-person><span class="m-chevron"><app-icon class="sm" name="chev-right"></app-icon></span>
+          <span class="lock-badge" *ngIf="state.lockedBy('member', m.id) as who" [title]="'En cours d\'édition par ' + who"><app-icon class="sm" name="lock"></app-icon> En cours d'édition par {{ who }}</span></td>
         <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center">
           <select
             class="att-select" aria-label="Présence"
@@ -104,7 +102,7 @@
         </td>
       </tr>
       <tr class="att-row att-inactive" *ngFor="let m of state.inactiveMembers; trackBy: state.trackById">
-        <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><app-person [name]="m.name" [person]="m.personId" [inline]="true"></app-person><span class="m-chevron">›</span></td>
+        <td class="member-name tappable" (click)="detail.openMemberDetail(m)" title="Ouvrir la fiche du membre"><app-person [name]="m.name" [person]="m.personId" [inline]="true"></app-person><span class="m-chevron"><app-icon class="sm" name="chev-right"></app-icon></span></td>
         <td *ngFor="let ev of dashboard.memberMatrix.events; trackBy: state.trackById" class="center">
           <span class="att-read" [class.att-none]="!m.attendances[ev.id]">{{ m.attendances[ev.id] || '—' }}</span>
         </td>

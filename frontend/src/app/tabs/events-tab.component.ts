@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -18,7 +19,7 @@ import { MenuOption, MenuSelectComponent, personOptions } from '../components/me
 @Component({
   selector: 'section[app-events-tab]',
   standalone: true,
-  imports: [FavoriteStarComponent, PersonComponent, MenuSelectComponent, CommonModule, FormsModule, DateInputComponent, ColorPickerComponent],
+  imports: [IconComponent, FavoriteStarComponent, PersonComponent, MenuSelectComponent, CommonModule, FormsModule, DateInputComponent, ColorPickerComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './events-tab.component.html'
 })

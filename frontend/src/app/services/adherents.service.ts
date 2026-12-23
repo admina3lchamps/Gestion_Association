@@ -1,3 +1,4 @@
+import { plural } from '../utils/typography';
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { PlanningApiService } from './planning-api.service';
@@ -398,14 +399,14 @@ export class AdherentsService {
         this.state.showToast('Aucun adhérent dans le fichier');
         return;
       }
-      if (!window.confirm(`Importer ${adherents.length} adhérent(s) depuis « ${file.name} » ?\n\nLes adhérents déjà présents `
+      if (!window.confirm(`Importer ${plural(adherents.length, 'adhérent')} depuis « ${file.name} » ?\n\nLes adhérents déjà présents `
           + `(même nom et prénom) sont mis à jour, les autres sont ajoutés.`)) {
         return;
       }
       this.api.importAdherents(this.state.dashboard?.season?.id, adherents).subscribe({
         next: (r) => {
           this.loadAdherents();
-          this.state.showToast(`Import terminé : ${r.created} ajouté(s), ${r.updated} mis à jour`);
+          this.state.showToast(`Import terminé : ${plural(r.created, 'ajouté')}, ${r.updated} mis à jour`);
         },
         error: (e: HttpErrorResponse) => this.state.onWriteError(e)
       });

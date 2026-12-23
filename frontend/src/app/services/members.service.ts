@@ -42,7 +42,7 @@ export class MembersService {
       next: () => {
         this.newMemberName = '';
         this.state.loadDashboard();
-        this.state.showToast(`« ${name} » ajouté(e)`);
+        this.state.showToast(`Ajout de « ${name} »`);
       }
     });
   }
@@ -61,7 +61,7 @@ export class MembersService {
       error: (e: HttpErrorResponse) => this.state.onWriteError(e),
       next: () => {
         this.state.loadDashboard();
-        this.state.showToast(`« ${member.name} » retiré(e)`);
+        this.state.showToast(`Retrait de « ${member.name} »`);
       }
     });
   }

@@ -1583,7 +1583,7 @@ td.member-name {
   }
 }
 
-/* ===================== Smartphone : barre d'outils figée, filtres repliables ===================== */
+/* ===================== Smartphone : filtres repliables ===================== */
 .filters-toggle {
   border: 1px solid var(--border);
   background: var(--surface);
@@ -1601,97 +1601,6 @@ td.member-name {
   border-color: var(--primary);
   color: var(--primary-text);
   background: var(--primary-soft);
-}
-
-@media (max-width: 768px) {
-  .toolbar.m-sticky {
-    position: sticky;
-    top: calc(var(--header-h, 0px) + var(--pinned-h, 0px) + var(--tabs-h, 2.3rem));
-    z-index: 15;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-    margin: 0 0 0.5rem;
-    padding: 0.4rem 0;
-    background: var(--bg);
-    box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
-  }
-
-  .toolbar.m-sticky .filters {
-    order: 3;
-    flex-basis: 100%;
-  }
-
-  .toolbar.m-sticky .toolbar-right {
-    flex: 1;
-    flex-wrap: nowrap;
-    gap: 0.3rem;
-    justify-content: flex-end;
-  }
-
-  .toolbar.m-sticky .toggle-gantt {
-    font-size: 0.74rem;
-    white-space: nowrap;
-    gap: 0.15rem;
-  }
-
-  .toolbar.m-sticky .toggle-gantt input {
-    margin: 0;
-  }
-
-  .app-shell .toolbar.m-sticky {
-    align-items: flex-start;
-    gap: 0.25rem;
-  }
-
-  .app-shell .toolbar.m-sticky .toolbar-right {
-    align-items: center;
-    min-height: 1.85rem;
-    gap: 0.25rem;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
-
-  /* Cases à cocher à gauche ; Replier / + Tâche à droite (sur une 2e ligne si l'écran est étroit) */
-  .toolbar.m-sticky .toolbar-right {
-    display: contents;
-  }
-
-  .toolbar.m-sticky .only-mine {
-    order: 1;
-  }
-
-  /* Retour à la ligne forcé entre les cases à cocher et les boutons */
-  .toolbar.m-sticky::after {
-    content: '';
-    order: 3;
-    flex-basis: 100%;
-    height: 0;
-  }
-
-  .toolbar.m-sticky .filters-toggle {
-    order: 4;
-  }
-
-  .toolbar.m-sticky .toolbar-btns {
-    order: 5;
-  }
-
-  .toolbar.m-sticky .filters {
-    order: 6;
-  }
-
-  .toolbar.m-sticky .filters-toggle .ft-caret {
-    display: none;
-  }
-
-  .toolbar.m-sticky .btn,
-.toolbar.m-sticky .filters-toggle {
-    padding: 0.28rem 0.4rem;
-    font-size: 0.74rem;
-    white-space: nowrap;
-  }
 }
 
 /* ===================== Paramètres › Comptes et membres ===================== */
@@ -2054,14 +1963,6 @@ td.member-name {
   margin: 0;
 }
 
-/* Affichage « Confort » sur smartphone : barre d'outils figée plus aérée */
-@media (max-width: 768px) {
-  .app-shell.comfort .toolbar.m-sticky {
-    margin-bottom: 0.6rem;
-    padding: 0.5rem 0;
-  }
-}
-
 /* Fiche d'une tâche : date recalculée dès que le décalage ou l'unité change */
 .date-changed {
   color: var(--primary-text);
@@ -2420,36 +2321,6 @@ app-icon.win-icon {
   justify-content: space-between;
   gap: 0.6rem;
   flex-wrap: wrap;
-}
-
-.stock-pills {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-}
-
-.stock-pill {
-  padding: 0.36rem 0.72rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
-}
-
-.stock-pill:hover {
-  background: var(--surface-3);
-}
-
-.stock-pill.active {
-  background: var(--primary-hover);
-  border-color: var(--primary);
-  color: var(--on-primary);
 }
 
 .stock-subcats {
@@ -2961,7 +2832,7 @@ app-icon.win-icon {
   }
 
   .stocks-header-actions .btn {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     justify-content: center;
   }
 

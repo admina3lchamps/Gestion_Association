@@ -1,6 +1,6 @@
 <div class="panel-header stocks-header photo-header">
   <div class="stocks-header-actions">
-    <button type="button" class="btn btn-primary" *ngIf="photos.canAdd" (click)="photos.openUpload()">+ Ajouter des photos</button>
+    <button type="button" class="btn btn-primary" *ngIf="photos.canAdd" (click)="photos.openUpload()"><app-icon class="sm" name="plus"></app-icon>Ajouter des photos</button>
     <!-- Filtres montrés ou cachés par chacun (cachés à l'arrivée sur smartphone) ; le nombre de filtres posés reste rappelé -->
     <button type="button" class="btn btn-outline-dark photo-filters-toggle" *ngIf="photos.enabled" [class.has-filters]="photos.activeFilterCount > 0"
             [attr.aria-expanded]="showFilters" aria-controls="photo-filters" (click)="toggleFilters()">
@@ -62,17 +62,19 @@
         <option value="">Tous les déposants</option>
         <option *ngFor="let u of photos.facets.uploaders" [value]="u.username">{{ u.name }} ({{ u.count }})</option>
       </select>
-      <input type="search" class="stock-search-input" placeholder="Rechercher une activité, une légende, un déposant…"
+      <input type="search" class="stock-search-input" placeholder="Rechercher…" title="Rechercher une activité, une légende, un déposant…"
              aria-label="Rechercher des photos" [ngModel]="photos.filters.q" (ngModelChange)="photos.setQuery($event)" />
-      <button type="button" class="btn photo-filter-toggle" *ngIf="photos.canFavorite" [class.active]="photos.filters.favorite"
-              [attr.aria-pressed]="photos.filters.favorite" (click)="photos.toggleFavorites()">
-        <app-icon class="sm" name="heart"></app-icon>Favoris</button>
-      <button type="button" class="btn photo-filter-toggle" [class.active]="photos.filters.kind === 'VIDEO'"
-              [attr.aria-pressed]="photos.filters.kind === 'VIDEO'" (click)="photos.toggleKind('VIDEO')">
-        <app-icon class="sm" name="video"></app-icon>Vidéos</button>
-      <button type="button" class="btn photo-filter-toggle" [class.active]="photos.filters.kind === 'COLLAGE'"
-              [attr.aria-pressed]="photos.filters.kind === 'COLLAGE'" (click)="photos.toggleKind('COLLAGE')">
-        <app-icon class="sm" name="collage"></app-icon>Collages</button>
+      <div class="photo-toggles">
+        <button type="button" class="btn photo-filter-toggle" *ngIf="photos.canFavorite" [class.active]="photos.filters.favorite"
+                [attr.aria-pressed]="photos.filters.favorite" (click)="photos.toggleFavorites()">
+          <app-icon class="sm" name="heart"></app-icon>Favoris</button>
+        <button type="button" class="btn photo-filter-toggle" [class.active]="photos.filters.kind === 'VIDEO'"
+                [attr.aria-pressed]="photos.filters.kind === 'VIDEO'" (click)="photos.toggleKind('VIDEO')">
+          <app-icon class="sm" name="video"></app-icon>Vidéos</button>
+        <button type="button" class="btn photo-filter-toggle" [class.active]="photos.filters.kind === 'COLLAGE'"
+                [attr.aria-pressed]="photos.filters.kind === 'COLLAGE'" (click)="photos.toggleKind('COLLAGE')">
+          <app-icon class="sm" name="collage"></app-icon>Collages</button>
+      </div>
     </div>
 
     <div class="photo-body">

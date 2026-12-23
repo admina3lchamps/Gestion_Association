@@ -1,3 +1,5 @@
+import { PluralPipe } from '../components/plural.pipe';
+import { IconComponent } from '../components/icon.component';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
@@ -16,7 +18,7 @@ import { HistoryRestoreComponent } from './history-restore.component';
 @Component({
   selector: 'section[app-history-tab]',
   standalone: true,
-  imports: [PersonComponent, CommonModule, MultiSelectComponent, KeepUnitsPipe, HistoryRestoreComponent],
+  imports: [PluralPipe, IconComponent, PersonComponent, CommonModule, MultiSelectComponent, KeepUnitsPipe, HistoryRestoreComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './history-tab.component.html'
 })

@@ -28,9 +28,9 @@
     }
     @if (preview; as p) {
       <div role="status">
-        <strong>Au {{ when(p) }} (Paris)</strong> · {{ p.actions }} action(s) examinée(s), {{ p.mentions }} mention(s) sans effet.
+        <strong>Au {{ when(p) }} (Paris)</strong> · {{ p.actions | plural:'action examinée':'actions examinées' }}, {{ p.mentions | plural:'mention' }} sans effet.
         @if (p.tables.length) {
-          <p>{{ p.inserts }} ajout(s), {{ p.updates }} modification(s), {{ p.deletes }} suppression(s) de lignes.</p>
+          <p>{{ p.inserts | plural:'ajout' }}, {{ p.updates | plural:'modification' }}, {{ p.deletes | plural:'suppression' }} de lignes.</p>
           <p>Éléments concernés : {{ p.tables.join(' · ') }}.</p>
         } @else {
           <p>Rien à restaurer à cette date.</p>

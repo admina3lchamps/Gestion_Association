@@ -7,7 +7,7 @@
 <section class="card set-card" *ngIf="showSection('appearance')">
   <div class="card-head"><h3>{{ appearance.isMobile ? 'Apparence sur smartphone' : 'Apparence sur ordinateur' }}</h3></div>
   <div class="set-row">
-    <div class="txt"><b>Thème</b><small>« Auto » suit le réglage clair / sombre de l'appareil.</small></div>
+    <div class="txt"><b>Thème</b><small>«&nbsp;Auto&nbsp;» suit le réglage clair / sombre de l'appareil.</small></div>
     <div class="ctl"><div class="seg" role="group" aria-label="Thème">
       <button type="button" [class.on]="appearance.darkMode === 'light'" [attr.aria-pressed]="appearance.darkMode === 'light'" (click)="appearance.setDarkMode('light')">Clair</button>
       <button type="button" [class.on]="appearance.darkMode === 'dark'" [attr.aria-pressed]="appearance.darkMode === 'dark'" (click)="appearance.setDarkMode('dark')">Sombre</button>
@@ -20,7 +20,7 @@
                             (change)="appearance.setEventColors($any($event.target).checked)" /></div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Animations</b><small>« Activées » (réglage de départ) les joue toujours. « Automatique » suit le réglage de l'appareil (« réduire les animations ») ; « Réduites » supprime déplacements et transitions.</small></div>
+    <div class="txt"><b>Animations</b><small>«&nbsp;Activées&nbsp;» (réglage de départ) les joue toujours. «&nbsp;Automatique&nbsp;» suit le réglage de l'appareil («&nbsp;réduire les animations&nbsp;») ; «&nbsp;Réduites&nbsp;» supprime déplacements et transitions.</small></div>
     <div class="ctl"><div class="seg motion-seg" role="group" aria-label="Animations">
       <button type="button" [class.on]="appearance.motionMode === 'auto'" [attr.aria-pressed]="appearance.motionMode === 'auto'" (click)="appearance.setMotionMode('auto')">Automatique</button>
       <button type="button" [class.on]="appearance.motionMode === 'on'" [attr.aria-pressed]="appearance.motionMode === 'on'" (click)="appearance.setMotionMode('on')">Activées</button>
@@ -58,10 +58,10 @@
                                 (change)="appearance.setPersonalAppearance({ detailSwipe: $any($event.target).checked })" /></div>
       </div>
       <div class="set-row">
-        <div class="txt"><b>Onglets d'une rubrique</b><small>En barre défilante en haut de l'écran, ou dans un menu ouvert par le bouton ☰.</small></div>
+        <div class="txt"><b>Onglets d'une rubrique</b><small>En barre défilante en haut de l'écran, ou dans un menu ouvert par le bouton <app-icon class="sm" name="menu"></app-icon>.</small></div>
         <div class="ctl"><select class="input" [ngModel]="appearance.subNav" (ngModelChange)="appearance.setPersonalAppearance({ subNav: $event })" aria-label="Onglets d'une rubrique">
           <option value="tabs">Barre défilante</option>
-          <option value="menu">Menu (☰)</option>
+          <option value="menu">Menu déroulant</option>
         </select></div>
       </div>
       <div class="set-row">
@@ -103,11 +103,11 @@
 <section class="card set-card" *ngIf="showSection('notifications') && state.me && !state.readOnlyView && !state.accountLeft">
   <div class="card-head"><h3>À l'ouverture de l'application</h3></div>
   <div class="set-row">
-    <div class="txt"><b>Fenêtre « Mes tâches à venir »</b><small>Afficher mes tâches non terminées après les messages du bureau.
+    <div class="txt"><b>Fenêtre «&nbsp;Mes tâches à venir&nbsp;»</b><small>Afficher mes tâches non terminées après les messages du bureau.
       Elles restent disponibles sur l'accueil, même si je désactive la fenêtre.</small></div>
     <div class="ctl"><input #startup type="checkbox" class="switch" [checked]="myTasks.data?.startupWindow === true"
       [disabled]="!myTasks.data || myTasks.savingStartup" (change)="myTasks.setStartup(startup)"
-      aria-label="Fenêtre « Mes tâches à venir » à l'ouverture" /></div>
+      aria-label="Fenêtre «&nbsp;Mes tâches à venir&nbsp;» à l'ouverture" /></div>
   </div>
 </section>
 
@@ -118,7 +118,7 @@
     <span>L'envoi des e-mails est actuellement désactivé par les administrateurs.</span></div>
   <ng-container *ngIf="state.notif; else notifLoading">
     <div class="set-row">
-      <div class="txt"><b>Fréquence</b><small>Message du bureau, vos prochaines tâches, actions « À faire », nouveaux commentaires, présences
+      <div class="txt"><b>Fréquence</b><small>Message du bureau, vos prochaines tâches, actions «&nbsp;À faire&nbsp;», nouveaux commentaires, présences
         et dernier compte rendu, envoyés par {{ state.org.mailSender || 'la boîte de l’association' }}.</small></div>
       <div class="ctl"><select class="input" [(ngModel)]="state.notifDraft.frequency" (ngModelChange)="saveNotifications()" aria-label="Fréquence des e-mails">
         <option value="NEVER">Jamais</option>
@@ -146,7 +146,7 @@
       <small *ngIf="push.status !== 'granted'">{{ push.status === 'denied'
         ? 'Les notifications sont bloquées pour cette application dans les réglages du téléphone.'
         : 'Les notifications ne sont pas encore autorisées sur ce téléphone.' }}</small>
-      <small *ngIf="push.status === 'granted'">Chaque notification propose « Me le rappeler demain » et « Ne plus me le rappeler ».</small></div>
+      <small *ngIf="push.status === 'granted'">Chaque notification propose «&nbsp;Me le rappeler demain&nbsp;» et «&nbsp;Ne plus me le rappeler&nbsp;».</small></div>
     <div class="ctl">
       <button type="button" class="btn primary" *ngIf="push.status !== 'granted'" (click)="push.authorize()">
         {{ push.status === 'denied' ? 'Ouvrir les réglages' : 'Autoriser' }}</button>
@@ -163,9 +163,9 @@
       <ng-container *ngIf="prefs.instant && push.pushSupported">Les notifications arrivent immédiatement, même quand l'application est fermée.</ng-container>
       <ng-container *ngIf="!(prefs.instant && push.pushSupported)">Les notifications peuvent arriver avec retard : le téléphone interroge le serveur
         environ tous les quarts d'heure, moins souvent en économie de batterie.</ng-container>
-      {{ prefs.devices }} appareil(s) enregistré(s) pour votre compte.
+      {{ prefs.devices | plural:'appareil enregistré':'appareils enregistrés' }} pour votre compte.
       Ce téléphone reçoit les notifications de tous les comptes ouverts sur lui (menu du compte), quel que soit le compte affiché :
-      celles d'un autre compte se terminent par « — compte de … ». Les types ci-dessus se règlent pour chaque compte.
+      celles d'un autre compte se terminent par «&nbsp;— compte de …&nbsp;». Les types ci-dessus se règlent pour chaque compte.
       <ng-container *ngIf="prefs.pushAvailable && !push.pushSupported"> Installez la dernière version de l'application (1.3 ou plus) pour les recevoir immédiatement.</ng-container>
     </span></div>
   </ng-container>
@@ -184,7 +184,7 @@
     <div class="ctl"><input type="checkbox" class="switch" [checked]="state.chatEnabled" (change)="setFlag('chatEnabled', $any($event.target).checked)" aria-label="Messagerie instantanée" /></div>
   </div>
   <div class="set-row" *ngIf="state.chatEnabled">
-    <div class="txt"><b>Conversations entre membres</b><small>Conversations à deux et groupes. Désactivées : il ne reste que le fil commun « Association »,
+    <div class="txt"><b>Conversations entre membres</b><small>Conversations à deux et groupes. Désactivées : il ne reste que le fil commun «&nbsp;Association&nbsp;»,
       ouvert directement ; les autres conversations sont conservées mais inaccessibles.</small></div>
     <div class="ctl"><input type="checkbox" class="switch" [checked]="state.chatPrivateEnabled" (change)="setFlag('chatPrivateEnabled', $any($event.target).checked)" aria-label="Conversations entre membres" /></div>
   </div>
@@ -200,9 +200,9 @@
   <div class="card-head"><h3>Galerie photos</h3></div>
   <div class="set-row">
     <div class="txt"><b>Dossier des photos dans SharePoint</b><small>Dossier de la bibliothèque de documents où sont rangées les photos et vidéos
-      (« Photos », « Médias/Photos »…). Les photos déjà dans la galerie y restent visibles et ne sont pas déplacées ; ensuite,
-      « Relire SharePoint » ({{ nav.pathLabel('comms', 'photos') }}) ajoute celles du nouveau dossier, classées d'après les noms de ses sous-dossiers
-      (année, activité). Vide : dossier « Photos ».</small></div>
+      («&nbsp;Photos&nbsp;», «&nbsp;Médias/Photos&nbsp;»…). Les photos déjà dans la galerie y restent visibles et ne sont pas déplacées ; ensuite,
+      «&nbsp;Relire SharePoint&nbsp;» ({{ nav.pathLabel('comms', 'photos') }}) ajoute celles du nouveau dossier, classées d'après les noms de ses sous-dossiers
+      (année, activité). Vide : dossier «&nbsp;Photos&nbsp;».</small></div>
     <div class="ctl photos-folder-ctl">
       <input class="input" type="text" maxlength="200" [(ngModel)]="photosFolderDraft" aria-label="Dossier des photos dans SharePoint"
              placeholder="Photos" (keydown.enter)="savePhotosFolder()" />
@@ -210,8 +210,8 @@
     </div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Présentation</b><small>« Albums par activité » : les photos sont regroupées par activité (présentation d'origine, inspirée
-      d'Immich). « Fil par jour » : comme dans Google Photos, un fil continu avec un titre par jour, une case pour cocher toute une journée et
+    <div class="txt"><b>Présentation</b><small>«&nbsp;Albums par activité&nbsp;» : les photos sont regroupées par activité (présentation d'origine, inspirée
+      d'Immich). «&nbsp;Fil par jour&nbsp;» : comme dans Google Photos, un fil continu avec un titre par jour, une case pour cocher toute une journée et
       la frise des dates sur le côté. Pour tous les utilisateurs.</small></div>
     <div class="ctl"><select class="input" [ngModel]="state.photoLayout" (ngModelChange)="setPhotoDisplay({ photoLayout: $event })" aria-label="Présentation de la galerie photos">
       <option value="immich">Albums par activité (Immich)</option>
@@ -261,7 +261,7 @@
 <section class="card set-card" *ngIf="showSection('season')">
   <div class="card-head"><h3>Saison</h3></div>
   <div class="set-row">
-    <div class="txt"><b>Préparer la saison {{ state.nextSeasonLabel }}</b><small>Recopie les activités, tâches, membres, adhérents et participants de l'onglet « {{ nav.labelOfTab('gym') }} » de la saison la plus récente,
+    <div class="txt"><b>Préparer la saison {{ state.nextSeasonLabel }}</b><small>Recopie les activités, tâches, membres, adhérents et participants de l'onglet «&nbsp;{{ nav.labelOfTab('gym') }}&nbsp;» de la saison la plus récente,
       remis à zéro (dates décalées d'un an, statuts, responsables, présences, paiements). Les années précédentes restent consultables,
       avec leurs comptes rendus et sondages.</small></div>
     <div class="ctl"><button class="btn primary" (click)="createNextSeason()"><app-icon class="sm" name="plus"></app-icon>Préparer</button></div>
@@ -280,8 +280,8 @@
         <app-icon class="sm" name="trash"></app-icon>Supprimer</button>
     </div>
   </div>
-  <div class="hint-box"><app-icon class="sm" name="alert"></app-icon><span>Supprimer une saison efface ses activités, tâches, présences, adhérents, données de l'onglet « {{ nav.labelOfTab('gym') }} »,
-    comptes rendus et sondages. Le nom de la saison est demandé pour confirmer ; la suppression figure dans l'onglet « {{ nav.labelOfTab('history') }} » et peut y être annulée.</span></div>
+  <div class="hint-box"><app-icon class="sm" name="alert"></app-icon><span>Supprimer une saison efface ses activités, tâches, présences, adhérents, données de l'onglet «&nbsp;{{ nav.labelOfTab('gym') }}&nbsp;»,
+    comptes rendus et sondages. Le nom de la saison est demandé pour confirmer ; la suppression figure dans l'onglet «&nbsp;{{ nav.labelOfTab('history') }}&nbsp;» et peut y être annulée.</span></div>
 </section>
 @if (showSection('seasons') && !state.readOnlyView && !state.accountLeft) {
   @defer (on immediate) {
@@ -312,7 +312,7 @@
         </label>
       </fieldset>
       <fieldset class="presence-settings-pair">
-        <legend>FDF</legend>
+        <legend>Événement nommé «&nbsp;FDF&nbsp;»</legend>
         <label class="presence-slider">
           <span>Orange <b aria-hidden="true">{{ thresholdsDraft.fdfWarnPct }}&nbsp;%</b></span>
           <input type="range" min="0" max="100" step="1" [(ngModel)]="thresholdsDraft.fdfWarnPct"
@@ -341,7 +341,7 @@
     <p class="hint" *ngIf="!state.dashboardSeasonChanging && state.season?.editable === false">Saison close : les seuils propres aux événements sont en lecture seule.</p>
     <ng-container *ngIf="eventThresholds as values">
       <p class="hint" id="presence-event-source">{{ values.source === 'event' ? 'Seuils personnalisés enregistrés'
-        : values.source === 'fdf' ? 'Seuils par défaut : FDF' : 'Seuils par défaut : événements' }}</p>
+        : values.source === 'fdf' ? 'Seuils par défaut de l’événement «&nbsp;FDF&nbsp;»' : 'Seuils par défaut : événements' }}</p>
       <fieldset class="presence-settings-pair" aria-describedby="presence-event-source">
         <legend class="visually-hidden">Seuils de l'événement sélectionné</legend>
         <label class="presence-slider">
@@ -373,17 +373,18 @@
   <div class="card-head"><h3>Sauvegarde des données</h3></div>
   <div class="hint-box"><app-icon class="sm" name="cloud"></app-icon><span>Le fichier contient toutes les données : saisons, événements, tâches et commentaires,
     {{ nav.labelOfTab('todo') }}, membres, adhérents, présences, {{ nav.labelOfTab('admin') }} (avec les mots de passe : à conserver en lieu sûr), messages, comptes rendus,
-    {{ nav.labelOfTab('notes') }}, {{ nav.labelOfTab('stocks') }}, {{ nav.labelOfTab('polls') }}, {{ nav.labelOfTab('gym') }}, comptes et paramètres. L'onglet « {{ nav.labelOfTab('history') }} », la messagerie et les notifications ne sont pas inclus.</span></div>
+    {{ nav.labelOfTab('notes') }}, {{ nav.labelOfTab('stocks') }}, {{ nav.labelOfTab('polls') }}, {{ nav.labelOfTab('gym') }}, comptes et paramètres. L'onglet «&nbsp;{{ nav.labelOfTab('history') }}&nbsp;», la messagerie et les notifications ne sont pas inclus.</span></div>
   <div class="set-row">
     <div class="txt"><b>Exporter</b><small>Télécharge un fichier de sauvegarde.</small></div>
     <div class="ctl"><button #exportButton type="button" class="btn" [disabled]="exportInProgress" (click)="exportBackup()"><app-icon class="sm" name="download"></app-icon>{{ exportInProgress ? 'Export en cours…' : 'Exporter toutes les données' }}</button></div>
   </div>
   <div class="set-row">
-    <div class="txt"><b>Importer</b><small>Remplace toutes les données actuelles ; l'import est enregistré dans l'onglet « {{ nav.labelOfTab('history') }} » et peut être annulé.</small></div>
-    <div class="ctl"><label class="btn danger" [class.disabled]="importInProgress">
-      <app-icon class="sm" name="upload"></app-icon>{{ importInProgress ? 'Import en cours…' : 'Importer une sauvegarde…' }}
+    <div class="txt"><b>Importer</b><small>Remplace toutes les données actuelles ; l'import est enregistré dans l'onglet «&nbsp;{{ nav.labelOfTab('history') }}&nbsp;» et peut être annulé.</small></div>
+    <div class="ctl">
+      <button type="button" class="btn danger" [disabled]="importInProgress" (click)="backupFile.click()">
+        <app-icon class="sm" name="upload"></app-icon>{{ importInProgress ? 'Import en cours…' : 'Importer une sauvegarde…' }}</button>
       <input #backupFile type="file" accept="application/json,.json" hidden [disabled]="importInProgress" (change)="importBackupFile(backupFile)" />
-    </label></div>
+    </div>
   </div>
   <div class="hint-box warn dismissible" role="alert" *ngIf="state.importRemindersFailed"><app-icon class="sm" name="alert"></app-icon>
     <span><b>Les données sont importées, mais la reprise propre à l'installation a échoué. Ne redémarrez pas
@@ -397,20 +398,20 @@
 <!-- Administration › Sauvegarde : dépôt quotidien dans SharePoint -->
 <section class="card set-card" *ngIf="showSection('backup')">
   <div class="card-head"><h3>Sauvegarde quotidienne dans SharePoint</h3></div>
-  <div class="hint-box warn"><app-icon class="sm" name="alert"></app-icon><span>Le fichier déposé est celui de « Exporter toutes les données » :
-    il contient les mots de passe de l'onglet « {{ nav.pathLabel('resources', 'admin') }} » en clair. Dans SharePoint, le dossier des sauvegardes doit être réservé aux
+  <div class="hint-box warn"><app-icon class="sm" name="alert"></app-icon><span>Le fichier déposé est celui de «&nbsp;Exporter toutes les données&nbsp;» :
+    il contient les mots de passe de l'onglet «&nbsp;{{ nav.pathLabel('resources', 'admin') }}&nbsp;» en clair. Dans SharePoint, le dossier des sauvegardes doit être réservé aux
     administrateurs (droits à régler sur le dossier lui-même). L'application ne le montre jamais dans {{ nav.pathLabel('resources', 'docs') }}.</span></div>
   <div class="set-row">
     <div class="txt"><b>Sauvegarde chaque nuit</b><small>Vers 3&nbsp;h&nbsp;15, un fichier par jour ; les {{ backupStatus?.keep ?? 30 }} plus récents sont gardés,
       les plus anciens sont retirés du dossier.</small>
       <small class="backup-dev-help" *ngIf="backupStatus && !backupStatus.daily">Environnement de développement : aucune sauvegarde automatique ici.
-        « Sauvegarder maintenant » y dépose un fichier d'essai (« {{ backupStatus.backupName }}-dev-… »), sans toucher à ceux de la production.</small></div>
+        «&nbsp;Sauvegarder maintenant&nbsp;» y dépose un fichier d'essai («&nbsp;{{ backupStatus.backupName }}-dev-…&nbsp;»), sans toucher à ceux de la production.</small></div>
     <div class="ctl"><input type="checkbox" class="switch" [checked]="state.backupSharepointEnabled"
                             (change)="setFlag('backupSharepointEnabled', $any($event.target).checked)" aria-label="Sauvegarde quotidienne dans SharePoint" /></div>
   </div>
   <div class="set-row" *ngIf="backupStatus as s">
     <div class="txt"><b>Dossier</b>
-      <small *ngIf="s.configured">« {{ s.folder }} », à la racine de la bibliothèque « {{ s.library }} » (créé au premier dépôt).</small>
+      <small *ngIf="s.configured">«&nbsp;{{ s.folder }}&nbsp;», à la racine de la bibliothèque «&nbsp;{{ s.library }}&nbsp;» (créé au premier dépôt).</small>
       <small *ngIf="!s.configured">SharePoint n'est pas configuré sur ce serveur : aucune sauvegarde n'y est déposée.</small></div>
   </div>
   <div class="set-row">

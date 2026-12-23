@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { ChangeDetectionStrategy, Component, DoCheck, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -22,7 +23,7 @@ import { screenRefresh } from '../utils/screen-refresh';
 @Component({
   selector: 'section[app-festival-stocks-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, TileReorderDirective, RowSortDirective],
+  imports: [PluralPipe, CommonModule, FormsModule, IconComponent, DateInputComponent, TileReorderDirective, RowSortDirective],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './festival-stocks-tab.component.html'
 })

@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, Input, OnInit, afterNextRender, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime } from 'rxjs';
@@ -37,7 +38,7 @@ interface Group {
 @Component({
   selector: 'app-home-favorites',
   standalone: true,
-  imports: [CommonModule, IconComponent, FavoriteStarComponent],
+  imports: [PluralPipe, CommonModule, IconComponent, FavoriteStarComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   host: { class: 'home-favorites' },
   template: `
@@ -65,7 +66,7 @@ interface Group {
           <app-favorite-star [kind]="f.kind" [id]="f.id" [label]="f.label"></app-favorite-star>
         </div>
       </ng-container>
-      <p class="card-more" *ngIf="!expanded && count > rows">et {{ count - rows }} autre(s)</p>
+      <p class="card-more" *ngIf="!expanded && count > rows">et {{ count - rows | plural:'autre' }}</p>
     </section>`
 })
 export class HomeFavoritesComponent implements OnInit {

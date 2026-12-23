@@ -1,3 +1,4 @@
+import { plural } from '../utils/typography';
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject } from 'rxjs';
@@ -450,7 +451,7 @@ export class NotesService {
   deleteSection(section: NoteSection): void {
     const count = section.pages.length;
     const msg = count > 0
-      ? `Supprimer la section « ${section.name} » et ses ${count} page(s) ?`
+      ? `Supprimer la section « ${section.name} » avec ${plural(count, 'page')} ?`
       : `Supprimer la section « ${section.name} » ?`;
     if (!window.confirm(msg)) {
       return;

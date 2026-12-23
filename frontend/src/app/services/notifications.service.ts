@@ -1,3 +1,4 @@
+import { plural } from '../utils/typography';
 import { Injectable } from '@angular/core';
 import { AppStateService } from './app-state.service';
 import { MyTasksService } from './my-tasks.service';
@@ -122,7 +123,7 @@ export class NotificationsService {
     if (unassigned > 0) {
       out.push({
         // Clé du mois : une fois effacée, la notification ne revient que le mois suivant
-        id: `unassigned-${today.slice(0, 7)}`, icon: 'user', tone: 'info', title: `${unassigned} tâche(s) sans responsable`,
+        id: `unassigned-${today.slice(0, 7)}`, icon: 'user', tone: 'info', title: `${plural(unassigned, 'tâche')} sans responsable`,
         text: 'À attribuer dans le Planning', open: () => {
           this.tasks.clearQuickFilters();
           this.tasks.onlyUnassigned = true;

@@ -2,7 +2,7 @@
 <div class="set-row">
   <div class="txt">
     <b>Saisons closes depuis au moins 3&nbsp;ans</b>
-    <small>Examinez les fiches de « {{ nav.labelOfTab('adherents') }} » et de « {{ nav.labelOfTab('gym') }} »,
+    <small>Examinez les fiches de «&nbsp;{{ nav.labelOfTab('adherents') }}&nbsp;» et de «&nbsp;{{ nav.labelOfTab('gym') }}&nbsp;»,
       toutes activités confondues. Rien n'est effacé automatiquement.</small>
   </div>
   <div class="ctl">
@@ -21,7 +21,7 @@
 }
 @if (rows?.length) {
   <div class="hint-box"><span>Cochez les fiches à traiter. Seules les données indiquées seront effacées,
-    y compris dans « {{ nav.labelOfTab('history') }} ». Les noms, les cotisations et les paiements restent.</span></div>
+    y compris dans «&nbsp;{{ nav.labelOfTab('history') }}&nbsp;». Les noms, les cotisations et les paiements restent.</span></div>
   <div class="privacy-list" role="group" aria-label="Fiches à examiner">
     @for (row of rows; track row.token) {
       <label class="set-row privacy-choice">
@@ -34,7 +34,7 @@
             · Fiche n°&nbsp;{{ row.id }}
           </small>
           <small>{{ row.categories.join(' · ') }}
-            @if (row.historyOnly) { (uniquement dans « {{ nav.labelOfTab('history') }} ») }
+            @if (row.historyOnly) { (uniquement dans «&nbsp;{{ nav.labelOfTab('history') }}&nbsp;») }
           </small>
         </span>
       </label>

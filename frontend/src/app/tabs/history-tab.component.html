@@ -1,14 +1,11 @@
-<div class="panel-header">
-  <div>
-    <p class="hint">Chaque modification est enregistrée avec son auteur. « Annuler » restaure l'état précédent ; l'annulation est elle-même enregistrée et peut être annulée à son tour.</p>
-  </div>
+<p class="hint">Chaque modification est enregistrée avec son auteur. «&nbsp;Annuler&nbsp;» restaure l'état précédent ; l'annulation est elle-même enregistrée et peut être annulée à son tour.</p>
+<div class="panel-header history-actions">
   <button type="button" class="btn btn-outline-dark btn-refresh" [disabled]="changeHistory.changesRefreshing" (click)="changeHistory.refreshChanges()">
-    <span class="refresh-spin" [class.spinning]="changeHistory.changesRefreshing" aria-hidden="true">🔄</span>
+    <span class="refresh-spin" [class.spinning]="changeHistory.changesRefreshing" aria-hidden="true"><app-icon class="sm" name="refresh"></app-icon></span>
     {{ changeHistory.changesRefreshing ? 'Actualisation…' : 'Actualiser' }}
   </button>
+  <app-history-restore *ngIf="state.isAdmin && !state.readOnlyView && !state.accountLeft"></app-history-restore>
 </div>
-
-<app-history-restore *ngIf="state.isAdmin && !state.readOnlyView && !state.accountLeft"></app-history-restore>
 
 <div class="toolbar" *ngIf="changeHistory.changes.length > 0">
   <div class="filters">
@@ -24,9 +21,9 @@
                         (selectedChange)="changeHistory.filterChangeTabs = $event" allLabel="Tous les onglets" ariaLabel="Filtrer par onglet">
       </app-multi-select>
     </div>
-    <button class="btn btn-link-reset" *ngIf="changeHistory.hasChangeFilters" (click)="changeHistory.clearChangeFilters()">✕ Effacer les filtres</button>
+    <button class="btn btn-link-reset" *ngIf="changeHistory.hasChangeFilters" (click)="changeHistory.clearChangeFilters()"><app-icon class="sm" name="x"></app-icon> Effacer les filtres</button>
   </div>
-  <span class="hint" *ngIf="changeHistory.hasChangeFilters">{{ changeHistory.filteredChanges.length }} / {{ changeHistory.changes.length }} modification(s)</span>
+  <span class="hint" *ngIf="changeHistory.hasChangeFilters">{{ changeHistory.filteredChanges.length }} / {{ changeHistory.changes.length | plural:'modification' }}</span>
 </div>
 
 <div class="loading-box" *ngIf="changeHistory.changesLoading && changeHistory.changes.length === 0">Chargement de l'historique…</div>
@@ -64,7 +61,7 @@
       <th>Onglet</th>
       <th>Modification</th>
       <th>Statut</th>
-      <th>Action</th>
+      <th class="center">Action</th>
     </tr>
   </thead>
   <tbody>
@@ -80,8 +77,9 @@
           <span class="badge-bureau" *ngIf="c.requiresBureau" title="Annulation réservée au bureau">Bureau</span>
         </div>
         <button class="link-btn" *ngIf="c.details.length > 0" (click)="changeHistory.toggleChangeDetails(c.id)">
-          {{ changeHistory.expandedChanges[c.id] ? '▾ Masquer le détail' : '▸ Détail' }}
-          ({{ c.inserts }} ajout(s), {{ c.updates }} modification(s), {{ c.deletes }} suppression(s))
+          <app-icon class="sm" [name]="changeHistory.expandedChanges[c.id] ? 'chev-down' : 'chev-right'"></app-icon>
+          {{ changeHistory.expandedChanges[c.id] ? 'Masquer le détail' : 'Détail' }}
+          ({{ c.inserts | plural:'ajout' }}, {{ c.updates | plural:'modification' }}, {{ c.deletes | plural:'suppression' }})
         </button>
         <ul class="change-details" *ngIf="changeHistory.expandedChanges[c.id]">
           <li *ngFor="let d of c.details">{{ d | keepUnits }}</li>
@@ -95,7 +93,8 @@
       <td class="center">
         <button type="button" class="btn-undo" [disabled]="!changeHistory.canUndo(c)" (click)="changeHistory.undo(c)"
                 [title]="c.revertedById ? 'Déjà annulée' : changeHistory.isNote(c) ? 'Simple mention : rien à restaurer' : (c.requiresBureau && !state.isBureau ? 'Réservé aux membres du bureau' : 'Restaurer l\'état précédent')">
-          {{ changeHistory.undoInProgress ? '⏳ Annulation…' : '↩️ Annuler' }}
+          <app-icon class="sm" [name]="changeHistory.undoInProgress ? 'clock' : 'undo'"></app-icon>
+          {{ changeHistory.undoInProgress ? 'Annulation…' : 'Annuler' }}
         </button>
       </td>
     </tr>

@@ -424,20 +424,20 @@ export class MembersAdminComponent implements OnInit {
   protected toggle(line: MemberLine): void {
     const m = line.member;
     if (m.inactive) {
-      this.write(this.api.setMemberInactive(m.id, false), `« ${m.name} » réactivé(e)`);
+      this.write(this.api.setMemberInactive(m.id, false), `Fiche de « ${m.name} » réactivée`);
       return;
     }
     const kept = line.held ? `Ce membre garde ce dont il a la charge (${line.held}), le temps de la transférer.` : 'Ce membre n\'a la charge de rien.';
     if (window.confirm(`Désactiver « ${m.name} » ?\n\n${kept} Il n'est plus proposé comme responsable, ne compte plus dans les présences `
       + 'et ne sera pas recopié dans la saison suivante.')) {
-      this.write(this.api.setMemberInactive(m.id, true), `« ${m.name} » désactivé(e)`);
+      this.write(this.api.setMemberInactive(m.id, true), `Fiche de « ${m.name} » désactivée`);
     }
   }
 
   protected remove(line: MemberLine): void {
     const m = line.member;
     if (window.confirm(`Supprimer « ${m.name} » ?\n\nCe membre n'a la charge de rien et aucune présence n'est notée pour lui.`)) {
-      this.write(this.api.deleteAdminMember(m.id), `« ${m.name} » supprimé(e)`);
+      this.write(this.api.deleteAdminMember(m.id), `Fiche de « ${m.name} » supprimée`);
     }
   }
 

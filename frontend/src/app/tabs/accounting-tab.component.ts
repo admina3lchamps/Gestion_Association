@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { AfterViewChecked, ChangeDetectionStrategy, Component, DoCheck, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -27,7 +28,7 @@ const SETTINGS_MARGIN = 12;
   selector: 'section[app-accounting-tab]',
   host: { class: 'panel' },
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, RowSortDirective, MultiChoiceComponent, KeepUnitsPipe],
+  imports: [PluralPipe, CommonModule, FormsModule, IconComponent, DateInputComponent, RowSortDirective, MultiChoiceComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './accounting-tab.component.html'
 })

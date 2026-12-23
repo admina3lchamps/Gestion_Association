@@ -3,9 +3,9 @@
     <button type="button" class="chip" [class.on]="events.onlyWithoutLead" [attr.aria-pressed]="events.onlyWithoutLead"
             (click)="events.onlyWithoutLead = !events.onlyWithoutLead" title="Événements à venir dont le responsable global reste à définir">
       Sans responsable global <span class="n">{{ events.withoutLead.length }}</span></button>
-    <p class="readonly-hint" *ngIf="!state.isBureau">🔒 Consultation seule : les modifications sont réservées aux membres du bureau.</p>
+    <p class="readonly-hint" *ngIf="!state.isBureau"><app-icon class="sm" name="lock"></app-icon> Consultation seule : les modifications sont réservées aux membres du bureau.</p>
   </div>
-  <button class="btn btn-primary" *ngIf="state.canEditSeasonBureau" (click)="events.openAddEventModal()">+ Ajouter un événement</button>
+  <button class="btn btn-primary" *ngIf="state.canEditSeasonBureau" (click)="events.openAddEventModal()"><app-icon class="sm" name="plus"></app-icon>Ajouter un événement</button>
 </div>
 
 <p class="hint up-empty" *ngIf="events.onlyWithoutLead && events.visibleEvents.length === 0">Tous les événements à venir ont un responsable global.
@@ -24,9 +24,9 @@
     <span class="my-task-main">
       <span class="ev-pill ev-pill-wrap" [style.--ev-soft]="ev.taskColor">{{ ev.name }}</span>
       <span class="entry-card-sub" [class.unassigned-text]="state.isUnassigned(ev.globalResponsible)">Resp. global : <app-person [name]="ev.globalResponsible" [person]="ev.globalResponsiblePersonId" [inline]="true" [inactive]="state.isInactiveMember(ev.globalResponsible)"></app-person></span>
-      <span class="lock-badge" *ngIf="state.lockedBy('event', ev.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
+      <span class="lock-badge" *ngIf="state.lockedBy('event', ev.id) as who" [title]="'En cours d\'édition par ' + who"><app-icon class="sm" name="lock"></app-icon> En cours d'édition par {{ who }}</span>
     </span>
-    <span class="entry-card-side entry-chevron" aria-hidden="true">›</span>
+    <span class="entry-card-side entry-chevron" aria-hidden="true"><app-icon class="sm" name="chev-right"></app-icon></span>
   </div>
 </div>
 
@@ -39,15 +39,15 @@
       <th>Période indicative</th>
       <th>Couleurs <span class="th-sub">tâches / Jour&nbsp;J</span></th>
       <th>Responsable global</th>
-      <th>Suivi présence</th>
-      <th>Actions</th>
+      <th class="center">Suivi présence</th>
+      <th class="center">Actions</th>
     </tr>
   </thead>
   <tbody>
     <tr *ngFor="let ev of events.visibleEvents; trackBy: state.trackById" class="tappable" [class.locked-row]="state.lockedBy('event', ev.id)"
         (click)="detail.onRowClick($event, 'event', ev)">
       <td class="ev-edge" [style.--ev-color]="ev.dayJColor">
-        <span class="lock-badge" *ngIf="state.lockedBy('event', ev.id) as who" [title]="'En cours d\'édition par ' + who">🔒 En cours d'édition par {{ who }}</span>
+        <span class="lock-badge" *ngIf="state.lockedBy('event', ev.id) as who" [title]="'En cours d\'édition par ' + who"><app-icon class="sm" name="lock"></app-icon> En cours d'édition par {{ who }}</span>
         <!-- Mêmes couleurs que dans Planning et À venir : pastille « Couleur tâches ». ev-name-fav : l'étoile est au bout
              de la cellule du nom, sans élargir la colonne (redesign.css) -->
         <span class="ev-name-fav"><input type="text" aria-label="Nom de l'événement" class="inline-input ev-pill ev-pill-input" [style.--ev-soft]="ev.taskColor"

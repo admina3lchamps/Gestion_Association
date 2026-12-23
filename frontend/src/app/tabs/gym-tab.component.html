@@ -13,19 +13,20 @@
   <div class="gym-actions" *ngIf="gym.view === 'participants'">
     <a class="btn btn-outline-dark" *ngIf="gym.overview && (gym.participants.length > 0 || gym.sessions.length > 0)"
        [href]="gym.exportUrl" download
-       title="Télécharger la saison au format Excel : participants, paiements et séances">⬇ Exporter</a>
-    <label class="btn btn-outline-dark" *ngIf="gym.canEdit" [class.disabled]="gym.saving"
-           title="Importer la liste des participants (classeur Excel .xls / .xlsx ou fichier CSV)">
-      ⬆ Importer
+       title="Télécharger la saison au format Excel : participants, paiements et séances"><app-icon class="sm" name="download"></app-icon> Exporter</a>
+    <ng-container *ngIf="gym.canEdit">
+      <button type="button" class="btn btn-outline-dark" [disabled]="gym.saving" (click)="gymFile.click()"
+              title="Importer la liste des participants (classeur Excel .xls / .xlsx ou fichier CSV)">
+        <app-icon class="sm" name="upload"></app-icon>Importer</button>
       <input #gymFile type="file" hidden [disabled]="gym.saving"
              accept=".xls,.xlsx,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
              (change)="gym.importFile(gymFile)" />
-    </label>
-    <button type="button" class="btn btn-primary" *ngIf="gym.canEdit" (click)="gym.openParticipant()">+ Ajouter un participant</button>
+    </ng-container>
+    <button type="button" class="btn btn-primary" *ngIf="gym.canEdit" (click)="gym.openParticipant()"><app-icon class="sm" name="plus"></app-icon>Ajouter un participant</button>
   </div>
   <div class="gym-actions" *ngIf="gym.view === 'sessions' && gym.canEdit">
-    <button type="button" class="btn btn-outline-dark" (click)="gym.openSeries()">🗓️ Séances hebdomadaires…</button>
-    <button type="button" class="btn btn-primary" (click)="gym.openSession()">+ Ajouter une séance</button>
+    <button type="button" class="btn btn-outline-dark" (click)="gym.openSeries()"><app-icon class="sm" name="calendar"></app-icon> Séances hebdomadaires…</button>
+    <button type="button" class="btn btn-primary" (click)="gym.openSession()"><app-icon class="sm" name="plus"></app-icon>Ajouter une séance</button>
   </div>
 </div>
 
@@ -51,7 +52,7 @@
 <!-- Remarques du dernier import -->
 <div class="gym-warnings" *ngIf="gym.importWarnings.length > 0" role="status">
   <div class="gym-warnings-head">
-    <strong>⚠️ Import : {{ gym.importWarnings.length }} point(s) à vérifier</strong>
+    <strong><app-icon class="sm" name="alert"></app-icon> Import : {{ gym.importWarnings.length | plural:'point' }} à vérifier</strong>
     <button type="button" class="btn-link-reset" (click)="gym.importWarnings = []">Masquer</button>
   </div>
   <ul>
@@ -64,7 +65,7 @@
   <div class="gym-stats" *ngIf="gym.participants.length > 0">
     <div class="gym-stat">
       <span class="gym-stat-value">{{ gym.registeredCount }}</span>
-      <span class="gym-stat-label">inscrit(s)</span>
+      <span class="gym-stat-label">{{ gym.registeredCount > 1 ? 'inscrits' : 'inscrit' }}</span>
     </div>
     <div class="gym-stat">
       <span class="gym-stat-value">{{ gym.money(gym.totalPaid) }}</span>
@@ -76,7 +77,7 @@
     </div>
     <div class="gym-stat" [class.alert]="gym.missingCertificateCount > 0">
       <span class="gym-stat-value">{{ gym.missingCertificateCount }}</span>
-      <span class="gym-stat-label">certificat(s) manquant(s)</span>
+      <span class="gym-stat-label">{{ gym.missingCertificateCount > 1 ? 'certificats manquants' : 'certificat manquant' }}</span>
     </div>
   </div>
 
@@ -130,11 +131,11 @@
 <!-- ==================== Séances ==================== -->
 <ng-container *ngIf="gym.overview && gym.view === 'sessions'">
   <p class="hint gym-session-summary" *ngIf="gym.sessions.length > 0">
-    {{ gym.heldSessionCount }} séance(s)<ng-container *ngIf="gym.cancelledSessionCount > 0"> · {{ gym.cancelledSessionCount }} annulée(s)</ng-container>
+    {{ gym.heldSessionCount | plural:'séance' }}<ng-container *ngIf="gym.cancelledSessionCount > 0"> · {{ gym.cancelledSessionCount | plural:'annulée' }}</ng-container>
     <ng-container *ngIf="gym.nextSession as next"> · Prochaine : <strong>{{ gym.longDate(next.sessionDate) }}</strong></ng-container>
   </p>
   <p class="hint up-empty" *ngIf="gym.sessions.length === 0">
-    Aucune séance dans le calendrier.<ng-container *ngIf="gym.canEdit"> « Séances hebdomadaires… » crée une séance par semaine entre deux dates.</ng-container>
+    Aucune séance dans le calendrier.<ng-container *ngIf="gym.canEdit"> «&nbsp;Séances hebdomadaires…&nbsp;» crée une séance par semaine entre deux dates.</ng-container>
   </p>
 
   <div class="gym-month" *ngFor="let month of gym.sessionMonths; trackBy: trackMonth">
@@ -166,21 +167,21 @@
 <div class="modal-backdrop" *ngIf="gym.participantOpen" (click)="gym.closeParticipant()">
   <ng-container *ngIf="appearance.detailNav === 'sides' && gym.editingIndex >= 0 && gym.visibleParticipants.length > 1">
     <button type="button" class="detail-side prev" [disabled]="gym.editingIndex === 0"
-            (click)="$event.stopPropagation(); gym.openSibling(-1)" aria-label="Participant précédent">‹</button>
+            (click)="$event.stopPropagation(); gym.openSibling(-1)" aria-label="Participant précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
     <button type="button" class="detail-side next" [disabled]="gym.editingIndex === gym.visibleParticipants.length - 1"
-            (click)="$event.stopPropagation(); gym.openSibling(1)" aria-label="Participant suivant">›</button>
+            (click)="$event.stopPropagation(); gym.openSibling(1)" aria-label="Participant suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
   </ng-container>
 
   <div class="modal-card detail-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
        [attr.aria-label]="gym.editingParticipantId ? 'Fiche du participant' : 'Nouveau participant'"
        (touchstart)="onSwipeStart($event)" (touchend)="onSwipeEnd($event)">
-    <button type="button" class="modal-close" (click)="gym.closeParticipant()" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="gym.closeParticipant()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <div class="detail-nav" *ngIf="appearance.detailNav === 'top' && gym.editingIndex >= 0 && gym.visibleParticipants.length > 1">
       <button type="button" [disabled]="gym.editingIndex === 0" (click)="gym.openSibling(-1)"
-              title="Participant précédent" aria-label="Participant précédent">‹</button>
+              title="Participant précédent" aria-label="Participant précédent"><app-icon class="sm" name="chev-left"></app-icon></button>
       <span class="detail-pos">{{ gym.editingIndex + 1 }} / {{ gym.visibleParticipants.length }}</span>
       <button type="button" [disabled]="gym.editingIndex === gym.visibleParticipants.length - 1" (click)="gym.openSibling(1)"
-              title="Participant suivant" aria-label="Participant suivant">›</button>
+              title="Participant suivant" aria-label="Participant suivant"><app-icon class="sm" name="chev-right"></app-icon></button>
     </div>
 
     <h3>
@@ -294,7 +295,7 @@
         <span class="gym-payment-amount">{{ gym.money(pay.amount) }}</span>
         <span class="gym-payment-mode">{{ gym.modeLabel(pay.mode) }}<ng-container *ngIf="pay.note"> · {{ pay.note }}</ng-container></span>
         <button type="button" class="btn-remove-opt" *ngIf="gym.canEdit" [disabled]="gym.saving" (click)="gym.deletePayment(pay)"
-                [attr.aria-label]="'Supprimer le paiement de ' + gym.money(pay.amount)">✕</button>
+                [attr.aria-label]="'Supprimer le paiement de ' + gym.money(pay.amount)"><app-icon class="sm" name="x"></app-icon></button>
       </div>
 
       <div class="gym-payment-form" *ngIf="gym.canEdit">
@@ -317,7 +318,7 @@
           <input id="gym-pay-note" type="text" [(ngModel)]="gym.paymentDraft.note" maxlength="255" placeholder="N° de chèque, banque…" />
         </div>
         <button type="button" class="btn btn-outline-dark gym-payment-add" [disabled]="gym.saving || !(gym.paymentDraft.amount > 0)"
-                (click)="gym.addPayment()">+ Ajouter le paiement</button>
+                (click)="gym.addPayment()"><app-icon class="sm" name="plus"></app-icon>Ajouter le paiement</button>
       </div>
     </div>
     <p class="hint" *ngIf="!gym.editingParticipantId">Les paiements s'ajoutent une fois le participant enregistré.</p>
@@ -341,7 +342,7 @@
 <div class="modal-backdrop" *ngIf="gym.sessionOpen" (click)="gym.sessionOpen = false">
   <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
        [attr.aria-label]="gym.editingSessionId ? 'Modifier la séance' : 'Nouvelle séance'">
-    <button type="button" class="modal-close" (click)="gym.sessionOpen = false" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="gym.sessionOpen = false" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3><app-icon class="win-icon" name="gym"></app-icon> {{ gym.editingSessionId ? 'Modifier la séance' : 'Nouvelle séance' }}</h3>
     <div class="form-row">
       <label>Date</label>
@@ -378,7 +379,7 @@
 <!-- ==================== Fenêtre des séances hebdomadaires ==================== -->
 <div class="modal-backdrop" *ngIf="gym.seriesOpen" (click)="gym.seriesOpen = false">
   <div class="modal-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Séances hebdomadaires">
-    <button type="button" class="modal-close" (click)="gym.seriesOpen = false" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="gym.seriesOpen = false" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3><app-icon class="win-icon" name="gym"></app-icon> Séances hebdomadaires</h3>
     <p class="hint">Une séance par semaine, le même jour que la première. Les séances déjà présentes ne sont pas
       ajoutées en double ; annulez ensuite celles des vacances.</p>
@@ -398,7 +399,7 @@
       <input id="gym-series-label" type="text" [(ngModel)]="gym.seriesDraft.label" maxlength="160"
              placeholder="Ex. : 19h00 – 20h00, salle des fêtes" />
     </div>
-    <p class="hint" *ngIf="gym.seriesCount > 0">{{ gym.seriesCount }} séance(s), chaque {{ gym.seriesWeekday }}.</p>
+    <p class="hint" *ngIf="gym.seriesCount > 0">{{ gym.seriesCount | plural:'séance' }}, chaque {{ gym.seriesWeekday }}.</p>
     <p class="gym-error" role="alert" *ngIf="gym.seriesDraft.from && gym.seriesDraft.to && gym.seriesCount === 0">
       La dernière séance doit être après la première.
     </p>
@@ -415,7 +416,7 @@
 <div class="modal-backdrop" *ngIf="gym.activityManagementOpen" (click)="gym.closeActivityManagement()">
   <div class="modal-card gym-activities-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
        aria-labelledby="gym-activities-title">
-    <button type="button" class="modal-close" (click)="gym.closeActivityManagement()" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="gym.closeActivityManagement()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3 id="gym-activities-title"><app-icon class="win-icon" name="gym"></app-icon> Gérer les activités</h3>
     <p class="hint">Les données sont conservées lors de l’archivage. Seule une activité vide peut être supprimée.</p>
 

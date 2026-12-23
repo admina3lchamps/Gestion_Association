@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +17,7 @@ import { KeepUnitsPipe } from '../components/keep-units.pipe';
   selector: 'section[app-gym-tab]',
   host: { class: 'panel' },
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, DateInputComponent, KeepUnitsPipe],
+  imports: [PluralPipe, CommonModule, FormsModule, IconComponent, DateInputComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './gym-tab.component.html'
 })

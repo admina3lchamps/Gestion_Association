@@ -455,7 +455,7 @@ dans les modèles HTML (`state`, `nav`, `tasks`, `detail`, `chat`…). Tout appe
   (`(changed)="filtersOpen = true; …"`) : sur smartphone elle ne se montre peut-être que parce qu'un solde a été
   choisi, et se replierait sous le doigt au dernier choix décoché ; filet de sécurité du composant : bouton plus
   affiché, liste dépliée → repli (`ngAfterViewChecked`). **Lequel employer**
-  : `app-multi-select` (Planning, Historique : puce, panneau `.ms-panel`, tout cocher y revient à ne pas filtrer)
+  : `app-multi-select` (Planning, Historique : liste à cases, panneau `.ms-panel`, tout cocher y revient à ne pas filtrer)
   reste celui des écrans chargés d'emblée ; `app-multi-choice` sert une liste à choix groupés, résumée au pluriel,
   dans un écran chargé à la demande. Ne pas en écrire un troisième.
 - **Modes de paiement** : la liste vient du serveur (`modeOptions` ; `modeLabel` par `modesByCode`), plus d'une
@@ -778,10 +778,17 @@ Même repère partout que la barre du bas : texte `--primary-text`, trait `--pri
 `.seg.sub-tabs button.on` (barre d'onglets), `.side-tab.active` (menu latéral), `.sub-menu-list button.on` (menu ☰).
 Rubriques internes d'un écran (Gym : Participants / Séances) : `<div class="seg view-tabs">` avec des boutons `.on`.
 Le trait est un `::after` ou une ombre : il ne doit jamais changer la taille ni la place d'un onglet. Les puces de
-filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des filtres, pas des écrans.
+filtre (`.admin-cat`, `.chip`) restent des puces pleines : ce sont des filtres, pas des écrans.
 
 ## Composants communs
 
+- Carte de réglages : `.set-card .set-row` avec `.txt` et `.ctl`, sans largeur propre au champ. Le champ `.input` ou
+  le groupe `.seg` occupe la colonne de droite, puis toute la largeur sous le texte sur téléphone. Les interrupteurs
+  restent à droite du texte. Dans une barre, reprendre `--control-h` pour les commandes voisines.
+- Compteurs : `{{ n | plural:'tâche' }}` ou `{{ n | plural:'message non lu':'messages non lus' }}` avec `PluralPipe`
+  (`components/plural.pipe.ts`), `plural(n, 'tâche')` en TypeScript (`utils/typography.ts`). Zéro et un au singulier,
+  espace insécable après le nombre. Dans les gabarits, écrire `«&nbsp;{{ valeur }}&nbsp;»`. Pour les commandes :
+  `<app-icon>` au lieu d'un glyphe et, pour un fichier, un vrai bouton `(click)="fichier.click()"` accessible au clavier.
 - Ordinateur : `.page` occupe toute la largeur et tout part du même bord gauche ; seuls ses enfants sont limités à
   1280 px (sauf écrans larges, liste en fin de `redesign.css`). Ne pas recentrer une page ni lui donner une largeur
   propre : le titre et les onglets se déplaceraient d'un écran à l'autre.
@@ -811,7 +818,7 @@ filtre (`.admin-cat`, `.stock-pill`) restent des puces pleines : ce sont des fil
   se calcule d'après les jetons (texte sur fond : 5,8:1 en clair, 6,5:1 en sombre).
   Toute nouvelle liste de filtre pose `filter-on` ; pas une liste qui ne
   filtre pas (exercice, comptabilité, rubrique, section des Notes, tri), ni un champ de recherche (son texte se
-  voit). Les puces et onglets (`.chip.on`, `.admin-cat.active`, `.stock-pill.active`) ont leur propre marque.
+  voit). Les puces et onglets (`.chip.on`, `.admin-cat.active`) ont leur propre marque.
 - Interrupteur : `<input type="checkbox" class="switch" aria-label="…">` (piste fine, bouton rond). Son style est sous
   `.app-shell input[type='checkbox'].switch` : un sélecteur moins précis est écrasé, sur smartphone, par la règle des
   cases à cocher (l'interrupteur devient un carré).

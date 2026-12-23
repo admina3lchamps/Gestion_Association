@@ -1,5 +1,5 @@
 <div class="modal-card admin-cat-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Catégories de l'Administratif de la fête">
-  <button type="button" class="modal-close" (click)="fadmin.showCategoriesModal = false" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="fadmin.showCategoriesModal = false" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
   <h3><app-icon class="win-icon" name="admin"></app-icon> Catégories</h3>
   <p class="hint">Pour tous. Glissez la poignée pour changer l'ordre. Seule une catégorie sans entrée se supprime.</p>
   <div [appRowSort]="fadmin.categoryIds" [sortLabel]="categoryLabel" (sorted)="fadmin.reorderCategories($event)">
@@ -9,11 +9,11 @@
       <app-icon [name]="fadmin.categoryIcon(c)"></app-icon>
       <input #nameInput type="text" [value]="c.name" maxlength="100" aria-label="Nom de la catégorie"
              (blur)="fadmin.renameCategory(c, nameInput)" (keydown.enter)="nameInput.blur()" />
-      <span class="admin-cat-count" [title]="fadmin.categoryCount(c.id) + ' entrée(s)'">{{ fadmin.categoryCount(c.id) }}</span>
+      <span class="admin-cat-count" [title]="fadmin.categoryCount(c.id) | plural:'entrée'">{{ fadmin.categoryCount(c.id) }}</span>
       <button type="button" class="tile-move" [disabled]="fadmin.categoryCount(c.id) > 0 || fadmin.categories.length <= 1"
               (click)="fadmin.deleteCategory(c)"
               [title]="fadmin.categoryCount(c.id) > 0 ? 'Catégorie non vide : suppression impossible' : 'Supprimer'"
-              [attr.aria-label]="'Supprimer la catégorie ' + c.name">✕</button>
+              [attr.aria-label]="'Supprimer la catégorie ' + c.name"><app-icon class="sm" name="x"></app-icon></button>
     </div>
   </div>
   <div class="admin-cat-add">

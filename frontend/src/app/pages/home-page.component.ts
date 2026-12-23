@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, NgZone, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AppStateService } from '../services/app-state.service';
@@ -66,7 +67,7 @@ interface UpcomingEvent {
 @Component({
   selector: 'div[app-home-page]',
   standalone: true,
-  imports: [CommonModule, IconComponent, PersonComponent, HomeWelcomeComponent, HomeFavoritesComponent, HomePinnedComponent, HomePinnedCrComponent, KeepUnitsPipe],
+  imports: [PluralPipe, CommonModule, IconComponent, PersonComponent, HomeWelcomeComponent, HomeFavoritesComponent, HomePinnedComponent, HomePinnedCrComponent, KeepUnitsPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './home-page.component.html',
   styles: [`

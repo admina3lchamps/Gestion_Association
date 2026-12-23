@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PlanningApiService } from '../services/planning-api.service';
@@ -17,19 +18,19 @@ import { screenRefresh } from '../utils/screen-refresh';
 @Component({
   selector: 'section[app-admin-overview]',
   standalone: true,
-  imports: [CommonModule, IconComponent, PersonComponent],
+  imports: [PluralPipe, CommonModule, IconComponent, PersonComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="kpis">
       <button type="button" class="card kpi" (click)="nav.go('admin', 'accounts')">
         <span class="lbl"><app-icon class="sm" name="users"></app-icon>Comptes</span><span class="val">{{ accounts.length }}</span>
-        <span class="sub">{{ linked }} reliés à un membre</span></button>
+        <span class="sub">{{ linked | plural:'relié' }} à un membre</span></button>
       <button type="button" class="card kpi" (click)="nav.go('admin', 'accounts')">
         <span class="lbl"><app-icon class="sm" name="check"></app-icon>Connectés cette semaine</span><span class="val">{{ week }}</span>
-        <span class="sub">sur {{ accounts.length }} comptes</span></button>
+        <span class="sub">sur {{ accounts.length | plural:'compte' }}</span></button>
       <button type="button" class="card kpi" [class.alert]="inactive.length > 0" (click)="nav.go('admin', 'accounts')">
         <span class="lbl"><app-icon class="sm" name="alert"></app-icon>Sans connexion &gt; 1&nbsp;mois</span><span class="val">{{ inactive.length }}</span>
-        <span class="sub">dont {{ never }} jamais connecté(s)</span></button>
+        <span class="sub">dont {{ never }} sans aucune connexion</span></button>
       <button type="button" class="card kpi" (click)="nav.go('admin', 'history')">
         <span class="lbl"><app-icon class="sm" name="history"></app-icon>Modifications</span><span class="val">{{ recentChanges }}</span>
         <span class="sub">ces 7 derniers jours</span></button>
@@ -40,7 +41,7 @@ import { screenRefresh } from '../utils/screen-refresh';
         <div class="last-seen-filters">
           <button type="button" class="chip" [class.on]="onlyNever" [attr.aria-pressed]="onlyNever" (click)="toggleNever()"
                   title="N'afficher que les comptes qui n'ont jamais ouvert l'application">Jamais connecté <span class="n">{{ never }}</span></button>
-          <span class="muted">{{ shown.length }} compte(s)</span>
+          <span class="muted">{{ shown.length | plural:'compte' }}</span>
         </div>
         <div class="card-body last-seen-list">
           <div class="skeleton" style="height: 48px" *ngIf="loading"></div>
@@ -48,13 +49,13 @@ import { screenRefresh } from '../utils/screen-refresh';
           <div class="team" *ngFor="let a of shown; trackBy: trackByUsername"><app-person [name]="a.displayName" [account]="a.key" [compact]="true"></app-person>
             <div class="tx"><b>{{ a.displayName }}</b>
               <small *ngIf="a.lastSeen; else neverTpl" [class.stale]="isStale(a)">Dernière connexion le {{ a.lastSeen | date:'d MMMM yyyy' }} à {{ a.lastSeen | date:'HH:mm' }}</small>
-              <ng-template #neverTpl><small class="never">Jamais connecté(e)</small></ng-template></div></div>
+              <ng-template #neverTpl><small class="never">Aucune connexion</small></ng-template></div></div>
         </div></section>
       <div class="stack">
         <section class="card"><div class="card-head"><h3>État</h3></div>
           <div class="set-row"><div class="txt"><b>Lecture seule</b><small>{{ state.readOnlyMode ? 'Activée : seuls les administrateurs peuvent modifier' : 'Désactivée' }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>
-          <div class="set-row"><div class="txt"><b>Messagerie instantanée</b><small>{{ !state.chatEnabled ? 'Désactivée' : state.chatPrivateEnabled ? 'Activée pour tous les membres' : 'Activée · fil commun « Association » seulement' }}</small></div>
+          <div class="set-row"><div class="txt"><b>Messagerie instantanée</b><small>{{ !state.chatEnabled ? 'Désactivée' : state.chatPrivateEnabled ? 'Activée pour tous les membres' : 'Activée · fil commun «&nbsp;Association&nbsp;» seulement' }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>
           <div class="set-row"><div class="txt"><b>Comptabilité</b><small>{{ accountingState }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'access')">Modifier</button></div></div>

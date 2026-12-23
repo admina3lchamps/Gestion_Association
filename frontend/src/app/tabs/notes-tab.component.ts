@@ -1,3 +1,4 @@
+import { PluralPipe } from '../components/plural.pipe';
 import { TileReorderDirective } from '../components/tile-reorder.directive';
 import { RowSortDirective } from '../components/row-sort.directive';
 import { AfterViewChecked, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject, ChangeDetectionStrategy } from '@angular/core';
@@ -20,7 +21,7 @@ import { localPrefs } from '../utils/storage';
   selector: 'section[app-notes-tab]',
   host: { class: 'panel' },
   standalone: true,
-  imports: [FavoriteStarComponent, CommonModule, FormsModule, IconComponent, TileReorderDirective, RowSortDirective],
+  imports: [PluralPipe, FavoriteStarComponent, CommonModule, FormsModule, IconComponent, TileReorderDirective, RowSortDirective],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './notes-tab.component.html'
 })

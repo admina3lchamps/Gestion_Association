@@ -2,7 +2,7 @@
      role="dialog" aria-modal="true" [attr.aria-label]="'Photo : ' + photos.altOf(p)">
   <!-- Plein écran : le retour du téléphone et Échap reviennent d'abord à la fiche (voir AppComponent.closeTopOverlay) -->
   <button type="button" class="sp-back-hook" *ngIf="photos.fullscreen" hidden aria-hidden="true" tabindex="-1" (click)="photos.fullscreen = false"></button>
-  <button type="button" class="modal-close" (click)="photos.close()" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="photos.close()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
 
   <div class="photo-stage" (touchstart)="onTouchStart($event)" (touchend)="onTouchEnd($event)">
     <!-- Vidéo : lue sur place, l'application relaie SharePoint morceau par morceau (avance rapide possible) -->

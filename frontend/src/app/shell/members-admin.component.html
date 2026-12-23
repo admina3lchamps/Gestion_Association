@@ -3,8 +3,8 @@
   <button type="button" class="btn primary ma-manage-accounts" [disabled]="saving" (click)="memberLinksOpen.emit()">
     <app-icon class="sm" name="users"></app-icon>Gérer les comptes…</button>
 </div>
-<p class="hint ma-intro">Reliez les comptes Microsoft 365 avec « Gérer les comptes… ». Choisissez le poste de chaque membre
-  ou « Hors bureau ». Le poste ne change pas les droits Microsoft 365. Pour autoriser la modification de la comptabilité,
+<p class="hint ma-intro">Reliez les comptes Microsoft 365 avec «&nbsp;Gérer les comptes…&nbsp;». Choisissez le poste de chaque membre
+  ou «&nbsp;Hors bureau&nbsp;». Le poste ne change pas les droits Microsoft 365. Pour autoriser la modification de la comptabilité,
   cochez le compte relié au membre du bureau.</p>
 <p class="photo-more" *ngIf="state.dashboardSeasonChanging || (!loaded && !loadFailed)">Chargement…</p>
 <p class="photo-more ma-failed" role="alert" *ngIf="!loaded && loadFailed">La liste des membres n'a pas pu être lue.
@@ -85,10 +85,10 @@
 <!-- Fenêtres « Transférer » et « Remplacer » : elles disent ce qui va se passer, et combien ; le refus du serveur y est dit -->
 <div class="modal-backdrop" *ngIf="dialog as d" (click)="dismissDialog()">
   <div class="modal-card ma-card" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" [attr.aria-label]="dialogTitle">
-    <button type="button" class="modal-close" (click)="closeDialog()" title="Fermer" aria-label="Fermer">✕</button>
+    <button type="button" class="modal-close" (click)="closeDialog()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
     <h3><app-icon class="win-icon" name="users"></app-icon> {{ dialogTitle }}</h3>
     <ng-container *ngIf="d.kind === 'transfer'">
-      <p class="hint ma-note">Tout ce dont « {{ d.line.member.name }} » a la charge passe à la personne choisie : <b>{{ d.line.held }}</b> —
+      <p class="hint ma-note">Tout ce dont «&nbsp;{{ d.line.member.name }}&nbsp;» a la charge passe à la personne choisie : <b>{{ d.line.held }}</b> —
         tâches déjà faites comprises. Ses présences restent les siennes, et cette action ne le désactive pas.</p>
       <div class="form-row">
         <label for="ma-transfer-to">Transférer à</label>
@@ -99,10 +99,10 @@
       </div>
     </ng-container>
     <ng-container *ngIf="d.kind === 'replace'">
-      <p class="hint ma-note">Le nouvel arrivant prend la place de « {{ d.line.member.name }} » dans la liste des membres
+      <p class="hint ma-note">Le nouvel arrivant prend la place de «&nbsp;{{ d.line.member.name }}&nbsp;» dans la liste des membres
         <ng-container *ngIf="d.line.held"> et reçoit tout ce dont il a la charge : <b>{{ d.line.held }}</b></ng-container>.
-        « {{ d.line.member.name }} » {{ d.line.member.inactive ? 'reste désactivé' : 'est désactivé' }} ; ses présences passées restent les
-        siennes. Le compte Microsoft 365 du nouvel arrivant se relie ensuite avec « Gérer les comptes… ».</p>
+        «&nbsp;{{ d.line.member.name }}&nbsp;» {{ d.line.member.inactive ? 'reste désactivé' : 'est désactivé' }} ; ses présences passées restent les
+        siennes. Le compte Microsoft 365 du nouvel arrivant se relie ensuite avec «&nbsp;Gérer les comptes…&nbsp;».</p>
       <div class="form-row">
         <label for="ma-replace-name">Nom du nouvel arrivant</label>
         <input id="ma-replace-name" type="text" maxlength="255" autocomplete="off" [(ngModel)]="newcomer" (ngModelChange)="refusal = ''"

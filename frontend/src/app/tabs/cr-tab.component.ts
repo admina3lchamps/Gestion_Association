@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { Component, inject, ChangeDetectionStrategy, OnDestroy } from '@angular/core';
 import { PersonComponent } from '../components/person.component';
 import { CommonModule } from '@angular/common';
@@ -15,7 +16,7 @@ import { FavoriteStarComponent } from '../components/favorite-star.component';
 @Component({
   selector: 'section[app-cr-tab]',
   standalone: true,
-  imports: [PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, DateInputComponent],
+  imports: [IconComponent, PersonComponent, FavoriteStarComponent, CommonModule, FormsModule, DateInputComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './cr-tab.component.html'
 })

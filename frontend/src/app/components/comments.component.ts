@@ -1,3 +1,4 @@
+import { IconComponent } from './icon.component';
 import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from '@angular/core';
 import { PersonComponent } from './person.component';
 import { CommonModule } from '@angular/common';
@@ -14,7 +15,7 @@ import { AutoGrowDirective } from './auto-grow.directive';
 @Component({
   selector: 'app-comments',
   standalone: true,
-  imports: [PersonComponent, CommonModule, FormsModule, AutoGrowDirective],
+  imports: [IconComponent, PersonComponent, CommonModule, FormsModule, AutoGrowDirective],
   template: `
     <div class="cm">
       <div class="cm-head">Commentaires <span class="cm-count" *ngIf="comments.length > 0">({{ comments.length }})</span></div>
@@ -31,8 +32,8 @@ import { AutoGrowDirective } from './auto-grow.directive';
             <span><app-person *ngIf="c.createdBy; else unknownAuthor" [name]="c.createdBy" [account]="c.createdByKey" [inline]="true"></app-person><ng-template #unknownAuthor>Auteur inconnu</ng-template> · {{ c.createdAt | date:'dd/MM/yyyy HH:mm' }}</span>
             <span *ngIf="c.updatedAt" class="cm-updated">· modifié par {{ c.updatedBy }} le {{ c.updatedAt | date:'dd/MM/yyyy HH:mm' }}</span>
             <span class="cm-actions" *ngIf="canAdd && c.editable">
-              <button type="button" class="cm-link" (click)="startEdit(c)" [disabled]="busy">✏️ Modifier</button>
-              <button type="button" class="cm-link cm-danger" (click)="remove(c)" [disabled]="busy">🗑️ Supprimer</button>
+              <button type="button" class="cm-link" (click)="startEdit(c)" [disabled]="busy"><app-icon class="sm" name="edit"></app-icon> Modifier</button>
+              <button type="button" class="cm-link cm-danger" (click)="remove(c)" [disabled]="busy"><app-icon class="sm" name="trash"></app-icon> Supprimer</button>
             </span>
           </div>
         </ng-container>

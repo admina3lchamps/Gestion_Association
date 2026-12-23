@@ -1,5 +1,5 @@
 <div class="modal-card about-card" role="dialog" aria-modal="true">
-  <button type="button" class="modal-close" (click)="closed.emit()" title="Fermer" aria-label="Fermer">✕</button>
+  <button type="button" class="modal-close" (click)="closed.emit()" title="Fermer" aria-label="Fermer"><app-icon class="sm" name="x"></app-icon></button>
   <h3><app-icon class="win-icon" name="info"></app-icon> À propos</h3>
   <p>{{ state.org.name }}@if (state.org.since) {<br />{{ state.org.since }} – {{ currentYear }}}<br />Version v{{ state.appVersion || '…' }}@if (state.environment === 'dev') {<br />Environnement : développement}@if (androidVersion) {<br />Application Android {{ androidVersion }}}</p>
   <p class="about-licence">Logiciel libre sous licence AGPL-3.0@if (state.appAuthor) {, créé par {{ state.appAuthor }}}@if (state.sourceUrl) {<span class="about-sep" aria-hidden="true"> — </span>

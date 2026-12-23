@@ -1,3 +1,4 @@
+import { IconComponent } from '../components/icon.component';
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -14,7 +15,7 @@ import { PersonComponent } from '../components/person.component';
 @Component({
   selector: 'section[app-adherents-tab]',
   standalone: true,
-  imports: [CommonModule, FormsModule, PersonComponent],
+  imports: [IconComponent, CommonModule, FormsModule, PersonComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './adherents-tab.component.html'
 })
