@@ -212,6 +212,18 @@ Pour toute route ajoutée ou modifiée (`grep -rn "Mapping(" backend/src/main/ja
   (`AccountingService.leave`, `visit`) ; une image de justificatif n'existe que par une adresse `blob:` libérée à la
   fermeture.
 
+## 4 quater. Connexions échouées (`signin/`)
+
+- Tout ce qui y entre peut venir d'un inconnu : adresse de `X-Forwarded-For` (seule la dernière valeur, et seulement
+  derrière un voisin interne), `error` et `error_description` du retour OAuth (code filtré, description jamais
+  enregistrée ni journalisée), nom DNS (choisi par le propriétaire de l'adresse : étiquettes vérifiées, 253 caractères).
+  À l'écran, interpolation seulement ; dans le classeur, des valeurs, jamais des formules.
+- Il ne doit ni grossir sans limite, ni ralentir une connexion, ni faire envoyer des e-mails en nombre (bornes : skill
+  `app-backend`). Toute nouvelle écriture faite avant la connexion se borne de même.
+- Données personnelles : administrateurs seulement, lecture comprise, refus en « Vue comme » ; conservation réglable et
+  purge ; hors sauvegarde et Historique ; ni compte ni adresse dans l'e-mail d'alerte. Aucune adresse n'est envoyée à un
+  service de géolocalisation ; la recherche DNS passe par le résolveur du serveur.
+
 ## 5. Navigateur
 
 - CSP de `SecurityConfig` : `default-src 'self'; script-src 'self'; img-src 'self' data: blob:; connect-src 'self'` — ne

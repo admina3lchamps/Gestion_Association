@@ -32,7 +32,7 @@ public class SettingsController {
                                   String photosFolder, String photoLayout, String photoThumbsMobile, NavMask navMask,
                                   Boolean backupSharepointEnabled, NavLabel navLabel, NavMove navMove, NavReset navReset,
                                   Boolean accountingEnabled, Boolean accountingExportEnabled, String accountingExportFrequency,
-                                  Boolean festivalEnabled) {}
+                                  Boolean festivalEnabled, Integer signInRetentionMonths, Boolean signInAlertEnabled) {}
 
     /** Un onglet masqué ou réaffiché sur un appareil (« desktop » ou « mobile »). */
     public record NavMask(String device, String key, Boolean hidden) {}
@@ -141,6 +141,9 @@ public class SettingsController {
         }
         if (payload.accountingExportFrequency() != null) {
             settings.updateAccountingExportFrequency(payload.accountingExportFrequency());
+        }
+        if (payload.signInRetentionMonths() != null || payload.signInAlertEnabled() != null) {
+            settings.updateSignInFailures(payload.signInRetentionMonths(), payload.signInAlertEnabled());
         }
         if (payload.festivalEnabled() != null && payload.festivalEnabled() != settings.festivalEnabled()) {
             settings.updateFestivalEnabled(payload.festivalEnabled());

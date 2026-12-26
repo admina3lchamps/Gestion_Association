@@ -382,6 +382,30 @@ export interface AccountingExportStatus {
   lastError?: string | null;
 }
 
+export type SignInReason = 'NO_ACCESS' | 'DENIED' | 'EXPIRED' | 'INVALID' | 'RIGHTS_UNREADABLE' | 'OTHER';
+
+/** Connexion échouée vue par l'application ; les tentatives rapprochées d'une même origine font une seule ligne. */
+export interface SignInFailure {
+  id: number;
+  /** Dates et heures de Paris (« 2026-12-05T01:00:00 ») */
+  firstAt: string;
+  lastAt: string;
+  attempts: number;
+  reason: SignInReason;
+  reasonLabel: string;
+  /** Code d'erreur, de Microsoft si possible (« AADSTS65004 ») */
+  code: string;
+  /** Vide : inconnu. `probable` : Microsoft ne l'a pas dit, c'est le dernier compte utilisé sur l'appareil */
+  username: string;
+  probable: boolean;
+  ip: string;
+  /** Code du pays estimé (« FR ») ; vide : inconnu */
+  country: string;
+  /** `hostChecked` faux : nom DNS pas encore cherché */
+  host: string;
+  hostChecked: boolean;
+}
+
 /** Propriétaire possible d'une entrée administrative (choix par un administrateur). */
 export interface OwnerOption {
   username: string;
@@ -652,6 +676,9 @@ export interface AppSettings {
   accountingExportEnabled?: boolean;
   /** Fréquence de cet export (absente : chaque semaine) */
   accountingExportFrequency?: AccountingExportFrequency;
+  /** Connexions échouées (Administration › Sécurité) : durée de conservation, en mois, et alerte par e-mail */
+  signInRetentionMonths?: number;
+  signInAlertEnabled?: boolean;
   festivalEnabled?: boolean;
   /**
    * Lecture seulement : comptabilité (Espace bureau › Comptabilité) ouverte au bureau — son onglet est affiché sur un

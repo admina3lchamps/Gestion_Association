@@ -56,7 +56,7 @@ Pour refaire ces captures après une évolution de l'interface : démarrer l'app
   | **Ressources** | Stocks, documents (SharePoint), comptes rendus, Administratif (comptes en ligne et contacts), notes |
   | **Échanges** | Messagerie interne, sondages, messages du bureau, galerie de photos |
   | **Espace bureau** | Suivi, événements, adhérents, Gym (participants et séances), comptabilité, messages, e-mail groupé |
-  | **Administration** | Vue d'ensemble, identité, comptes, bureau, accès et affichage, e-mails, saison et seuils, sauvegarde, historique |
+  | **Administration** | Vue d'ensemble, identité, comptes, bureau, accès et affichage, e-mails, saison et seuils, sauvegarde, sécurité, historique |
 
 - **Saisons** : une saison va du 1er août au 31 juillet. Les saisons passées restent consultables, en lecture seule ;
   la suivante se prépare en recopiant les activités, les tâches et les membres de la dernière.

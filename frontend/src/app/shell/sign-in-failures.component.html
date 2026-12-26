@@ -1,0 +1,147 @@
+<!-- Administration › Sécurité : connexions échouées. Rien du visiteur n'est interprété : interpolation seulement -->
+<h3 class="sif-title" id="sif-recent">Ces 30&nbsp;derniers jours</h3>
+<div class="kpis sif-kpis" role="group" aria-labelledby="sif-recent">
+  <div class="card kpi"><span class="lbl"><app-icon class="sm" name="alert"></app-icon>Tentatives</span><span class="val">{{ recent.attempts }}</span></div>
+  <div class="card kpi"><span class="lbl"><app-icon class="sm" name="globe"></app-icon>Adresses</span><span class="val">{{ recent.addresses }}</span></div>
+  <div class="card kpi"><span class="lbl"><app-icon class="sm" name="user"></app-icon>Comptes</span><span class="val">{{ recent.accounts }}</span></div>
+</div>
+<div class="hint-box"><app-icon class="sm" name="info"></app-icon><span>Ce journal ne voit que les connexions arrivées jusqu'à l'application. Un mot de passe faux
+  est refusé avant, par Microsoft : il se lit dans le <a href="https://entra.microsoft.com" target="_blank" rel="noopener noreferrer">centre d'administration
+  Microsoft Entra</a>, Entra&nbsp;ID › Surveillance et santé › Journaux de connexion.</span></div>
+
+<div class="panel-header sif-actions">
+  <button type="button" class="btn btn-outline-dark btn-refresh" [disabled]="loading" (click)="load()">
+    <span class="refresh-spin" [class.spinning]="loading" aria-hidden="true"><app-icon class="sm" name="refresh"></app-icon></span>
+    {{ loading ? 'Actualisation…' : 'Actualiser' }}
+  </button>
+  <ng-container *ngIf="filtered.length > 0">
+    <button type="button" class="btn btn-outline-dark" [disabled]="busy" (click)="export()"><app-icon class="sm" name="download"></app-icon>
+      {{ picked.size ? 'Exporter la sélection' : 'Exporter (Excel)' }}</button>
+    <button type="button" class="btn btn-outline-dark" [disabled]="busy" (click)="erase()"><app-icon class="sm" name="trash"></app-icon>
+      {{ picked.size ? 'Effacer la sélection…' : filtered.length === lines?.length ? 'Tout effacer…' : 'Effacer ces lignes…' }}</button>
+  </ng-container>
+</div>
+
+<ng-container *ngIf="lines as all; else unread">
+  <p class="hint up-empty" *ngIf="all.length === 0">Aucune connexion échouée enregistrée.</p>
+  <ng-container *ngIf="all.length > 0">
+    <!-- Barre et filtres repliables : ceux du Journal de la comptabilité -->
+    <div class="toolbar acc-toolbar">
+      <div class="stock-search-wrap">
+        <input type="search" class="stock-search-input" [(ngModel)]="search" (ngModelChange)="filtersChanged()"
+               placeholder="Compte, adresse, pays…" aria-label="Rechercher une connexion échouée" />
+      </div>
+      <button type="button" class="btn btn-outline-dark acc-filters-toggle" [class.on]="filtersOpen || narrowed"
+              [attr.aria-expanded]="filtersOpen || narrowed" (click)="toggleFilters()">Filtres</button>
+      <div class="acc-filters" [class.open]="filtersOpen || narrowed">
+        <select class="gym-filter" [class.filter-on]="period > 0" [(ngModel)]="period" (ngModelChange)="filtersOpen = true; filtersChanged()"
+                aria-label="Filtrer par période">
+          <option [ngValue]="0">Toutes les dates</option>
+          <option [ngValue]="1">24 dernières heures</option>
+          <option [ngValue]="7">7 derniers jours</option>
+          <option [ngValue]="30">30 derniers jours</option>
+        </select>
+        <app-multi-choice label="Filtrer par motif" all="Tous les motifs" many="motifs" [options]="reasonOptions" [values]="reasons"
+                          (changed)="filtersOpen = true; reasons = $event; filtersChanged()"></app-multi-choice>
+        <app-multi-choice label="Filtrer par pays" all="Tous les pays" many="pays" [options]="countryOptions" [values]="countries"
+                          (changed)="filtersOpen = true; countries = $event; filtersChanged()"></app-multi-choice>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" *ngIf="narrowed || search" (click)="showAll()">Tout afficher</button>
+    </div>
+
+    <div class="sif-count-row">
+      <p class="hint sif-count" role="status">{{ filtered.length | plural:'ligne' }}<ng-container *ngIf="filtered.length < all.length"> sur {{ all.length }}</ng-container><ng-container
+        *ngIf="picked.size"> · {{ picked.size | plural:'cochée' }}</ng-container></p>
+      <select class="gym-filter" *ngIf="appearance.isMobile && filtered.length > 1" [ngModel]="sortKey + ':' + sortDir" (ngModelChange)="sortFrom($event)" aria-label="Trier">
+        <option value="time:-1">Plus récentes d'abord</option>
+        <option value="time:1">Plus anciennes d'abord</option>
+        <option value="attempts:-1">Plus de tentatives d'abord</option>
+        <option value="reasonLabel:1">Par motif</option>
+        <option value="username:1">Par compte</option>
+        <option value="ip:1">Par adresse IP</option>
+        <option value="countryLabel:1">Par pays</option>
+        <option value="host:1">Par nom DNS</option>
+      </select>
+    </div>
+    <p class="hint up-empty" *ngIf="filtered.length === 0">Aucune tentative pour ces filtres.</p>
+
+    <ng-container *ngIf="shown.length > 0">
+      <div class="table-wrap" *ngIf="!appearance.isMobile; else cards">
+        <table class="data-table card-table sif-table">
+          <thead><tr>
+            <th class="center"><input type="checkbox" [checked]="picked.size > 0 && picked.size === shown.length" [indeterminate]="picked.size > 0 && picked.size < shown.length"
+                       (change)="pickShown($any($event.target).checked)" aria-label="Cocher les lignes affichées" /></th>
+            <th *ngFor="let c of columns" [attr.aria-sort]="sortKey === c.key ? (sortDir === 1 ? 'ascending' : 'descending') : null">
+              <button type="button" class="sif-sort" [class.on]="sortKey === c.key" (click)="sortBy(c)">{{ c.label }}<app-icon class="sm"
+                [name]="sortKey !== c.key ? 'unfold' : sortDir === 1 ? 'chev-up' : 'chev-down'"></app-icon></button>
+            </th>
+            <th><span class="visually-hidden">Effacer</span></th>
+          </tr></thead>
+          <tbody>
+            <tr *ngFor="let l of shown; trackBy: trackLine" [attr.data-failure-id]="l.id" [class.sif-picked]="picked.has(l.id)">
+              <td class="center"><ng-container *ngTemplateOutlet="box; context: { $implicit: l }"></ng-container></td>
+              <td class="nowrap">{{ l.when }}<small *ngIf="l.since">{{ l.since }}</small></td>
+              <td>{{ l.reasonLabel }}<small *ngIf="l.code">{{ l.code }}</small></td>
+              <td class="sif-long"><ng-container *ngTemplateOutlet="account; context: { $implicit: l }"></ng-container></td>
+              <td class="sif-long">{{ l.ip || 'Inconnue' }}</td>
+              <td>{{ l.countryLabel || 'Inconnu' }}</td>
+              <td class="sif-long">{{ l.host || (l.hostChecked ? '—' : 'Recherche…') }}</td>
+              <td class="center">{{ l.attempts }}</td>
+              <td class="center"><ng-container *ngTemplateOutlet="bin; context: { $implicit: l }"></ng-container></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ng-template #cards>
+        <div class="my-task-list entry-card-list">
+          <div class="my-task entry-card sif-card" *ngFor="let l of shown; trackBy: trackLine" [attr.data-failure-id]="l.id" [class.sif-picked]="picked.has(l.id)">
+            <label><ng-container *ngTemplateOutlet="box; context: { $implicit: l }"></ng-container></label>
+            <div>
+              <b>{{ l.when }}</b> · {{ l.attempts | plural:'tentative' }}<ng-container *ngIf="l.since"> {{ l.since }}</ng-container>
+              <span>{{ l.reasonLabel }}<small *ngIf="l.code">{{ l.code }}</small></span>
+              <span><ng-container *ngTemplateOutlet="account; context: { $implicit: l }"></ng-container></span>
+              <span>{{ l.ip || 'Adresse inconnue' }} · {{ l.countryLabel || 'Pays inconnu' }}</span>
+              <small *ngIf="l.host || !l.hostChecked">{{ l.host || 'Recherche du nom DNS…' }}</small>
+            </div>
+            <ng-container *ngTemplateOutlet="bin; context: { $implicit: l }"></ng-container>
+          </div>
+        </div>
+      </ng-template>
+      <p class="photo-more" *ngIf="shown.length < filtered.length">
+        <button type="button" class="btn btn-outline-dark" (click)="more()">Afficher {{ (filtered.length - shown.length < slice ? filtered.length - shown.length : slice) | plural:'ligne' }} de plus</button></p>
+    </ng-container>
+
+    <details class="sif-help">
+      <summary>Que signifient les motifs ?</summary>
+      <dl><ng-container *ngFor="let r of reasonOptions"><dt>{{ r.label }}</dt><dd>{{ $any(help)[r.value] }}</dd></ng-container></dl>
+      <p>Compte «&nbsp;probable&nbsp;» : Microsoft ne l'a pas donné, c'est le dernier utilisé sur cet appareil. Le pays est estimé d'après l'adresse.</p>
+    </details>
+  </ng-container>
+</ng-container>
+<ng-template #unread>
+  <div class="loading-box" *ngIf="!failed">Chargement…</div>
+  <p class="photo-more" role="alert" *ngIf="failed">Le journal n'a pas pu être lu.
+    <button type="button" class="btn btn-outline btn-sm" [disabled]="loading" (click)="load()">Réessayer</button></p>
+</ng-template>
+
+<ng-template #box let-l><input type="checkbox" [checked]="picked.has(l.id)" (change)="pick(l.id, $any($event.target).checked)"
+  [attr.aria-label]="'Cocher la ligne du ' + l.when + ', ' + (l.ip || 'adresse inconnue')" /></ng-template>
+<ng-template #bin let-l><button type="button" class="icon-btn" [disabled]="busy" (click)="erase([l])" title="Effacer cette ligne…"
+  [attr.aria-label]="'Effacer la ligne du ' + l.when + ', ' + (l.ip || 'adresse inconnue')"><app-icon name="trash"></app-icon></button></ng-template>
+<ng-template #account let-l>{{ l.username || 'Compte inconnu' }} <span class="status-pill reverted" *ngIf="l.probable" title="Dernier compte utilisé sur cet appareil">probable</span></ng-template>
+
+<section class="card set-card sif-settings">
+  <div class="card-head"><h3>Conservation et alerte</h3></div>
+  <div class="set-row">
+    <div class="txt"><b>Conservation</b><small>Les tentatives plus anciennes sont effacées chaque nuit. Le journal garde 2&nbsp;000&nbsp;lignes, les plus récentes.</small></div>
+    <div class="ctl"><select class="input" (change)="setRetention($any($event.target))" aria-label="Durée de conservation des connexions échouées">
+      <option *ngFor="let m of retentions" [value]="m" [selected]="m === state.signInRetentionMonths">{{ m }}&nbsp;mois</option>
+    </select></div>
+  </div>
+  <div class="set-row">
+    <div class="txt"><b>Alerte par e-mail</b><small>Prévient les administrateurs dès 10&nbsp;échecs en une heure pour une même adresse ou un même compte.
+      Cinq e-mails au plus par heure.</small></div>
+    <div class="ctl"><input type="checkbox" class="switch" [checked]="state.signInAlertEnabled" (change)="setAlert($any($event.target))"
+                            aria-label="Alerte par e-mail des connexions échouées" /></div>
+  </div>
+</section>

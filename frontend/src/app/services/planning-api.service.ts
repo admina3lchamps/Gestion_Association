@@ -29,6 +29,7 @@ import {
   ImportSummary,
   SharePointBackupStatus,
   AccountingExportStatus,
+  SignInFailure,
   MyTasks,
   MailNotifications,
   UserProfile,
@@ -1334,6 +1335,23 @@ export class PlanningApiService {
    */
   exportAccountingToSharePoint(): Observable<AccountingExportStatus> {
     return this.http.post<AccountingExportStatus>(`${this.baseUrl}/backup/accounting-export`, null);
+  }
+
+  // ===== Connexions échouées (Administration › Sécurité) =====
+
+  /** GET /api/admin/sign-in-failures — le journal, de la plus récente à la plus ancienne. Qui : administrateurs. */
+  signInFailures(): Observable<SignInFailure[]> {
+    return this.http.get<SignInFailure[]>(`${this.baseUrl}/admin/sign-in-failures`);
+  }
+
+  /** POST …/delete — efface ces lignes et rend le nombre de tentatives ; 400 si l'une d'elles n'existe plus. Qui : administrateurs. */
+  deleteSignInFailures(ids: number[]): Observable<{ deleted: number }> {
+    return this.http.post<{ deleted: number }>(`${this.baseUrl}/admin/sign-in-failures/delete`, { ids });
+  }
+
+  /** POST …/export — classeur Excel de ces lignes, dans cet ordre. Qui : administrateurs. */
+  exportSignInFailures(ids: number[]): Observable<HttpResponse<Blob>> {
+    return this.http.post(`${this.baseUrl}/admin/sign-in-failures/export`, { ids }, { observe: 'response', responseType: 'blob' });
   }
 
   // ===== Documents SharePoint de l'association =====

@@ -100,6 +100,30 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
 `IllegalArgumentException`. Le détail de l'alerte est une phrase de l'application, sans contenu saisi. Modèle :
 `PollService.sendEmail`, test `safety/MemberSafetyTests`.
 
+## Connexions échouées (`signin/`)
+
+`SignInFailureLog.record(requête, motif, code, compte)` est le seul point d'écriture. Un inconnu peut l'appeler à volonté
+et il ne doit jamais gêner une connexion :
+
+- écriture sur un fil à part, file de 200 places (pleine : la tentative n'est pas notée) ; ce qui vient de la requête se
+  lit avant, sans consulter la base. Toute erreur est avalée après une ligne de journal. Un seul fil et un seul serveur
+  (`maxReplicas: 1`) : regroupement et plafonds se décident sans concurrence. DNS et e-mails ont chacun leur fil. Dans un
+  test, `SignInTestConfig.settled(failures)` attend l'écriture avant de lire la base ;
+- bornes : une ligne par adresse, compte et motif pendant dix minutes, 30 nouvelles lignes par minute, 2 000 lignes
+  (la plus ancienne laisse sa place : un journal arrêté serait aveugle), 5 e-mails d'alerte par heure. `recent_seconds` garde les dix derniers instants d'une ligne (secondes depuis `first_at`) :
+  c'est lui, pas `attempts`, qui fait le seuil sur une heure glissante ;
+- adresse : `ClientAddress.of` déroule les enveloppes de la requête et lit la **dernière** valeur de `X-Forwarded-For`,
+  seulement si le voisin direct est interne. Jamais `request.getRemoteAddr()` : `ForwardedHeaderFilter` y met la
+  première valeur, que le visiteur écrit lui-même ;
+- compte : celui que Microsoft a donné, sinon `AccountSwitchService.lastUsername` (cookie de l'appareil), marqué
+  `probable`. Pas `lastUsedUsername`, qui suit le paramètre `compte` de l'adresse ;
+- code : `SignInReason.safeCode` et le numéro `AADSTS…` ; jamais la description, que le visiteur peut écrire. Une valeur
+  de `reason` inconnue (retour arrière) se lit `OTHER`.
+
+L'effacement cite toujours des lignes, même pour tout effacer : une tentative que l'écran n'a pas montrée reste au
+journal. `changeLog.note` n'en garde que le nombre. Pays : `geo/pays-ip.gz`, à renouveler par `scripts/dev/pays-ip.mjs`
+(`THIRD-PARTY-NOTICES.md`). Tests : `signin/SignInFailureTests`, `SignInAdministrationTests`.
+
 ## Historique, sauvegarde, notifications
 
 - **Historique** : envelopper les écritures métier dans `changeLog.record("Libellé", () -> …)`
@@ -123,7 +147,8 @@ avant l'action, `record(compte, "TYPE", 1)` après, et au dépassement `alert(co
   « Vue comme une personne ». Tests : `history/OwnUndoTests` ; un nouveau motif de refus s'y ajoute.
 - **Sauvegarde** : une nouvelle table métier s'ajoute à `BackupService.TABLES` (et `OPTIONAL_TABLES`, `IDENTITY_TABLES`
   si elle a un identifiant). Exception voulue : la messagerie (`chat_*`) n'est ni dans l'Historique ni dans la sauvegarde.
-  Ne sont pas sauvegardées non plus : `user_notifications`, `user_devices`, `device_accounts`, `member_activity`, `app_access`.
+  Ne sont pas sauvegardées non plus : `user_notifications`, `user_devices`, `device_accounts`, `member_activity`, `app_access`,
+  `sign_in_failure`.
   **Sauvegarde quotidienne** (`backup/SharePointBackupService`, `BackupScheduler`, 3 h 15) : même fichier, déposé dans
   `Sauvegardes_Application` à la racine de la bibliothèque avec le **jeton d'application** (`config/GraphAppTokenProvider`,
   partagé avec l'envoi des e-mails), jamais avec le jeton d'un utilisateur. Ce dossier contient des mots de passe en

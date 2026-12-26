@@ -963,6 +963,19 @@ sans modèle, que le composant remet à sa place quand le serveur refuse. Chemin
 d'erreur sont de longs mots sans espace : `overflow-wrap: anywhere` (bloc de la carte, fin de `redesign.css`), à
 vérifier à 360 px et 150 %.
 
+## Administration › Sécurité (`shell/sign-in-failures.component.*`)
+
+Connexions échouées : écran chargé à la demande, sans service. La coquille ne l'affiche que pour `state.isAdmin &&
+!state.accountLeft` : il est détruit, données comprises, dès que le compte ou la « Vue » change. Tri, recherche et
+filtres se font sur les lignes déjà lues (2 000 au plus) et ne sont pas gardés ; barre et filtres repliables :
+`.acc-toolbar`, `.acc-filters`, `app-multi-choice`.
+
+- « Exporter » et « Effacer » portent sur `target` : les lignes cochées, sinon celles que laissent les filtres, et leur
+  bouton le dit. `filtersChanged()` vide la sélection ; « tout cocher » ne coche que les lignes à l'écran.
+- Tri par en-tête : bouton dans le `th`, `aria-sort` sur le `th` trié seulement ; une valeur inconnue reste à la fin dans
+  les deux sens. Smartphone : cartes et liste « Trier ».
+- Lien des e-mails d'alerte : `?ouvrir=securite`.
+
 ## Ajouter un réglage administrateur
 
 Champ dans `AppSettings` (modèles) → `AppStateService.applySettings` → interrupteur dans

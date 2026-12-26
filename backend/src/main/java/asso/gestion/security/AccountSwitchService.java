@@ -231,6 +231,18 @@ public class AccountSwitchService {
         return new SwitchResult(chosen.username(), session == null ? null : sessionAccounts(session).get(chosen.username()));
     }
 
+    /** Empreinte du cookie des comptes mémorisés, sans consulter la base : rien ne dit que le serveur le connaît. */
+    public Optional<String> deviceHash(HttpServletRequest request) {
+        return readToken(request).map(AccountSwitchService::hash);
+    }
+
+    /** Dernier compte utilisé sous cette empreinte, sans tenir compte d'un identifiant passé dans l'adresse de retour. */
+    public Optional<String> lastUsername(String deviceHash) {
+        return jdbc.queryForList(
+                "SELECT username FROM device_accounts WHERE switcher_hash = ? ORDER BY last_used_at DESC, id DESC LIMIT 1",
+                String.class, deviceHash).stream().findFirst();
+    }
+
     /** Dernier compte utilisé sur cet appareil : transmis en {@code login_hint} lors d'une reconnexion silencieuse. */
     public Optional<String> lastUsedUsername(HttpServletRequest request) {
         return readToken(request).flatMap(token -> {

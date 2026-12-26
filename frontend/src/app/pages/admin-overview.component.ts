@@ -63,6 +63,8 @@ import { screenRefresh } from '../utils/screen-refresh';
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'mail')">Modifier</button></div></div>
           <div class="set-row"><div class="txt"><b>Rapport hebdomadaire</b><small>{{ state.adminReportEnabled ? 'Activé · chaque lundi à 7\u00a0h\u00a030' : 'Désactivé' }}</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'mail')">Modifier</button></div></div>
+          <div class="set-row"><div class="txt"><b>Connexions échouées</b><small>Journal gardé {{ state.signInRetentionMonths }}&nbsp;mois · alerte par e-mail {{ state.signInAlertEnabled ? 'activée' : 'désactivée' }}</small></div>
+            <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'security')"><app-icon class="sm" name="lock"></app-icon>Ouvrir</button></div></div>
           <div class="set-row"><div class="txt"><b>Sauvegarde</b><small>Export et import de toutes les données</small></div>
             <div class="ctl"><button type="button" class="btn" (click)="nav.go('admin', 'backup')"><app-icon class="sm" name="download"></app-icon>Ouvrir</button></div></div>
         </section>

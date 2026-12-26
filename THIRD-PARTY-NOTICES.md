@@ -39,6 +39,19 @@ dans le jar, sans y être modifiée, et l'application ne l'appelle pas. Les titu
 permission additionnelle (article 7 de l'AGPL) qui autorise à transmettre l'application avec elle : voir la section
 « Licence » du README.
 
+## Pays des adresses IP
+
+`backend/src/main/resources/geo/pays-ip.gz` contient les plages IPv4 et IPv6 de
+[user-country de sapics/ip-location-db](https://github.com/sapics/ip-location-db/tree/main/user-country),
+domaine public ([PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/)), sous forme d'index compact.
+Le serveur consulte cet index localement. Le pays est indicatif.
+
+Pour le renouveler, placer `user-country-ipv4-num.csv` et `user-country-ipv6-num.csv` de la
+[publication latest](https://github.com/sapics/ip-location-db/releases/tag/latest) dans un dossier temporaire,
+avec leurs fichiers `.sha256` de la [publication checksum](https://github.com/sapics/ip-location-db/releases/tag/checksum).
+Lancer `node scripts/dev/pays-ip.mjs <dossier>` : il vérifie les deux empreintes avant d'écrire l'index.
+Seul l'index est livré ; les fichiers sources ne sont pas nécessaires à la construction.
+
 ## Interface (code livré au navigateur)
 
 | Composant | Version | Licence | Avec l'AGPL-3.0 |

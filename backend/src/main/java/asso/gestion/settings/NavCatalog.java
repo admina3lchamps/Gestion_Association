@@ -64,7 +64,7 @@ final class NavCatalog {
             menu("admin", "Administration", true, true,
                     "overview", "Vue d'ensemble", "identity", "Identité", "accounts", "Comptes et bureau",
                     "access", "Accès et affichage", "mail", "E-mails", "season", "Saison et seuils", "backup", "Sauvegarde",
-                    "history", "Historique"),
+                    "security", "Sécurité", "history", "Historique"),
             menu("settings", "Paramètres", false, false, "appearance", "Apparence", "notifications", "Notifications"));
 
     private static final Map<String, Menu> MENU_BY_ID = new LinkedHashMap<>();

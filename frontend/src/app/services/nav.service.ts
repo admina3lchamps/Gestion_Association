@@ -198,6 +198,7 @@ export class NavService {
           { id: 'mail', label: 'E-mails', icon: 'msg' },
           { id: 'season', label: 'Saison et seuils', icon: 'calendar' },
           { id: 'backup', label: 'Sauvegarde', icon: 'cloud' },
+          { id: 'security', label: 'Sécurité', icon: 'lock', tab: 'security' },
           { id: 'history', label: 'Historique', icon: 'history', tab: 'history' }
         ]
       },

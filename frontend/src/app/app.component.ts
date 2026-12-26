@@ -37,6 +37,7 @@ import { DocsPageComponent } from './pages/docs-page.component';
 import { MessagesPageComponent } from './pages/messages-page.component';
 import { ModulePageComponent } from './shell/module-page.component';
 import { MembersAdminComponent } from './shell/members-admin.component';
+import { SignInFailuresComponent } from './shell/sign-in-failures.component';
 import { PollEditDialogComponent } from './dialogs/poll-edit-dialog.component';
 import { AttachmentViewerDialogComponent } from './dialogs/attachment-viewer-dialog.component';
 import { TaskAttachmentsService } from './services/task-attachments.service';
@@ -120,7 +121,7 @@ interface BrowserCloseWatcher {
   selector: 'app-root',
   standalone: true,
   imports: [PluralPipe, CommonModule, IconComponent, SwipeDownDirective, PullRefreshComponent, SideReorderDirective, SettingsMenuComponent, CommandPaletteComponent, HomePageComponent,
-    DocsPageComponent, MessagesPageComponent, ModulePageComponent, MembersAdminComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
+    DocsPageComponent, MessagesPageComponent, ModulePageComponent, MembersAdminComponent, SignInFailuresComponent, BureauOverviewComponent, AdminOverviewComponent, PlanningTimelineComponent, PlanningBoardComponent,
     PlanningTabComponent, UpcomingTabComponent, TodoTabComponent, MembersTabComponent, EventsTabComponent, AdminTabComponent,
     AdherentsTabComponent, CrTabComponent, FestivalTabComponent, FestivalStocksTabComponent, FestivalAdminTabComponent, PollsTabComponent, HistoryTabComponent, AddTaskDialogComponent, AddEventDialogComponent,
     AddAdminDialogComponent, DetailDialogComponent, PopupMessageDialogComponent, MemberLinksDialogComponent,

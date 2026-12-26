@@ -3188,3 +3188,42 @@ html.dark .up-dayj-row, html.dark .up-dayj-card {
   .account-card .account-list { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
   .account-card .account-list dt:not(:first-child) { margin-top: 0.55rem; }
 }
+
+/* ===================== Administration › Sécurité : connexions échouées (shell/sign-in-failures) =====================
+   Comptes, adresses IPv6 et noms DNS sont de longs mots sans espace : ils se coupent plutôt que d'élargir l'écran. */
+.sif-title { margin: 0 0 8px; font-size: 1rem; }
+.sif-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); max-width: 40rem; margin-bottom: 12px; }
+.sif-kpis .kpi { cursor: default; }
+[app-sign-in-failures] > .hint-box { margin-bottom: 10px; }
+[app-sign-in-failures] > .hint-box a { color: var(--primary-text); }
+.sif-actions { justify-content: flex-start; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.sif-count-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 10px 0 6px; }
+.sif-count-row .sif-count { margin: 0; }
+.sif-long, .sif-table small, .sif-card > div { overflow-wrap: anywhere; }
+.sif-table th { text-align: left; }
+.sif-table small, .sif-card small { display: block; color: var(--muted); font-size: 0.75rem; }
+.sif-table .status-pill, .sif-card .status-pill { display: inline-block; margin-left: 3px; }
+.app-shell .sif-sort {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.sif-sort app-icon { color: var(--faint); }
+.sif-sort.on, .sif-sort.on app-icon { color: var(--primary-text); }
+.data-table.card-table tbody tr.sif-picked, .my-task.sif-picked { background: linear-gradient(var(--primary-soft), var(--primary-soft)), var(--surface); }
+.my-task.sif-card { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 4px; padding: 4px; cursor: default; font-size: 0.86rem; }
+.sif-card > label { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+.sif-card > div { padding: 11px 0 8px; }
+.sif-card > div > span { display: block; margin-top: 3px; }
+.sif-card .icon-btn { width: 44px; height: 44px; }
+.sif-help { margin: 14px 0; font-size: 0.86rem; }
+.sif-help summary { width: fit-content; padding: 6px 0; color: var(--primary-text); font-weight: 600; cursor: pointer; }
+.sif-help dl { margin: 6px 0; }
+.sif-help dt { font-weight: 600; }
+.sif-help dd { margin: 0 0 8px; color: var(--muted); }
+.sif-help p { margin: 0; color: var(--muted); }
+.sif-settings { margin-top: 20px; }
+@media (max-width: 768px) {
+  .panel-header.sif-actions { flex-direction: row; }
+  .sif-actions .btn { flex: 1 1 auto; justify-content: center; }
+  .app-shell .sif-count-row select { min-height: 44px; }
+  .sif-help summary { min-height: 44px; box-sizing: border-box; padding-block: 12px; }
+}

@@ -19,7 +19,7 @@ type Screen = TabId | 'messages' | 'tache' | 'jourj' | 'emails' | 'chat' | 'phot
 const SCREENS: { [name: string]: Screen } = {
   planning: 'planning', 'a-venir': 'upcoming', 'a-faire': 'todo', presences: 'members', adherents: 'adherents',
   cr: 'cr', notes: 'notes', gym: 'gym', stocks: 'stocks', sondages: 'polls', polls: 'polls',
-  evenements: 'events', administratif: 'admin', historique: 'history', messages: 'messages', tache: 'tache', emails: 'emails',
+  evenements: 'events', administratif: 'admin', historique: 'history', securite: 'security', messages: 'messages', tache: 'tache', emails: 'emails',
   messagerie: 'chat', photos: 'photos', 'jour-j': 'jourj',
   upcoming: 'upcoming', todo: 'todo', members: 'members', events: 'events', admin: 'admin', history: 'history'
 };
@@ -29,7 +29,7 @@ const SCREENS: { [name: string]: Screen } = {
  * {@code ?ouvrir=cr} ({@code &id=} : compte rendu mis en évidence), {@code ?ouvrir=messages} (Échanges › Messages), {@code ?ouvrir=tache&id=123} (fiche de la tâche),
  * {@code ?ouvrir=jour-j&id=5} (fiche du Jour J de l'événement : sa tâche « Jour J », sinon l'événement),
  * {@code ?ouvrir=emails} (Paramètres › Notifications), {@code ?ouvrir=messagerie&id=4} (conversation de la messagerie),
- * {@code ?ouvrir=photos&id=12} (photo de la galerie)…
+ * {@code ?ouvrir=photos&id=12} (photo de la galerie), {@code ?ouvrir=securite} (alerte des connexions échouées)…
  *
  * Fonctionnement (appelé une fois au démarrage par AppComponent.ngOnInit) :
  *  1. les paramètres sont lus puis retirés aussitôt de l'adresse (history.replaceState) : « Actualiser » ne rouvre pas

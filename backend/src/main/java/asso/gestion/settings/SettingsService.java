@@ -109,6 +109,9 @@ public class SettingsService {
     /** Fréquence de cet export : chaque semaine (sans choix enregistré), chaque jour ou chaque mois */
     static final String ACCOUNTING_EXPORT_FREQUENCY = "accounting_export_frequency";
     public static final List<String> ACCOUNTING_EXPORT_FREQUENCIES = List.of("WEEKLY", "DAILY", "MONTHLY");
+    private static final String SIGN_IN_RETENTION = "sign_in_retention_months";
+    private static final String SIGN_IN_ALERT = "sign_in_alert_enabled";
+    private static final Set<Integer> RETENTION_MONTHS = Set.of(1, 3, 6, 12);
     private static final String FESTIVAL_ENABLED = "festival_enabled";
     /**
      * État de l'export planifié de la comptabilité dans SharePoint, tenu par l'application comme celui de la
@@ -162,7 +165,7 @@ public class SettingsService {
                            boolean backupSharepointEnabled, Organization.View organization,
                            Map<String, String> navLabels, Map<String, String> navMenus, Map<String, String> navMenusMobile,
                            boolean accountingEnabled, boolean accountingExportEnabled, String accountingExportFrequency,
-                           boolean festivalEnabled) {}
+                           boolean festivalEnabled, int signInRetentionMonths, boolean signInAlertEnabled) {}
 
     /**
      * Dernier dépôt réussi dans SharePoint et dernière erreur (valeurs absentes : null) : sauvegarde quotidienne
@@ -221,7 +224,29 @@ public class SettingsService {
                 accountingEnabled(),
                 accountingExportEnabled(),
                 accountingExportFrequency(),
-                festivalEnabled());
+                festivalEnabled(),
+                signInRetentionMonths(),
+                signInAlertEnabled());
+    }
+
+    public int signInRetentionMonths() {
+        int months = readInt(SIGN_IN_RETENTION, 6);
+        return RETENTION_MONTHS.contains(months) ? months : 6;
+    }
+
+    public boolean signInAlertEnabled() {
+        return Boolean.parseBoolean(read(SIGN_IN_ALERT, "true"));
+    }
+
+    @Transactional
+    public void updateSignInFailures(Integer months, Boolean alert) {
+        if (months != null) {
+            if (!RETENTION_MONTHS.contains(months)) {
+                throw new IllegalArgumentException("Choisissez une durée de conservation de 1, 3, 6 ou 12 mois");
+            }
+            write(SIGN_IN_RETENTION, months.toString());
+        }
+        if (alert != null) write(SIGN_IN_ALERT, alert.toString());
     }
 
     public boolean festivalEnabled() {

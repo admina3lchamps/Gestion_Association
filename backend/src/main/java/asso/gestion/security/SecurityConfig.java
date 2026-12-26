@@ -64,6 +64,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             OrgSecurityProperties properties,
                                             AccountSwitchService accountSwitch,
+                                            LoginFailureHandler failed, LoginSuccessHandler connected,
                                             ObjectProvider<ClientRegistrationRepository> clientRegistrations,
                                             OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> tokenResponseClient,
                                             ActivityMonitor activityMonitor, CurrentUserService currentUserService) throws Exception {
@@ -92,6 +93,7 @@ public class SecurityConfig {
                 // Mail récapitulatif : préférences de chacun ; envoi immédiat pour tous réservé aux administrateurs
                 .requestMatchers("/api/me/notifications", "/api/me/notifications/**").hasRole(Roles.MEMBRE)
                 .requestMatchers("/api/admin/mail/**", "/api/admin/report/**").hasRole(Roles.ADMIN)
+                .requestMatchers("/api/admin/sign-in-failures", "/api/admin/sign-in-failures/**").hasRole(Roles.ADMIN)
                 // Historique, préparation de la saison et purge des anciennes fiches (aperçu compris)
                 .requestMatchers("/api/changes/**", "/api/seasons/next", "/api/admin/privacy-purge").hasRole(Roles.ADMIN)
                 // Suppression d'une saison : administrateurs uniquement
@@ -238,7 +240,8 @@ public class SecurityConfig {
 
         http.oauth2Login(oauth -> oauth
                 .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(accountChoiceResolver))
-                .failureHandler(new LoginFailureHandler())
+                .failureHandler(failed)
+                .successHandler(connected)
                 // Authentification de l'application par certificat (assertion client signée) au lieu d'un secret
                 .tokenEndpoint(token -> token.accessTokenResponseClient(tokenResponseClient))
                 .userInfoEndpoint(userInfo -> userInfo

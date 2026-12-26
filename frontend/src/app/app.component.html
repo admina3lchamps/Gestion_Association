@@ -363,6 +363,18 @@
           <section *ngSwitchCase="'admin:mail'" class="panel bare" app-settings-menu [embed]="['mail']"></section>
           <section *ngSwitchCase="'admin:season'" class="panel bare" app-settings-menu [embed]="['season', 'seasons', 'thresholds']"></section>
           <section *ngSwitchCase="'admin:backup'" class="panel bare" app-settings-menu [embed]="['backup']"></section>
+          <!-- Données personnelles : l'écran disparaît dès que le compte ou la « Vue » change -->
+          <ng-container *ngSwitchCase="'admin:security'">
+            @if (state.isAdmin && !state.accountLeft) {
+              @defer (on immediate) {
+                <section class="panel bare" app-sign-in-failures></section>
+              } @placeholder {
+                <section class="panel bare"><div class="loading-box">Chargement…</div></section>
+              } @error {
+                <section class="panel bare"><p class="photo-more" role="alert">L'écran Sécurité n'a pas pu être chargé : rechargez la page.</p></section>
+              }
+            }
+          </ng-container>
           <section *ngSwitchCase="'admin:history'" class="panel" app-history-tab></section>
           <!-- Paramètres personnels -->
           <section *ngSwitchCase="'settings:appearance'" class="panel bare" app-settings-menu [embed]="['appearance']"></section>

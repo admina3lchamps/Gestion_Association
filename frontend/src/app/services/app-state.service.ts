@@ -43,7 +43,7 @@ const EVERYONE_CHOICE: PersonChoice = { name: 'All', personId: null };
 export const ACCOUNTING_TAB = 'bureau:accounting';
 
 /** Identifiants des onglets (attribut data-tab des boutons d'onglet). */
-export type TabId = 'planning' | 'upcoming' | 'todo' | 'members' | 'adherents' | 'events' | 'admin' | 'stocks' | 'polls' | 'cr' | 'notes' | 'gym' | 'history';
+export type TabId = 'planning' | 'upcoming' | 'todo' | 'members' | 'adherents' | 'events' | 'admin' | 'stocks' | 'polls' | 'cr' | 'notes' | 'gym' | 'history' | 'security';
 
 /**
  * État commun de l'application, partagé par tous les composants (injecté sous le nom `state`).
@@ -290,6 +290,9 @@ export class AppStateService {
   accountingExportEnabled = true;
   /** Fréquence de cet export, choisie par les administrateurs (sans choix : chaque semaine) */
   accountingExportFrequency: AccountingExportFrequency = 'WEEKLY';
+  /** Connexions échouées : mois de conservation et alerte par e-mail (Administration › Sécurité) */
+  signInRetentionMonths = 6;
+  signInAlertEnabled = true;
   festivalEnabled = false;
   /**
    * Comptabilité ouverte au bureau : un administrateur a affiché son onglet sur un appareil au moins (« Menus et
@@ -434,6 +437,8 @@ export class AppStateService {
     this.accountingExportEnabled = settings.accountingExportEnabled !== false;
     const frequency = settings.accountingExportFrequency;
     this.accountingExportFrequency = frequency === 'DAILY' || frequency === 'MONTHLY' ? frequency : 'WEEKLY';
+    this.signInRetentionMonths = settings.signInRetentionMonths ?? 6;
+    this.signInAlertEnabled = settings.signInAlertEnabled !== false;
     this.festivalEnabled = settings.festivalEnabled === true;
     this.accountingEnabled = !!settings.accountingEnabled;
     this.photosFolder = settings.photosFolder || 'Photos';

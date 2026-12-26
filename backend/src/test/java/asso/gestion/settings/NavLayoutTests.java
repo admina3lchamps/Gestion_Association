@@ -178,10 +178,11 @@ class NavLayoutTests {
         String identity = "admin:identity";
         // Autre onglet ajouté depuis (Comptabilité, après Gym) : les organisations enregistrées avant lui ne le citent pas non plus
         String accounting = "bureau:accounting";
+        String security = "admin:security";
         // Sans réglage : deuxième onglet d'Administration ; il se déplace comme les autres (seul « Accès et affichage » est fixe)
         NavLayout origin = NavLayout.of(List.of(), Map.of());
         assertEquals(List.of("admin:overview", identity, "admin:accounts", "admin:access", "admin:mail", "admin:season",
-                "admin:backup", "admin:history"), origin.tabs("admin"));
+                "admin:backup", "admin:security", "admin:history"), origin.tabs("admin"));
         assertEquals(List.of("bureau:overview", "bureau:events", "bureau:adherents", "bureau:gym", accounting, "bureau:messages",
                 "bureau:email"), origin.tabs("bureau"));
         assertEquals("Espace bureau › Comptabilité", NavCatalog.describe(accounting));
@@ -201,13 +202,13 @@ class NavLayoutTests {
         NavLayout layout = NavLayout.of(saved, moved);
         // Le nouvel onglet, que cet ordre ne cite pas, vient à la fin d'Administration ; tout le reste est à sa place
         assertEquals(List.of("admin:backup", "admin:overview", "comms:polls", "admin:accounts", "admin:access",
-                "admin:mail", "admin:season", identity), layout.tabs("admin"));
+                "admin:mail", "admin:season", identity, security), layout.tabs("admin"));
         assertEquals(List.of("home", "comms", "planning", "people", "resources", "festival"), layout.menus(false));
         assertEquals(List.of("admin", "bureau"), layout.menus(true));
         assertEquals(moved, layout.moves());
         assertEquals(List.of("bureau:overview", "bureau:events", "bureau:adherents", "bureau:gym", "bureau:messages", "bureau:email",
                 accounting), layout.tabs("bureau"));
-        String[] added = {identity, accounting, "festival", "festival:participants", "festival:stocks", "festival:administrative"};
+        String[] added = {identity, accounting, security, "festival", "festival:participants", "festival:stocks", "festival:administrative"};
         List<String> retained = without(saved, "admin:bureau", "planning:board");
         assertEquals(retained, without(layout.order(), added), "aucun menu ni aucun autre onglet n'a changé de place");
         assertEquals(1, java.util.Collections.frequency(layout.order(), identity));
@@ -216,7 +217,7 @@ class NavLayoutTests {
         // Ordre partiel écrit par les flèches de l'ancienne interface : les onglets cités d'abord, le nouveau à son rang d'origine
         NavLayout arrows = NavLayout.of(List.of("admin", "admin:history", "admin:mail"), Map.of());
         assertEquals(List.of("admin:history", "admin:mail", "admin:overview", identity, "admin:accounts", "admin:access",
-                "admin:season", "admin:backup"), arrows.tabs("admin"));
+                "admin:season", "admin:backup", security), arrows.tabs("admin"));
         assertEquals(List.of("admin", "bureau"), arrows.menus(true));
 
         // Premier changement après la mise à jour : seul l'onglet déplacé bouge, il est cité une seule fois

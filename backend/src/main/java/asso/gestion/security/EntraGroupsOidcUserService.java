@@ -49,7 +49,7 @@ public class EntraGroupsOidcUserService extends OidcUserService {
     @Override
     public OidcUser loadUser(OidcUserRequest userRequest) throws OAuth2AuthenticationException {
         OidcUser user = super.loadUser(userRequest);
-        Set<String> groupMails = fetchGroupMails(userRequest.getAccessToken().getTokenValue());
+        Set<String> groupMails = fetchGroupMails(userRequest.getAccessToken().getTokenValue(), user.getPreferredUsername());
 
         String upn = user.getPreferredUsername() == null ? "" : user.getPreferredUsername().toLowerCase(Locale.ROOT);
         String email = user.getEmail() == null ? "" : user.getEmail().toLowerCase(Locale.ROOT);
@@ -121,9 +121,20 @@ public class EntraGroupsOidcUserService extends OidcUserService {
         return null;
     }
 
+    /** Microsoft a déjà identifié le compte : son nom accompagne l'erreur, pour le journal des connexions échouées. */
+    static final class GroupsUnavailable extends OAuth2AuthenticationException {
+        final String username;
+
+        GroupsUnavailable(String username, RestClientException cause) {
+            super(new OAuth2Error("graph_groups_error",
+                    "Impossible de vérifier l'appartenance aux groupes Microsoft 365", null), cause);
+            this.username = username;
+        }
+    }
+
     /** Adresses mail (en minuscules) des groupes de l'utilisateur, en suivant la pagination Graph. */
     @SuppressWarnings("unchecked")
-    private Set<String> fetchGroupMails(String accessToken) {
+    private Set<String> fetchGroupMails(String accessToken, String username) {
         Set<String> mails = new HashSet<>();
         String next = MEMBER_OF_URL;
         try {
@@ -147,8 +158,7 @@ public class EntraGroupsOidcUserService extends OidcUserService {
             }
         } catch (RestClientException e) {
             log.error("Impossible de lire les groupes Microsoft 365 de l'utilisateur via Microsoft Graph", e);
-            throw new OAuth2AuthenticationException(new OAuth2Error("graph_groups_error",
-                    "Impossible de vérifier l'appartenance aux groupes Microsoft 365", null), e);
+            throw new GroupsUnavailable(username, e);
         }
         return mails;
     }

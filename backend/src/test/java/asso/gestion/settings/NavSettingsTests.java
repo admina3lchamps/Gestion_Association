@@ -357,7 +357,7 @@ class NavSettingsTests {
         // « Comptabilité », ajouté depuis lui aussi, vient de même à la fin de son menu (Espace bureau)
         int bureauEnd = order.indexOf("bureau:email");
         assertEquals("bureau:accounting", order.get(bureauEnd + 1));
-        assertEquals(desktop.replace("admin:bureau,", "").replace("planning:board,", ""), order.stream().filter(key -> !key.equals("admin:identity") && !key.equals("bureau:accounting")
+        assertEquals(desktop.replace("admin:bureau,", "").replace("planning:board,", ""), order.stream().filter(key -> !key.equals("admin:identity") && !key.equals("bureau:accounting") && !key.equals("admin:security")
                 && !key.equals("festival") && !key.startsWith("festival:"))
                 .collect(java.util.stream.Collectors.joining(",")), "aucun menu ni aucun autre onglet n'a changé de place");
         assertEquals("admin:history=planning", stored("nav_menus"));

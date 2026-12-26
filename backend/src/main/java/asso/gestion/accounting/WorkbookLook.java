@@ -19,7 +19,7 @@ import org.apache.poi.xssf.usermodel.XSSFFont;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 /**
- * Présentation commune aux classeurs de la comptabilité : en-têtes blancs sur bleu, montants en euros (négatifs en
+ * Présentation commune aux classeurs de la comptabilité et du journal de connexion : en-têtes blancs sur bleu, montants en euros (négatifs en
  * rouge), dates, lignes de total, une ligne sur deux sur fond clair, mise en page d'impression.
  *
  * <p>Tout est explicite, pour s'afficher de même dans Excel et dans LibreOffice : une seule police, nommée (celle du
@@ -28,7 +28,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
  * deux lignes ne désaligne pas sa ligne. Les styles sont créés une fois par classeur (un classeur n'en accepte qu'un
  * nombre limité).
  */
-final class WorkbookLook {
+public final class WorkbookLook {
 
     /** « 1 234,56 € » dans un tableur réglé en français ; négatif en rouge */
     static final String MONEY_FORMAT = "#,##0.00\\ \"€\";[Red]\\-#,##0.00\\ \"€\"";
@@ -47,7 +47,7 @@ final class WorkbookLook {
     final CellStyle subtitle;
     final CellStyle note;
     /** En-tête de colonne : blanc, gras, sur bleu */
-    final CellStyle header;
+    public final CellStyle header;
     /** En-tête d'une colonne de montants : le même, aligné à droite comme eux */
     final CellStyle headerRight;
     /** En-tête d'une colonne courte (état, pointé, justificatifs) : centré, comme ses valeurs */
@@ -57,7 +57,7 @@ final class WorkbookLook {
     final CellStyle strongMoney;
     final CellStyle date;
     /** Texte d'un journal : sur plusieurs lignes plutôt que coupé */
-    final CellStyle wrapped;
+    public final CellStyle wrapped;
     /** Valeur courte d'un journal (état, pointé, nombre de justificatifs) : centrée dans sa colonne */
     final CellStyle centered;
     /** Ligne de total : gras, sur fond, d'un bout à l'autre de la ligne */
@@ -67,7 +67,7 @@ final class WorkbookLook {
     final CellStyle part;
     final CellStyle partMoney;
 
-    WorkbookLook(XSSFWorkbook workbook) {
+    public WorkbookLook(XSSFWorkbook workbook) {
         // Police et style des cellules sans style propre
         XSSFFont base = workbook.getFontAt(0);
         base.setFontName(FONT);
@@ -162,7 +162,7 @@ final class WorkbookLook {
      * reste blanche, sous l'en-tête). Par mise en forme conditionnelle : les bandes restent régulières quand on trie,
      * et couvrent les cellules vides sans qu'il faille les créer.
      */
-    void band(Sheet sheet, int first, int last, int lastColumn) {
+    public void band(Sheet sheet, int first, int last, int lastColumn) {
         if (last < first) {
             return;
         }
@@ -182,7 +182,7 @@ final class WorkbookLook {
      * @param owner     à gauche de l'en-tête de page : le nom de l'association
      * @param about     à droite : ce que le classeur contient
      */
-    void printable(Sheet sheet, int headerRow, String owner, String about) {
+    public void printable(Sheet sheet, int headerRow, String owner, String about) {
         PrintSetup setup = sheet.getPrintSetup();
         setup.setPaperSize(PrintSetup.A4_PAPERSIZE);
         setup.setLandscape(true);
